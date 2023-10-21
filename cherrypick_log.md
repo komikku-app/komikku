@@ -11,7 +11,7 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 
 | Upstream | O | ? | X | empty | other | total |
 |---|--:|--:|--:|--:|--:|--:|
-| mihon | 982 | 1 | 325 | 436 | 0 | 1744 |
+| mihon | 983 | 1 | 325 | 435 | 0 | 1744 |
 | tachiyomiSY | 979 | 4 | 140 | 452 | 0 | 1575 |
 
 ## Commits
@@ -2633,7 +2633,7 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 | O | [91712daee8](https://github.com/mihonapp/mihon/commit/91712daee8733eab5df69bf6abc066d067854837) | mihon | 2023-10-25 | Use consistent extension icon URLs | arkon | master `c2963709cd` [title+author]; master `01e0c3c040` [title+author] |  |
 | O | [59a6fd7dca](https://github.com/jobobby04/TachiyomiSY/commit/59a6fd7dca9e9473e0f4c7ca6934dcd8ab659569) | ↳ tachiyomiSY | 2023-10-29 | Update Voyager | arkon | pick of mihon `012854dd1e` [marker]; master `59a6fd7dca` [hash of mihon (partial: 1 of 25 files not picked), in history as tachiyomiSY]; master `59a6fd7dca` [in history as tachiyomiSY] |  |
 | O | [012854dd1e](https://github.com/mihonapp/mihon/commit/012854dd1e13eedecd92419fd6a4d1d5cc900462) | mihon | 2023-10-22 | Update Voyager | arkon | master `59a6fd7dca` [hash of mihon (partial: 1 of 25 files not picked), in history as tachiyomiSY] | AI checked 2026-12-01: citing 59a6fd7dca; the left-out change (Icons.AutoMirrored.Outlined.HelpOutline) is already in master BrowseSourceScreen.kt lines 7, 104 and 128 |
-|   | [8e4cedf173](https://github.com/mihonapp/mihon/commit/8e4cedf1735f80c604f971b0a03bf72b040cdade) | mihon | 2023-10-21 | Update Compose | arkon |  |  |
+| O | [8e4cedf173](https://github.com/mihonapp/mihon/commit/8e4cedf1735f80c604f971b0a03bf72b040cdade) | mihon | 2023-10-21 | Update Compose | arkon |  | covered: Compose BOM is 2026.06.01 and the AutoMirrored icons are already in; the animation label arguments (ExtensionsScreen, ChapterDownloadIndicator, SettingsSearchScreen) were applied by hand, uncommitted |
 | O | [92daa4ea28](https://github.com/jobobby04/TachiyomiSY/commit/92daa4ea28dbeceae76e476cad194f9a07859bb3) | ↳ tachiyomiSY | 2023-10-27 | Exclude tracker credentials in backups | arkon | pick of mihon `730f3a6e52` [marker]; master `92daa4ea28` [hash of mihon (partial: 1 of 6 files not picked), in history as tachiyomiSY, title+author]; master `92daa4ea28` [in history as tachiyomiSY] |  |
 | O | [730f3a6e52](https://github.com/mihonapp/mihon/commit/730f3a6e5209197c7a026c36371545d5aef85851) | mihon | 2023-10-08 | Exclude tracker credentials in backups | arkon | master `92daa4ea28` [hash of mihon (partial: 1 of 6 files not picked), in history as tachiyomiSY, title+author] | AI checked 2026-12-01: citing 92daa4ea28 took the code; the left-out change is only the upstream versionCode bump 106->107 in app/build.gradle.kts, not applicable to the fork |
 | X | [9e04f14a7b](https://github.com/mihonapp/mihon/commit/9e04f14a7be6e3fa069b90a9577798d661fe2c9a) | mihon | 2023-09-17 | Run Netlify Build Hook after Release (#9937) | Soitora |  | Triage 2026-12-01: doesn't apply, CI, README, templates, dependency or translation config; Komikku keeps its own |
