@@ -11,7 +11,7 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 
 | Upstream | O | ? | X | empty | other | total |
 |---|--:|--:|--:|--:|--:|--:|
-| mihon | 984 | 0 | 325 | 435 | 0 | 1744 |
+| mihon | 985 | 0 | 325 | 434 | 0 | 1744 |
 | tachiyomiSY | 981 | 2 | 140 | 452 | 0 | 1575 |
 
 ## Commits
@@ -1300,7 +1300,7 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 | O | [d88dbe6409](https://github.com/mihonapp/mihon/commit/d88dbe6409b9c4dd7fbb37757e89c09af73f1fd3) | mihon | 2025-08-07 | Fix crash opening filter sheet with empty library and mark as read/unread for selected items (#2355) | krysanify | master `639459f8af` [hash of mihon, pr+title mihonapp/mihon#2355, title+author] |  |
 | X | [f9abe20b84](https://github.com/jobobby04/TachiyomiSY/commit/f9abe20b849972b85d7c5829134bcbc0702e0f03) | ↳ tachiyomiSY | 2025-11-16 | Remove gradle toolchains plugin | AntsyLich | pick of mihon `d0bad9f0bd` [marker] | Doesn't apply: SY copy of mihon d0bad9f0bd; Komikku never added the foojay toolchain plugin or gradle/gradle-daemon-jvm.properties |
 | X | [d0bad9f0bd](https://github.com/mihonapp/mihon/commit/d0bad9f0bd6b9d9dc641c81ee2428a0f859d01a8) | mihon | 2025-08-07 | Remove gradle toolchains plugin | AntsyLich |  | Doesn't apply: Komikku never added the foojay toolchain plugin or gradle/gradle-daemon-jvm.properties |
-|   | [5c88f3860d](https://github.com/mihonapp/mihon/commit/5c88f3860d272031cd3af53a66b25b6c90cbe06c) | mihon | 2025-08-07 | Tweak build and release actions (#2367) | AntsyLich |  |  |
+| O | [5c88f3860d](https://github.com/mihonapp/mihon/commit/5c88f3860d272031cd3af53a66b25b6c90cbe06c) | mihon | 2025-08-07 | Tweak build and release actions (#2367) | AntsyLich |  | Ported by hand: FOSS build job and artifact deletion added to build_release.yml and build_preview.yml; the mapping upload left the release workflow and stays in build_push.yml; build.yml merge not taken (Komikku keeps separate PR/push workflows) |
 | O | [f7030ed800](https://github.com/jobobby04/TachiyomiSY/commit/f7030ed800469c5d12532dd8828c6d104e337896) | ↳ tachiyomiSY | 2025-11-16 | Fix 'Default' category showing in library with no user-added categories (#2371) | AntsyLich | pick of mihon `7d717ee7fd` [marker]; master `395f68f71f` [hash of mihon, pr+title mihonapp/mihon#2371, title+author] |  |
 | O | [7d717ee7fd](https://github.com/mihonapp/mihon/commit/7d717ee7fd9779b85fee29cadc946292cfdcee89) | mihon | 2025-08-07 | Fix 'Default' category showing in library with no user-added categories (#2371) | AntsyLich | master `395f68f71f` [hash of mihon, pr+title mihonapp/mihon#2371, title+author] |  |
 | O | [f4173b3766](https://github.com/jobobby04/TachiyomiSY/commit/f4173b376670e487426d4b1e4558aaf1612b394c) | ↳ tachiyomiSY | 2025-11-16 | Fix title text color in light mode on mass migration list (#2370) | AntsyLich | pick of mihon `a93f71b82b` [marker]; master `c6a0eaf67c` [hash of mihon, pr+title mihonapp/mihon#2370, title+author] |  |
