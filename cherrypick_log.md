@@ -12,7 +12,7 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 | Upstream | O | ? | X | empty | other | total |
 |---|--:|--:|--:|--:|--:|--:|
 | mihon | 985 | 0 | 325 | 434 | 0 | 1744 |
-| tachiyomiSY | 982 | 2 | 140 | 451 | 0 | 1575 |
+| tachiyomiSY | 983 | 2 | 140 | 450 | 0 | 1575 |
 
 ## Commits
 
@@ -1041,7 +1041,7 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 | X | [1903437ecf](https://github.com/jobobby04/TachiyomiSY/commit/1903437ecfe5fac14fef81c43a31cb1c72764fda) | tachiyomiSY | 2026-02-27 | Cleanup | Jobobby04 |  | Doesn't apply: Komikku's hasDebugOverlay uses isDebugBuildType (from 3623b4efb6), not the BuildConfig.DEBUG constant, so SimplifyBooleanWithConstants doesn't fire |
 | O | [5c26bb3a52](https://github.com/jobobby04/TachiyomiSY/commit/5c26bb3a52c1f209facfda0b4e99d0a1feba9d76) | tachiyomiSY | 2026-02-27 | Add recommended proguard rules | Jobobby04 | master `5c0ca305a9` [hash of tachiyomiSY, title+author] |  |
 | O | [07599ade3a](https://github.com/jobobby04/TachiyomiSY/commit/07599ade3aeb127f643b45e84a6b9ccdb1d0ba6d) | tachiyomiSY | 2026-02-27 | Fix blank page on cloudflare guard | Jobobby04 | master `3344fd0755` [hash of tachiyomiSY, title+author] |  |
-|   | [0a9f36402b](https://github.com/jobobby04/TachiyomiSY/commit/0a9f36402b0cc5ac11fa6c9aa42ed84464aac397) | tachiyomiSY | 2026-02-27 | Remove migrate button from merged manga | Jobobby04 |  |  |
+| O | [0a9f36402b](https://github.com/jobobby04/TachiyomiSY/commit/0a9f36402b0cc5ac11fa6c9aa42ed84464aac397) | tachiyomiSY | 2026-02-27 | Remove migrate button from merged manga | Jobobby04 |  |  |
 | X | [170358f88e](https://github.com/jobobby04/TachiyomiSY/commit/170358f88eef8f2e0bff88851843337a43efd68f) | ↳ tachiyomiSY | 2026-04-08 | Revert "Reapply "Fix cache invalidation isn't done at startup (#2970)"" | Jobobby04 | pick of mihon `56b70ef529`, `81871a3469`, `d219c5e3bb`, `e6cc38de06` [pr+title] |  |
 | X | [c17e9573b7](https://github.com/jobobby04/TachiyomiSY/commit/c17e9573b77b4d404b11aeae0615febe88d5a84a) | ↳ tachiyomiSY | 2026-03-18 | Reapply "Fix cache invalidation isn't done at startup (#2970)" | AntsyLich | pick of mihon `56b70ef529`, `81871a3469`, `d219c5e3bb`, `e6cc38de06` [pr+title] |  |
 | X | [56b70ef529](https://github.com/mihonapp/mihon/commit/56b70ef529973ad1d5102f298f3b880cc437c851) | mihon | 2026-03-20 | Revert "Fix cache invalidation isn't done at startup (#2970)" | AntsyLich |  |  |
