@@ -11,8 +11,8 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 
 | Upstream | O | ? | X | empty | other | total |
 |---|--:|--:|--:|--:|--:|--:|
-| mihon | 985 | 0 | 325 | 434 | 0 | 1744 |
-| tachiyomiSY | 983 | 2 | 140 | 450 | 0 | 1575 |
+| mihon | 986 | 0 | 325 | 433 | 0 | 1744 |
+| tachiyomiSY | 984 | 2 | 140 | 449 | 0 | 1575 |
 
 ## Commits
 
@@ -1050,8 +1050,8 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 |   | [87665736a9](https://github.com/mihonapp/mihon/commit/87665736a98182c6f95c9d46625290d1ff4d36ff) | mihon | 2026-03-20 | Replace preference getter functions with properties (#3091) | AntsyLich |  | Early pick 2026-11-25: 55be95dd5d (Improve WebView spoofing) is already here and this commit rewrites the lines it changed in NetworkPreferences.kt (defaultUserAgent, here still a function, with the Chrome 149 user agent). Keep its change (cherry-pick skill step 3). |
 | O | [1c8e6dcd6f](https://github.com/jobobby04/TachiyomiSY/commit/1c8e6dcd6f2f61803091518bc352398eab4d7a23) | ↳ tachiyomiSY | 2026-04-06 | Fix extension actions disappearing after installing and uninstalling in same session (#3049) | Leodyver Semilla | pick of mihon `2f9edb551f` [pr+title]; master `768c3dcec5` [hash of mihon, pr+title mihonapp/mihon#3049, title+author] |  |
 | O | [2f9edb551f](https://github.com/mihonapp/mihon/commit/2f9edb551fb2255c11ccd8452a080e87b9c963eb) | mihon | 2026-03-19 | Fix extension actions disappearing after installing and uninstalling in same session (#3049) | Leodyver Semilla | master `768c3dcec5` [hash of mihon, pr+title mihonapp/mihon#3049, title+author] |  |
-|   | [7a398dabba](https://github.com/jobobby04/TachiyomiSY/commit/7a398dabba8a788521871dce31feeb66e9e50b14) | ↳ tachiyomiSY | 2026-04-06 | Make retry in reader redownload image (#3089) | AntsyLich | pick of mihon `d4b88b13b8` [pr+title] |  |
-|   | [d4b88b13b8](https://github.com/mihonapp/mihon/commit/d4b88b13b825ac389f9f51d451d3dc7dca5e0475) | mihon | 2026-03-19 | Make retry in reader redownload image (#3089) | AntsyLich |  |  |
+| O | [7a398dabba](https://github.com/jobobby04/TachiyomiSY/commit/7a398dabba8a788521871dce31feeb66e9e50b14) | ↳ tachiyomiSY | 2026-04-06 | Make retry in reader redownload image (#3089) | AntsyLich | pick of mihon `d4b88b13b8` [pr+title] |  |
+| O | [d4b88b13b8](https://github.com/mihonapp/mihon/commit/d4b88b13b825ac389f9f51d451d3dc7dca5e0475) | mihon | 2026-03-19 | Make retry in reader redownload image (#3089) | AntsyLich |  |  |
 | O | [b7fcf7ccda](https://github.com/jobobby04/TachiyomiSY/commit/b7fcf7ccda2576477b0be3dae863b25370f44861) | ↳ tachiyomiSY | 2026-04-06 | Fix WebView JavaScript dialogs popup after screen is closed (#3041) | Leodyver Semilla | pick of mihon `99edfbe4a8` [pr+title]; master `fb5ea5d07a` [hash of mihon, pr+title mihonapp/mihon#3041, title+author] |  |
 | O | [99edfbe4a8](https://github.com/mihonapp/mihon/commit/99edfbe4a8621d69c6d21c1ddf7f6af6221c538d) | mihon | 2026-03-19 | Fix WebView JavaScript dialogs popup after screen is closed (#3041) | Leodyver Semilla | master `fb5ea5d07a` [hash of mihon, pr+title mihonapp/mihon#3041, title+author] |  |
 |   | [fa7155896c](https://github.com/mihonapp/mihon/commit/fa7155896c2547f084465a3231e29f4dfda71bb2) | mihon | 2026-03-19 | Update CHANGELOG.md | AntsyLich |  |  |
