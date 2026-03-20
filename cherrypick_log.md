@@ -11,8 +11,8 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 
 | Upstream | O | ? | X | empty | other | total |
 |---|--:|--:|--:|--:|--:|--:|
-| mihon | 987 | 0 | 325 | 432 | 0 | 1744 |
-| tachiyomiSY | 985 | 2 | 141 | 448 | 0 | 1576 |
+| mihon | 988 | 0 | 325 | 431 | 0 | 1744 |
+| tachiyomiSY | 986 | 2 | 141 | 447 | 0 | 1576 |
 
 ## Commits
 
@@ -1042,8 +1042,8 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 |   | [4af8f1eab0](https://github.com/mihonapp/mihon/commit/4af8f1eab04895850f02c018073e48a715a00217) | mihon | 2026-03-22 | Cleanup and rework build logic (#3113) | AntsyLich |  |  |
 | O | [d225b7c586](https://github.com/jobobby04/TachiyomiSY/commit/d225b7c586feb361634fbd385590dafedf495de1) | ↳ tachiyomiSY | 2026-04-06 | Translations update from Hosted Weblate (#3003) | Weblate (bot) | pick of mihon `2366fbb4b3` [pr+title]; master `3925193ed9` [hash of mihon, pr+title mihonapp/mihon#3003] |  |
 | O | [2366fbb4b3](https://github.com/mihonapp/mihon/commit/2366fbb4b3ae97093d282354c03a96a2f424be04) | mihon | 2026-03-22 | Translations update from Hosted Weblate (#3003) | Weblate (bot) | master `3925193ed9` [hash of mihon, pr+title mihonapp/mihon#3003] |  |
-|   | [4c51d01236](https://github.com/jobobby04/TachiyomiSY/commit/4c51d012369f726f6fac862e630694c2dee4829c) | ↳ tachiyomiSY | 2026-04-06 | Merge and cleanup version catalogs (#3103) | AntsyLich | pick of mihon `e930f38608` [pr+title] |  |
-|   | [e930f38608](https://github.com/mihonapp/mihon/commit/e930f38608c691b01c5f7e20c05b8a46566ab169) | mihon | 2026-03-20 | Merge and cleanup version catalogs (#3103) | AntsyLich |  | Early pick 2026-11-25: 55be95dd5d (Improve WebView spoofing) is already here and this commit rewrites the lines it changed in core/common/build.gradle.kts (webkit dependency, here androidx.webkit from androidx.versions.toml). Keep its change (cherry-pick skill step 3). |
+| O | [4c51d01236](https://github.com/jobobby04/TachiyomiSY/commit/4c51d012369f726f6fac862e630694c2dee4829c) | ↳ tachiyomiSY | 2026-04-06 | Merge and cleanup version catalogs (#3103) | AntsyLich | pick of mihon `e930f38608` [pr+title] |  |
+| O | [e930f38608](https://github.com/mihonapp/mihon/commit/e930f38608c691b01c5f7e20c05b8a46566ab169) | mihon | 2026-03-20 | Merge and cleanup version catalogs (#3103) | AntsyLich |  | Early pick 2026-11-25: 55be95dd5d (Improve WebView spoofing) is already here and this commit rewrites the lines it changed in core/common/build.gradle.kts (webkit dependency, here androidx.webkit from androidx.versions.toml). Keep its change (cherry-pick skill step 3).; Decision 2026-12-03: picked without the switch to androidx.compose:compose-bom-beta; Komikku keeps the stable compose-bom. |
 | X | [b58d2a5d4b](https://github.com/mihonapp/mihon/commit/b58d2a5d4bbb6249f80a0122367e53737bd952ef) | mihon | 2026-03-20 | Release v0.19.5 | AntsyLich |  | AI checked 2026-10-03: omitted - version bump only (issue templates, CHANGELOG.md, app/build.gradle.kts) |
 | X | [d3dcb7fe4b](https://github.com/mihonapp/mihon/commit/d3dcb7fe4ba707fc8f4236a84083beedea8ca4ce) | mihon | 2026-03-20 | Revert "Fix thread starvation caused by not yielding or using an inappropriate thread pool (#2955)" | AntsyLich |  |  |
 | X | [56b70ef529](https://github.com/mihonapp/mihon/commit/56b70ef529973ad1d5102f298f3b880cc437c851) | mihon | 2026-03-20 | Revert "Fix cache invalidation isn't done at startup (#2970)" | AntsyLich |  |  |
