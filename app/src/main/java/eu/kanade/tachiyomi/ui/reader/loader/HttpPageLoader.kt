@@ -57,7 +57,7 @@ internal class HttpPageLoader(
      */
     private val queue = PriorityBlockingQueue<PriorityPage>()
 
-    private val preloadSize = /* SY --> */ readerPreferences.preloadSize().get() // SY <--
+    private val preloadSize = /* SY --> */ readerPreferences.preloadSize.get() // SY <--
 
     // SY -->
     private val dataSaver = DataSaver(source, sourcePreferences)
@@ -68,7 +68,7 @@ internal class HttpPageLoader(
      * The reader threads setting, at least 1: the setting offers 0, which would start no queue worker, so no page
      * would ever load.
      */
-    private val readerThreads = readerPreferences.readerThreads().get().coerceAtLeast(1)
+    private val readerThreads = readerPreferences.readerThreads.get().coerceAtLeast(1)
 
     /**
      * One lock per page index, so a page is never loaded twice at once. Two loads of one page would write the same
@@ -131,7 +131,7 @@ internal class HttpPageLoader(
             // Don't trust sources and use our own indexing
             ReaderPage(index, page.url, page.imageUrl)
         }
-        if (readerPreferences.aggressivePageLoading().get()) {
+        if (readerPreferences.aggressivePageLoading.get()) {
             rp.forEach {
                 if (it.status == Page.State.Queue) {
                     queue.offer(PriorityPage(it, 0))
@@ -191,7 +191,7 @@ internal class HttpPageLoader(
             page.imageUrl = null
         }
 
-        if (readerPreferences.readerInstantRetry().get()) {
+        if (readerPreferences.readerInstantRetry.get()) {
             // KMK -->
             // Load it in the next free slot, ahead of the queue, and skip the cached image
             scope.launchIO { loadPageExclusively(page, force = true, onlyIfQueued = false) }

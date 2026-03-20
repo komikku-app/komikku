@@ -40,7 +40,7 @@ class AppCustomThemeColorPickerScreen : Screen() {
         val customColorPref = uiPreferences.colorTheme()
         val customColor by customColorPref.collectAsState()
 
-        val appThemePref = uiPreferences.appTheme()
+        val appThemePref = uiPreferences.appTheme
 
         val currentColor by remember {
             mutableIntStateOf(customColor)
