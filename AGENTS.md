@@ -74,7 +74,7 @@ Every Komikku addition or modification to existing code **must** be wrapped:
 
 - **Do not** skip `spotlessCheck`. If it fails, run `spotlessApply` and re-run `spotlessCheck`.
 - Use `compileDebugKotlin` instead of `assembleDebug` only if the user asked for a quick compile check — Spotless still applies.
-- Spotless + ktlint config: `buildSrc/src/main/kotlin/mihon.code.lint.gradle.kts` (trim trailing whitespace, end with newline; non-base i18n locales and `**/build/**` excluded).
+- Spotless + ktlint config: `gradle/build-logic/src/main/kotlin/PluginSpotless.kt`, applied by each module's `alias(mihonx.plugins.spotless)` (trim trailing whitespace, end with newline; translations included, so a locale file Weblate writes without a final newline fails `spotlessCheck` until one is added). The build logic's own files follow `gradle/build-logic/build.gradle.kts`.
 
 ---
 
@@ -89,7 +89,7 @@ Every Komikku addition or modification to existing code **must** be wrapped:
 - **Concurrency:** Kotlin coroutines + Flow for new code; RxJava 1 remains in `source-api` for extension compatibility
 - **Toolchain:** JDK 21 to build (matches `.github/.java-version`), bytecode targets Java 17, Gradle 9.3+, compileSdk 36
 
-Version catalogs in `gradle/`: `libs.versions.toml` (accessor `libs`) and `sy.versions.toml` (accessor `sylibs`).
+Version catalogs in `gradle/`: `libs.versions.toml` (accessor `libs`), `sy.versions.toml` (accessor `sylibs`) and `mihon.versions.toml` (accessor `mihonx`: SDK, NDK and Java versions and the convention plugins).
 
 ---
 
@@ -110,7 +110,7 @@ Version catalogs in `gradle/`: `libs.versions.toml` (accessor `libs`) and `sy.ve
 | `flagkit/` | Country-flag drawables |
 | `telemetry/` | Firebase/Crashlytics (noop unless `-Pinclude-telemetry`) |
 | `macrobenchmark/` | Macrobenchmark tests (CI-only) |
-| `buildSrc/` | Convention plugins and build logic |
+| `gradle/build-logic/` | Convention plugins (`mihonx.plugins.*`, declared in `gradle/mihon.versions.toml`) and build logic, an included build |
 
 Dependency flow: `app` → `domain` → `source-api`; `data` implements `domain` repos.
 
@@ -168,7 +168,7 @@ Reference: `domain/src/main/java/tachiyomi/domain/category/interactor/HideCatego
 
 Build types (`applicationIdSuffix`): `debug` (`.dev`), `release`, `releaseTest` (`.rt`), `foss` (`.foss`), `preview` (`.beta`, CI default), `benchmark` (`.benchmark`).
 
-Gradle `-P` flags (`buildSrc/src/main/kotlin/mihon/buildlogic/BuildConfig.kt`):
+Gradle `-P` flags (`gradle/build-logic/src/main/kotlin/mihon/gradle/BuildConfig.kt`):
 
 | Flag | Effect |
 |------|--------|
@@ -214,7 +214,7 @@ Gradle `-P` flags (`buildSrc/src/main/kotlin/mihon/buildlogic/BuildConfig.kt`):
 - `MainActivity.kt` – Voyager navigation host
 - `app/src/main/java/eu/kanade/tachiyomi/di/AppModule.kt` – core DI
 - `app/src/main/java/eu/kanade/domain/DomainModule.kt` – domain interactors
-- `buildSrc/src/main/kotlin/mihon/buildlogic/BuildConfig.kt`, `AndroidConfig.kt` – flags, SDK versions
+- `gradle/build-logic/src/main/kotlin/mihon/gradle/BuildConfig.kt` – flags; `gradle/mihon.versions.toml` – SDK, NDK and Java versions
 - `app/build.gradle.kts`, `settings.gradle.kts`
 - `CONTRIBUTING.md` – prerequisites and contribution process
 
