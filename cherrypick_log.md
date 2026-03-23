@@ -11,8 +11,8 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 
 | Upstream | O | ? | X | empty | other | total |
 |---|--:|--:|--:|--:|--:|--:|
-| mihon | 989 | 0 | 325 | 430 | 0 | 1744 |
-| tachiyomiSY | 987 | 2 | 141 | 446 | 0 | 1576 |
+| mihon | 990 | 0 | 325 | 429 | 0 | 1744 |
+| tachiyomiSY | 988 | 2 | 141 | 445 | 0 | 1576 |
 
 ## Commits
 
@@ -1034,8 +1034,8 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 |   | [4552221020](https://github.com/jobobby04/TachiyomiSY/commit/4552221020f562d36ff1254dae5bc01d7cb71cca) | ↳ tachiyomiSY | 2026-04-06 | Fix wrong exception being caught after 8c480c6355 migration | AntsyLich | pick of mihon `cb0e329716` [title+author] |  |
 |   | [cb0e329716](https://github.com/mihonapp/mihon/commit/cb0e3297160aab7a2d1486aeeecdd92394eb220e) | mihon | 2026-03-23 | Fix wrong exception being caught after 8c480c6355 migration | AntsyLich |  |  |
 |   | [eb5b762515](https://github.com/mihonapp/mihon/commit/eb5b76251576559fca25e30f96ac87bdb3e9d6ad) | mihon | 2026-03-25 | Revert "Update android.gradle to v9 (major) (#3105)" | AntsyLich |  |  |
-|   | [9e525515ea](https://github.com/jobobby04/TachiyomiSY/commit/9e525515ea75c48a2efd7551db2d26ef44683c34) | ↳ tachiyomiSY | 2026-04-06 | Address Gradle warning about `Task.project` (#3118) | MajorTanya | pick of mihon `8b9d0a89c8` [pr+title] |  |
-|   | [8b9d0a89c8](https://github.com/mihonapp/mihon/commit/8b9d0a89c88b427e2d6569db914d123e8063fba4) | mihon | 2026-03-23 | Address Gradle warning about `Task.project` (#3118) | MajorTanya |  |  |
+| O | [9e525515ea](https://github.com/jobobby04/TachiyomiSY/commit/9e525515ea75c48a2efd7551db2d26ef44683c34) | ↳ tachiyomiSY | 2026-04-06 | Address Gradle warning about `Task.project` (#3118) | MajorTanya | pick of mihon `8b9d0a89c8` [pr+title] |  |
+| O | [8b9d0a89c8](https://github.com/mihonapp/mihon/commit/8b9d0a89c88b427e2d6569db914d123e8063fba4) | mihon | 2026-03-23 | Address Gradle warning about `Task.project` (#3118) | MajorTanya |  |  |
 |   | [24b66b7030](https://github.com/jobobby04/TachiyomiSY/commit/24b66b70305e9226cdedd2bdf49704fce69ced76) | ↳ tachiyomiSY | 2026-04-06 | Address CancellableContinuation.resume deprecation (#3115) | MajorTanya | pick of mihon `bc32308327` [pr+title] |  |
 |   | [bc32308327](https://github.com/mihonapp/mihon/commit/bc3230832704116b7eb0e5c3ad3edf4656d998fd) | mihon | 2026-03-21 | Address CancellableContinuation.resume deprecation (#3115) | MajorTanya |  |  |
 | O | [a7d93ae751](https://github.com/jobobby04/TachiyomiSY/commit/a7d93ae7517b82eb7d2d85c1a384eeb76b684182) | ↳ tachiyomiSY | 2026-04-06 | Cleanup and rework build logic (#3113) | AntsyLich | pick of mihon `4af8f1eab0` [pr+title]; differs from mihon `4af8f1eab0`: 59 changed lines only here, 10 only in mihon | Picked with mihon 4af8f1eab0 2026-12-03: carries SY's i18n-sy, source-api and source-local adaptations and the sylibs catalog and versions plugin in the root build files; SY's app build setup, minSdk 23 and res/xml shortcuts path don't apply (Komikku follows mihon there) |

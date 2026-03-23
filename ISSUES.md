@@ -63,7 +63,7 @@ Severity: **race** = only under a thread-timing window, **minor** = small user i
 
 - **Severity:** minor (local builds only; CI builds from a fresh checkout)
 - **Where:** `GenerateLocalesConfigTask` in `gradle/build-logic/src/main/kotlin/mihon/gradle/tasks/GenerateLocalesConfigTask.kt` and its registration in `i18n/build.gradle.kts`, from mihon `4af8f1eab0` (Cleanup and rework build logic), picked as `593094c5c7`.
-- **What happens:** the task declares an output directory but no inputs, so once `xml/locales_config.xml` exists Gradle treats it as up to date. A locale added or emptied in `i18n/src/commonMain/moko-resources` doesn't reach the app's `localeConfig` until a clean build. The old `buildSrc` task rewrote the file on every configuration, so this is new. Its action also calls `Task.project`, which Gradle 10 and the configuration cache forbid.
+- **What happens:** the task declares an output directory but no inputs, so once `xml/locales_config.xml` exists Gradle treats it as up to date. A locale added or emptied in `i18n/src/commonMain/moko-resources` doesn't reach the app's `localeConfig` until a clean build. The old `buildSrc` task rewrote the file on every configuration, so this is new.
 - **How to hit it:** build once, pull a Weblate update that adds a locale folder to `i18n`, and run `./gradlew assembleDebug` without `clean`: `generateDebugLocalesConfig` is UP-TO-DATE and the system language picker misses the new locale.
-- **Fix:** pick mihon `8b9d0a89c8` (Address Gradle warning about `Task.project`), then `2b9cb4ca5a` (Refactor GenerateLocalesConfigTask to run when string files updates), which declares the locale files as `@InputFiles`.
-- **Upstream:** fixed in mihon `2b9cb4ca5a` (SY copy `1346419969`), after `8b9d0a89c8` (SY copy `9e525515ea`).
+- **Fix:** pick mihon `2b9cb4ca5a` (Refactor GenerateLocalesConfigTask to run when string files updates), which declares the locale files as `@InputFiles`.
+- **Upstream:** fixed in mihon `2b9cb4ca5a` (SY copy `1346419969`). The task's use of `Task.project`, which Gradle 10 forbids, is already gone with mihon `8b9d0a89c8` (Address Gradle warning about `Task.project`).
