@@ -11,8 +11,8 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 
 | Upstream | O | ? | X | empty | other | total |
 |---|--:|--:|--:|--:|--:|--:|
-| mihon | 991 | 0 | 325 | 428 | 0 | 1744 |
-| tachiyomiSY | 989 | 2 | 141 | 444 | 0 | 1576 |
+| mihon | 992 | 0 | 325 | 427 | 0 | 1744 |
+| tachiyomiSY | 990 | 2 | 141 | 443 | 0 | 1576 |
 
 ## Commits
 
@@ -1014,8 +1014,8 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 | O | [eec1236b8b](https://github.com/jobobby04/TachiyomiSY/commit/eec1236b8b5904b46d79bb716e29f073c6fe9b34) | tachiyomiSY | 2026-04-03 | fix(delegate): migrate NH to the v2 api (#1581) | MediocreLegion | master `80ea323281` [hash of tachiyomiSY, pr+title jobobby04/tachiyomisy#1581, title+author] |  |
 | O | [ee1e783126](https://github.com/jobobby04/TachiyomiSY/commit/ee1e78312673cc97ffe7687bc0176ab02ebb9238) | tachiyomiSY | 2026-04-03 | Translations update from Hosted Weblate (#1577) | Weblate (bot) | master `ddf76d0ede` [hash of tachiyomiSY, pr+title jobobby04/tachiyomisy#1577] |  |
 |   | [ba75395648](https://github.com/jobobby04/TachiyomiSY/commit/ba75395648bab7fdc6c98a25b4e646455f398462) | tachiyomiSY | 2026-04-03 | refactor: improve sync merging categories (#1559) | KaiserBh |  | Plan 2026-12-02: not picked yet. Needs a new migration (SY 39.sqm becomes Komikku's next number; open PR #1965 already takes 49.sqm), BackupCategory ProtoNumber 601-603 (free here), and conflicts with Komikku's own sync fixes 578a861506 and 97e5b471c6. Later SY sync fixes such as c97ffb6025 build on it; pick it as its own sync PR.; Early pick 2026-12-03: 87665736a9 (Replace preference getter functions with properties) is already here and this commit adds lines in SyncService.kt (mergeCategoriesLists) that call syncPreferences.lastSyncTimestamp(), now a property. Write lastSyncTimestamp.get() when picking it (cherry-pick skill step 3). |
-|   | [1682962703](https://github.com/jobobby04/TachiyomiSY/commit/1682962703ac0580a1bb33995ffaa5674099a6c9) | ↳ tachiyomiSY | 2026-04-06 | Add `gradle.properties` to `build-logic` synced with root `gradle.properties` (#3159) | ArthurKun | pick of mihon `25d4bf5e2f` [pr+title] |  |
-|   | [25d4bf5e2f](https://github.com/mihonapp/mihon/commit/25d4bf5e2ffdcb84f6469f5e0a81108777a98e85) | mihon | 2026-03-31 | Add `gradle.properties` to `build-logic` synced with root `gradle.properties` (#3159) | ArthurKun |  |  |
+| O | [1682962703](https://github.com/jobobby04/TachiyomiSY/commit/1682962703ac0580a1bb33995ffaa5674099a6c9) | ↳ tachiyomiSY | 2026-04-06 | Add `gradle.properties` to `build-logic` synced with root `gradle.properties` (#3159) | ArthurKun | pick of mihon `25d4bf5e2f` [pr+title] |  |
+| O | [25d4bf5e2f](https://github.com/mihonapp/mihon/commit/25d4bf5e2ffdcb84f6469f5e0a81108777a98e85) | mihon | 2026-03-31 | Add `gradle.properties` to `build-logic` synced with root `gradle.properties` (#3159) | ArthurKun |  |  |
 |   | [d75db63258](https://github.com/mihonapp/mihon/commit/d75db6325852797bb5149c8a7b1891eedb059593) | mihon | 2026-03-30 | Run tests before compiling APK in CI (#3174) | MajorTanya |  |  |
 | O | [52fc38e965](https://github.com/mihonapp/mihon/commit/52fc38e965d74fb2386369d150150d3b7ff383dc) | mihon | 2026-03-31 | Run SQLDelight database migration verification task in CI (#3170) | MajorTanya | master `00b9be1ff7` [hash of mihon, pr+title mihonapp/mihon#3170, title+author] |  |
 |   | [09ee38bb7a](https://github.com/mihonapp/mihon/commit/09ee38bb7ae239c0eb56b1a0b4b42aebbba07d01) | mihon | 2026-03-26 | Don't prompt users to enable Google Play services if disabled or unavailable (#3152) | Leodyver Semilla |  |  |
