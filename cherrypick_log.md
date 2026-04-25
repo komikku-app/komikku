@@ -11,8 +11,8 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 
 | Upstream | O | ? | X | empty | other | total |
 |---|--:|--:|--:|--:|--:|--:|
-| mihon | 808 | 15 | 133 | 344 | 0 | 1300 |
-| tachiyomiSY | 853 | 15 | 142 | 430 | 0 | 1440 |
+| mihon | 809 | 15 | 133 | 343 | 0 | 1300 |
+| tachiyomiSY | 854 | 15 | 142 | 429 | 0 | 1440 |
 
 ## Commits
 
@@ -1009,8 +1009,8 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 |   | [dd27923dc1](https://github.com/jobobby04/TachiyomiSY/commit/dd27923dc1a8bc7800c50d9d28b65e9921262c43) | tachiyomiSY | 2026-06-05 | Migrate chapters read history | BrutuZ |  |  |
 |   | [2c751fa723](https://github.com/jobobby04/TachiyomiSY/commit/2c751fa723c1fbe84709cbb5fa96f1b0e39d6aee) | ↳ tachiyomiSY | 2026-06-05 | Reapply "Update android.gradle to v9 (major) (#3105)" (#3148) | AntsyLich | pick of mihon `a2f3ec94aa` [pr+title] |  |
 |   | [a2f3ec94aa](https://github.com/mihonapp/mihon/commit/a2f3ec94aa2a079cbcbcf54aaaa5f1d1f1a8a4e4) | mihon | 2026-04-25 | Reapply "Update android.gradle to v9 (major) (#3105)" (#3148) | AntsyLich |  |  |
-|   | [f6cd7464e2](https://github.com/jobobby04/TachiyomiSY/commit/f6cd7464e261c21e63d774840cd42b1830d7da23) | ↳ tachiyomiSY | 2026-06-05 | Update dependency image-decoder to e03b81e18a (#3262) | AntsyLich | pick of mihon `38ccd7d5fc` [pr+title] |  |
-|   | [38ccd7d5fc](https://github.com/mihonapp/mihon/commit/38ccd7d5fc07cb7ddc353835ec57e88f43488301) | mihon | 2026-04-25 | Update dependency image-decoder to e03b81e18a (#3262) | AntsyLich |  |  |
+| O | [f6cd7464e2](https://github.com/jobobby04/TachiyomiSY/commit/f6cd7464e261c21e63d774840cd42b1830d7da23) | ↳ tachiyomiSY | 2026-06-05 | Update dependency image-decoder to e03b81e18a (#3262) | AntsyLich | pick of mihon `38ccd7d5fc` [pr+title] |  |
+| O | [38ccd7d5fc](https://github.com/mihonapp/mihon/commit/38ccd7d5fc07cb7ddc353835ec57e88f43488301) | mihon | 2026-04-25 | Update dependency image-decoder to e03b81e18a (#3262) | AntsyLich |  |  |
 | X | [7a917968e3](https://github.com/mihonapp/mihon/commit/7a917968e3bf71c4a665e6655a550877d81ead1d) | mihon | 2026-04-11 | Release v0.19.9 | AntsyLich |  | AI checked 2026-10-03: omitted - version bump only (issue templates, CHANGELOG.md, app/build.gradle.kts) |
 | X | [5f548243e1](https://github.com/mihonapp/mihon/commit/5f548243e155a4c222d1d719f6661692fd215e89) | mihon | 2026-04-11 | Revert "Remove usage of deprecated `LocalBroadcastManager` (#3215)" | AntsyLich |  | Cancels out (script): reverts `b201ed163e` [was: empty]; AI checked 2026-11-02: cancels out with b201ed163e; master has neither (Installer.kt still uses LocalBroadcastManager, as before the pair) - maintainer decides; Maintainer 2026-12-01: won't pick, change and its revert cancel out |
 | X | [34d22e9495](https://github.com/mihonapp/mihon/commit/34d22e94958a6116bae207e0671977a77ce079b4) | mihon | 2026-04-11 | Revert "Update dependency com.google.android.material:material to v1.13.0 (#3104)" | AntsyLich |  | AI checked 2026-12-06: revert of material 1.13.0 to 1.12.0; master already has material 1.14.0, so the revert doesn't apply here |

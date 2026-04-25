@@ -87,7 +87,7 @@ Every Komikku addition or modification to existing code **must** be wrapped:
 - **Serialization:** Kotlinx Serialization (JSON/Protobuf)
 - **JS engine:** QuickJS (used by sources)
 - **Concurrency:** Kotlin coroutines + Flow for new code; RxJava 1 remains in `source-api` for extension compatibility
-- **Toolchain:** JDK 21 to build (matches `.github/.java-version`), bytecode targets Java 17, Gradle 9.3+, compileSdk 36
+- **Toolchain:** JDK 21 to build (matches `.github/.java-version`), bytecode targets Java 17, Gradle 9.3+, compileSdk 37
 
 Version catalogs in `gradle/`: `libs.versions.toml` (accessor `libs`), `sy.versions.toml` (accessor `sylibs`) and `mihon.versions.toml` (accessor `mihonx`: SDK, NDK and Java versions and the convention plugins).
 
