@@ -11,8 +11,8 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 
 | Upstream | O | ? | X | empty | other | total |
 |---|--:|--:|--:|--:|--:|--:|
-| mihon | 811 | 15 | 133 | 341 | 0 | 1300 |
-| tachiyomiSY | 856 | 15 | 142 | 427 | 0 | 1440 |
+| mihon | 812 | 15 | 133 | 340 | 0 | 1300 |
+| tachiyomiSY | 857 | 15 | 142 | 426 | 0 | 1440 |
 
 ## Commits
 
@@ -1007,8 +1007,8 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 |   | [2b18cd23d5](https://github.com/jobobby04/TachiyomiSY/commit/2b18cd23d5dc2709555bf9172c1461e5e2b085ee) | ↳ tachiyomiSY | 2026-06-22 | Update sqldelight-androidx-driver and remove transaction management (#3270) | AntsyLich | pick of mihon `8e0c911f93` [pr+title] | Note 2026-11-24: removes the unused BackupCategory import in SyncManager.kt that the pick of e6372b3751 brought in (SY-only part of this copy). |
 |   | [8e0c911f93](https://github.com/mihonapp/mihon/commit/8e0c911f93e60db35dcbe2a9103ac6ea0d803e29) | mihon | 2026-04-27 | Update sqldelight-androidx-driver and remove transaction management (#3270) | AntsyLich |  | Early pick 2026-11-25: 553762fae8 (Fix reading history being double counted) is already here and this commit rewrites the lines it changed in MangaRestorer.kt (restoreHistory: group backup history by chapter URL, max read time, summed duration). Keep its change (cherry-pick skill step 3). |
 |   | [dd27923dc1](https://github.com/jobobby04/TachiyomiSY/commit/dd27923dc1a8bc7800c50d9d28b65e9921262c43) | tachiyomiSY | 2026-06-05 | Migrate chapters read history | BrutuZ |  |  |
-|   | [2c751fa723](https://github.com/jobobby04/TachiyomiSY/commit/2c751fa723c1fbe84709cbb5fa96f1b0e39d6aee) | ↳ tachiyomiSY | 2026-06-05 | Reapply "Update android.gradle to v9 (major) (#3105)" (#3148) | AntsyLich | pick of mihon `a2f3ec94aa` [pr+title] |  |
-|   | [a2f3ec94aa](https://github.com/mihonapp/mihon/commit/a2f3ec94aa2a079cbcbcf54aaaa5f1d1f1a8a4e4) | mihon | 2026-04-25 | Reapply "Update android.gradle to v9 (major) (#3105)" (#3148) | AntsyLich |  |  |
+| O | [2c751fa723](https://github.com/jobobby04/TachiyomiSY/commit/2c751fa723c1fbe84709cbb5fa96f1b0e39d6aee) | ↳ tachiyomiSY | 2026-06-05 | Reapply "Update android.gradle to v9 (major) (#3105)" (#3148) | AntsyLich | pick of mihon `a2f3ec94aa` [pr+title] |  |
+| O | [a2f3ec94aa](https://github.com/mihonapp/mihon/commit/a2f3ec94aa2a079cbcbcf54aaaa5f1d1f1a8a4e4) | mihon | 2026-04-25 | Reapply "Update android.gradle to v9 (major) (#3105)" (#3148) | AntsyLich |  |  |
 | O | [f6cd7464e2](https://github.com/jobobby04/TachiyomiSY/commit/f6cd7464e261c21e63d774840cd42b1830d7da23) | ↳ tachiyomiSY | 2026-06-05 | Update dependency image-decoder to e03b81e18a (#3262) | AntsyLich | pick of mihon `38ccd7d5fc` [pr+title] |  |
 | O | [38ccd7d5fc](https://github.com/mihonapp/mihon/commit/38ccd7d5fc07cb7ddc353835ec57e88f43488301) | mihon | 2026-04-25 | Update dependency image-decoder to e03b81e18a (#3262) | AntsyLich |  |  |
 | X | [7a917968e3](https://github.com/mihonapp/mihon/commit/7a917968e3bf71c4a665e6655a550877d81ead1d) | mihon | 2026-04-11 | Release v0.19.9 | AntsyLich |  | AI checked 2026-10-03: omitted - version bump only (issue templates, CHANGELOG.md, app/build.gradle.kts) |
