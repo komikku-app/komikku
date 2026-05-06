@@ -11,8 +11,8 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 
 | Upstream | O | ? | X | empty | other | total |
 |---|--:|--:|--:|--:|--:|--:|
-| mihon | 812 | 15 | 133 | 340 | 0 | 1300 |
-| tachiyomiSY | 857 | 15 | 142 | 426 | 0 | 1440 |
+| mihon | 813 | 15 | 133 | 339 | 0 | 1300 |
+| tachiyomiSY | 858 | 15 | 142 | 425 | 0 | 1440 |
 
 ## Commits
 
@@ -1001,9 +1001,9 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 |   | [4951f0bddd](https://github.com/mihonapp/mihon/commit/4951f0bddd2ea2a535cea92ad34eaf8c57f3fa6f) | mihon | 2026-06-02 | Update markdown to v0.41.0 (#3194) | Mend Renovate | master [versions: other files changed: app/src/main/java/eu/kanade/presentation/manga/components/MarkdownRender.kt] | AI checked 2026-12-04: not found - master has markdown 0.39.2 and none of the MarkdownRender.kt change |
 |   | [ccfc139fe9](https://github.com/jobobby04/TachiyomiSY/commit/ccfc139fe981c483a1b00291821bd86ff63f8a84) | ↳ tachiyomiSY | 2026-06-22 | Fix chapters and categories not being added to database | AntsyLich | pick of mihon `b4a3ec0b32` [title+author] |  |
 |   | [b4a3ec0b32](https://github.com/mihonapp/mihon/commit/b4a3ec0b32c123637b5fe5f394b2a2ca58368c19) | mihon | 2026-05-12 | Fix chapters and categories not being added to database | AntsyLich |  |  |
-|   | [12f5521c52](https://github.com/jobobby04/TachiyomiSY/commit/12f5521c528d7e7a28c44ee369dfbedf64b3d76a) | ↳ tachiyomiSY | 2026-06-22 | Remove redundant KGP classpath in :app | AntsyLich | pick of mihon `9c3519046f` [title+author] |  |
-|   | [9c3519046f](https://github.com/mihonapp/mihon/commit/9c3519046f1c186f3bf46e379b3bf468600d89e3) | mihon | 2026-05-08 | Remove redundant KGP classpath in :app | AntsyLich |  |  |
 | X | [04263c5a52](https://github.com/jobobby04/TachiyomiSY/commit/04263c5a52ff59272371c395d479f530d4a3c76b) | tachiyomiSY | 2026-06-22 | Spotless resources | Jobobby04 |  | won't pick: formatting/lint only (trailing commas, blank lines, EOF newline, import order); Komikku runs its own spotless |
+| O | [12f5521c52](https://github.com/jobobby04/TachiyomiSY/commit/12f5521c528d7e7a28c44ee369dfbedf64b3d76a) | ↳ tachiyomiSY | 2026-06-22 | Remove redundant KGP classpath in :app | AntsyLich | pick of mihon `9c3519046f` [title+author] |  |
+| O | [9c3519046f](https://github.com/mihonapp/mihon/commit/9c3519046f1c186f3bf46e379b3bf468600d89e3) | mihon | 2026-05-08 | Remove redundant KGP classpath in :app | AntsyLich |  |  |
 |   | [2b18cd23d5](https://github.com/jobobby04/TachiyomiSY/commit/2b18cd23d5dc2709555bf9172c1461e5e2b085ee) | ↳ tachiyomiSY | 2026-06-22 | Update sqldelight-androidx-driver and remove transaction management (#3270) | AntsyLich | pick of mihon `8e0c911f93` [pr+title] | Note 2026-11-24: removes the unused BackupCategory import in SyncManager.kt that the pick of e6372b3751 brought in (SY-only part of this copy). |
 |   | [8e0c911f93](https://github.com/mihonapp/mihon/commit/8e0c911f93e60db35dcbe2a9103ac6ea0d803e29) | mihon | 2026-04-27 | Update sqldelight-androidx-driver and remove transaction management (#3270) | AntsyLich |  | Early pick 2026-11-25: 553762fae8 (Fix reading history being double counted) is already here and this commit rewrites the lines it changed in MangaRestorer.kt (restoreHistory: group backup history by chapter URL, max read time, summed duration). Keep its change (cherry-pick skill step 3). |
 |   | [dd27923dc1](https://github.com/jobobby04/TachiyomiSY/commit/dd27923dc1a8bc7800c50d9d28b65e9921262c43) | tachiyomiSY | 2026-06-05 | Migrate chapters read history | BrutuZ |  |  |
