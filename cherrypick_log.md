@@ -11,7 +11,7 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 
 | Upstream | O | ? | X | empty | other | total |
 |---|--:|--:|--:|--:|--:|--:|
-| mihon | 813 | 15 | 133 | 339 | 0 | 1300 |
+| mihon | 814 | 15 | 133 | 338 | 0 | 1300 |
 | tachiyomiSY | 858 | 15 | 142 | 425 | 0 | 1440 |
 
 ## Commits
@@ -926,7 +926,7 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 | O | [5f5a034112](https://github.com/mihonapp/mihon/commit/5f5a03411277bdd60dbac1f8b0ef686c4844b4f7) | mihon | 2026-06-21 | Allow extension stores to have separate extension list file (#3454) | AntsyLich | master `fadbcd8f55` [hash of mihon, pr+title mihonapp/mihon#3454, title+author] |  |
 | O | [e6cae9702a](https://github.com/jobobby04/TachiyomiSY/commit/e6cae9702a3b0e7cc8e07e415efcc68b4478626a) | ↳ tachiyomiSY | 2026-06-28 | Simplify extension store decoding and add gzip compression support (#3453) | AntsyLich | pick of mihon `eb5f57a48c` [pr+title]; master `ad505a0ece` [hash of mihon, pr+title mihonapp/mihon#3453, title+author] |  |
 | O | [eb5f57a48c](https://github.com/mihonapp/mihon/commit/eb5f57a48c9e2f97e1d61ae9224678836beb4dc7) | mihon | 2026-06-21 | Simplify extension store decoding and add gzip compression support (#3453) | AntsyLich | master `ad505a0ece` [hash of mihon, pr+title mihonapp/mihon#3453, title+author] |  |
-|   | [903add50c9](https://github.com/mihonapp/mihon/commit/903add50c97dc9697b930f2cc57b75eb28ff9f99) | mihon | 2026-06-21 | Address gradle 9.6 deprecations (#3452) | AntsyLich |  |  |
+| O | [903add50c9](https://github.com/mihonapp/mihon/commit/903add50c97dc9697b930f2cc57b75eb28ff9f99) | mihon | 2026-06-21 | Address gradle 9.6 deprecations (#3452) | AntsyLich |  |  |
 | X | [80541831bb](https://github.com/mihonapp/mihon/commit/80541831bb02f893f4ff56670a738b25452ea17d) | mihon | 2026-06-18 | Revert "Use app scoped CoroutineScope (#3403)" | AntsyLich |  | Cancels out (script): reverts `509eee5dfb` [was: empty]; AI checked 2026-11-02: cancels out with 509eee5dfb; master has neither (no app-scoped CoroutineScope in AppModule, GlobalScope launchIO/launchNow still in CoroutinesExtensions.kt) - maintainer decides; Maintainer 2026-12-01: won't pick, change and its revert cancel out |
 |   | [ee6a9876ec](https://github.com/mihonapp/mihon/commit/ee6a9876ec2260be4b4c04831dc24f3b53f819ea) | mihon | 2026-06-18 | Fix uploaded apk reference in build workflow (#3435) | AntsyLich |  |  |
 |   | [6555bbb3af](https://github.com/jobobby04/TachiyomiSY/commit/6555bbb3af80b6c0fc896ae9317ed80c9093d1c7) | ↳ tachiyomiSY | 2026-06-28 | Update androidx.lifecycle to v2.11.0 (#3433) | Mend Renovate | pick of mihon `df37d81dfb` [pr+title]; master [versions: aliases, bundles or tables changed in gradle/libs.versions.toml] | AI checked 2026-12-04: not found - master has androidx.lifecycle 2.10.0 and still lifecycle-runtime-ktx |
