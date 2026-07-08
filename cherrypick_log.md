@@ -11,8 +11,8 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 
 | Upstream | O | ? | X | empty | other | total |
 |---|--:|--:|--:|--:|--:|--:|
-| mihon | 809 | 15 | 133 | 343 | 0 | 1300 |
-| tachiyomiSY | 854 | 15 | 142 | 429 | 0 | 1440 |
+| mihon | 810 | 15 | 133 | 342 | 0 | 1300 |
+| tachiyomiSY | 855 | 15 | 142 | 428 | 0 | 1440 |
 
 ## Commits
 
@@ -838,8 +838,8 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 |   | [44780e74b5](https://github.com/mihonapp/mihon/commit/44780e74b5579dbb23a648f7e1b5c6cda6454d9f) | mihon | 2026-07-09 | Add vertical chapter navigator for paged reader with height adjustment option (#3531) | AntsyLich |  |  |
 |   | [96ae3a830f](https://github.com/jobobby04/TachiyomiSY/commit/96ae3a830f55783a9b243cc281c2a5d8fad388df) | ↳ tachiyomiSY | 2026-07-09 | Fix Hikka search failing due to unclosed response & show toast on remote-removed titles (#3548) | MajorTanya | pick of mihon `ab58a9952e` [pr+title] |  |
 |   | [ab58a9952e](https://github.com/mihonapp/mihon/commit/ab58a9952e55485d81193f13ffc262725d8cae32) | mihon | 2026-07-08 | Fix Hikka search failing due to unclosed response & show toast on remote-removed titles (#3548) | MajorTanya |  |  |
-|   | [9112cef9c5](https://github.com/jobobby04/TachiyomiSY/commit/9112cef9c590b2e79002a32082993c579b95b7ba) | ↳ tachiyomiSY | 2026-07-09 | Update aboutLibraries to v15 (#3553) | AntsyLich | pick of mihon `0ff654205f` [pr+title] |  |
-|   | [0ff654205f](https://github.com/mihonapp/mihon/commit/0ff654205f0773933b3c220750bf43da3d522696) | mihon | 2026-07-08 | Update aboutLibraries to v15 (#3553) | AntsyLich |  |  |
+| O | [9112cef9c5](https://github.com/jobobby04/TachiyomiSY/commit/9112cef9c590b2e79002a32082993c579b95b7ba) | ↳ tachiyomiSY | 2026-07-09 | Update aboutLibraries to v15 (#3553) | AntsyLich | pick of mihon `0ff654205f` [pr+title] |  |
+| O | [0ff654205f](https://github.com/mihonapp/mihon/commit/0ff654205f0773933b3c220750bf43da3d522696) | mihon | 2026-07-08 | Update aboutLibraries to v15 (#3553) | AntsyLich |  |  |
 |   | [ef3f3cf2fe](https://github.com/jobobby04/TachiyomiSY/commit/ef3f3cf2fef2d7189c6369d914d6045f9e83dd42) | ↳ tachiyomiSY | 2026-07-09 | Fix reader navigator slider steps not updating after changing chapter (#3549) | AntsyLich | pick of mihon `a313c747f3` [pr+title] |  |
 |   | [a313c747f3](https://github.com/mihonapp/mihon/commit/a313c747f3f02aa4118698f5b5a0d3c177be6308) | mihon | 2026-07-08 | Fix reader navigator slider steps not updating after changing chapter (#3549) | AntsyLich |  |  |
 | O | [781334e0cd](https://github.com/jobobby04/TachiyomiSY/commit/781334e0cd31aa198b4156ca0db0bd19d290e75d) | ↳ tachiyomiSY | 2026-07-09 | Fix app not reading `tachiyomix.extensionLib` extension metadata (#3545) | AntsyLich | pick of mihon `66b390c62a` [pr+title]; master `5b0f7d67e3` [hash of mihon, pr+title mihonapp/mihon#3545, title+author] |  |
@@ -986,7 +986,7 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 |   | [0804fa27a1](https://github.com/jobobby04/TachiyomiSY/commit/0804fa27a11e8dacbd0251c5a5df580d186bff94) | ↳ tachiyomiSY | 2026-06-22 | Add paddings to vertical chapter navigator | AntsyLich | pick of mihon `95bc599ac0` [title+author] |  |
 |   | [95bc599ac0](https://github.com/mihonapp/mihon/commit/95bc599ac0b3581743fc62aba64d40a55913daaa) | mihon | 2026-06-04 | Add paddings to vertical chapter navigator | AntsyLich |  |  |
 |   | [bb7f18c4cc](https://github.com/jobobby04/TachiyomiSY/commit/bb7f18c4cc6e2a072d8f25b576984df4233e0a9a) | ↳ tachiyomiSY | 2026-06-22 | Drop kotlinx-collections-immutable usage (#3380) | AntsyLich | pick of mihon `cd27b10750` [pr+title] |  |
-|   | [cd27b10750](https://github.com/mihonapp/mihon/commit/cd27b1075093736d242a9cf6f226380b7faf58b4) | mihon | 2026-06-03 | Drop kotlinx-collections-immutable usage (#3380) | AntsyLich |  | Early pick 2026-11-25: 55be95dd5d (Improve WebView spoofing) is already here and this commit rewrites the lines it changed in WebViewScreenContent.kt (imports). Keep its change (cherry-pick skill step 3).; Early pick 2026-12-02: f5b9183c03 (Use upstream's labels for the WebView overflow item and rotation button) is already here and this commit rewrites the lines it changed in BrowseSourceToolbar.kt (the WebView overflow action). Keep its change (cherry-pick skill step 3). |
+|   | [cd27b10750](https://github.com/mihonapp/mihon/commit/cd27b1075093736d242a9cf6f226380b7faf58b4) | mihon | 2026-06-03 | Drop kotlinx-collections-immutable usage (#3380) | AntsyLich |  | Early pick 2026-11-25: 55be95dd5d (Improve WebView spoofing) is already here and this commit rewrites the lines it changed in WebViewScreenContent.kt (imports). Keep its change (cherry-pick skill step 3).; Early pick 2026-12-02: f5b9183c03 (Use upstream's labels for the WebView overflow item and rotation button) is already here and this commit rewrites the lines it changed in BrowseSourceToolbar.kt (the WebView overflow action). Keep its change (cherry-pick skill step 3).; Early pick 2026-12-08: 0ff654205f (Update aboutLibraries to v15) is already here and deletes OpenSourceLibraryLicenseScreen.kt, which this commit changes. Keep the deletion (cherry-pick skill step 3). |
 |   | [b0bc35842a](https://github.com/jobobby04/TachiyomiSY/commit/b0bc35842ae81433660b3c4084ff15d24f2e60ee) | ↳ tachiyomiSY | 2026-06-22 | Add vertical chapter navigator for long strip mode (#3377) | AntsyLich | pick of mihon `a330258f6a` [pr+title] |  |
 |   | [a330258f6a](https://github.com/mihonapp/mihon/commit/a330258f6a26a57ceca9a318270b5db3b4653e24) | mihon | 2026-06-03 | Add vertical chapter navigator for long strip mode (#3377) | AntsyLich |  |  |
 |   | [2a88744e06](https://github.com/jobobby04/TachiyomiSY/commit/2a88744e06087edea3e626c057f1ddba9f921ce2) | ↳ tachiyomiSY | 2026-06-22 | Remove redundant compiler argument for context parameter | AntsyLich | pick of mihon `d28c605a89` [title+author] |  |
