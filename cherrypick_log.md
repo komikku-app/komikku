@@ -11,8 +11,8 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 
 | Upstream | O | ? | X | empty | other | total |
 |---|--:|--:|--:|--:|--:|--:|
-| mihon | 814 | 15 | 133 | 338 | 0 | 1300 |
-| tachiyomiSY | 858 | 15 | 142 | 425 | 0 | 1440 |
+| mihon | 815 | 15 | 133 | 337 | 0 | 1300 |
+| tachiyomiSY | 859 | 15 | 142 | 424 | 0 | 1440 |
 
 ## Commits
 
@@ -519,7 +519,7 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 |   | [c21aba0fd3](https://github.com/jobobby04/TachiyomiSY/commit/c21aba0fd3cb7db19f06f34d14e3d5edfa20c13d) | ↳ tachiyomiSY | 2026-10-21 | Enable Gradle isolated projects | AntsyLich | pick of mihon `427e105840` [marker] |  |
 |   | [427e105840](https://github.com/mihonapp/mihon/commit/427e105840262e1aa381108bfca1dc1bf9bba493) | mihon | 2026-09-20 | Enable Gradle isolated projects | AntsyLich |  |  |
 |   | [ec2414c1dc](https://github.com/jobobby04/TachiyomiSY/commit/ec2414c1dc45834d534fd97170771cb8818347bf) | ↳ tachiyomiSY | 2026-10-21 | Enable Gradle configuration cache | AntsyLich | pick of mihon `12fbb13df5` [marker] |  |
-|   | [12fbb13df5](https://github.com/mihonapp/mihon/commit/12fbb13df5da7031575f60e151905da4a512bbd8) | mihon | 2026-09-20 | Enable Gradle configuration cache | AntsyLich |  | Plan 2026-12-04: pick after updating Gradle (mihon was on 9.7.1; here 9.3.1): BuildInfo.kt uses kotlin.time.Instant/Clock, which need @OptIn(ExperimentalTime) on Gradle 9.3's embedded Kotlin. Adapt isUnstableBuild to Komikku's preview build type (no nightly), keep benchmark's versionName as &lt;version>-&lt;count>-benchmark, drop the gone workflows and the signing block from unpicked 6552ffe315. |
+|   | [12fbb13df5](https://github.com/mihonapp/mihon/commit/12fbb13df5da7031575f60e151905da4a512bbd8) | mihon | 2026-09-20 | Enable Gradle configuration cache | AntsyLich |  |  |
 |   | [470ea47623](https://github.com/jobobby04/TachiyomiSY/commit/470ea476234dc8b826a060929908abd4b3b84a9f) | ↳ tachiyomiSY | 2026-10-21 | Bump compileSdk to 37.2 | AntsyLich | pick of mihon `c69b14c975` [marker] |  |
 |   | [c69b14c975](https://github.com/mihonapp/mihon/commit/c69b14c975f6353fe576f5d8109e8df6579c8f25) | mihon | 2026-09-20 | Bump compileSdk to 37.2 | AntsyLich |  |  |
 | O | [3e418b4411](https://github.com/jobobby04/TachiyomiSY/commit/3e418b441161722d86bbeab3a61e2d8188566f98) | ↳ tachiyomiSY | 2026-10-21 | Enable Gradle Tooling parallelism explicitly | AntsyLich | pick of mihon `debab6c261` [marker]; master `09dbcbb457` [hash of mihon, title+author] |  |
@@ -790,13 +790,13 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 | O | [1e7c343a18](https://github.com/jobobby04/TachiyomiSY/commit/1e7c343a18c8b0e30c619bbf36a681fac9c411b1) | tachiyomiSY | 2026-10-11 | Move to updated FlexibleAdapter | Jobobby04 |  | AI checked 2026-12-06: libs.versions.toml has flexibleAdapter = "5.1.0" with module eu.davidea:flexible-adapter |
 |   | [de4aa49036](https://github.com/jobobby04/TachiyomiSY/commit/de4aa49036fff722a0acefa4448e6bcafa7d376a) | ↳ tachiyomiSY | 2026-10-11 | Migrate to AndroidX ViewModel from Voyager ScreenModel (#3594) | AntsyLich | pick of mihon `c3b99aea07` [pr+title] |  |
 |   | [c3b99aea07](https://github.com/mihonapp/mihon/commit/c3b99aea0723bc9b34a4c71afb2b12d654c09ef7) | mihon | 2026-07-15 | Migrate to AndroidX ViewModel from Voyager ScreenModel (#3594) | AntsyLich |  | Early pick 2026-11-25: 55be95dd5d (Improve WebView spoofing) is already here and this commit rewrites the lines it changed in WebViewScreen.kt (defaultUserAgentProvider argument, here from WebViewScreenModel). Keep its change (cherry-pick skill step 3). |
-|   | [5e262b1e1c](https://github.com/jobobby04/TachiyomiSY/commit/5e262b1e1c22453857c452111de5933ee80525d4) | ↳ tachiyomiSY | 2026-10-11 | Update android.gradle to v9.3.0 (#3593) | Mend Renovate | pick of mihon `ef1c529672` [pr+title]; master [versions: other files changed: source-api/build.gradle.kts] | AI checked 2026-12-04: not found - master has AGP 8.13.2; part of the paused AGP 9 chain |
-|   | [ef1c529672](https://github.com/mihonapp/mihon/commit/ef1c5296724a88c9d5abeee04232c0c75c029951) | mihon | 2026-07-14 | Update android.gradle to v9.3.0 (#3593) | Mend Renovate | master [versions: other files changed: source-api/build.gradle.kts] | AI checked 2026-12-04: not found - master has AGP 8.13.2; part of the paused AGP 9 chain |
 |   | [148496e754](https://github.com/jobobby04/TachiyomiSY/commit/148496e754d1f59a66cb5f335f58c4d0d73c2ad0) | tachiyomiSY | 2026-10-11 | fix: wraps sync_etag as appStateKey (#1641) | Cologler |  |  |
 | O | [cd52aad087](https://github.com/jobobby04/TachiyomiSY/commit/cd52aad08782f12872854f18ccac447f603b0d4c) | tachiyomiSY | 2026-10-10 | Update dependency net.zetetic:sqlcipher-android to v4.19.1 (#1613) + Swap to Room3 Encrypted Driver | renovate[bot] |  | AI checked 2026-12-04: present in master - sqlcipher-android 4.19.1 in sy.versions.toml; AppModule.kt uses AndroidxSqliteDriver with SQLCipherDriver |
 |   | [380496a5be](https://github.com/jobobby04/TachiyomiSY/commit/380496a5becb5be0d83a4bc86112e1ff266a6448) | tachiyomiSY | 2026-10-10 | feat(sync): support SyncYomi protocol v2 with v1 fallback. (#1648) | KaiserBh |  |  |
 |   | [8e3a32f983](https://github.com/jobobby04/TachiyomiSY/commit/8e3a32f983277e50d5b39818d1385f3b4a345423) | tachiyomiSY | 2026-10-10 | fix(db): defer query notifications until RETURNING inserts commit (#1650) | KaiserBh |  |  |
 |   | [14648c7cf0](https://github.com/jobobby04/TachiyomiSY/commit/14648c7cf0aa84e5a35d48de9dbf1386df6cca42) | tachiyomiSY | 2026-07-21 | fix: use async SQLDelight API in MoveSortingModeSettingsMigration (#1629) | Amqx |  |  |
+| O | [5e262b1e1c](https://github.com/jobobby04/TachiyomiSY/commit/5e262b1e1c22453857c452111de5933ee80525d4) | ↳ tachiyomiSY | 2026-10-11 | Update android.gradle to v9.3.0 (#3593) | Mend Renovate | pick of mihon `ef1c529672` [pr+title]; master [versions: other files changed: source-api/build.gradle.kts] |  |
+| O | [ef1c529672](https://github.com/mihonapp/mihon/commit/ef1c5296724a88c9d5abeee04232c0c75c029951) | mihon | 2026-07-14 | Update android.gradle to v9.3.0 (#3593) | Mend Renovate | master [versions: other files changed: source-api/build.gradle.kts] |  |
 | X | [96f96c6444](https://github.com/jobobby04/TachiyomiSY/commit/96f96c644475dfc16643e5fa882f19af2a21e1d4) | tachiyomiSY | 2026-07-13 | Release 1.13.2 | Jobobby04 |  | AI checked 2026-10-03: omitted - version bump only (issue templates, app/build.gradle.kts, app/src/main/res/raw/changelog_release.xml) |
 |   | [4df98ea38b](https://github.com/jobobby04/TachiyomiSY/commit/4df98ea38bb20f04783a67353a0083d4e53811c6) | tachiyomiSY | 2026-07-13 | Bump min sdk | Jobobby04 |  |  |
 | X | [e179bcdcf9](https://github.com/jobobby04/TachiyomiSY/commit/e179bcdcf9ad2d42644b5702b9433c6b728adec3) | tachiyomiSY | 2026-07-13 | Release 1.13.1 | Jobobby04 |  | AI checked 2026-10-03: omitted - version bump only (issue templates, app/build.gradle.kts, app/src/main/res/raw/changelog_release.xml) |
