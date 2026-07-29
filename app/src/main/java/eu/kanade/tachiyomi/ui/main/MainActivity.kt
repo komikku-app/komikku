@@ -570,8 +570,8 @@ class MainActivity : BaseActivity() {
         val navigator = LocalNavigator.currentOrThrow
 
         // KMK -->
-        // Saved so a found update is still shown if the activity is recreated while it waits,
-        // as the check run again by the recreated activity is throttled
+        // Saved so a found update keeps waiting for the just-updated dialog if the activity is
+        // recreated, even when the recreated activity's own check fails
         var pendingUpdate by rememberSaveable(stateSaver = PendingReleaseSaver) {
             mutableStateOf<Release?>(null)
         }

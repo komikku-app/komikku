@@ -11,8 +11,8 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 
 | Upstream | O | ? | X | empty | other | total |
 |---|--:|--:|--:|--:|--:|--:|
-| mihon | 806 | 14 | 133 | 347 | 0 | 1300 |
-| tachiyomiSY | 851 | 15 | 142 | 432 | 0 | 1440 |
+| mihon | 807 | 14 | 133 | 346 | 0 | 1300 |
+| tachiyomiSY | 852 | 15 | 142 | 431 | 0 | 1440 |
 
 ## Commits
 
@@ -756,8 +756,8 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 |   | [4296d056b5](https://github.com/mihonapp/mihon/commit/4296d056b5ab1a85e2861c21709996bf8a405a11) | mihon | 2026-07-30 | Regenerate baseline profiles | AntsyLich |  |  |
 |   | [11ba31a12a](https://github.com/jobobby04/TachiyomiSY/commit/11ba31a12ac3c4f1590b610645c423ee9ae3e931) | ↳ tachiyomiSY | 2026-10-11 | Improve app update prompt flow experience (#3669) | AntsyLich | pick of mihon `7aaa891aef` [pr+title] | Kept translations 2026-11-27: the Weblate pick 0dfbb50e89 kept the i18n/ translations of update_check_notification_download_complete, update_check_notification_download_error, because Komikku's base still has them until this commit is picked. When picking it, also delete those strings from every locale file in i18n/, base included |
 |   | [7aaa891aef](https://github.com/mihonapp/mihon/commit/7aaa891aef2f394d5d2688cb19b55751f3502243) | mihon | 2026-07-30 | Improve app update prompt flow experience (#3669) | AntsyLich |  | Kept translations 2026-11-27: the Weblate pick 0dfbb50e89 kept the i18n/ translations of update_check_notification_download_complete, update_check_notification_download_error, because Komikku's base still has them until this commit is picked. When picking it, also delete those strings from every locale file in i18n/, base included |
-|   | [dc2b882ee2](https://github.com/jobobby04/TachiyomiSY/commit/dc2b882ee21f27e605598712e752780646da7514) | ↳ tachiyomiSY | 2026-10-11 | Check for app and extension update on every cold start (#3658) | AntsyLich | pick of mihon `d15a05602a` [pr+title] |  |
-|   | [d15a05602a](https://github.com/mihonapp/mihon/commit/d15a05602a8cb623000faf8bb30903d0cb0f00aa) | mihon | 2026-07-30 | Check for app and extension update on every cold start (#3658) | AntsyLich |  |  |
+| O | [dc2b882ee2](https://github.com/jobobby04/TachiyomiSY/commit/dc2b882ee21f27e605598712e752780646da7514) | ↳ tachiyomiSY | 2026-10-11 | Check for app and extension update on every cold start (#3658) | AntsyLich | pick of mihon `d15a05602a` [pr+title]; differs from mihon `d15a05602a`: 5 changed lines only here, 21 only in mihon |  |
+| O | [d15a05602a](https://github.com/mihonapp/mihon/commit/d15a05602a8cb623000faf8bb30903d0cb0f00aa) | mihon | 2026-07-30 | Check for app and extension update on every cold start (#3658) | AntsyLich |  |  |
 |   | [a8e0465c99](https://github.com/jobobby04/TachiyomiSY/commit/a8e0465c999afbe3e06b41c8fef3e8577188fcde) | ↳ tachiyomiSY | 2026-10-11 | Remove workarounds for patched compose bugs (#3651) | NGB-Was-Taken | pick of mihon `54ae69eaa2` [pr+title] |  |
 |   | [54ae69eaa2](https://github.com/mihonapp/mihon/commit/54ae69eaa2e35c84817e937d88e8106c50bcaca5) | mihon | 2026-07-28 | Remove workarounds for patched compose bugs (#3651) | NGB-Was-Taken |  |  |
 |   | [e8fd1c87dc](https://github.com/jobobby04/TachiyomiSY/commit/e8fd1c87dce3f5de40c531e6648395c8a69563cc) | ↳ tachiyomiSY | 2026-10-11 | Add Tokyo Night theme (#3502) | Mohannad | pick of mihon `45b1e781eb` [pr+title] |  |
