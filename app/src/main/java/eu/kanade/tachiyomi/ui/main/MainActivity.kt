@@ -414,6 +414,9 @@ class MainActivity : BaseActivity() {
                 // KMK <--
                 CheckForUpdates(
                     // KMK -->
+                    // Upstream skips CheckForUpdates on recreation; it stays composed here so a saved
+                    // pendingUpdate is still shown, and only the checks run on launch
+                    isLaunch = isLaunch,
                     isShowingWhatsNew = { showChangelog || isCheckingWhatsNew },
                     // KMK <--
                 )
@@ -563,6 +566,7 @@ class MainActivity : BaseActivity() {
     @Composable
     private fun CheckForUpdates(
         // KMK -->
+        isLaunch: Boolean,
         isShowingWhatsNew: () -> Boolean,
         // KMK <--
     ) {
@@ -571,7 +575,7 @@ class MainActivity : BaseActivity() {
 
         // KMK -->
         // Saved so a found update keeps waiting for the just-updated dialog if the activity is
-        // recreated, even when the recreated activity's own check fails
+        // recreated, as the recreated activity doesn't check again
         var pendingUpdate by rememberSaveable(stateSaver = PendingReleaseSaver) {
             mutableStateOf<Release?>(null)
         }
@@ -579,7 +583,7 @@ class MainActivity : BaseActivity() {
 
         // App updates
         LaunchedEffect(Unit) {
-            if (updaterEnabled) {
+            if (updaterEnabled /* KMK --> */ && isLaunch /* KMK <-- */) {
                 try {
                     // KMK -->
                     AppUpdateJob.setupTask(context)
@@ -616,6 +620,9 @@ class MainActivity : BaseActivity() {
 
         // Extensions updates
         LaunchedEffect(Unit) {
+            // KMK -->
+            if (!isLaunch) return@LaunchedEffect
+            // KMK <--
             try {
                 ExtensionApi().checkForUpdates(context)
             } catch (e: Exception) {
