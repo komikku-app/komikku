@@ -168,6 +168,8 @@ Reference: `domain/src/main/java/tachiyomi/domain/category/interactor/HideCatego
 
 Build types (`applicationIdSuffix`): `debug` (`.dev`), `release`, `releaseTest` (`.rt`), `foss` (`.foss`), `preview` (`.beta`, CI default), `benchmark` (`.benchmark`).
 
+`preview` is Komikku's Beta channel, and the same build type upstream calls `nightly` (mihon renamed its `preview` to `nightly` in mihonapp/mihon#3760). Komikku keeps the name `preview`: CI and komikku-app/komikku-preview build it with `assemblePreview`, so when picking upstream code, read `nightly` / `isNightlyBuildType` as `preview` / `isPreviewBuildType`.
+
 Gradle `-P` flags (`gradle/build-logic/src/main/kotlin/mihon/gradle/BuildConfig.kt`):
 
 | Flag | Effect |

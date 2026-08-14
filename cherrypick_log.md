@@ -11,7 +11,7 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 
 | Upstream | O | ? | X | empty | other | total |
 |---|--:|--:|--:|--:|--:|--:|
-| mihon | 808 | 14 | 133 | 345 | 0 | 1300 |
+| mihon | 808 | 15 | 133 | 344 | 0 | 1300 |
 | tachiyomiSY | 853 | 15 | 142 | 430 | 0 | 1440 |
 
 ## Commits
@@ -683,7 +683,7 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 |   | [d00efa4bfc](https://github.com/mihonapp/mihon/commit/d00efa4bfccb4c901dfd472f8d8e67e7018caf14) | mihon | 2026-08-14 | Make LibraryViewModel collect library only while subscribed (#3762) | AntsyLich |  |  |
 |   | [b41e355031](https://github.com/jobobby04/TachiyomiSY/commit/b41e35503187506610f94e540cb75bf99b97f0c4) | ↳ tachiyomiSY | 2026-10-11 | Make UpdatesViewModel collect updates only while subscribed (#3761) | AntsyLich | pick of mihon `b1a9a05926` [pr+title] |  |
 |   | [b1a9a05926](https://github.com/mihonapp/mihon/commit/b1a9a0592653b3a3db55bc8fdfab03fa523fcde1) | mihon | 2026-08-14 | Make UpdatesViewModel collect updates only while subscribed (#3761) | AntsyLich |  |  |
-|   | [b393088cfa](https://github.com/mihonapp/mihon/commit/b393088cfa75efdd826c8037e1dfac4e3b129954) | mihon | 2026-08-15 | Rename preview build type to nightly and label FOSS builds (#3760) | AntsyLich |  |  |
+| ? | [b393088cfa](https://github.com/mihonapp/mihon/commit/b393088cfa75efdd826c8037e1dfac4e3b129954) | mihon | 2026-08-15 | Rename preview build type to nightly and label FOSS builds (#3760) | AntsyLich |  | Partial 2026-12-08: picked without the preview to nightly rename (Komikku's `preview` build type is its Beta channel, built by CI and by komikku-app/komikku-preview; renaming it needs those workflows changed together) |
 |   | [b7f19ea053](https://github.com/jobobby04/TachiyomiSY/commit/b7f19ea053e0720ea319dd3796c6b0aec482eab9) | ↳ tachiyomiSY | 2026-10-11 | Add high quality WebGPU renderer (#3388) | w | pick of mihon `5c3ae37d52` [pr+title] |  |
 |   | [5c3ae37d52](https://github.com/mihonapp/mihon/commit/5c3ae37d52393551d11d5c0c63d73a9cb4b6c184) | mihon | 2026-08-14 | Add high quality WebGPU renderer (#3388) | w |  |  |
 | X | [437dd87225](https://github.com/mihonapp/mihon/commit/437dd872250a9b8e635911710ead93106fb5c8bc) | mihon | 2026-08-12 | [skip ci] Fix PR reference in Changelog (#3741) | MajorTanya |  |  |
