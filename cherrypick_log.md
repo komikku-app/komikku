@@ -11,8 +11,8 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 
 | Upstream | O | ? | X | empty | other | total |
 |---|--:|--:|--:|--:|--:|--:|
-| mihon | 815 | 15 | 133 | 337 | 0 | 1300 |
-| tachiyomiSY | 859 | 15 | 142 | 424 | 0 | 1440 |
+| mihon | 816 | 15 | 133 | 336 | 0 | 1300 |
+| tachiyomiSY | 860 | 15 | 142 | 423 | 0 | 1440 |
 
 ## Commits
 
@@ -568,8 +568,8 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 |   | [71f1e641cf](https://github.com/jobobby04/TachiyomiSY/commit/71f1e641cfd241aab0d76f59af65721fbf473ff1) | ↳ tachiyomiSY | 2026-10-21 | Switch to upstream sqldelight-androidx-driver | AntsyLich | pick of mihon `f7da5c856a` [marker] |  |
 |   | [f7da5c856a](https://github.com/mihonapp/mihon/commit/f7da5c856a0906c79cbbe251e9eeb1a798c53451) | mihon | 2026-09-12 | Switch to upstream sqldelight-androidx-driver | AntsyLich |  |  |
 | O | [737fdbfbf0](https://github.com/mihonapp/mihon/commit/737fdbfbf0e4d401e0c5331c507267ae20e1ad24) | mihon | 2026-09-12 | Switch to upstream FlexibleAdapter | AntsyLich |  | AI checked 2026-12-06: libs.versions.toml has flexibleAdapter = "5.1.0" with module eu.davidea:flexible-adapter |
-|   | [1ea4ad36c5](https://github.com/jobobby04/TachiyomiSY/commit/1ea4ad36c503daee009395ff4242bd43906f740e) | ↳ tachiyomiSY | 2026-10-21 | Bump compileSdk to 37.1 | AntsyLich | pick of mihon `802958b1ea` [marker] |  |
-|   | [802958b1ea](https://github.com/mihonapp/mihon/commit/802958b1eae74d39cd1309581d26c17462b8ad90) | mihon | 2026-09-12 | Bump compileSdk to 37.1 | AntsyLich |  |  |
+| O | [1ea4ad36c5](https://github.com/jobobby04/TachiyomiSY/commit/1ea4ad36c503daee009395ff4242bd43906f740e) | ↳ tachiyomiSY | 2026-10-21 | Bump compileSdk to 37.1 | AntsyLich | pick of mihon `802958b1ea` [marker] |  |
+| O | [802958b1ea](https://github.com/mihonapp/mihon/commit/802958b1eae74d39cd1309581d26c17462b8ad90) | mihon | 2026-09-12 | Bump compileSdk to 37.1 | AntsyLich |  |  |
 |   | [3e6235c967](https://github.com/jobobby04/TachiyomiSY/commit/3e6235c9671221bdb2bda94b871f5f142f99fa8a) | ↳ tachiyomiSY | 2026-10-21 | Bump webgpuviewer (#3933) | w | pick of mihon `d17ad1e002` [marker] |  |
 |   | [d17ad1e002](https://github.com/mihonapp/mihon/commit/d17ad1e00211789d5317892bad1e975978702930) | mihon | 2026-09-12 | Bump webgpuviewer (#3933) | w |  |  |
 |   | [2e351244a3](https://github.com/jobobby04/TachiyomiSY/commit/2e351244a3e2585d11001b17a38e13404b8b0f6c) | ↳ tachiyomiSY | 2026-10-21 | Fix inverted MAL OAuth expiry check logic (#3927) | MajorTanya | pick of mihon `1e054ea14d` [marker] |  |
