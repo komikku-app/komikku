@@ -11,8 +11,8 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 
 | Upstream | O | ? | X | empty | other | total |
 |---|--:|--:|--:|--:|--:|--:|
-| mihon | 992 | 0 | 325 | 427 | 0 | 1744 |
-| tachiyomiSY | 990 | 2 | 141 | 443 | 0 | 1576 |
+| mihon | 993 | 0 | 325 | 426 | 0 | 1744 |
+| tachiyomiSY | 991 | 2 | 141 | 442 | 0 | 1576 |
 
 ## Commits
 
@@ -514,8 +514,8 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 |   | [12fbb13df5](https://github.com/mihonapp/mihon/commit/12fbb13df5da7031575f60e151905da4a512bbd8) | mihon | 2026-09-20 | Enable Gradle configuration cache | AntsyLich |  |  |
 |   | [470ea47623](https://github.com/jobobby04/TachiyomiSY/commit/470ea476234dc8b826a060929908abd4b3b84a9f) | ↳ tachiyomiSY | 2026-10-21 | Bump compileSdk to 37.2 | AntsyLich | pick of mihon `c69b14c975` [marker] |  |
 |   | [c69b14c975](https://github.com/mihonapp/mihon/commit/c69b14c975f6353fe576f5d8109e8df6579c8f25) | mihon | 2026-09-20 | Bump compileSdk to 37.2 | AntsyLich |  |  |
-|   | [3e418b4411](https://github.com/jobobby04/TachiyomiSY/commit/3e418b441161722d86bbeab3a61e2d8188566f98) | ↳ tachiyomiSY | 2026-10-21 | Enable Gradle Tooling parallelism explicitly | AntsyLich | pick of mihon `debab6c261` [marker] |  |
-|   | [debab6c261](https://github.com/mihonapp/mihon/commit/debab6c261c806792a44dcb3caa9203c77eb1b25) | mihon | 2026-09-20 | Enable Gradle Tooling parallelism explicitly | AntsyLich |  |  |
+| O | [3e418b4411](https://github.com/jobobby04/TachiyomiSY/commit/3e418b441161722d86bbeab3a61e2d8188566f98) | ↳ tachiyomiSY | 2026-10-21 | Enable Gradle Tooling parallelism explicitly | AntsyLich | pick of mihon `debab6c261` [marker] |  |
+| O | [debab6c261](https://github.com/mihonapp/mihon/commit/debab6c261c806792a44dcb3caa9203c77eb1b25) | mihon | 2026-09-20 | Enable Gradle Tooling parallelism explicitly | AntsyLich |  |  |
 |   | [1afbf763ee](https://github.com/jobobby04/TachiyomiSY/commit/1afbf763eef40df64675841cdfe27914adb9c8fe) | ↳ tachiyomiSY | 2026-10-21 | Add refresh button to tracker for new profile info (#3828) | MajorTanya | pick of mihon `01e3f8c605` [marker] |  |
 |   | [01e3f8c605](https://github.com/mihonapp/mihon/commit/01e3f8c60557d89b6cd9d28c11f41d676d0ab5d9) | mihon | 2026-09-20 | Add refresh button to tracker for new profile info (#3828) | MajorTanya |  |  |
 | O | [572371c47a](https://github.com/jobobby04/TachiyomiSY/commit/572371c47a49b7762a64d0927c2751249c135681) | ↳ tachiyomiSY | 2026-10-21 | Translations update from Hosted Weblate (#3972) | hosted-weblate[bot] | pick of mihon `385d076d43` [marker]; master `aecf312283` [hash of mihon, pr+title mihonapp/mihon#3972] |  |
