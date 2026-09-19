@@ -11,8 +11,8 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 
 | Upstream | O | ? | X | empty | other | total |
 |---|--:|--:|--:|--:|--:|--:|
-| mihon | 816 | 15 | 133 | 336 | 0 | 1300 |
-| tachiyomiSY | 860 | 15 | 142 | 423 | 0 | 1440 |
+| mihon | 817 | 15 | 133 | 335 | 0 | 1300 |
+| tachiyomiSY | 861 | 15 | 142 | 422 | 0 | 1440 |
 
 ## Commits
 
@@ -520,8 +520,8 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 |   | [427e105840](https://github.com/mihonapp/mihon/commit/427e105840262e1aa381108bfca1dc1bf9bba493) | mihon | 2026-09-20 | Enable Gradle isolated projects | AntsyLich |  |  |
 |   | [ec2414c1dc](https://github.com/jobobby04/TachiyomiSY/commit/ec2414c1dc45834d534fd97170771cb8818347bf) | ↳ tachiyomiSY | 2026-10-21 | Enable Gradle configuration cache | AntsyLich | pick of mihon `12fbb13df5` [marker] |  |
 |   | [12fbb13df5](https://github.com/mihonapp/mihon/commit/12fbb13df5da7031575f60e151905da4a512bbd8) | mihon | 2026-09-20 | Enable Gradle configuration cache | AntsyLich |  |  |
-|   | [470ea47623](https://github.com/jobobby04/TachiyomiSY/commit/470ea476234dc8b826a060929908abd4b3b84a9f) | ↳ tachiyomiSY | 2026-10-21 | Bump compileSdk to 37.2 | AntsyLich | pick of mihon `c69b14c975` [marker] |  |
-|   | [c69b14c975](https://github.com/mihonapp/mihon/commit/c69b14c975f6353fe576f5d8109e8df6579c8f25) | mihon | 2026-09-20 | Bump compileSdk to 37.2 | AntsyLich |  |  |
+| O | [470ea47623](https://github.com/jobobby04/TachiyomiSY/commit/470ea476234dc8b826a060929908abd4b3b84a9f) | ↳ tachiyomiSY | 2026-10-21 | Bump compileSdk to 37.2 | AntsyLich | pick of mihon `c69b14c975` [marker] |  |
+| O | [c69b14c975](https://github.com/mihonapp/mihon/commit/c69b14c975f6353fe576f5d8109e8df6579c8f25) | mihon | 2026-09-20 | Bump compileSdk to 37.2 | AntsyLich |  |  |
 | O | [3e418b4411](https://github.com/jobobby04/TachiyomiSY/commit/3e418b441161722d86bbeab3a61e2d8188566f98) | ↳ tachiyomiSY | 2026-10-21 | Enable Gradle Tooling parallelism explicitly | AntsyLich | pick of mihon `debab6c261` [marker]; master `09dbcbb457` [hash of mihon, title+author] |  |
 | O | [debab6c261](https://github.com/mihonapp/mihon/commit/debab6c261c806792a44dcb3caa9203c77eb1b25) | mihon | 2026-09-20 | Enable Gradle Tooling parallelism explicitly | AntsyLich | master `09dbcbb457` [hash of mihon, title+author] |  |
 |   | [1afbf763ee](https://github.com/jobobby04/TachiyomiSY/commit/1afbf763eef40df64675841cdfe27914adb9c8fe) | ↳ tachiyomiSY | 2026-10-21 | Add refresh button to tracker for new profile info (#3828) | MajorTanya | pick of mihon `01e3f8c605` [marker] |  |
