@@ -11,8 +11,8 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 
 | Upstream | O | ? | X | empty | other | total |
 |---|--:|--:|--:|--:|--:|--:|
-| mihon | 990 | 0 | 325 | 429 | 0 | 1744 |
-| tachiyomiSY | 988 | 2 | 141 | 445 | 0 | 1576 |
+| mihon | 991 | 0 | 325 | 428 | 0 | 1744 |
+| tachiyomiSY | 989 | 2 | 141 | 444 | 0 | 1576 |
 
 ## Commits
 
@@ -506,8 +506,8 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 |   | [0de91a9c53](https://github.com/mihonapp/mihon/commit/0de91a9c532b1c1aafa4a8b01c3294b66567a45c) | mihon | 2026-09-20 | Remove redundant dimens.xm in :app | AntsyLich |  |  |
 |   | [f48314c123](https://github.com/jobobby04/TachiyomiSY/commit/f48314c123672b4b3acb7a97bc092e7aca2728fb) | ↳ tachiyomiSY | 2026-10-21 | Enable `android.nonTransitiveRClass` | AntsyLich | pick of mihon `2c979d2d32` [marker] |  |
 |   | [2c979d2d32](https://github.com/mihonapp/mihon/commit/2c979d2d32c06e6be70a3940aecaafc7ba5e4626) | mihon | 2026-09-20 | Enable `android.nonTransitiveRClass` | AntsyLich |  |  |
-|   | [1346419969](https://github.com/jobobby04/TachiyomiSY/commit/1346419969a06f6d14c1e0141d6bc349052566aa) | ↳ tachiyomiSY | 2026-10-21 | Refactor GenerateLocalesConfigTask to run when string files updates | AntsyLich | pick of mihon `2b9cb4ca5a` [marker] |  |
-|   | [2b9cb4ca5a](https://github.com/mihonapp/mihon/commit/2b9cb4ca5a5b70b6279a9a970cc96757e77e0b0b) | mihon | 2026-09-20 | Refactor GenerateLocalesConfigTask to run when string files updates | AntsyLich |  |  |
+| O | [1346419969](https://github.com/jobobby04/TachiyomiSY/commit/1346419969a06f6d14c1e0141d6bc349052566aa) | ↳ tachiyomiSY | 2026-10-21 | Refactor GenerateLocalesConfigTask to run when string files updates | AntsyLich | pick of mihon `2b9cb4ca5a` [marker] |  |
+| O | [2b9cb4ca5a](https://github.com/mihonapp/mihon/commit/2b9cb4ca5a5b70b6279a9a970cc96757e77e0b0b) | mihon | 2026-09-20 | Refactor GenerateLocalesConfigTask to run when string files updates | AntsyLich |  |  |
 |   | [c21aba0fd3](https://github.com/jobobby04/TachiyomiSY/commit/c21aba0fd3cb7db19f06f34d14e3d5edfa20c13d) | ↳ tachiyomiSY | 2026-10-21 | Enable Gradle isolated projects | AntsyLich | pick of mihon `427e105840` [marker] |  |
 |   | [427e105840](https://github.com/mihonapp/mihon/commit/427e105840262e1aa381108bfca1dc1bf9bba493) | mihon | 2026-09-20 | Enable Gradle isolated projects | AntsyLich |  |  |
 |   | [ec2414c1dc](https://github.com/jobobby04/TachiyomiSY/commit/ec2414c1dc45834d534fd97170771cb8818347bf) | ↳ tachiyomiSY | 2026-10-21 | Enable Gradle configuration cache | AntsyLich | pick of mihon `12fbb13df5` [marker] |  |
