@@ -11,8 +11,8 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 
 | Upstream | O | ? | X | empty | other | total |
 |---|--:|--:|--:|--:|--:|--:|
-| mihon | 981 | 1 | 325 | 437 | 0 | 1744 |
-| tachiyomiSY | 978 | 4 | 140 | 453 | 0 | 1575 |
+| mihon | 982 | 1 | 325 | 436 | 0 | 1744 |
+| tachiyomiSY | 979 | 4 | 140 | 452 | 0 | 1575 |
 
 ## Commits
 
@@ -337,8 +337,8 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 |   | [e9234f205d](https://github.com/mihonapp/mihon/commit/e9234f205d2af5da68472bbfb8914d0d42b7de26) | mihon | 2026-10-10 | Match setting group headings in settings search (#4044) | AntsyLich |  |  |
 |   | [882ed61ef6](https://github.com/jobobby04/TachiyomiSY/commit/882ed61ef6df5c52ca797026d6cf65a61203065d) | ↳ tachiyomiSY | 2026-10-22 | Add option to hide missing chapter count (#2108) | Danny Wu | pick of mihon `adc9ee74ec`, `d2c1ff6adf` [marker] |  |
 |   | [adc9ee74ec](https://github.com/mihonapp/mihon/commit/adc9ee74eccd51de6eb94ebaf17b81cea55ce6a7) | mihon | 2026-10-10 | Respect hidden missing chapter indicators in chapter headers (#4039) | Jammo |  |  |
-|   | [d66de1e270](https://github.com/jobobby04/TachiyomiSY/commit/d66de1e270515b763339632adde7e6cf5e2c2ad0) | ↳ tachiyomiSY | 2026-10-21 | Keep listing local chapters when one archive can't be read (#3997) | AntsyLich | pick of mihon `be44a81fb6` [marker] |  |
-|   | [be44a81fb6](https://github.com/mihonapp/mihon/commit/be44a81fb6ee31c4dbb794ea33facfd7967b6773) | mihon | 2026-10-10 | Keep listing local chapters when one archive can't be read (#3997) | AntsyLich |  |  |
+| O | [d66de1e270](https://github.com/jobobby04/TachiyomiSY/commit/d66de1e270515b763339632adde7e6cf5e2c2ad0) | ↳ tachiyomiSY | 2026-10-21 | Keep listing local chapters when one archive can't be read (#3997) | AntsyLich | pick of mihon `be44a81fb6` [marker] |  |
+| O | [be44a81fb6](https://github.com/mihonapp/mihon/commit/be44a81fb6ee31c4dbb794ea33facfd7967b6773) | mihon | 2026-10-10 | Keep listing local chapters when one archive can't be read (#3997) | AntsyLich |  |  |
 |   | [e2997f84ed](https://github.com/jobobby04/TachiyomiSY/commit/e2997f84ed222f15c11bc2f26b09dd1bd971a478) | ↳ tachiyomiSY | 2026-10-21 | Don't let the stored download index overwrite a startup rescan (#3968) | AntsyLich | pick of mihon `88d4071cce` [marker] |  |
 |   | [88d4071cce](https://github.com/mihonapp/mihon/commit/88d4071ccef38971efbe35f75420650b836d3209) | mihon | 2026-10-10 | Don't let the stored download index overwrite a startup rescan (#3968) | AntsyLich |  |  |
 |   | [df653aac19](https://github.com/jobobby04/TachiyomiSY/commit/df653aac195eb139b2914e2230521321647a8210) | ↳ tachiyomiSY | 2026-10-21 | Cancel queued downloads of chapters the source removed (#3845) | AntsyLich | pick of mihon `f28b2d887e` [marker] |  |
