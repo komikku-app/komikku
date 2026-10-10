@@ -11,8 +11,8 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 
 | Upstream | O | ? | X | empty | other | total |
 |---|--:|--:|--:|--:|--:|--:|
-| mihon | 819 | 15 | 133 | 347 | 0 | 1314 |
-| tachiyomiSY | 862 | 15 | 142 | 465 | 0 | 1484 |
+| mihon | 820 | 15 | 133 | 346 | 0 | 1314 |
+| tachiyomiSY | 863 | 15 | 142 | 464 | 0 | 1484 |
 
 ## Commits
 
@@ -397,8 +397,8 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 |   | [8d1d7e191f](https://github.com/jobobby04/TachiyomiSY/commit/8d1d7e191f1add40579f00f54f14c06173ce095a) | ↳ tachiyomiSY | 2026-10-22 | Recognize chapter numbers from the whole list again | AntsyLich | pick of mihon `e42e01049d` [marker] |  |
 |   | [8c04377dc2](https://github.com/jobobby04/TachiyomiSY/commit/8c04377dc27f811c0c3ad2879e276b5d362dcba3) | ↳ tachiyomiSY | 2026-10-21 | Recognize volumes and use neighbouring chapters for chapter numbers | AntsyLich | pick of mihon `e42e01049d` [marker] |  |
 |   | [e42e01049d](https://github.com/mihonapp/mihon/commit/e42e01049d6ba9dbc12c762e90d972a1b4f0813e) | mihon | 2026-10-10 | Recognize volumes and use neighbouring chapters for chapter numbers | AntsyLich |  |  |
-|   | [29803d43a5](https://github.com/jobobby04/TachiyomiSY/commit/29803d43a5f72850cc1d68d6b01c23f0efd76fc3) | ↳ tachiyomiSY | 2026-10-21 | Use the beta Compose BOM | AntsyLich | pick of mihon `6c1b0702ba` [marker] |  |
-|   | [6c1b0702ba](https://github.com/mihonapp/mihon/commit/6c1b0702ba0b4d71763ce1fd9963523ccf7625c2) | mihon | 2026-10-10 | Use the beta Compose BOM | AntsyLich |  |  |
+| O | [29803d43a5](https://github.com/jobobby04/TachiyomiSY/commit/29803d43a5f72850cc1d68d6b01c23f0efd76fc3) | ↳ tachiyomiSY | 2026-10-21 | Use the beta Compose BOM | AntsyLich | pick of mihon `6c1b0702ba` [marker] |  |
+| O | [6c1b0702ba](https://github.com/mihonapp/mihon/commit/6c1b0702ba0b4d71763ce1fd9963523ccf7625c2) | mihon | 2026-10-10 | Use the beta Compose BOM | AntsyLich |  |  |
 |   | [1b4bbbbfd1](https://github.com/jobobby04/TachiyomiSY/commit/1b4bbbbfd1fa32b576aa09cce85fc6a09feaf9d2) | ↳ tachiyomiSY | 2026-10-22 | Follow weekday and monthly release patterns for next update and back it up | AntsyLich | pick of mihon `292381662a` [marker] |  |
 |   | [292381662a](https://github.com/mihonapp/mihon/commit/292381662adf4e91523c39132e2f206d03ea3e35) | mihon | 2026-10-10 | Follow weekday and monthly release patterns for next update and back it up | AntsyLich |  |  |
 |   | [c0bce67d5e](https://github.com/jobobby04/TachiyomiSY/commit/c0bce67d5e5ea86d6251557ef7783b4605c10a73) | ↳ tachiyomiSY | 2026-10-22 | Store every date in the database as an Instant | AntsyLich | pick of mihon `44c1e1915d` [marker] |  |
