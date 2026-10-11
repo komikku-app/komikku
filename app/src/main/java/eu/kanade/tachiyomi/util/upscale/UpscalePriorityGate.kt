@@ -1,8 +1,7 @@
 package eu.kanade.tachiyomi.util.upscale
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 /**
  * Replaces a simple Semaphore(1) when you need to give priority to certain
@@ -10,19 +9,33 @@ import kotlinx.coroutines.sync.withLock
  * without however being able to interrupt an ongoing inference: the priority
  * only affects who is served first among the WAITING requests,
  * not on the one that is possibly already running.
+ *
+ * A plain monitor is used instead of a coroutine Mutex on purpose: the cleanup
+ * paths run while the caller may already be cancelled, and Mutex.withLock would
+ * throw CancellationException there instead of releasing the slot, jamming the gate.
  */
 object UpscalePriorityGate {
 
     enum class Priority { VISIBLE, PREFETCH }
 
-    private val guard = Mutex()
+    private val lock = Any()
     private var slotFree = true
     private val highPriorityQueue = ArrayDeque<CompletableDeferred<Unit>>()
     private val lowPriorityQueue = ArrayDeque<CompletableDeferred<Unit>>()
 
+    /** Must be called while holding [lock]. */
+    private fun releaseLocked() {
+        val next = highPriorityQueue.removeFirstOrNull() ?: lowPriorityQueue.removeFirstOrNull()
+        if (next != null) {
+            next.complete(Unit)
+        } else {
+            slotFree = true
+        }
+    }
+
     suspend fun <T> withPermit(priority: Priority, block: suspend () -> T): T {
         val waiter = CompletableDeferred<Unit>()
-        guard.withLock {
+        synchronized(lock) {
             if (slotFree) {
                 slotFree = false
                 waiter.complete(Unit)
@@ -32,19 +45,23 @@ object UpscalePriorityGate {
                 lowPriorityQueue.addLast(waiter)
             }
         }
-        waiter.await() // suspends here, without polling, until it's its turn
+
+        try {
+            waiter.await() // suspends here, without polling, until it's its turn
+        } catch (e: CancellationException) {
+            // Cancelled while queued: drop out. If the permit was already handed to us,
+            // pass it on so the gate never jams.
+            synchronized(lock) {
+                val removed = highPriorityQueue.remove(waiter) || lowPriorityQueue.remove(waiter)
+                if (!removed && waiter.isCompleted) releaseLocked()
+            }
+            throw e
+        }
 
         try {
             return block()
         } finally {
-            guard.withLock {
-                val next = highPriorityQueue.removeFirstOrNull() ?: lowPriorityQueue.removeFirstOrNull()
-                if (next != null) {
-                    next.complete(Unit)
-                } else {
-                    slotFree = true
-                }
-            }
+            synchronized(lock) { releaseLocked() }
         }
     }
 }
