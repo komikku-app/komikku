@@ -13,9 +13,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import okio.Buffer
 import okio.BufferedSource
-import okio.buffer
-import okio.source
 import tachiyomi.decoder.ImageDecoder
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -92,6 +91,8 @@ object AiUpscaleCache {
         targetWidth: Int,
         priority: UpscalePriorityGate.Priority = UpscalePriorityGate.Priority.VISIBLE,
     ): BufferedSource? {
+        if (!readerPreferences.aiUpscaleEnabled().get()) return null
+
         val model = readerPreferences.aiUpscaleModel().get()
         val batch = readerPreferences.aiUpscaleBatchSize().get()
         val overlap = readerPreferences.aiUpscaleTileOverlap().get()
@@ -103,37 +104,35 @@ object AiUpscaleCache {
         return UpscalePriorityGate.withPermit(priority) {
             readFromCache(key)?.let { return@withPermit it }
 
+            val sourceBytes = source.readByteArray()
             val decoded = try {
-                ImageDecoder.newInstance(source.inputStream())?.decode()
+                ImageDecoder.newInstance(sourceBytes.inputStream())?.decode()
             } catch (e: Exception) {
                 null
             } ?: return@withPermit null
 
-            val resized = if (decoded.width > targetWidth) {
-                val scale = targetWidth.toFloat() / decoded.width
-                val newHeight = (decoded.height * scale).toInt()
-                Bitmap.createScaledBitmap(decoded, targetWidth, newHeight, true).also {
-                    if (it !== decoded) decoded.recycle()
-                }
-            } else {
-                decoded
+            // Already at least as wide as the screen: upscaling would only be scaled back down.
+            if (decoded.width >= targetWidth) {
+                decoded.recycle()
+                return@withPermit Buffer().write(sourceBytes)
             }
 
             val upscaled = try {
-                getUpscaler(model, batch, overlap)?.upscale(resized)
+                getUpscaler(model, batch, overlap)?.upscale(decoded)
             } catch (e: OutOfMemoryError) {
-                resized
+                decoded
             }
-            if (resized !== decoded && resized !== upscaled) resized.recycle()
-
-            writeToCache(key, upscaled).also {
-                if (upscaled !== decoded && upscaled !== resized) upscaled?.recycle()
-            }
+            val result = writeToCache(key, upscaled)
+            if (upscaled !== decoded) decoded.recycle()
+            upscaled?.recycle()
+            result
         }
     }
 
     private fun readFromCache(key: String): BufferedSource? = try {
-        diskCache.get(key)?.getInputStream(0)?.source()?.buffer()
+        diskCache.get(key)?.use { snapshot ->
+            Buffer().write(snapshot.getInputStream(0).readBytes())
+        }
     } catch (e: Exception) {
         null
     }

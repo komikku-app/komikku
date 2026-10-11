@@ -7,7 +7,7 @@
       "assetFileName": "realesr_animevideov3_x4_384T_B1_float32.tflite",
       "downloadUrl": "https://github.com/Rob-The-Coder/komikku-upscaling/releases/download/downloadable-models/realesr_animevideov3_x4_384T_B1_float32.tflite",
       "sha256": "642a3a90b9048aa2dcb93ea7df00b4a4253f210cb88b9265377ddcc04111a756",
-      "sizeBytes": 2499412
+      "sizeBytes": 2498488
     },
     {
       "modelId": "REALESRGAN_ANIMEVIDEOV3",
@@ -15,7 +15,7 @@
       "assetFileName": "realesr_animevideov3_x4_384T_B3_float32.tflite",
       "downloadUrl": "https://github.com/Rob-The-Coder/komikku-upscaling/releases/download/downloadable-models/realesr_animevideov3_x4_384T_B3_float32.tflite",
       "sha256": "293c9b0596cc1239674f791c7693baf6efbaf51da0aad1f6bd5572aaa16343ed",
-      "sizeBytes": 2499412
+      "sizeBytes": 2498488
     },
     {
       "modelId": "WAIFU2X_SCALE2X",

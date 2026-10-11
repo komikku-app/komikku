@@ -25,7 +25,8 @@ object BundledModelInstaller {
 
         val modelsDir = File(context.filesDir, "models").apply { mkdirs() }
         val destFile = File(modelsDir, entry.assetFileName)
-        if (destFile.exists()) {
+        // Replace an existing file when it does not match the manifest (stale bundle or truncated copy).
+        if (destFile.exists() && destFile.length() == entry.sizeBytes) {
             installed = true
             return
         }
@@ -35,7 +36,14 @@ object BundledModelInstaller {
             context.assets.open(assetPath).use { input ->
                 val tmpFile = File(modelsDir, "${entry.assetFileName}.part")
                 tmpFile.outputStream().use { output -> input.copyTo(output) }
-                tmpFile.renameTo(destFile)
+                if (!tmpFile.renameTo(destFile)) {
+                    destFile.delete()
+                    if (!tmpFile.renameTo(destFile)) {
+                        tmpFile.delete()
+                        xLogW("Could not move ${entry.assetFileName} into place, will retry")
+                        return
+                    }
+                }
             }
             installed = true
             xLogD("Bundled model ${entry.assetFileName} installed in filesDir/models/")

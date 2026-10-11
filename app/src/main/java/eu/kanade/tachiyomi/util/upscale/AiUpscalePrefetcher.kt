@@ -181,7 +181,10 @@ object AiUpscalePrefetcher {
         nextChapterProvider: () -> List<ReaderPage>? = { null },
     ) {
         val upscalePrefs = Injekt.get<ReaderPreferences>()
-        if (!upscalePrefs.aiUpscaleEnabled().get()) return
+        if (!upscalePrefs.aiUpscaleEnabled().get()) {
+            clear()
+            return
+        }
 
         currentChapterPages = current.chapter.pages
         this.nextChapterProvider = nextChapterProvider

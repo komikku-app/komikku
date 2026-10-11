@@ -124,7 +124,11 @@ class PagerPageHolder(
         extraLoadJob = null
 
         // KMK -->
-        upscaleIndicator?.destroy()
+        upscaleIndicator?.let {
+            it.destroy()
+            removeView(it)
+        }
+        upscaleIndicator = null
         crossfadeOverlay?.animate()?.cancel()
         crossfadeOverlay = null
         // KMK <--
