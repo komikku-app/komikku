@@ -41,6 +41,15 @@ Severity: **race** = only under a thread-timing window, **minor** = small user i
 - **Fix:** only keep state for hosts that returned a challenge (take the lock only when an entry exists, create it on the first challenge), or use a bounded or weak-valued map.
 - **Upstream:** not fixed in mihon/main.
 
+## A chapters-only update can overwrite a delegated source's metadata with the extension's
+
+- **Severity:** minor (needs a delegated extension built on extension lib 1.6 that returns details it wasn't asked for)
+- **Where:** `getMangaUpdate` in `source-api/src/commonMain/kotlin/exh/source/DelegatedHttpSource.kt` (SY `27a276465e`, Fix delegated sources not saving metadata), and `UpdateMangaFromRemote.invoke` in `app/src/main/java/mihon/domain/source/interactor/UpdateMangaFromRemote.kt`, which saves `update.manga` whatever `fetchDetails` was.
+- **What happens:** when `fetchDetails` is false, `getMangaUpdate` passes the request to the extension's own `getMangaUpdate` and returns `update?.manga` ahead of the manga it was given. The lib 1.6 contract lets an extension return changed details regardless of the flags, so its plain fields (description, tags) replace the metadata the delegated source (NHentai, 8muses, Pururin, LANraragi) parsed. Before this pick, Komikku returned the manga it was given.
+- **How to hit it:** turn off automatic metadata refresh, have a delegated entry whose extension is on lib 1.6 and returns details with its chapters, and run a library update.
+- **Fix:** in `getMangaUpdate`, fall back to `update?.manga` only when `fetchDetails` is true: `asyncManga?.await() ?: update?.manga?.takeIf { fetchDetails } ?: manga`.
+- **Upstream:** not fixed; SY master has the same `getMangaUpdate`.
+
 ## The cherry-pick log's copy check treats app names in code as the same name
 
 - **Severity:** minor (only the cherry-pick log tooling; needs an SY copy whose only difference is an app name in code)

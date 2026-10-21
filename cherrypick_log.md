@@ -12,7 +12,7 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 | Upstream | O | ? | X | empty | other | total |
 |---|--:|--:|--:|--:|--:|--:|
 | mihon | 986 | 0 | 325 | 433 | 0 | 1744 |
-| tachiyomiSY | 984 | 2 | 140 | 449 | 0 | 1575 |
+| tachiyomiSY | 985 | 2 | 140 | 448 | 0 | 1575 |
 
 ## Commits
 
@@ -608,7 +608,7 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 |   | [0ccfc28513](https://github.com/jobobby04/TachiyomiSY/commit/0ccfc28513449e1b79b44908e3fe772e31a2a002) | tachiyomiSY | 2026-10-21 | Move metadata descriptions to Compose | AntsyLich |  |  |
 | O | [f56b4f977d](https://github.com/jobobby04/TachiyomiSY/commit/f56b4f977ddc2bbb35b11ceae9feb33fbf53ddc3) | tachiyomiSY | 2026-10-21 | Fix LANraragi metadata failing to parse on newer servers | AntsyLich | master `290267dd4c` [hash of tachiyomiSY, title+author] |  |
 | O | [ca3e600a25](https://github.com/jobobby04/TachiyomiSY/commit/ca3e600a258f1770e04584b48539f8e79b42a511) | tachiyomiSY | 2026-10-21 | Fix LANraragi requesting details from the extension | AntsyLich |  | covered by ad9736a2ba (Lanraragi delegation) |
-|   | [27a276465e](https://github.com/jobobby04/TachiyomiSY/commit/27a276465e80e8bdf7dfd7c8d8ff2ef7cec6f580) | tachiyomiSY | 2026-10-21 | Fix delegated sources not saving metadata | AntsyLich |  |  |
+| O | [27a276465e](https://github.com/jobobby04/TachiyomiSY/commit/27a276465e80e8bdf7dfd7c8d8ff2ef7cec6f580) | tachiyomiSY | 2026-10-21 | Fix delegated sources not saving metadata | AntsyLich |  |  |
 |   | [b0958d0971](https://github.com/jobobby04/TachiyomiSY/commit/b0958d0971f7f4289bf536cdae2b1fb9e3a88541) | ↳ tachiyomiSY | 2026-10-20 | Bump webgpuviewer, imagedecoder, fixes (#3852) | w | pick of mihon `0854bde12e` [pr+title] |  |
 |   | [0854bde12e](https://github.com/mihonapp/mihon/commit/0854bde12ee777778a5927599860716e35720540) | mihon | 2026-08-26 | Bump webgpuviewer, imagedecoder, fixes (#3852) | w |  |  |
 | O | [57fb081b04](https://github.com/jobobby04/TachiyomiSY/commit/57fb081b043eb61712dddbefae9a72f7d6d5cc45) | ↳ tachiyomiSY | 2026-10-20 | Exit early in CloudflareInterceptor when cloudflare challenge is interactive (#3842) | tigeryu8900 | pick of mihon `ac249e3668` [pr+title]; master `b672f8028e` [hash of mihon, pr+title mihonapp/mihon#3842, title+author]; master `87cb53a237` [pr+title mihonapp/mihon#3842] | AI checked 2026-12-01: SY copy differs from mihon, but master has SY's change too - SY swaps WebViewClientCompat for WebViewClient + onReceivedHttpError/isForMainFrame; master CloudflareInterceptor.kt:226-231 has it, WebViewClientCompat gone, cf-mitigated check at :64 |
