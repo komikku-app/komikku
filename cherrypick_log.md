@@ -12,7 +12,7 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 | Upstream | O | ? | X | empty | other | total |
 |---|--:|--:|--:|--:|--:|--:|
 | mihon | 823 | 14 | 133 | 344 | 0 | 1314 |
-| tachiyomiSY | 866 | 14 | 142 | 462 | 0 | 1484 |
+| tachiyomiSY | 867 | 14 | 142 | 461 | 0 | 1484 |
 
 ## Commits
 
@@ -369,7 +369,7 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 |   | [50546fa476](https://github.com/jobobby04/TachiyomiSY/commit/50546fa4760f58ae2290ec3bfb988afd610e6405) | tachiyomiSY | 2026-10-22 | Set the second page as cover when asked to | AntsyLich |  |  |
 |   | [3c46875db7](https://github.com/jobobby04/TachiyomiSY/commit/3c46875db7d2409eceae9637b29d83ef564eb455) | tachiyomiSY | 2026-10-22 | Open the extensions tab when the feed tab is hidden | AntsyLich |  |  |
 |   | [daa1ea69ba](https://github.com/jobobby04/TachiyomiSY/commit/daa1ea69ba791c299a1b4b1c23c4b0482175f777) | tachiyomiSY | 2026-10-22 | Show chapters of every entry in a merge in updates | AntsyLich |  |  |
-|   | [f985d34a9c](https://github.com/jobobby04/TachiyomiSY/commit/f985d34a9c7dfd9821cbad91a76a5e89896c44d7) | tachiyomiSY | 2026-10-22 | Back up each entry once | AntsyLich |  |  |
+| O | [f985d34a9c](https://github.com/jobobby04/TachiyomiSY/commit/f985d34a9c7dfd9821cbad91a76a5e89896c44d7) | tachiyomiSY | 2026-10-22 | Back up each entry once | AntsyLich |  |  |
 |   | [4e8adbb1d8](https://github.com/jobobby04/TachiyomiSY/commit/4e8adbb1d8fc09ae9b244f32e0875e2455c21338) | tachiyomiSY | 2026-10-22 | Find the next chapter of a merged entry from the library | AntsyLich |  |  |
 |   | [ed631ad687](https://github.com/jobobby04/TachiyomiSY/commit/ed631ad687517316942061aa6bcece9f37ebb8e9) | tachiyomiSY | 2026-10-22 | Delete search tags, not titles, when clearing search tags | AntsyLich |  |  |
 |   | [516c9a56ad](https://github.com/jobobby04/TachiyomiSY/commit/516c9a56adbe43692e8afd8e7ffea0222c302470) | ↳ tachiyomiSY | 2026-10-21 | Load installed extension and source icons through Coil | AntsyLich | pick of mihon `b15af71b94` [marker] |  |
