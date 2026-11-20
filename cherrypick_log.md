@@ -11,8 +11,8 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 
 | Upstream | O | ? | X | empty | other | total |
 |---|--:|--:|--:|--:|--:|--:|
-| mihon | 820 | 15 | 133 | 346 | 0 | 1314 |
-| tachiyomiSY | 863 | 15 | 142 | 464 | 0 | 1484 |
+| mihon | 821 | 14 | 133 | 346 | 0 | 1314 |
+| tachiyomiSY | 864 | 14 | 142 | 464 | 0 | 1484 |
 
 ## Commits
 
@@ -143,8 +143,8 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 |   | [32af6f9e3a](https://github.com/mihonapp/mihon/commit/32af6f9e3af1ae70ff01609afa4c864aa50b87f7) | mihon | 2026-11-29 | Stop decoding while downloading hang on a stream nothing fills | AntsyLich |  |  |
 |   | [58fbfb06f3](https://github.com/jobobby04/TachiyomiSY/commit/58fbfb06f39e28fb1adc65993281712e5defb386) | ↳ tachiyomiSY | 2026-12-01 | Display extension store icon in the extension store list if provided (#4368) | hazptr | pick of mihon `4bed7e663f` [marker] |  |
 |   | [4bed7e663f](https://github.com/mihonapp/mihon/commit/4bed7e663f17dc0464790d3f2b273c170260ef5c) | mihon | 2026-11-29 | Display extension store icon in the extension store list if provided (#4368) | hazptr |  |  |
-| ? | [027121cae6](https://github.com/jobobby04/TachiyomiSY/commit/027121cae6235941a4a838d16104f0aa890b8bb0) | ↳ tachiyomiSY | 2026-12-01 | Switch to dependency androidx.compose:compose-bom (#4317) | Mend Renovate | pick of mihon `1ed58f5e27` [marker]; master `52e489d1a6` [pr only mihonapp/mihon#4317]; master [versions: aliases, bundles or tables changed in gradle/libs.versions.toml] | AI checked 2026-12-05: partial - copy of mihon 1ed58f5e27: master uses stable compose-bom at 2026.06.01, not 2026.11.01 |
-| ? | [1ed58f5e27](https://github.com/mihonapp/mihon/commit/1ed58f5e27f81e5bbabfd7de153e84c8ce08a3d4) | mihon | 2026-11-20 | Switch to dependency androidx.compose:compose-bom (#4317) | Mend Renovate | master `52e489d1a6` [pr only mihonapp/mihon#4317]; master [versions: aliases, bundles or tables changed in gradle/libs.versions.toml] | AI checked 2026-12-05: partial - master already uses stable androidx.compose:compose-bom (libs.versions.toml) but at 2026.06.01, not 2026.11.01; part of the paused AGP 9 chain |
+| O | [027121cae6](https://github.com/jobobby04/TachiyomiSY/commit/027121cae6235941a4a838d16104f0aa890b8bb0) | ↳ tachiyomiSY | 2026-12-01 | Switch to dependency androidx.compose:compose-bom (#4317) | Mend Renovate | pick of mihon `1ed58f5e27` [marker]; master `52e489d1a6` [pr only mihonapp/mihon#4317] |  |
+| O | [1ed58f5e27](https://github.com/mihonapp/mihon/commit/1ed58f5e27f81e5bbabfd7de153e84c8ce08a3d4) | mihon | 2026-11-20 | Switch to dependency androidx.compose:compose-bom (#4317) | Mend Renovate | master `52e489d1a6` [pr only mihonapp/mihon#4317] |  |
 |   | [450ffc03c2](https://github.com/jobobby04/TachiyomiSY/commit/450ffc03c238e5dd6e3d1e8cadeaf3d02518a50f) | ↳ tachiyomiSY | 2026-12-01 | Show the shared WebView screen in the WebView activity | AntsyLich | pick of mihon `f64d82b942` [marker] |  |
 |   | [f64d82b942](https://github.com/mihonapp/mihon/commit/f64d82b94218b42410c36e6c85da818574865a28) | mihon | 2026-11-19 | Show the shared WebView screen in the WebView activity | AntsyLich |  |  |
 |   | [aeb778e34e](https://github.com/jobobby04/TachiyomiSY/commit/aeb778e34ea4c52dc0ee6daa2d468831c2f18af9) | ↳ tachiyomiSY | 2026-12-01 | Match the private extension uninstall prompt to Android 17's | AntsyLich | pick of mihon `994a095397` [marker] |  |
