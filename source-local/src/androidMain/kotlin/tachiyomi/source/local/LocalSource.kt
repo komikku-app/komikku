@@ -63,6 +63,10 @@ class LocalSource(
     private val json: Json by injectLazy()
     private val xml: XML by injectLazy()
 
+    // KMK -->
+    private val noXmlLock = Any()
+    // KMK <--
+
     @Suppress("PrivatePropertyName")
     private val PopularFilters = FilterList(OrderBy.Popular(context))
 
@@ -240,8 +244,11 @@ class LocalSource(
                 comicInfoArchiveFile != null -> {
                     noXmlFile?.delete()
 
-                    comicInfoArchiveFile.archiveReader(context).getInputStream(COMIC_INFO_FILE)
-                        ?.let { setMangaDetailsFromComicInfoFile(it, manga) }
+                    // KMK -->
+                    comicInfoArchiveFile.archiveReader(context).use { reader ->
+                        reader.getInputStream(COMIC_INFO_FILE)?.use { setMangaDetailsFromComicInfoFile(it, manga) }
+                    }
+                    // KMK <--
                 }
 
                 // SY <--
@@ -270,21 +277,42 @@ class LocalSource(
                 }
 
                 // Copy ComicInfo.xml from chapter archive to top level if found
-                noXmlFile == null -> {
+                noXmlFile == null /* KMK --> */ || noXmlFile.length() > 0 /* KMK <-- */ -> {
                     val chapterArchives = mangaDirFiles.filter(Archive::isSupported)
+                        // KMK -->
+                        // A .noxml listing archives that couldn't be read: only those are left to check
+                        .let { archives ->
+                            if (noXmlFile == null) return@let archives
+                            val unread = try {
+                                noXmlFile.openInputStream().bufferedReader().use { it.readLines() }.toSet()
+                            } catch (e: Exception) {
+                                logcat(LogPriority.WARN, e) { "Couldn't read ${noXmlFile.uri}, checking every archive" }
+                                return@let archives
+                            }
+                            archives.filter { it.name in unread }
+                        }
+                    // KMK <--
 
-                    val copiedFile = copyComicInfoFileFromChapters(chapterArchives, mangaDir)
+                    // KMK -->
+                    val (copiedFile, unreadable) = copyComicInfoFileFromChapters(chapterArchives, mangaDir)
+                    // KMK <--
 
                     // SY -->
                     if (copiedFile != null && copiedFile.name != COMIC_INFO_ARCHIVE) {
                         setMangaDetailsFromComicInfoFile(copiedFile.openInputStream(), manga)
                     } else if (copiedFile != null && copiedFile.name == COMIC_INFO_ARCHIVE) {
-                        copiedFile.archiveReader(context).getInputStream(COMIC_INFO_FILE)
-                            ?.let { setMangaDetailsFromComicInfoFile(it, manga) }
+                        // KMK -->
+                        copiedFile.archiveReader(context).use { reader ->
+                            reader.getInputStream(COMIC_INFO_FILE)?.use { setMangaDetailsFromComicInfoFile(it, manga) }
+                        }
+                        // KMK <--
                     } // SY <--
                     else {
                         // Avoid re-scanning
-                        mangaDir.createFile(".noxml")
+                        // KMK -->
+                        // except the archives that couldn't be read, listed in it so the next refresh retries only those
+                        writeNoXmlFile(mangaDir, unreadable)
+                        // KMK <--
                     }
                 }
             }
@@ -294,6 +322,46 @@ class LocalSource(
 
         return@withIOContext manga
     }
+
+    // KMK -->
+    /**
+     * Replaces the .noxml in [mangaDir] with one listing [unreadable], empty when there are none.
+     *
+     * Rewriting it in place isn't safe: some storage providers don't truncate a file opened for writing. So it is
+     * deleted and created again, under a lock and looked up again first, so two refreshes of one entry can't leave a
+     * second copy (".noxml (1)") behind.
+     */
+    private fun writeNoXmlFile(mangaDir: UniFile, unreadable: List<String>) {
+        synchronized(noXmlLock) {
+            mangaDir.findFile(".noxml")?.let { existing ->
+                if (!existing.delete()) {
+                    logcat(LogPriority.WARN) { "Couldn't replace ${existing.uri}" }
+                    return
+                }
+            }
+            val file = mangaDir.createFile(".noxml") ?: return
+            if (unreadable.isNotEmpty()) {
+                // An empty .noxml left by a failed write would stop every later refresh from checking them
+                file.deleteOnFailure {
+                    file.openOutputStream().use { it.write(unreadable.joinToString("\n").toByteArray()) }
+                }
+            }
+        }
+    }
+
+    /**
+     * Runs [write] on this new file, and deletes the file if [write] fails: a later refresh would take a partly
+     * written ComicInfo or .noxml for a whole one.
+     */
+    private inline fun UniFile.deleteOnFailure(write: () -> Unit) {
+        try {
+            write()
+        } catch (e: Throwable) {
+            if (!delete()) logcat(LogPriority.WARN) { "Couldn't delete partly written $uri" }
+            throw e
+        }
+    }
+    // KMK <--
 
     private fun <T> getComicInfoForChapter(chapter: UniFile, block: (InputStream, ArchiveReader?) -> T): T? {
         if (chapter.isDirectory) {
@@ -307,14 +375,37 @@ class LocalSource(
         }
     }
 
-    private fun copyComicInfoFileFromChapters(chapterArchives: List<UniFile>, folder: UniFile): UniFile? {
+    // KMK -->
+    /**
+     * Copies the first ComicInfo found in [chapterArchives] to [folder].
+     *
+     * @return the copied file, or null if none was found, and the names of the archives that couldn't be read.
+     */
+    private fun copyComicInfoFileFromChapters(
+        chapterArchives: List<UniFile>,
+        folder: UniFile,
+    ): Pair<UniFile?, List<String>> {
+        val unreadable = mutableListOf<String>()
+        // KMK <--
         for (chapter in chapterArchives) {
-            val file = getComicInfoForChapter(chapter) f@{ stream, /* SY --> */ reader /* SY <-- */ ->
-                return@f copyComicInfoFile(stream, folder, /* SY --> */ reader?.encrypted == true /* SY <-- */)
+            // KMK -->
+            val file = try {
+                // KMK <--
+                getComicInfoForChapter(chapter) f@{ stream, /* SY --> */ reader /* SY <-- */ ->
+                    return@f copyComicInfoFile(stream, folder, /* SY --> */ reader?.encrypted == true /* SY <-- */)
+                }
+                // KMK -->
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e) { "Failed to read ComicInfo from ${chapter.name}" }
+                chapter.name?.let(unreadable::add)
+                null
             }
-            if (file != null) return file
+            // KMK <--
+            if (file != null) return /* KMK --> */ file to unreadable // KMK <--
         }
-        return null
+        return /* KMK --> */ null to unreadable // KMK <--
     }
 
     private fun copyComicInfoFile(
@@ -328,17 +419,30 @@ class LocalSource(
         if (encrypt) {
             val comicInfoArchiveFile = folder.createFile(COMIC_INFO_ARCHIVE)
             comicInfoArchiveFile?.let { archive ->
-                ZipWriter(context, archive, encrypt = true).use { writer ->
-                    writer.write(comicInfoFileStream.use { it.readBytes() }, COMIC_INFO_FILE)
+                // KMK -->
+                archive.deleteOnFailure {
+                    // KMK <--
+                    ZipWriter(context, archive, encrypt = true).use { writer ->
+                        writer.write(comicInfoFileStream.use { it.readBytes() }, COMIC_INFO_FILE)
+                    }
+                    // KMK -->
                 }
+                // KMK <--
             }
             return comicInfoArchiveFile
         } else {
             // SY <--
             return folder.createFile(COMIC_INFO_FILE)?.apply {
-                openOutputStream().use { outputStream ->
-                    comicInfoFileStream.use { it.copyTo(outputStream) }
+                // KMK -->
+                // A chapter archive that fails partway through its ComicInfo must not leave a cut-off copy behind
+                deleteOnFailure {
+                    // KMK <--
+                    openOutputStream().use { outputStream ->
+                        comicInfoFileStream.use { it.copyTo(outputStream) }
+                    }
+                    // KMK -->
                 }
+                // KMK <--
             }
         }
     }
