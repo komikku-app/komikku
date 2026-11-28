@@ -500,8 +500,8 @@ mark the residual path in both modules.
     on a 2-core Linux runner.
 
   Resume with:
-  1. **Run 46474679952** (`84ccc7600e`): Linux packaging hit a transient Maven failure (`moko-resources-jvm` 0.26.4
-     not resolved); its failed jobs were re-run. Check that it is green, including the self-test with real extensions.
+  1. **Run 46474679952** (`84ccc7600e`) is green on every job, including the smoke tests and the self-test with real
+     extensions on all four runners (its Linux packaging needed one re-run after a transient Maven failure).
   2. **Maintainer's real logins** with the packaged app from that run (MyAnimeList first; Safari asks once to open
      Komikku). They answer the open question whether each service echoes `state` (PROGRESS.md "Open issues: tracker
      login redirects"); a service that does not refuses every login until `usesState = false` on its line in
