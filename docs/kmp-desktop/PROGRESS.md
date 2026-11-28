@@ -4702,6 +4702,3 @@ Pushed commits are not rewritten, so wrong messages are corrected here.
   runs, opening a link shows the "busy" dialog until the app is restarted.
 - **Android has the same login CSRF** (REVIEW_REDIRECT.md 1.4): `TrackLoginActivity` (master) accepts any redirect at
   any time. Candidate for an Android fix patch once the desktop `state` check is proven on real logins.
-- **MDList on Windows and Linux** redirects to `tachiyomisy://mangadex-auth`, which only the macOS bundle registers;
-  the Windows installer and the `.deb` / RPM register `komikku` only, so MDList keeps the paste fallback there.
-  Fix: add `tachiyomisy` next to `komikku` in `url-protocol.gradle.kts` and the `.desktop` `MimeType`.

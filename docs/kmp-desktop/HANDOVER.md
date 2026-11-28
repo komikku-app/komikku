@@ -481,35 +481,36 @@ mark the residual path in both modules.
 
 ## Next session (start here)
 
-- **2026-11-28 ~21:00 (UTC+7): paused for API credit.** Everything is committed and pushed; no team member is
-  running (the roster's "Now on" column below is older than this entry). Resume with:
-  1. **The `komikku://` registration in real package builds.** Run 46147854767 failed on it (`jpackage.exe` lookup on
-     Windows, jpackage's empty `MimeType=` on Linux; fixed in `77901f0b62` / `3da39e0312`). In run 46149598387 the
-     second jpackage run (with the patched `main.wxs`) still exited with 1 on Windows, its log not shown. Since the
-     last commit before the pause, a failed second run keeps the installer without the handler and prints the end of
-     jpackage's log as a Gradle warning in "Package (windows-2022)". Run 46150990197 (`82fec15fcf`) is green apart
-     from that one expected Windows smoke row ("komikku:// handler registered"), and its warning gives the cause:
-     candle and light succeed, then jpackage stops with "The configured main jar does not exist
-     desktopApp-<hash>.jar in the input directory": the `--input` folder in Compose's argument file is gone by the
-     time `doLast` runs the second jpackage. Fix in `desktopApp/packaging/windows/url-protocol.gradle.kts`: copy the
-     input folder aside before Compose cleans it (or run the second jpackage before that clean-up) and point `--input`
-     at the copy. Then add the smoke row that starts `Komikku "komikku://myanimelist-auth?code=test"`
-     against the running app (Windows and Linux engineer's follow-up).
-  2. **Reviewer pass, not done yet:** the tracker login redirect (`0f237fab87`, `074a5ad7b3`, the scheme registration
-     `73df1e5997`, `9b6d50ab64`, `df6d4c512e`, fixes `3da39e0312`, `77901f0b62`) and the `--ui-smoke` `08-details`
-     fix (`dc2ff502c9`). Open issues found so far: PROGRESS.md "Open issues: tracker login redirects" (AniList has no
-     PKCE; MDList's `tachiyomisy://` is registered on macOS only).
-  3. **Maintainer's real MyAnimeList login** on macOS with the packaged app from that run (Safari asks once to open
-     Komikku); the fake-code delivery was checked on this Mac (cold start, warm start, second start, dialog open /
-     closed).
-  4. **macOS on-device pass** of the packaged app (`MAC_ON_DEVICE_PASS.md`): the `android.graphics` pages
-     (Tonari no Young Jump, Magazine Pocket; graphics review fixes `11c3d56546`…`3750769607`, response at the end of
-     `REVIEW_GRAPHICS.md`) and the new login. Needs the screen unlocked.
-  5. Graphics review leftovers (optional): asking for a GC when native bitmap memory grows; the four Info items in
-     `REVIEW_GRAPHICS.md`.
-  - **Flaky test to investigate:** `ReaderWidePagesUiTest` "rotate wide pages to fit turns the wide page upright"
-    timed out (`ComposeTimeoutException` at `ReaderWidePagesUiTest.kt:200`) on ubuntu-24.04 in run 46149598387 and
-    passed in the runs before and after; neither the test nor the reader changed in between.
+- **2026-12-01 ~01:35 (UTC+7): break.** Everything is committed and pushed; no team member is running (the roster's
+  "Now on" column below is older than this entry). Done in the session of 2026-11-30 23:37 – 01:35:
+  - Tracker login redirects reviewed (`REVIEW_REDIRECT.md`, response at its end) and the review's Mediums fixed:
+    random `state` per login checked on the received / pasted address (`8398130a6f`), a start with a redirect runs
+    nothing else (`b9380d87ef`), Cancel stops the login (`d3b91c0bb8`), padded addresses forwarded (`c1bd81d8ff`).
+  - Windows installer registers `komikku://` and `tachiyomisy://` (`1b9d0d4983`: the second jpackage run takes its
+    input from jpackage's own app image), deb / RPM register both (`c432000488`), smoke rows open a test redirect
+    against the running app (`5ddbb6aae6`, false positive fixed in `84ccc7600e`). Run 46469503188 showed the whole
+    path on a real Windows runner: registered, delivered, ignored without a login, logged without the code, removed on
+    uninstall; run 46474679952 has the Windows smoke all green.
+  - Real test extensions re-pinned (`07c3f48d7f`): Keiyoushi removed Hiperdex and rewrote its repo branch, so the old
+    pin returned 404 for every APK. Coverage is now Kagane, MangaDex, Weeb Central, Shonen Jump+; a replacement for
+    Hiperdex (a Madara-theme source) is open.
+  - Flaky `ReaderWidePagesUiTest` rotate timeout: not reproduced in 500+ runs on this Mac; the test now names what the
+    reader showed when it times out (`6803bf2dbe`). Next: read that message on the next CI failure; ideas not tried:
+    log the silent return of `ChapterCache.putImageToCache` (master-owned: Android fix patch), repeat the full suite
+    on a 2-core Linux runner.
+
+  Resume with:
+  1. **Run 46474679952** (`84ccc7600e`): Linux packaging hit a transient Maven failure (`moko-resources-jvm` 0.26.4
+     not resolved); its failed jobs were re-run. Check that it is green, including the self-test with real extensions.
+  2. **Maintainer's real logins** with the packaged app from that run (MyAnimeList first; Safari asks once to open
+     Komikku). They answer the open question whether each service echoes `state` (PROGRESS.md "Open issues: tracker
+     login redirects"); a service that does not refuses every login until `usesState = false` on its line in
+     `DesktopTrackerLogin.method`.
+  3. **macOS on-device pass** of the packaged app (`MAC_ON_DEVICE_PASS.md`): the `android.graphics` pages (Tonari no
+     Young Jump, Magazine Pocket; response at the end of `REVIEW_GRAPHICS.md`) and the login. Needs the screen.
+  4. Leftovers: REVIEW_REDIRECT.md 5.2 tests not written (two redirects at once, eviction at four pending addresses,
+     channel to screen model); 4.2 make release builds fail instead of keeping an installer without the handler, now
+     that the second jpackage run works; graphics review optional items (GC on native bitmap memory, four Info items).
   - Commit messages corrected after pushing: PROGRESS.md "Commit message corrections".
 
 - **2026-11-28: new set-up, read [`COORDINATION.md`](COORDINATION.md) first.** The branch is now `multiplatform`
