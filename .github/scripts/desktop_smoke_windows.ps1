@@ -565,9 +565,12 @@ function Test-RedirectDelivery {
     } else {
         Pass 'Redirect logged without its code'
     }
+    # Only processes the redirect start added: the running app's own launcher process is among $known
     $deadline = [DateTime]::UtcNow.AddSeconds(10)
-    while (@(Get-OtherInstances).Count -gt 0 -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 500 }
-    $others = @(Get-OtherInstances)
+    while (@(Get-OtherInstances | Where-Object { $_.Id -notin $known }).Count -gt 0 -and [DateTime]::UtcNow -lt $deadline) {
+        Start-Sleep -Milliseconds 500
+    }
+    $others = @(Get-OtherInstances | Where-Object { $_.Id -notin $known })
     $windows = Get-AppWindowCount
     if ($others.Count -eq 0 -and $windows -eq 1) {
         Pass 'No second instance after the redirect start'
