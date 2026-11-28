@@ -4690,10 +4690,18 @@ Pushed commits are not rewritten, so wrong messages are corrected here.
 
 ## Open issues: tracker login redirects
 
-- **AniList has no PKCE.** Its implicit grant returns the token itself, so nothing ties a received
-  `komikku://anilist-auth#access_token=…` to the login this app started. `OAuthRedirectInbox` refuses it unless an
-  AniList login dialog is open, but while one is open the first link to arrive is taken. MyAnimeList and MDList are
-  protected by their PKCE verifier; Shikimori and Bangumi by the code exchange with the app's secret only.
+- **AniList, Shikimori and Bangumi: no binding to this login** (REVIEW_REDIRECT.md 1.1, being fixed with a `state`
+  parameter). AniList's implicit grant returns the token itself; Shikimori's and Bangumi's client secrets ship in the
+  app, so their code exchange proves nothing. `OAuthRedirectInbox` refuses a redirect unless that tracker's login
+  dialog is open, but while one is open the first link to arrive is taken. Only MyAnimeList and MDList are bound to
+  the login by their PKCE verifier.
+- **The code is on the second start's command line on Linux** (REVIEW_REDIRECT.md 1.3): other local users can read it
+  in the process list for the second or two that start lasts. Inherent to OS scheme handlers; PKCE (MyAnimeList,
+  MDList) makes a read code useless to them.
+- **An older running version does not understand `OPEN`** (REVIEW_REDIRECT.md 2.2): after an upgrade while the app
+  runs, opening a link shows the "busy" dialog until the app is restarted.
+- **Android has the same login CSRF** (REVIEW_REDIRECT.md 1.4): `TrackLoginActivity` (master) accepts any redirect at
+  any time. Candidate for an Android fix patch once the desktop `state` check is proven on real logins.
 - **MDList on Windows and Linux** redirects to `tachiyomisy://mangadex-auth`, which only the macOS bundle registers;
   the Windows installer and the `.deb` / RPM register `komikku` only, so MDList keeps the paste fallback there.
   Fix: add `tachiyomisy` next to `komikku` in `url-protocol.gradle.kts` and the `.desktop` `MimeType`.
