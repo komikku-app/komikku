@@ -282,3 +282,26 @@ are exposed like AniList (1.1). Owner Forge (PROGRESS.md is Forge's).
   re-verified; it does not change any finding, since early redirects are dropped anyway.
 - The uncommitted packaging changes in the working tree (`url-protocol.gradle.kts`, the Linux packaging script,
   `postinst`, `rpm-post.sh`).
+
+## Response (Forge, 2026-12-01)
+
+| Finding | Outcome | Commit |
+|---------|---------|--------|
+| 1.1 Medium, no binding to this login | Fixed: a random 256-bit URL-safe `state` per login on every OAuth tracker's authorize URL (added in `DesktopTrackerLogin.newLogin`, no master file), checked in constant time on the received or pasted address before the code / token is used; AniList's in the fragment. A pasted bare code / token stays accepted (the user's own action). Open: which services echo `state` is confirmed only by real logins; a tracker that does not is switched with `usesState = false` in `DesktopTrackerLogin.method` | `8398130a6f` |
+| 1.2 Medium, flags in a redirect start | Fixed: `StartArguments` decides before anything runs; a single address is redirect-only, an address with other arguments exits with 2 and runs nothing | `b9380d87ef` |
+| 1.3 Low, code on the Linux command line | Recorded (PROGRESS.md "Open issues: tracker login redirects"); inherent to scheme handlers | — |
+| 1.4 Info, Android has the same CSRF | Recorded as a candidate Android fix patch once `state` is proven on real logins | — |
+| 2.1 Low, padded address | Fixed: trimmed in `StartArguments` and `InstanceSignal.requestOpen` | `c1bd81d8ff` |
+| 2.2 Low, older running version | Recorded (PROGRESS.md) | — |
+| 3.1 Low, Cancel does not stop the login | Fixed: Cancel cancels the login job under the redirect lock. A tracker `login()` that already saved its credentials cannot be undone | `d3b91c0bb8` |
+| 3.2, 3.3 Info | No change | — |
+| 4.1 Low, `tachiyomisy` on macOS only | Fixed: Windows key and deb / RPM `MimeType` | `c432000488` |
+| 4.2 Low, release task keeps an installer without the handler | The second jpackage run now gets a copy of its input (`1b9d0d4983`); the fallback stays and the Windows smoke row fails when it is used. Making release builds fail instead waits until a CI run shows the handler registered | `1b9d0d4983` |
+| 4.3, 4.4 Info | No change | — |
+| 5.1 Medium, delivery not seen on Windows / Linux | Smoke rows that open `komikku://myanimelist-auth?code=test` against the running app | `5ddbb6aae6` |
+| 5.2 Low, missing tests | Partly: start arguments, `state` cases, paste, Cancel then a new login, padded address. Not done: two redirects at once, the eviction at four pending addresses, `InstanceSignal` through to the screen model | `8398130a6f`…`c1bd81d8ff` |
+| 5.3 Info | No change | — |
+| 6.1 Low, PROGRESS.md claim | Corrected | `e3157dbe99` |
+
+Behaviour change from the fix: a received redirect that cannot be used (wrong `state`, or no code such as
+`error=access_denied`) is ignored and the dialog keeps waiting; before, a redirect without a code showed "invalid".

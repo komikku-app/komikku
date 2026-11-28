@@ -4690,11 +4690,11 @@ Pushed commits are not rewritten, so wrong messages are corrected here.
 
 ## Open issues: tracker login redirects
 
-- **AniList, Shikimori and Bangumi: no binding to this login** (REVIEW_REDIRECT.md 1.1, being fixed with a `state`
-  parameter). AniList's implicit grant returns the token itself; Shikimori's and Bangumi's client secrets ship in the
-  app, so their code exchange proves nothing. `OAuthRedirectInbox` refuses a redirect unless that tracker's login
-  dialog is open, but while one is open the first link to arrive is taken. Only MyAnimeList and MDList are bound to
-  the login by their PKCE verifier.
+- **Which services echo `state`** (REVIEW_REDIRECT.md 1.1, fixed in `8398130a6f`): every OAuth login now carries a
+  random `state` that the received address must return. Not yet confirmed by a real login for MyAnimeList, AniList
+  (fragment), Shikimori, Bangumi and MDList; a service that does not echo it refuses every login until its line in
+  `DesktopTrackerLogin.method` gets `usesState = false` (then AniList, Shikimori and Bangumi need the review's
+  "Log in as <user>?" confirmation).
 - **The code is on the second start's command line on Linux** (REVIEW_REDIRECT.md 1.3): other local users can read it
   in the process list for the second or two that start lasts. Inherent to OS scheme handlers; PKCE (MyAnimeList,
   MDList) makes a read code useless to them.
