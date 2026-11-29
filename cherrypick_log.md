@@ -11,8 +11,8 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 
 | Upstream | O | ? | X | empty | other | total |
 |---|--:|--:|--:|--:|--:|--:|
-| mihon | 821 | 14 | 133 | 346 | 0 | 1314 |
-| tachiyomiSY | 864 | 14 | 142 | 464 | 0 | 1484 |
+| mihon | 822 | 14 | 133 | 345 | 0 | 1314 |
+| tachiyomiSY | 865 | 14 | 142 | 463 | 0 | 1484 |
 
 ## Commits
 
@@ -117,8 +117,8 @@ How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills
 |   | [da5817e234](https://github.com/mihonapp/mihon/commit/da5817e2342356bfbb457daa27af2dc96fe7c8d1) | mihon | 2026-12-01 | Use the installed WebView's Chrome version in the default user agent (#4224) | AwkwardPeak7 |  |  |
 |   | [07dac81d08](https://github.com/jobobby04/TachiyomiSY/commit/07dac81d085c4560bcb09e5078c82d69387b29cb) | ↳ tachiyomiSY | 2026-12-01 | Bump webgpuviewer to 60 (#4380) | w | pick of mihon `3866a85205` [marker] |  |
 |   | [3866a85205](https://github.com/mihonapp/mihon/commit/3866a85205811c76960fca5dfce31d67047d17f4) | mihon | 2026-12-01 | Bump webgpuviewer to 60 (#4380) | w |  |  |
-|   | [a982800c46](https://github.com/jobobby04/TachiyomiSY/commit/a982800c4682f8a6999fb735205bea4fb6d5e4b5) | ↳ tachiyomiSY | 2026-12-01 | Send Chrome's brand list and exact version in WebView client hints | Claude | pick of mihon `f61a205ed7` [marker] |  |
-|   | [f61a205ed7](https://github.com/mihonapp/mihon/commit/f61a205ed71730f063025ae6aecd519052e51633) | mihon | 2026-12-01 | Send Chrome's brand list and exact version in WebView client hints | Claude |  |  |
+| O | [a982800c46](https://github.com/jobobby04/TachiyomiSY/commit/a982800c4682f8a6999fb735205bea4fb6d5e4b5) | ↳ tachiyomiSY | 2026-12-01 | Send Chrome's brand list and exact version in WebView client hints | Claude | pick of mihon `f61a205ed7` [marker] |  |
+| O | [f61a205ed7](https://github.com/mihonapp/mihon/commit/f61a205ed71730f063025ae6aecd519052e51633) | mihon | 2026-12-01 | Send Chrome's brand list and exact version in WebView client hints | Claude |  |  |
 |   | [7838823a04](https://github.com/jobobby04/TachiyomiSY/commit/7838823a049ab9b3a61147faddd6d5c5560a6ab3) | ↳ tachiyomiSY | 2026-12-01 | Allow third-party cookies in WebView | Claude | pick of mihon `e79a47ef59` [marker] |  |
 |   | [e79a47ef59](https://github.com/mihonapp/mihon/commit/e79a47ef59e5af48315d788a09d2333039893b06) | mihon | 2026-12-01 | Allow third-party cookies in WebView | Claude |  |  |
 |   | [fe9b96aa94](https://github.com/jobobby04/TachiyomiSY/commit/fe9b96aa94b32e16cf7b0a37c5aba35bfd25accc) | ↳ tachiyomiSY | 2026-12-01 | Use the source's user agent in the WebView screen (#4374) | AwkwardPeak7 | pick of mihon `32c9e5bd5e` [marker] |  |
