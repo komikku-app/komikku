@@ -4,9 +4,11 @@
 # with apt, starts the installed launcher on a fresh data folder (-Dkomikku.dataDir under $RUNNER_TEMP, never the
 # default one) on a virtual display (Xvfb + openbox), waits for the window, takes screenshots, switches the top-level
 # tabs with Ctrl+2…5 and Ctrl+1, minimizes the window and starts the launcher a second time on the same data folder (the
-# single-instance lock must show the running window and end that start with exit code 0), closes the window, checks
-# that the process ends with exit code 0 and that the log has no exception, runs the launcher's notification self-test
-# (`--self-test-notify`, section 5) on session buses of its own, then uninstalls. The app is driven only from outside
+# single-instance lock must show the running window and end that start with exit code 0), opens a
+# `komikku://myanimelist-auth?code=test` link with xdg-open (the running app must receive and ignore it), closes the
+# window, checks that the process ends with exit code 0 and that the log has no exception, runs the launcher's
+# notification self-test (`--self-test-notify`, section 5) on session buses of its own, then uninstalls. The app is
+# driven only from outside
 # (window system and keyboard shortcuts).
 #
 #   desktop_smoke_linux.sh <packages dir> <output dir>
@@ -344,6 +346,76 @@ second_start() {
   running "$app_pid" || fail "First instance still running after the second start"
 }
 
+# The app log's lines written since line $redirect_log_from contain $1 (a fixed string)
+redirect_logged() {
+  tail -n "+$((redirect_log_from + 1))" "$data/logs/komikku.log" 2> /dev/null | grep -qF -- "$1"
+}
+
+# Other launcher processes than the running app
+other_instances() {
+  pgrep -x Komikku | grep -vx -- "$app_pid"
+}
+no_other_instance() { [ -z "$(other_instances)" ]; }
+
+# A tracker redirect opened the way a browser opens it (xdg-open, through the komikku:// handler the desktop database
+# maps to the menu entry; the launcher with the address when no handler resolves) while the app runs: that start
+# (DesktopSingleInstance) must hand the address to the running app, which ignores it as no login waits for it
+# (OAuthRedirectInbox, which logs it without its code), and end with exit code 0 without a second instance
+redirect_start() {
+  local address='komikku://myanimelist-auth?code=test' via code started others
+  local -a starter
+  if ! running "$app_pid"; then
+    fail "komikku:// redirect start on the same data folder" "the app had already ended"
+    return
+  fi
+  redirect_log_from=$(wc -l < "$data/logs/komikku.log" 2> /dev/null || echo 0)
+  if command -v xdg-open > /dev/null 2>&1 \
+    && [ "$(xdg-mime query default x-scheme-handler/komikku 2> /dev/null)" = "$menu_entry_name" ]; then
+    via=xdg-open
+    starter=(xdg-open "$address")
+  else
+    via="the launcher (no komikku:// handler resolves)"
+    starter=("$launcher" "$address")
+  fi
+  (
+    cd "$data" || exit 1
+    export JAVA_TOOL_OPTIONS="-Dkomikku.dataDir=$data -Dkomikku.log.level=debug"
+    exec timeout -k 5 "$second_timeout" "${starter[@]}"
+  ) > "$out/logs/redirect-start-stdout.log" 2> "$out/logs/redirect-start-stderr.log"
+  code=$?
+  started=$SECONDS
+  if [ "$code" -eq 0 ]; then
+    pass "komikku:// redirect start ends with exit code 0" "through $via"
+  elif [ "$code" -eq 124 ] || [ "$code" -eq 137 ]; then
+    fail "komikku:// redirect start ends with exit code 0" "through $via: still running after ${second_timeout} s, stopped"
+  else
+    fail "komikku:// redirect start ends with exit code 0" "through $via: exit code $code (logs/redirect-start-stderr.log)"
+  fi
+  if wait_for 20 redirect_logged 'Single instance: another start on this data folder asked to open an address'; then
+    pass "Running app received the komikku:// redirect" "after $((SECONDS - started)) s"
+  else
+    fail "Running app received the komikku:// redirect" "no 'asked to open an address' in <data>/logs/komikku.log within 20 s"
+  fi
+  if wait_for 10 redirect_logged 'OAuth redirect: ignored komikku://myanimelist-auth, no login for it is in progress'; then
+    pass "Redirect without a login in progress ignored"
+  else
+    fail "Redirect without a login in progress ignored" "no 'ignored komikku://myanimelist-auth, no login for it is in progress' in the log"
+  fi
+  if grep -qF 'code=test' "$data/logs/komikku.log" 2> /dev/null; then
+    fail "Redirect logged without its code" "<data>/logs/komikku.log has code=test"
+  else
+    pass "Redirect logged without its code"
+  fi
+  if wait_for 10 no_other_instance; then
+    pass "No second instance after the redirect start"
+  else
+    others=$(other_instances | tr '\n' ' ')
+    fail "No second instance after the redirect start" "other Komikku processes: $others"
+    for pid in $others; do kill -KILL "$pid" 2> /dev/null; done
+  fi
+  running "$app_pid" || fail "First instance still running after the redirect start"
+}
+
 # scan_log <file>...: the error-level and stack-trace lines (the log writes a throwable's stack trace under its
 # message) as "P<tab><file>:<line>:<text>", and those an allowed_errors entry matches (the error line only; its stack
 # trace is skipped) as "A<tab><entry number><tab><file>:<line>:<text>"
@@ -616,6 +688,7 @@ fi
 # --- Second start ---------------------------------------------------------------------------------------------------
 
 second_start
+redirect_start
 
 # --- Close ----------------------------------------------------------------------------------------------------------
 

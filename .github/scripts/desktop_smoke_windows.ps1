@@ -5,7 +5,9 @@ KMK: first smoke test of the packaged Windows app (docs/kmp-desktop/WINDOWS_LINU
 (per-user, silent), starts the installed launcher on a fresh data folder (-Dkomikku.dataDir under $env:RUNNER_TEMP,
 never the default one), waits for the window, takes screenshots (.NET screen capture), switches the top-level tabs
 with Ctrl+2…5 and Ctrl+1 (user32 key events), minimizes the window and starts the launcher a second time on the same
-data folder (the single-instance lock must show the running window and end that start with exit code 0), closes the
+data folder (the single-instance lock must show the running window and end that start with exit code 0), opens a
+komikku://myanimelist-auth?code=test link through the registered handler (the running app must receive and ignore
+it), closes the
 window (WM_CLOSE), checks that the process ends with exit code 0 and that the log has no exception, runs the
 launcher's notification self-test (--self-test-notify, the temporary tray icon) on a data folder of its own, then
 uninstalls. The app is driven only from outside (window system and
@@ -469,6 +471,116 @@ function Test-SecondInstance {
     }
 }
 
+# The lines of the running app's log (which it holds open for writing) after the first $From ones
+function Get-AppLogLines([int] $From = 0) {
+    $path = Join-Path $script:Data 'logs\komikku.log'
+    if (-not (Test-Path -LiteralPath $path)) { return @() }
+    $stream = [IO.FileStream]::new($path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+    try {
+        $reader = [IO.StreamReader]::new($stream)
+        $lines = [System.Collections.Generic.List[string]]::new()
+        while ($null -ne ($line = $reader.ReadLine())) { $lines.Add($line) }
+    } finally {
+        $stream.Dispose()
+    }
+    @($lines | Select-Object -Skip $From)
+}
+
+# Komikku processes other than the running app
+function Get-OtherInstances {
+    $name = [IO.Path]::GetFileNameWithoutExtension($Launcher)
+    @(Get-Process -Name $name -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $script:App.Id })
+}
+
+# A tracker redirect opened the way a browser opens it (ShellExecute of the address, i.e. the registered komikku://
+# command "Komikku.exe" "%1") while the app runs: that start (DesktopSingleInstance) must hand the address to the
+# running app, which ignores it as no login waits for it (OAuthRedirectInbox, which logs it without its code), and end
+# with exit code 0 without a second instance
+function Test-RedirectDelivery {
+    $address = 'komikku://myanimelist-auth?code=test'
+    if ($script:App.HasExited) { Fail 'komikku:// redirect start on the same data folder' 'the app had already ended'; return }
+    $logFrom = @(Get-AppLogLines).Count
+    $known = @(Get-OtherInstances | ForEach-Object { $_.Id })
+    $second = $null
+    $startFailed = $false
+    # The registered command inherits this environment, so the start uses the smoke data folder
+    $env:JAVA_TOOL_OPTIONS = "-Dkomikku.dataDir=$($script:Data) -Dkomikku.log.level=debug"
+    try {
+        $second = Start-Process -FilePath $address -WorkingDirectory $script:Data -PassThru
+        if ($null -eq $second) {
+            # ShellExecute gave no process handle: the new Komikku.exe, looked for while it starts its JVM
+            $deadline = [DateTime]::UtcNow.AddSeconds(10)
+            while ($null -eq $second -and [DateTime]::UtcNow -lt $deadline) {
+                $second = Get-OtherInstances | Where-Object { $_.Id -notin $known } | Select-Object -First 1
+                if ($null -eq $second) { Start-Sleep -Milliseconds 100 }
+            }
+        }
+        if ($null -ne $second) {
+            try { $null = $second.Handle } catch { Write-Host "No handle of the redirect start: $($_.Exception.Message)" }
+        }
+    } catch {
+        $startFailed = $true
+        Fail 'komikku:// redirect start ends with exit code 0' "Start-Process '$address' failed: $($_.Exception.Message)"
+    } finally {
+        Remove-Item Env:JAVA_TOOL_OPTIONS -ErrorAction SilentlyContinue
+    }
+    $startedAt = [DateTime]::UtcNow
+    if ($startFailed) {
+        # Reported above
+    } elseif ($null -eq $second) {
+        Info 'komikku:// redirect start ends with exit code 0' 'its process was not seen (ended at once, or not started); the log and process checks below decide'
+    } elseif (-not $second.WaitForExit($SecondTimeout * 1000)) {
+        Fail 'komikku:// redirect start ends with exit code 0' "still running after $SecondTimeout s, stopped"
+        Save-WindowList (Join-Path $Logs 'windows-redirect-start.txt')
+        Stop-Process -Id $second.Id -Force -ErrorAction SilentlyContinue
+        $second.WaitForExit(10000) | Out-Null
+    } else {
+        $second.WaitForExit()
+        if ($second.ExitCode -eq 0) {
+            Pass 'komikku:// redirect start ends with exit code 0' "through the registered handler, after $(Get-Elapsed $startedAt) s"
+        } else {
+            Fail 'komikku:// redirect start ends with exit code 0' "exit code $($second.ExitCode)"
+        }
+    }
+    $checks = @(
+        @{ Name = 'Running app received the komikku:// redirect'; Text = 'Single instance: another start on this data folder asked to open an address' },
+        @{ Name = 'Redirect without a login in progress ignored'; Text = 'OAuth redirect: ignored komikku://myanimelist-auth, no login for it is in progress' }
+    )
+    foreach ($check in $checks) {
+        $deadline = [DateTime]::UtcNow.AddSeconds(20)
+        $found = $false
+        while (-not $found) {
+            $found = [bool](Get-AppLogLines $logFrom | Where-Object { $_.Contains($check.Text) })
+            if ($found -or [DateTime]::UtcNow -ge $deadline) { break }
+            Start-Sleep -Milliseconds 500
+        }
+        if ($found) {
+            Pass $check.Name "after $(Get-Elapsed $startedAt) s"
+        } else {
+            Fail $check.Name "no '$($check.Text)' in <data>\logs\komikku.log within 20 s"
+        }
+    }
+    if ([bool](Get-AppLogLines | Where-Object { $_.Contains('code=test') })) {
+        Fail 'Redirect logged without its code' '<data>\logs\komikku.log has code=test'
+    } else {
+        Pass 'Redirect logged without its code'
+    }
+    $deadline = [DateTime]::UtcNow.AddSeconds(10)
+    while (@(Get-OtherInstances).Count -gt 0 -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 500 }
+    $others = @(Get-OtherInstances)
+    $windows = Get-AppWindowCount
+    if ($others.Count -eq 0 -and $windows -eq 1) {
+        Pass 'No second instance after the redirect start'
+    } else {
+        Fail 'No second instance after the redirect start' "other Komikku processes: $(($others | ForEach-Object { $_.Id }) -join ', '); $windows visible windows titled Komikku"
+        Save-WindowList (Join-Path $Logs 'windows-redirect-start.txt')
+        $others | ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }
+    }
+    if ($script:App.HasExited) {
+        Fail 'First instance still running after the redirect start' "exit code $($script:App.ExitCode)"
+    }
+}
+
 # The installed launcher's notification self-test (`--self-test=<report> --self-test-notify`) on a data folder of its
 # own: on Windows it shows the tray balloon through the app's temporary tray icon (the tray setting off), holds it 8 s
 # and removes the icon. Windows does not say whether the toast appeared, so screenshots\notify-<n>.png are taken while
@@ -763,6 +875,7 @@ try {
     # --- Second start ---------------------------------------------------------------------------------------------
 
     Test-SecondInstance
+    Test-RedirectDelivery
 
     # --- Close ----------------------------------------------------------------------------------------------------
 

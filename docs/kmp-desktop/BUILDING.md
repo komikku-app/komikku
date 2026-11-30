@@ -165,7 +165,12 @@ and exits.
   the `komikku://…` or `tachiyomisy://…` address the browser was sent to).
 - CI: the smoke jobs check the registration of both schemes after install and its removal after uninstall
   (`HKCU\…\komikku` and `HKCU\…\tachiyomisy` on Windows, `xdg-mime query default x-scheme-handler/<scheme>` for
-  the `.deb`, the entry's lines for the RPM).
+  the `.deb`, the entry's lines for the RPM). With the installed app running on its smoke data folder, the Windows
+  and `.deb` jobs also open `komikku://myanimelist-auth?code=test` the way a browser does (Windows: `Start-Process`
+  on the address, i.e. the registered command; Linux: `xdg-open`, or the launcher with the address when no handler
+  resolves) and check that this start ends with exit code 0 without a second instance, and that the running app's
+  log has "asked to open an address" and "ignored komikku://myanimelist-auth, no login for it is in progress" but
+  not the code.
 | ProGuard | the `release` build type's ProGuard step is disabled: extensions are loaded reflectively against host classes (source API, OkHttp, kotlinx, compat layer) that shrinking would remove or rename. Enabling it needs keep rules for that shared surface |
 
 App update check (P6, [`PROGRESS.md`](PROGRESS.md#p6--app-update-check)): off unless the build gets Android's flag,
