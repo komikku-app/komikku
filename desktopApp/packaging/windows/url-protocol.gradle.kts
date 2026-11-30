@@ -1,8 +1,9 @@
 /*
- * komikku:// links (tracker logins redirect the browser there) open the app installed from the .msi / .exe: the
- * installer writes Software\Classes\komikku (`URL Protocol`, `shell\open\command` = "<install dir>\Komikku.exe"
- * "%1") under HKCU for our per-user install (HKLM if it ever becomes per-machine, as jpackage's own keys do).
- * Windows Installer then keeps the path current in an upgrade and removes the key with the app.
+ * komikku:// links (tracker logins redirect the browser there) and MDList's tachiyomisy:// ones open the app installed
+ * from the .msi / .exe: the installer writes Software\Classes\komikku and Software\Classes\tachiyomisy (`URL Protocol`,
+ * `shell\open\command` = "<install dir>\Komikku.exe" "%1") under HKCU for our per-user install (HKLM if it ever
+ * becomes per-machine, as jpackage's own keys do), one component each. Windows Installer then keeps the path current
+ * in an upgrade and removes the keys with the app.
  *
  * jpackage takes extra WiX only as a main.wxs in its `--resource-dir`, and Compose passes its own (empty on Windows)
  * resource folder after any extra argument. So jpackage first runs as Compose runs it, keeping its working folder
@@ -14,10 +15,23 @@
  * with a warning and the end of the second run's log; the Windows smoke test then fails on the missing registration.
  */
 
-val urlScheme = "komikku"
+/** Scheme to the GUID of its component; fixed: a component's GUID must not change while its key path stays the same. */
+val urlProtocolComponents = mapOf(
+    "komikku" to "7DF08F26-883C-4AB7-A411-CA98DA965EAB",
+    "tachiyomisy" to "316CD41F-1903-40EF-848E-BC30C8AD0C5B",
+)
 
-/** Fixed: a component's GUID must not change while its key path stays the same. */
-val urlProtocolComponentGuid = "7DF08F26-883C-4AB7-A411-CA98DA965EAB"
+fun componentId(scheme: String) = if (scheme == "komikku") "KmkUrlProtocol" else "KmkUrlProtocol_$scheme"
+
+fun registryComponent(scheme: String, guid: String) = """
+      <Component Id="${componentId(scheme)}" Guid="$guid">
+        <RegistryKey Root="${'$'}(var.KmkUrlProtocolRoot)" Key="Software\Classes\$scheme">
+          <RegistryValue Type="string" Value="URL:Komikku" KeyPath="yes"/>
+          <RegistryValue Name="URL Protocol" Type="string" Value=""/>
+          <RegistryValue Key="shell\open\command" Type="string" Value="&quot;[INSTALLDIR]${'$'}(var.JpAppName).exe&quot; &quot;%1&quot;"/>
+        </RegistryKey>
+      </Component>
+""".removePrefix("\n")
 
 val urlProtocolComponent = """
     <?ifdef JpIsSystemWide ?>
@@ -26,14 +40,9 @@ val urlProtocolComponent = """
       <?define KmkUrlProtocolRoot = "HKCU" ?>
     <?endif?>
     <DirectoryRef Id="INSTALLDIR">
-      <Component Id="KmkUrlProtocol" Guid="$urlProtocolComponentGuid">
-        <RegistryKey Root="${'$'}(var.KmkUrlProtocolRoot)" Key="Software\Classes\$urlScheme">
-          <RegistryValue Type="string" Value="URL:Komikku" KeyPath="yes"/>
-          <RegistryValue Name="URL Protocol" Type="string" Value=""/>
-          <RegistryValue Key="shell\open\command" Type="string" Value="&quot;[INSTALLDIR]${'$'}(var.JpAppName).exe&quot; &quot;%1&quot;"/>
-        </RegistryKey>
-      </Component>
-    </DirectoryRef>
+""" +
+    urlProtocolComponents.entries.joinToString("") { (scheme, guid) -> registryComponent(scheme, guid) } +
+    """    </DirectoryRef>
 """
 
 fun addUrlProtocol(mainWxs: String): String {
@@ -44,9 +53,12 @@ fun addUrlProtocol(mainWxs: String): String {
             "jpackage's main.wxs has ${mainWxs.split(anchor).size - 1} '$anchor'; update desktopApp/packaging/windows"
         }
     }
-    check("Software\\Classes\\$urlScheme" !in mainWxs) { "jpackage's main.wxs already registers $urlScheme://" }
+    for (scheme in urlProtocolComponents.keys) {
+        check("Software\\Classes\\$scheme" !in mainWxs) { "jpackage's main.wxs already registers $scheme://" }
+    }
+    val refs = urlProtocolComponents.keys.joinToString("") { "\n      <ComponentRef Id=\"${componentId(it)}\"/>" }
     return mainWxs
-        .replace(featureAnchor, "$featureAnchor\n      <ComponentRef Id=\"KmkUrlProtocol\"/>")
+        .replace(featureAnchor, "$featureAnchor$refs")
         .replace(productEnd, "${urlProtocolComponent.trimEnd()}\n$productEnd")
 }
 

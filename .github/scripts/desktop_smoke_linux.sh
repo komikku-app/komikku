@@ -105,6 +105,8 @@ collect_logs() {
 
 # The installed menu entries of the package (jpackage names it <package>-<app name>.desktop)
 menu_entry_name=komikku-Komikku.desktop
+# The link schemes the entry opens: tracker logins redirect to komikku://, MDList to tachiyomisy://
+url_schemes=(komikku tachiyomisy)
 menu_entries() {
   local dir
   for dir in /usr/share/applications /usr/local/share/applications; do
@@ -128,13 +130,15 @@ uninstall() {
   else
     fail "Menu entry removed" "still there: $left"
   fi
-  local handler
-  handler=$(xdg-mime query default x-scheme-handler/komikku 2> /dev/null || true)
-  if [ -z "$handler" ]; then
-    pass "komikku:// handler removed" "xdg-mime query default finds none"
-  else
-    fail "komikku:// handler removed" "still $handler"
-  fi
+  local handler scheme
+  for scheme in "${url_schemes[@]}"; do
+    handler=$(xdg-mime query default "x-scheme-handler/$scheme" 2> /dev/null || true)
+    if [ -z "$handler" ]; then
+      pass "$scheme:// handler removed" "xdg-mime query default finds none"
+    else
+      fail "$scheme:// handler removed" "still $handler"
+    fi
+  done
   if [ -n "$data" ] && [ -d "$data" ]; then info "Data folder after uninstall" "kept"; fi
 }
 
@@ -472,20 +476,23 @@ if [ -n "$menu_entry" ]; then
 else
   fail "Menu entry installed" "no $menu_entry_name in /usr/share/applications or /usr/local/share/applications"
 fi
-# komikku:// links (tracker logins redirect there): the entry declares the scheme and passes the link on, and the
-# desktop database the package's scripts refresh maps the scheme to it (what browsers ask, through xdg-open / GIO)
-if [ -n "$menu_entry" ] && grep -qx 'MimeType=x-scheme-handler/komikku;' "$menu_entry" \
-  && grep -Eq '^Exec=.* %u$' "$menu_entry"; then
-  pass "Menu entry opens komikku:// links" "MimeType=x-scheme-handler/komikku; and %u in Exec"
+# komikku:// and tachiyomisy:// links (tracker logins redirect there): the entry declares the schemes and passes the
+# link on, and the desktop database the package's scripts refresh maps the schemes to it (what browsers ask, through
+# xdg-open / GIO)
+mime_line="MimeType=$(printf 'x-scheme-handler/%s;' "${url_schemes[@]}")"
+if [ -n "$menu_entry" ] && grep -qx "$mime_line" "$menu_entry" && grep -Eq '^Exec=.* %u$' "$menu_entry"; then
+  pass "Menu entry opens komikku:// and tachiyomisy:// links" "$mime_line and %u in Exec"
 else
-  fail "Menu entry opens komikku:// links" "no MimeType=x-scheme-handler/komikku; or no %u in Exec of ${menu_entry:-the entry}"
+  fail "Menu entry opens komikku:// and tachiyomisy:// links" "no $mime_line or no %u in Exec of ${menu_entry:-the entry}"
 fi
-scheme_handler=$(xdg-mime query default x-scheme-handler/komikku 2> /dev/null || true)
-if [ "$scheme_handler" = "$menu_entry_name" ]; then
-  pass "komikku:// handler (xdg-mime query default)" "$scheme_handler"
-else
-  fail "komikku:// handler (xdg-mime query default)" "'$scheme_handler', expected $menu_entry_name"
-fi
+for scheme in "${url_schemes[@]}"; do
+  scheme_handler=$(xdg-mime query default "x-scheme-handler/$scheme" 2> /dev/null || true)
+  if [ "$scheme_handler" = "$menu_entry_name" ]; then
+    pass "$scheme:// handler (xdg-mime query default)" "$scheme_handler"
+  else
+    fail "$scheme:// handler (xdg-mime query default)" "'$scheme_handler', expected $menu_entry_name"
+  fi
+done
 
 default_data="${XDG_DATA_HOME:-$HOME/.local/share}/komikku"
 default_data_existed=no

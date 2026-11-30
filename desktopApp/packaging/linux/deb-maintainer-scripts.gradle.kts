@@ -12,16 +12,17 @@
  * than the one menu command, so a later jpackage or a new packaging option (file associations, services) is noticed
  * instead of dropped.
  *
- * The menu entry also opens komikku:// links (tracker logins redirect there): jpackage's entry gets
- * `MimeType=x-scheme-handler/komikku;` and `%u` after the launcher in `Exec`, in the package's copy of it, and the
- * scripts refresh the desktop database that browsers look the handler up in.
+ * The menu entry also opens komikku:// links (tracker logins redirect there) and MDList's tachiyomisy:// ones:
+ * jpackage's entry gets `MimeType=x-scheme-handler/komikku;x-scheme-handler/tachiyomisy;` and `%u` after the launcher
+ * in `Exec`, in the package's copy of it, and the scripts refresh the desktop database that browsers look the handler
+ * up in.
  */
 
 val debScripts = layout.projectDirectory.dir("packaging/linux")
 val desktopFile = "/opt/komikku/lib/komikku-Komikku.desktop"
 /** The menu entry inside the packages (without the leading `/`). */
 val packagedDesktopFile = desktopFile.removePrefix("/")
-val urlScheme = "komikku"
+val urlSchemes = listOf("komikku", "tachiyomisy")
 
 /** jpackage's entry with the komikku:// handler; fails when the entry is not the one this was written for. */
 fun addUrlScheme(entry: File, packageName: String) {
@@ -38,7 +39,7 @@ fun addUrlScheme(entry: File, packageName: String) {
     entry.writeText(
         lines.filterNot { it.startsWith("MimeType=") }
             .joinToString("\n", postfix = "\n") { if (it == exec[0]) "$it %u" else it } +
-            "MimeType=x-scheme-handler/$urlScheme;\n",
+            urlSchemes.joinToString("", prefix = "MimeType=", postfix = "\n") { "x-scheme-handler/$it;" },
     )
 }
 

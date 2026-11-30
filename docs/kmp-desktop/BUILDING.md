@@ -129,7 +129,7 @@ Configuration (`desktopApp/build.gradle.kts`, `nativeDistributions`):
 | Formats | Msi, Exe, Dmg, Deb, Rpm, plus the app image *directory* of `createDistributable` (packed as the Linux `.tar.gz`; turning it into a single `.AppImage` file needs `appimagetool`, not part of the build). No `TargetFormat.AppImage`: its `packageAppImage` writes the same directory as `createDistributable`, which the DMG / DEB / RPM tasks read, and Gradle refuses that (first CI run, M1) |
 | Runtime | jlink image with the modules listed in `modules(...)` (jdeps + run-time additions, see the comment there); `includeAllModules = true` is the documented fallback if a packaged build misses a JDK module |
 | Icons | `desktopApp/icons/komikku.{png,ico,icns}`, generated from the Android launcher icon's vector layers by `python3 desktopApp/icons/generate_icons.py` (Pillow + numpy, offline); re-run it when the launcher icon changes |
-| Windows | menu group "Komikku", desktop shortcut, per-user install, directory chooser, fixed upgrade UUID (never change it: it lets newer MSIs replace older installs); `komikku://` links (tracker logins) registered by the installer, see below |
+| Windows | menu group "Komikku", desktop shortcut, per-user install, directory chooser, fixed upgrade UUID (never change it: it lets newer MSIs replace older installs); `komikku://` and `tachiyomisy://` links (tracker logins) registered by the installer, see below |
 | macOS | bundle ID `app.komikku`, category Entertainment; `komikku://` and `tachiyomisy://` links (tracker logins) declared in `Info.plist`, see below |
 | Linux | package `komikku`, menu group / categories `Graphics;Viewer;`, shortcut |
 
@@ -143,22 +143,29 @@ and exits.
   .infoPlist` in `desktopApp/build.gradle.kts`); macOS registers them when the app is first opened from its place
   and sends a link to the running app as an open-URL event (`Desktop.setOpenURIHandler`), starting it first if it is
   not running. Safari asks once whether to open the link with Komikku.
-- **Windows `.msi` / `.exe`** (the installed app is started with the link as its argument): the installer writes `HKCU\Software\Classes\komikku` (`URL Protocol`,
-  `shell\open\command` = `"<install dir>\Komikku.exe" "%1"`; HKLM if the install were ever per-machine). Windows
-  Installer rewrites the path in an upgrade and removes the key on uninstall. jpackage accepts WiX additions only as
-  a `main.wxs` in its resource folder, which Compose replaces with its own, so
+- **Windows `.msi` / `.exe`** (the installed app is started with the link as its argument): the installer writes
+  `HKCU\Software\Classes\komikku` and `HKCU\Software\Classes\tachiyomisy` (`URL Protocol`, `shell\open\command` =
+  `"<install dir>\Komikku.exe" "%1"`; HKLM if the install were ever per-machine), one component with a fixed GUID
+  each. Windows Installer rewrites the path in an upgrade and removes the keys on uninstall. jpackage accepts WiX
+  additions only as a `main.wxs` in its resource folder, which Compose replaces with its own, so
   `desktopApp/packaging/windows/url-protocol.gradle.kts` runs jpackage a second time (Compose's argument file
-  `build/compose/tmp/<task>.args.txt`, jpackage's own `main.wxs` plus one component); the Windows package tasks take
-  that much longer. The build fails when jpackage's `main.wxs` changes shape or jpackage does not use ours.
-- **Linux `.deb` / `.rpm`:** the menu entry gets `MimeType=x-scheme-handler/komikku;` and `%u` in `Exec`
+  `build/compose/tmp/<task>.args.txt`, jpackage's own `main.wxs` plus the components); the Windows package tasks take
+  that much longer. Compose deletes its jpackage input folder (`build/compose/tmp/<task>/libs`) when its run ends, so
+  the second run's `--input` is a copy taken from the app image the first run left in its `--temp` folder (the
+  input's files without jpackage's `Komikku.cfg` and `.jpackage.xml`), and every other path in the arguments is
+  checked before it runs. The build fails when jpackage's `main.wxs` changes shape; when the second run cannot start,
+  fails or does not use our `main.wxs`, the installer without the handlers is kept with a warning ("Package" job)
+  and the Windows smoke test fails on "komikku:// handler registered".
+- **Linux `.deb` / `.rpm`:** the menu entry gets `MimeType=x-scheme-handler/komikku;x-scheme-handler/tachiyomisy;`
+  and `%u` in `Exec`
   (`desktopApp/packaging/linux/deb-maintainer-scripts.gradle.kts`, in the built packages), and the install / removal
   scripts run `update-desktop-database` when it is there (`desktop-file-utils`, on every desktop system), which is
   what browsers look the handler up in.
 - **Linux `.tar.gz`, and `gradle run`:** nothing is registered; tracker logins go through the paste dialog (copy
-  the `komikku://…` address the browser was sent to). The same for MDList's `tachiyomisy://` on Windows and Linux,
-  whose packages register `komikku` only.
-- CI: the smoke jobs check the registration after install and its removal after uninstall (`HKCU\…\komikku` on
-  Windows, `xdg-mime query default x-scheme-handler/komikku` for the `.deb`, the entry's lines for the RPM).
+  the `komikku://…` or `tachiyomisy://…` address the browser was sent to).
+- CI: the smoke jobs check the registration of both schemes after install and its removal after uninstall
+  (`HKCU\…\komikku` and `HKCU\…\tachiyomisy` on Windows, `xdg-mime query default x-scheme-handler/<scheme>` for
+  the `.deb`, the entry's lines for the RPM).
 | ProGuard | the `release` build type's ProGuard step is disabled: extensions are loaded reflectively against host classes (source API, OkHttp, kotlinx, compat layer) that shrinking would remove or rename. Enabling it needs keep rules for that shared surface |
 
 App update check (P6, [`PROGRESS.md`](PROGRESS.md#p6--app-update-check)): off unless the build gets Android's flag,
