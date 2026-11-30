@@ -1,5 +1,6 @@
 package app.komikku.desktop.track
 
+import app.komikku.desktop.instance.InstanceSignal
 import app.komikku.shared.track.OAuthRedirect
 import exh.log.xLogE
 import exh.log.xLogI
@@ -21,8 +22,8 @@ object OAuthRedirectInbox {
     /** The schemes the trackers redirect to: `komikku` (Android's `TrackLoginActivity`), `tachiyomisy` (MDList). */
     val SCHEMES = setOf("komikku", "tachiyomisy")
 
-    /** The longest redirect taken; an AniList token makes one of about 1.1 KB. */
-    const val MAX_LENGTH = 8192
+    /** The longest redirect taken (what the single-instance channel carries); an AniList token makes one of about 1.1 KB. */
+    const val MAX_LENGTH = InstanceSignal.MAX_ADDRESS_BYTES
 
     private val HOST = Regex("[a-z0-9-]{1,64}")
 

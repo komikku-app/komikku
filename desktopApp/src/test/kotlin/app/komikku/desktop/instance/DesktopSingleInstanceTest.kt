@@ -101,6 +101,16 @@ class DesktopSingleInstanceTest {
     }
 
     @Test
+    fun `an address with surrounding white space is handed on trimmed, not reported as busy`() {
+        val dataDir = folder("data")
+        val opened = LinkedBlockingQueue<String>()
+        primary(dataDir).onOpenRequest = { opened.put(it) }
+
+        DesktopSingleInstance.acquire(dataDir, openAddress = " \t$REDIRECT \n") shouldBe DesktopSingleInstance.Outcome.ShownOther
+        opened.poll(5, TimeUnit.SECONDS) shouldBe REDIRECT
+    }
+
+    @Test
     fun `an open request with a wrong token or an address that is empty, too long or not printable ASCII is ignored`() {
         val dataDir = folder("data")
         val opened = LinkedBlockingQueue<String>()

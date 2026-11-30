@@ -64,9 +64,14 @@ internal object InstanceSignal {
      */
     fun requestShow(portFile: Path, timeout: Duration): Boolean = send(portFile, timeout, ::request)
 
-    /** Like [requestShow], but asks it to open [address] ([isSendable]; otherwise `false` at once). */
-    fun requestOpen(portFile: Path, address: String, timeout: Duration): Boolean =
-        isSendable(address) && send(portFile, timeout) { openRequest(it, address) }
+    /**
+     * Like [requestShow], but asks it to open [address] without surrounding white space, like `main` and the inbox read
+     * it ([isSendable]; otherwise `false` at once).
+     */
+    fun requestOpen(portFile: Path, address: String, timeout: Duration): Boolean {
+        val trimmed = address.trim()
+        return isSendable(trimmed) && send(portFile, timeout) { openRequest(it, trimmed) }
+    }
 
     private fun send(portFile: Path, timeout: Duration, request: (token: String) -> ByteArray): Boolean {
         val endpoint = InstancePortFile.read(portFile) ?: return false
