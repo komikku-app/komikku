@@ -3,13 +3,17 @@ package app.komikku.desktop.reader
 import android.app.Application
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import app.komikku.desktop.KomikkuApp
 import app.komikku.desktop.di.DesktopInjekt
@@ -20,6 +24,7 @@ import app.komikku.desktop.ui.reader.ReaderLauncher
 import app.komikku.desktop.ui.reader.splitSide
 import app.komikku.shared.reader.image.PageFit
 import app.komikku.shared.reader.image.PixelSize
+import eu.kanade.tachiyomi.data.cache.ChapterCache
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import eu.kanade.tachiyomi.ui.reader.viewer.pager.PagerConfig
@@ -85,6 +90,31 @@ class ReaderWidePagesUiTest {
         waitUntil(timeoutMillis = 15_000) { onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
 
     private fun ComposeUiTest.shown(tag: String) = onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+
+    /**
+     * Runs [wait]; on a timeout fails with what the reader shows for page 3 (the wide page, `page-2`): this wait timed
+     * out once on CI (run 46149598387) with nothing telling a page still loading from a failed one or one not rotated.
+     * The page's loader state is not reachable from here; whether its image is in the chapter cache is.
+     */
+    private fun ComposeUiTest.describingPage3(wait: () -> Unit) {
+        try {
+            wait()
+        } catch (e: ComposeTimeoutException) {
+            val imageUrl = "${server.baseUrl}/img/1/3.png"
+            val cache = Injekt.get<ChapterCache>()
+            val state = listOf(
+                "page-2 sizes: " + onAllNodesWithTag("page-2").fetchSemanticsNodes().map { it.size },
+                "placeholder / error / retry shown: " +
+                    listOf("page-placeholder-2", "page-error", "page-unsupported", "page-retry").filter { shown(it) },
+                "texts: " + onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true)
+                    .fetchSemanticsNodes().flatMap { node -> node.config[SemanticsProperties.Text].map { it.text } },
+                "page 3 image in the chapter cache: ${cache.isImageInCache(imageUrl)}, file: ${cache.getImageFile(imageUrl).exists()}",
+                "server requests: ${server.requests}",
+                "page-2 tree: " + onAllNodesWithTag("page-2", useUnmergedTree = true).printToString(maxDepth = 6),
+            )
+            throw AssertionError("${e.message}\n" + state.joinToString("\n"), e)
+        }
+    }
 
     private fun ComposeUiTest.next() = onNodeWithTag("reader").performKeyInput { pressKey(Key.PageDown) }
 
@@ -204,8 +234,10 @@ class ReaderWidePagesUiTest {
         waitForText("2 / 5")
         next()
         waitForText("3 / 5")
-        waitUntil(timeoutMillis = 15_000) {
-            onAllNodesWithTag("page-2").fetchSemanticsNodes().firstOrNull()?.size?.let { it.height > it.width * 1.5f } == true
+        describingPage3 {
+            waitUntil(timeoutMillis = 15_000) {
+                onAllNodesWithTag("page-2").fetchSemanticsNodes().firstOrNull()?.size?.let { it.height > it.width * 1.5f } == true
+            }
         }
         onNodeWithTag("reader").performKeyInput { pressKey(Key.Escape) }
         waitForTag("reader", present = false)
