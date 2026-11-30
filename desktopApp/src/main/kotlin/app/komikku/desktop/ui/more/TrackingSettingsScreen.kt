@@ -33,6 +33,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import app.komikku.desktop.platform.DesktopBrowser
 import app.komikku.desktop.track.DesktopTrackerLogin
+import app.komikku.desktop.track.OAuthLogin
 import app.komikku.desktop.track.OAuthRedirectInbox
 import app.komikku.desktop.track.TrackerLoginMethod
 import app.komikku.desktop.ui.browse.BrowseScaffold
@@ -100,10 +101,14 @@ class TrackingSettingsScreenModel(
 
         data class Credentials(override val tracker: Tracker) : Dialog
         /**
-         * [authUrl] is the page of this login, built once: "Open the login page" reopens it, since a new authorization
-         * URL stores a new PKCE verifier and a redirect from the first page would then fail (REVIEW_A4.md 3.4).
+         * [login] holds the page of this login, built once, and its `state`: "Open the login page" reopens it, since a
+         * new authorization URL stores a new PKCE verifier and `state`, and a redirect from the first page would then
+         * fail (REVIEW_A4.md 3.4).
          */
-        data class OAuthPaste(override val tracker: Tracker, val method: TrackerLoginMethod.OAuthPaste, val authUrl: String) : Dialog
+        data class OAuthPaste(override val tracker: Tracker, val login: OAuthLogin) : Dialog {
+            val method: TrackerLoginMethod.OAuthPaste get() = login.method
+            val authUrl: String get() = login.authUrl
+        }
         data class Logout(override val tracker: Tracker) : Dialog
     }
 
@@ -150,23 +155,25 @@ class TrackingSettingsScreenModel(
     }
 
     /**
-     * Opens [method]'s authorize page and the dialog, which logs in with the redirect the OS hands the app while it is
-     * open (only then: a redirect without a login of this app in progress is ignored) or with a pasted one.
+     * Opens the authorize page of a new login of [method] and the dialog, which logs in with the redirect the OS hands
+     * the app while it is open (only then: a redirect without a login of this app in progress is ignored) or with a
+     * pasted one. Either must carry this login's `state` ([DesktopTrackerLogin.credentialFromRedirect]).
      */
     internal fun startOAuthLogin(tracker: Tracker, method: TrackerLoginMethod.OAuthPaste) {
-        val authUrl = method.authUrl()
+        val login = DesktopTrackerLogin.newLogin(method)
         redirectWait?.close()
-        val invalid = app.contextString(KMR.strings.desktop_tracker_redirect_invalid, tracker.name)
         redirectWait = OAuthRedirectInbox.await(method.scheme, method.host) { redirect ->
             // Redirects may come on two threads at once (the OS's open-URL event, another start): one login at a time
             synchronized(redirectLock) {
-                val waiting = state.value.let { !it.busy && (it.dialog as? Dialog.OAuthPaste)?.method == method }
-                if (waiting) loginWithRedirect(tracker, method, redirect, invalid)
-                waiting
+                val waiting = state.value.let { !it.busy && (it.dialog as? Dialog.OAuthPaste)?.login === login }
+                // The state is checked before the code / token is used; a refused redirect leaves the dialog waiting
+                val credential = if (waiting) DesktopTrackerLogin.credentialFromRedirect(login, redirect, acceptBare = false) else null
+                if (credential != null) loginWithCredential(tracker, credential)
+                credential != null
             }
         }
-        mutableState.update { it.copy(dialog = Dialog.OAuthPaste(tracker, method, authUrl), error = null) }
-        openBrowser(authUrl)
+        mutableState.update { it.copy(dialog = Dialog.OAuthPaste(tracker, login), error = null) }
+        openBrowser(login.authUrl)
     }
 
     private fun stopWaitingForRedirect() {
@@ -179,19 +186,29 @@ class TrackingSettingsScreenModel(
         tracker.isLoggedIn
     }
 
+    /**
+     * Logs in with [pasted], the redirected address the user pasted into the open dialog of [method]: it must carry
+     * that login's `state`, like a received one; a bare code / token is taken as it is (the user's own action).
+     */
     fun loginWithRedirect(tracker: Tracker, method: TrackerLoginMethod.OAuthPaste, pasted: String, invalidMessage: String) {
-        if (DesktopTrackerLogin.credentialFromRedirect(method, pasted) == null) {
-            mutableState.update { it.copy(error = invalidMessage) }
-            return
-        }
         if (tracker is MdList && !DesktopTrackerLogin.sourceAvailable(tracker, sourceManager, sourcePreferences)) {
             mutableState.update { it.copy(error = needsSourceMessage(tracker)) }
             return
         }
+        val login = (state.value.dialog as? Dialog.OAuthPaste)?.login?.takeIf { it.method == method }
+        val credential = login?.let { DesktopTrackerLogin.credentialFromRedirect(it, pasted, acceptBare = true) }
+        if (credential == null) {
+            mutableState.update { it.copy(error = invalidMessage) }
+            return
+        }
+        loginWithCredential(tracker, credential)
+    }
+
+    private fun loginWithCredential(tracker: Tracker, credential: String) {
         // MDList: MangaDexLoginHelper.login (Android code) logs the cause and returns false; an authorization code works
         // once, so the message says to start again from the browser step
         val failed = if (tracker is MdList) KMR.strings.desktop_mdlist_login_failed else KMR.strings.login_failed
-        login(failed) { DesktopTrackerLogin.loginWithRedirect(tracker, method, pasted) }
+        login(failed) { DesktopTrackerLogin.loginWithCredential(tracker, credential) }
     }
 
     private fun login(failed: StringResource = KMR.strings.login_failed, block: suspend () -> Boolean) {

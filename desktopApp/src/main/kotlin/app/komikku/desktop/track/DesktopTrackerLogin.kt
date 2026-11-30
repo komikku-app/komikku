@@ -15,12 +15,17 @@ import eu.kanade.tachiyomi.data.track.myanimelist.MyAnimeListApi
 import eu.kanade.tachiyomi.data.track.shikimori.Shikimori
 import eu.kanade.tachiyomi.data.track.shikimori.ShikimoriApi
 import exh.log.xLogE
+import exh.log.xLogW
 import exh.md.utils.MdConstants
 import exh.md.utils.MdUtil
 import kotlinx.coroutines.CancellationException
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import tachiyomi.domain.source.service.SourceManager
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Base64
 
 /**
  * KMK: how each tracker logs in on desktop (Android: `SettingsTrackingScreen` + `TrackLoginActivity`).
@@ -32,6 +37,12 @@ import uy.kohesive.injekt.api.get
  * address to the running app ([OAuthRedirectInbox]). Pasting the redirected URL (or just the code / token) into the
  * dialog stays as the fallback, e.g. when the app runs from Gradle without a registration. [OAuthRedirect] extracts the
  * same parameter Android's `TrackLoginActivity` reads.
+ *
+ * Each login ([DesktopTrackerLogin.newLogin]) adds a random `state` to the authorize URL, and a redirect, received or
+ * pasted as an address, is only used when it carries that same `state` back: one that another page or program opens
+ * while the dialog waits (with a code or token issued to someone else's account, login CSRF) is refused. The client
+ * secrets of Shikimori and Bangumi ship with the app and AniList's implicit grant returns the token itself, so only the
+ * `state` binds their redirects to this login; MyAnimeList and MDList also have their PKCE verifier.
  */
 sealed interface TrackerLoginMethod {
     /** Username + password (Kitsu, MangaUpdates, and in-test trackers). */
@@ -40,13 +51,16 @@ sealed interface TrackerLoginMethod {
     /**
      * Browser authorization + the redirect to `[scheme]://[host]`, received ([OAuthRedirectInbox]) or pasted; the
      * credential is its [parameter]. Each [authUrl] call starts a new login (MyAnimeList and MDList store a new PKCE
-     * verifier), so call it once per login.
+     * verifier), so call it once per login, through [DesktopTrackerLogin.newLogin]. [usesState]: the login adds a
+     * `state` to the authorize URL and requires it back on the redirect; `false` only for a service that turns out not
+     * to echo it (its redirects are then bound to nothing but the open dialog).
      */
     data class OAuthPaste(
         val authUrl: () -> String,
         val host: String,
         val parameter: String,
         val scheme: String = "komikku",
+        val usesState: Boolean = true,
     ) : TrackerLoginMethod
 
     /** Komga / Kavita / Suwayomi: logged in by the matching installed source (Android: `loginNoop`). */
@@ -56,8 +70,32 @@ sealed interface TrackerLoginMethod {
     data object Unsupported : TrackerLoginMethod
 }
 
+/**
+ * One OAuth login of [method]: the authorize page opened for it ([authUrl]) and the `state` it carries (`null` when
+ * the method does not use one, [TrackerLoginMethod.OAuthPaste.usesState]). Compared by identity: each login is new.
+ */
+class OAuthLogin internal constructor(
+    val method: TrackerLoginMethod.OAuthPaste,
+    val authUrl: String,
+    internal val state: String?,
+) {
+    /** Whether [received] is this login's `state`, compared in constant time; always `true` without a `state`. */
+    fun stateMatches(received: String?): Boolean {
+        if (state == null) return true
+        if (received == null) return false
+        return MessageDigest.isEqual(state.toByteArray(Charsets.UTF_8), received.toByteArray(Charsets.UTF_8))
+    }
+}
+
 object DesktopTrackerLogin {
 
+    private const val STATE_BYTES = 32
+    private val random = SecureRandom()
+
+    /**
+     * The login method of [tracker]. Every OAuth tracker uses a `state` ([TrackerLoginMethod.OAuthPaste.usesState]); a
+     * service that turns out not to send it back is switched off here with `usesState = false`, and nowhere else.
+     */
     fun method(tracker: Tracker): TrackerLoginMethod = when (tracker) {
         // Each authorization URL stores a new PKCE verifier for the code exchange in the tracker's login
         is MyAnimeList -> TrackerLoginMethod.OAuthPaste(
@@ -80,18 +118,42 @@ object DesktopTrackerLogin {
     }
 
     /**
-     * The credential to log in with from [pasted] for [method], or an error message key: `null` when the
-     * redirect belongs to another tracker or carries no value.
+     * Starts a login of [method]: a new authorize URL (and PKCE verifier, for the trackers that have one) with a new
+     * random `state` (256 bits, base64url) added as a query parameter, when the method uses one.
      */
-    fun credentialFromRedirect(method: TrackerLoginMethod.OAuthPaste, pasted: String): String? {
-        val redirect = OAuthRedirect.parse(pasted)
+    fun newLogin(method: TrackerLoginMethod.OAuthPaste): OAuthLogin {
+        val url = method.authUrl()
+        if (!method.usesState) return OAuthLogin(method, url, null)
+        val state = Base64.getUrlEncoder().withoutPadding()
+            .encodeToString(ByteArray(STATE_BYTES).also(random::nextBytes))
+        return OAuthLogin(method, url.toHttpUrl().newBuilder().setQueryParameter("state", state).build().toString(), state)
+    }
+
+    /**
+     * The credential to log in with from [text] for [login], or `null`: when the redirect belongs to another tracker,
+     * carries no value, or (an address or a `key=value` list) does not carry [login]'s `state` back. A redirect the OS
+     * hands the app is always an address. Only a bare code / token pasted on its own ([OAuthRedirect.bareValue]) is
+     * taken without a `state`, and only when [acceptBare]: pasting is the user's own action and a bare value has no
+     * place for one. A refused `state` is logged without the redirect's parameters.
+     */
+    fun credentialFromRedirect(login: OAuthLogin, text: String, acceptBare: Boolean): String? {
+        val method = login.method
+        val redirect = OAuthRedirect.parse(text)
         if (redirect.host != null && !redirect.host.equals(method.host, ignoreCase = true)) return null
+        if (redirect.bareValue != null) return redirect.bareValue.takeIf { acceptBare }
+        if (!login.stateMatches(redirect.parameters["state"])) {
+            val what = if (redirect.parameters["state"] == null) "without a state" else "with another login's state"
+            xLogW("OAuth redirect: refused a ${method.scheme}://${method.host} redirect $what")
+            return null
+        }
         return redirect.value(method.parameter)
     }
 
-    /** OAuth trackers' `login(username, password)` takes the code / token as password (Android does the same). */
-    suspend fun loginWithRedirect(tracker: Tracker, method: TrackerLoginMethod.OAuthPaste, pasted: String): Boolean {
-        val credential = credentialFromRedirect(method, pasted) ?: return false
+    /**
+     * Logs [tracker] in with [credential], the code / token [credentialFromRedirect] took: OAuth trackers'
+     * `login(username, password)` takes it as password (Android does the same).
+     */
+    suspend fun loginWithCredential(tracker: Tracker, credential: String): Boolean {
         if (tracker is MdList) {
             // Android's MangaDexLoginActivity: the code goes to the enabled MangaDex (delegated) source, which stores
             // the MDList token; without one there is nothing to log in with

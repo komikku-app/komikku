@@ -10,10 +10,11 @@ import exh.log.xLogW
  * macOS open-URL event, or a start with the address as its argument (Windows / Linux), forwarded to the running app by
  * `DesktopSingleInstance`.
  *
- * A redirect is only taken while a login waits for it ([await]: the tracker login dialog of this app, after it opened
- * the authorize page). Any other one (no login in progress, another tracker, an unknown scheme or host) is ignored and
- * logged without its parameters, so a web page that opens a `komikku://` address cannot log the app in with a code of
- * its own (login CSRF).
+ * A redirect is only offered to a login that waits for it ([await]: the tracker login dialog of this app, after it
+ * opened the authorize page). Any other one (no login in progress, another tracker, an unknown scheme or host) is
+ * ignored and logged without its parameters. The waiting login then takes it only when it carries the random `state`
+ * of that login's authorize URL (`DesktopTrackerLogin.credentialFromRedirect`), so a page or program that opens a
+ * `komikku://` address while the dialog waits cannot log the app in with a code or token of its own (login CSRF).
  */
 object OAuthRedirectInbox {
 

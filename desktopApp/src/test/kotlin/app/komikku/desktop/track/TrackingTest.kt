@@ -19,7 +19,9 @@ import eu.kanade.tachiyomi.data.track.anilist.AnilistApi
 import eu.kanade.tachiyomi.data.track.myanimelist.MyAnimeListApi
 import eu.kanade.tachiyomi.data.track.myanimelist.dto.MALOAuth
 import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldStartWith
 import io.kotest.matchers.types.shouldBeInstanceOf
@@ -118,9 +120,20 @@ class TrackingTest {
             val sha256 = MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII))
             it.toHttpUrl().queryParameter("code_challenge") shouldBe Base64.getUrlEncoder().withoutPadding().encodeToString(sha256)
         }
-        DesktopTrackerLogin.credentialFromRedirect(mdMethod, "tachiyomisy://mangadex-auth?code=abc") shouldBe "abc"
-        runBlocking { DesktopTrackerLogin.loginWithRedirect(mdList, mdMethod, "tachiyomisy://mangadex-auth?code=abc") } shouldBe false
+        val mdLogin = DesktopTrackerLogin.newLogin(mdMethod)
+        val mdState = mdLogin.authUrl.toHttpUrl().queryParameter("state")
+        DesktopTrackerLogin.credentialFromRedirect(mdLogin, "tachiyomisy://mangadex-auth?code=abc&state=$mdState", acceptBare = false) shouldBe "abc"
+        runBlocking { DesktopTrackerLogin.loginWithCredential(mdList, "abc") } shouldBe false
         mdList.isLoggedIn shouldBe false
+        // REVIEW_REDIRECT.md 1.1: every OAuth tracker's login carries a state, and the authorize URL keeps its parameters
+        val trackers = Injekt.get<TrackerManager>()
+        listOf(trackers.myAnimeList, trackers.aniList, trackers.shikimori, trackers.bangumi, mdList).forEach { oauthTracker ->
+            val method = DesktopTrackerLogin.method(oauthTracker) as TrackerLoginMethod.OAuthPaste
+            method.usesState shouldBe true
+            val url = DesktopTrackerLogin.newLogin(method).authUrl.toHttpUrl()
+            url.queryParameter("state").shouldNotBeNull()
+            url.queryParameter("client_id").shouldNotBeNull()
+        }
         DesktopTrackerLogin.enhancedAvailable(Injekt.get<TrackerManager>().komga, Injekt.get()) shouldBe false
     }
 
@@ -299,20 +312,35 @@ class TrackingTest {
         OAuthRedirectInbox.deliver("komikku://fake-auth?code=${FakeTracker.PASSWORD}") shouldBe false
         oauth.isLoggedIn shouldBe false
 
+        // A login that was cancelled: its state is no good for the next one
         model.startOAuthLogin(oauth, method)
-        opened shouldBe listOf("https://tracker.invalid/authorize")
-        OAuthRedirectInbox.deliver("komikku://other-auth?code=${FakeTracker.PASSWORD}") shouldBe false
+        val cancelledState = opened.single().toHttpUrl().queryParameter("state")
+        model.dismiss()
+        opened.clear()
+
+        model.startOAuthLogin(oauth, method)
+        opened.single() shouldStartWith "https://tracker.invalid/authorize?state="
+        val state = opened.single().toHttpUrl().queryParameter("state")!!
+        state shouldNotBe cancelledState
+        OAuthRedirectInbox.deliver("komikku://other-auth?code=${FakeTracker.PASSWORD}&state=$state") shouldBe false
+        // REVIEW_REDIRECT.md 1.1: a redirect without this login's state is refused before its code is used
+        OAuthRedirectInbox.deliver("komikku://fake-auth?code=${FakeTracker.PASSWORD}") shouldBe false
+        OAuthRedirectInbox.deliver("komikku://fake-auth?code=${FakeTracker.PASSWORD}&state=wrong") shouldBe false
+        OAuthRedirectInbox.deliver("komikku://fake-auth?code=${FakeTracker.PASSWORD}&state=$cancelledState") shouldBe false
+        delay(300)
+        model.state.value.busy shouldBe false
+        oauth.isLoggedIn shouldBe false
         // A code the tracker refuses: the dialog stays open with the error and keeps waiting
-        OAuthRedirectInbox.deliver("komikku://fake-auth?code=wrong") shouldBe true
+        OAuthRedirectInbox.deliver("komikku://fake-auth?code=wrong&state=$state") shouldBe true
         awaitCondition("refused login finished") { !model.state.value.busy && model.state.value.error != null }
         model.state.value.dialog.shouldBeInstanceOf<TrackingSettingsScreenModel.Dialog.OAuthPaste>()
         oauth.isLoggedIn shouldBe false
 
-        OAuthRedirectInbox.deliver("KOMIKKU://Fake-Auth?code=${FakeTracker.PASSWORD}") shouldBe true
+        OAuthRedirectInbox.deliver("KOMIKKU://Fake-Auth?code=${FakeTracker.PASSWORD}&state=$state") shouldBe true
         awaitCondition("login finished") { model.state.value.dialog == null && !model.state.value.busy }
         oauth.isLoggedIn shouldBe true
         // The login is over: the next redirect is ignored
-        OAuthRedirectInbox.deliver("komikku://fake-auth?code=${FakeTracker.PASSWORD}") shouldBe false
+        OAuthRedirectInbox.deliver("komikku://fake-auth?code=${FakeTracker.PASSWORD}&state=$state") shouldBe false
     }
 
     @Test
@@ -320,18 +348,35 @@ class TrackingTest {
     fun `pasting the redirect still logs in, and a dismissed dialog stops waiting`() = runBlocking<Unit> {
         val oauth = OAuthFakeTracker(id = 906L)
         val method = TrackerLoginMethod.OAuthPaste({ "https://tracker.invalid/authorize" }, "fake-auth", "code")
-        val model = TrackingSettingsScreenModel(openBrowser = {})
+        val opened = mutableListOf<String>()
+        val model = TrackingSettingsScreenModel(openBrowser = { opened += it })
 
         model.startOAuthLogin(oauth, method)
+        val dismissedState = opened.last().toHttpUrl().queryParameter("state")
         model.dismiss()
-        OAuthRedirectInbox.deliver("komikku://fake-auth?code=${FakeTracker.PASSWORD}") shouldBe false
+        OAuthRedirectInbox.deliver("komikku://fake-auth?code=${FakeTracker.PASSWORD}&state=$dismissedState") shouldBe false
         oauth.isLoggedIn shouldBe false
 
         model.startOAuthLogin(oauth, method)
+        val state = opened.last().toHttpUrl().queryParameter("state")
+        // A pasted address needs this login's state too
         model.loginWithRedirect(oauth, method, "komikku://fake-auth?code=${FakeTracker.PASSWORD}", invalidMessage = "invalid")
+        model.state.value.error shouldBe "invalid"
+        model.loginWithRedirect(oauth, method, "komikku://fake-auth?code=${FakeTracker.PASSWORD}&state=$dismissedState", invalidMessage = "invalid")
+        model.state.value.error shouldBe "invalid"
+        model.state.value.busy shouldBe false
+        oauth.isLoggedIn shouldBe false
+        model.loginWithRedirect(oauth, method, "komikku://fake-auth?code=${FakeTracker.PASSWORD}&state=$state", invalidMessage = "invalid")
         awaitCondition("pasted login finished") { model.state.value.dialog == null && !model.state.value.busy }
         oauth.isLoggedIn shouldBe true
-        OAuthRedirectInbox.deliver("komikku://fake-auth?code=${FakeTracker.PASSWORD}") shouldBe false
+        OAuthRedirectInbox.deliver("komikku://fake-auth?code=${FakeTracker.PASSWORD}&state=$state") shouldBe false
+
+        // A bare pasted code is the user's own action: taken without a state
+        val bare = OAuthFakeTracker(id = 907L)
+        model.startOAuthLogin(bare, method)
+        model.loginWithRedirect(bare, method, FakeTracker.PASSWORD, invalidMessage = "invalid")
+        awaitCondition("bare login finished") { model.state.value.dialog == null && !model.state.value.busy }
+        bare.isLoggedIn shouldBe true
     }
 
     /** Like the OAuth trackers, logs in with only the code (as password) and stores its own user name. */
