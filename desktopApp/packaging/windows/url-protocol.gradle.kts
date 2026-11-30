@@ -7,9 +7,11 @@
  * jpackage takes extra WiX only as a main.wxs in its `--resource-dir`, and Compose passes its own (empty on Windows)
  * resource folder after any extra argument. So jpackage first runs as Compose runs it, keeping its working folder
  * (`--temp`) for the main.wxs it wrote; that file gets the component below, and jpackage runs again with Compose's
- * own argument file (build/compose/tmp/<task>.args.txt) and a resource folder holding it. The build fails when
- * jpackage's main.wxs has no single place for the component. When the second run fails or does not report using it,
- * the first run's installer (without the handler) is kept and the end of the second run's log is printed.
+ * own argument file (build/compose/tmp/<task>.args.txt), a resource folder holding it and, as --input, a copy of the
+ * input taken from the first run's app image (Compose has deleted its own by then). The build fails when
+ * jpackage's main.wxs has no single place for the component. When the second run cannot start (a path in the
+ * arguments is gone), fails or does not report using it, the first run's installer (without the handler) is kept
+ * with a warning and the end of the second run's log; the Windows smoke test then fails on the missing registration.
  */
 
 val urlScheme = "komikku"
@@ -68,21 +70,60 @@ tasks.named { it in setOf("packageMsi", "packageExe", "packageReleaseMsi", "pack
         }
         resources.resolve("main.wxs").writeText(addUrlProtocol(mainWxs.readText()))
 
-        // One argument per line, each quoted; the folder after --resource-dir becomes ours, --temp is dropped
+        // One argument per line, values quoted; the folder after --resource-dir becomes ours, --temp is dropped
         val args = composeArgs.get().asFile.readLines().filter { it.isNotBlank() }
+        fun valueOf(option: String) = args.indexOf(option).takeIf { it >= 0 }?.let { args.getOrNull(it + 1) }
+            ?.removeSurrounding("\"")
+        fun quoted(file: File) = "\"${file.absolutePath.replace('\\', '/')}\""
+        // Compose deletes its --input folder (build/compose/tmp/<task>/libs) once its jpackage run ends. That run's
+        // app image in --temp holds a copy: the input's files plus the launcher's .cfg and .jpackage.xml
+        val input = work.resolve("input")
+        val inputProblem = valueOf("--input")?.let {
+            input.deleteRecursively()
+            val appName = valueOf("--name") ?: error("$name: Compose passed jpackage no --name")
+            val imageApp = jpackageTemp.resolve("images/win-msi.image/$appName/app")
+            val generated = setOf("$appName.cfg", ".jpackage.xml")
+            val mainJar = valueOf("--main-jar")
+            when {
+                !imageApp.isDirectory -> "found no app image in $imageApp"
+                else -> {
+                    imageApp.listFiles()!!.filter { it.name !in generated }.forEach {
+                        it.copyRecursively(input.resolve(it.name))
+                    }
+                    "has no --main-jar $mainJar in $input".takeIf { mainJar == null || !input.resolve(mainJar).isFile }
+                }
+            }
+        }
+        val pathOptions = setOf(
+            "--runtime-image", "--app-image", "--icon", "--license-file", "--file-associations", "--app-content",
+        )
         val rewritten = mutableListOf<String>()
+        val missing = mutableListOf<String>()
         var i = 0
         var replaced = false
         while (i < args.size) {
-            when (args[i]) {
+            val option = args[i]
+            when (option) {
                 "--temp" -> i++
                 "--resource-dir" -> {
-                    rewritten += args[i]
-                    rewritten += "\"${resources.absolutePath.replace('\\', '/')}\""
+                    rewritten += option
+                    rewritten += quoted(resources)
                     replaced = true
                     i++
                 }
-                else -> rewritten += args[i]
+                "--input" -> {
+                    rewritten += option
+                    rewritten += quoted(input)
+                    i++
+                }
+                in pathOptions -> {
+                    val value = args.getOrNull(i + 1) ?: error("$name: $option without a value")
+                    if (!File(value.removeSurrounding("\"")).exists()) missing += "$option $value"
+                    rewritten += option
+                    rewritten += value
+                    i++
+                }
+                else -> rewritten += option
             }
             i++
         }
@@ -95,32 +136,46 @@ tasks.named { it in setOf("packageMsi", "packageExe", "packageReleaseMsi", "pack
         plainInstaller.delete()
         check(installer.renameTo(plainInstaller)) { "$name: could not move $installer aside" }
         jpackageTemp.deleteRecursively()
-        @Suppress("UNCHECKED_CAST")
-        val javaHome = (property("javaHome") as Property<String>).get()
-        // bin also holds jpackage.dll on Windows
-        val jpackage = listOf("jpackage.exe", "jpackage").map { File(javaHome, "bin/$it") }
-            .firstOrNull { it.isFile } ?: error("$name: no jpackage in $javaHome/bin")
-        val wix = (property("wixToolsetDir") as DirectoryProperty).orNull?.asFile
-        val process = ProcessBuilder(jpackage.path, "@${argsFile.path}").redirectErrorStream(true).apply {
-            if (wix != null) environment()["PATH"] = wix.path + File.pathSeparator + (System.getenv("PATH") ?: "")
-        }.start()
-        val log = work.resolve("jpackage-url-protocol.log")
-        log.writeText(process.inputStream.bufferedReader().readText())
+        val log = work.resolve("jpackage-url-protocol.log").apply { delete() }
         val failure = when {
-            process.waitFor() != 0 -> "exited with ${process.exitValue()}"
-            "(loaded from main.wxs)" !in log.readText() -> "did not use the komikku:// main.wxs"
-            !installer.isFile -> "did not write $installer"
-            else -> null
+            inputProblem != null -> "was not run: the --input copy $inputProblem"
+            missing.isNotEmpty() -> "was not run: missing ${missing.joinToString()}"
+            else -> {
+                @Suppress("UNCHECKED_CAST")
+                val javaHome = (property("javaHome") as Property<String>).get()
+                // bin also holds jpackage.dll on Windows
+                val jpackage = listOf("jpackage.exe", "jpackage").map { File(javaHome, "bin/$it") }
+                    .firstOrNull { it.isFile } ?: error("$name: no jpackage in $javaHome/bin")
+                val wix = (property("wixToolsetDir") as DirectoryProperty).orNull?.asFile
+                val process = ProcessBuilder(jpackage.path, "@${argsFile.path}").redirectErrorStream(true).apply {
+                    if (wix != null) {
+                        environment()["PATH"] = wix.path + File.pathSeparator + (System.getenv("PATH") ?: "")
+                    }
+                }.start()
+                log.writeText(process.inputStream.bufferedReader().readText())
+                when {
+                    process.waitFor() != 0 -> "exited with ${process.exitValue()}"
+                    "(loaded from main.wxs)" !in log.readText() -> "did not use the komikku:// main.wxs"
+                    !installer.isFile -> "did not write $installer"
+                    else -> null
+                }
+            }
         }
+        input.deleteRecursively()
         if (failure == null) {
             plainInstaller.delete()
         } else {
             // The installer without the komikku:// handler is kept; the smoke test reports the missing registration
             installer.delete()
             check(plainInstaller.renameTo(installer)) { "$name: could not restore $installer" }
+            val logTail = if (log.isFile) {
+                " Last lines of $log:\n" + log.readLines().takeLast(60).joinToString("\n")
+            } else {
+                ""
+            }
             logger.warn(
                 "warning: $name: jpackage with the komikku:// main.wxs $failure; kept the installer without the " +
-                    "komikku:// handler. Last lines of $log:\n" + log.readLines().takeLast(60).joinToString("\n"),
+                    "komikku:// handler.$logTail",
             )
         }
     }
