@@ -73,14 +73,23 @@ import kotlin.system.exitProcess
  * the main window. `--self-test[=<report file>]` runs the packaged runtime's self-test ([DesktopSelfTest], M2) instead
  * and exits; `--self-test-extensions=<folder>` adds the extension APKs in that folder to it, `--self-test-notify` one
  * notification through the system notifier. One instance runs per data folder ([DesktopSingleInstance]). An OAuth
- * tracker redirect (`komikku://…`) given as an argument, the way Windows and Linux open the app's scheme, goes to the
- * running instance, or to this one's [OAuthRedirectInbox]; macOS sends it as an open-URL event instead.
+ * tracker redirect (`komikku://…`) given as the only argument, the way Windows and Linux open the app's scheme, goes to
+ * the running instance, or to this one's [OAuthRedirectInbox], and turns every flag off ([StartArguments]); macOS sends
+ * it as an open-URL event instead.
  */
 fun main(args: Array<String>) {
+    val start = StartArguments.parse(args)
+    if (start == StartArguments.Refused) {
+        // Not the arguments themselves: the address may carry an authorization code
+        System.err.println("Komikku: refused a start that has a komikku:// or tachiyomisy:// address and other arguments")
+        exitProcess(2)
+    }
+    val redirect = (start as? StartArguments.Redirect)?.address
+    val flags = (start as? StartArguments.Normal)?.args ?: emptyArray()
     // `--ui-smoke=<report folder>`: this start on a new temporary data folder, driven by a fixed script ([UiSmoke])
-    val smoke = UiSmoke.startIfRequested(args)
-    if (DesktopSelfTest.isRequested(args)) {
-        exitProcess(DesktopSelfTest.main(args))
+    val smoke = UiSmoke.startIfRequested(flags)
+    if (DesktopSelfTest.isRequested(flags)) {
+        exitProcess(DesktopSelfTest.main(flags))
     }
     DesktopLogcatLogger.install()
     // P12: the log file Settings → Advanced opens and the crash handler writing to it, installed before anything else
@@ -89,7 +98,6 @@ fun main(args: Array<String>) {
     val dataDir = DesktopDirs.dataDir
     // One running instance per data folder: another start on it asks this one to show its window and exits. Checked
     // before the log file, which belongs to the running instance, and before `DesktopInjekt.init()` opens the database
-    val redirect = args.firstOrNull(OAuthRedirectInbox::isRedirect)
     val singleInstance = DesktopSingleInstance.ensure(dataDir, openAddress = redirect)
     DesktopLogFile.start(dataDir, BuildConfig.VERSION_NAME)
     singleInstance.warnIfUnlockable()
