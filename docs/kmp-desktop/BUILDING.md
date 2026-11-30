@@ -135,10 +135,16 @@ Configuration (`desktopApp/build.gradle.kts`, `nativeDistributions`):
 
 `komikku://` links (tracker logins redirect the browser to `komikku://<tracker>-auth?…`; MDList to
 `tachiyomisy://mangadex-auth?…`) reach the app, whose login dialog then finishes the login by itself
-(`OAuthRedirectInbox`). It takes a link only while the login dialog of that tracker, opened in this app, waits for it;
-any other link is ignored and logged, so a web page cannot log the app in with a code of its own. A start given a link
-while the app already runs on that data folder hands it to the running app (`DesktopSingleInstance`, `OPEN` request)
-and exits.
+(`OAuthRedirectInbox`). It takes a link only while the login dialog of that tracker, opened in this app, waits for it,
+and only when the link carries the random `state` this login added to the authorize URL (`DesktopTrackerLogin`,
+compared in constant time); any other link (no login waiting, no `state`, a wrong one or another login's) is ignored
+and logged without its parameters, so a web page or program cannot log the app into another account with a code or
+token of its own. A pasted address needs the `state` too; a bare pasted code or token does not (the user's own
+action). A tracker that turns out not to send `state` back is switched off in one place,
+`DesktopTrackerLogin.method` (`usesState = false`). A start whose only argument is a link (surrounding white space is
+dropped) does nothing else: no `--self-test*` or `--ui-smoke`; a link together with other arguments makes the start
+exit with code 2 and run nothing (`StartArguments`). While the app already runs on that data folder, such a start
+hands the link to the running app (`DesktopSingleInstance`, `OPEN` request) and exits.
 - **macOS app / `.dmg`:** `Info.plist` declares both schemes (`CFBundleURLTypes`, from `nativeDistributions.macOS
   .infoPlist` in `desktopApp/build.gradle.kts`); macOS registers them when the app is first opened from its place
   and sends a link to the running app as an open-URL event (`Desktop.setOpenURIHandler`), starting it first if it is
