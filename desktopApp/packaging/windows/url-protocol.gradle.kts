@@ -95,7 +95,12 @@ tasks.named { it in setOf("packageMsi", "packageExe", "packageReleaseMsi", "pack
             }
         }
         val pathOptions = setOf(
-            "--runtime-image", "--app-image", "--icon", "--license-file", "--file-associations", "--app-content",
+            "--runtime-image",
+            "--app-image",
+            "--icon",
+            "--license-file",
+            "--file-associations",
+            "--app-content",
         )
         val rewritten = mutableListOf<String>()
         val missing = mutableListOf<String>()
