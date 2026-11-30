@@ -379,8 +379,46 @@ class TrackingTest {
         bare.isLoggedIn shouldBe true
     }
 
+    @Test
+    @Order(14)
+    fun `Cancel stops the running login, which then leaves the next login's dialog and wait alone`() = runBlocking<Unit> {
+        val gate = CompletableDeferred<Unit>()
+        val slow = object : OAuthFakeTracker(id = 908L) {
+            override suspend fun login(username: String, password: String) {
+                gate.await()
+                super.login(username, password)
+            }
+        }
+        val next = OAuthFakeTracker(id = 909L)
+        val slowMethod = TrackerLoginMethod.OAuthPaste({ "https://tracker.invalid/slow" }, "slow-auth", "code")
+        val nextMethod = TrackerLoginMethod.OAuthPaste({ "https://tracker.invalid/next" }, "next-auth", "code")
+        val opened = mutableListOf<String>()
+        val model = TrackingSettingsScreenModel(openBrowser = { opened += it })
+        try {
+            model.startOAuthLogin(slow, slowMethod)
+            val slowState = opened.last().toHttpUrl().queryParameter("state")
+            OAuthRedirectInbox.deliver("komikku://slow-auth?code=${FakeTracker.PASSWORD}&state=$slowState") shouldBe true
+            model.state.value.busy shouldBe true
+            model.dismiss()
+
+            model.startOAuthLogin(next, nextMethod)
+            val nextState = opened.last().toHttpUrl().queryParameter("state")
+            gate.complete(Unit)
+            delay(500)
+            // The cancelled login did not log in, nor close the new dialog or its wait
+            slow.isLoggedIn shouldBe false
+            (model.state.value.dialog as TrackingSettingsScreenModel.Dialog.OAuthPaste).method shouldBe nextMethod
+            OAuthRedirectInbox.deliver("komikku://next-auth?code=${FakeTracker.PASSWORD}&state=$nextState") shouldBe true
+            awaitCondition("next login finished") { model.state.value.dialog == null && !model.state.value.busy }
+            next.isLoggedIn shouldBe true
+        } finally {
+            gate.complete(Unit)
+            model.dismiss()
+        }
+    }
+
     /** Like the OAuth trackers, logs in with only the code (as password) and stores its own user name. */
-    private class OAuthFakeTracker(id: Long) : FakeTracker(id = id, name = "OAuth tracker $id") {
+    private open class OAuthFakeTracker(id: Long) : FakeTracker(id = id, name = "OAuth tracker $id") {
         override suspend fun login(username: String, password: String) {
             if (password != PASSWORD) throw Exception("Wrong code")
             saveCredentials("oauth user", password)

@@ -53,6 +53,7 @@ import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.data.track.mdlist.MdList
 import exh.pref.DelegateSourcePreferences
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
@@ -84,6 +85,10 @@ class TrackingSettingsScreenModel(
     /** The redirect the open OAuth dialog waits for ([OAuthRedirectInbox]); closed with the dialog. */
     private var redirectWait: AutoCloseable? = null
     private val redirectLock = Any()
+
+    /** The running login: Cancel stops it, so it cannot log in afterwards or close a later login's dialog and wait. */
+    @Volatile
+    private var loginJob: Job? = null
 
     @Immutable
     data class State(
@@ -213,7 +218,7 @@ class TrackingSettingsScreenModel(
 
     private fun login(failed: StringResource = KMR.strings.login_failed, block: suspend () -> Boolean) {
         mutableState.update { it.copy(busy = true, error = null) }
-        screenModelScope.launch {
+        loginJob = screenModelScope.launch {
             val error = try {
                 // A login that ends without an exception but still logged out
                 if (withIOContext { block() }) null else app.contextString(failed)
@@ -240,9 +245,14 @@ class TrackingSettingsScreenModel(
         }
     }
 
+    /** Cancel: stops the running login, if any, closes the dialog and its wait for a redirect. */
     fun dismiss() {
-        stopWaitingForRedirect()
-        mutableState.update { it.copy(dialog = null, error = null, busy = false) }
+        synchronized(redirectLock) {
+            loginJob?.cancel()
+            loginJob = null
+            stopWaitingForRedirect()
+            mutableState.update { it.copy(dialog = null, error = null, busy = false) }
+        }
     }
 
     override fun onDispose() {
