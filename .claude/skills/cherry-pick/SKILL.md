@@ -358,6 +358,10 @@ step 1.
   said to pick (step 0), then `git add cherrypick_log.md`. `mark` rewrites only that row; the summary counts refresh
   on the next `update`. Never edit the table by hand, except to resolve a stash-pop conflict on the row (step 7). If
   there is no row, skip this and say so.
+  - When you picked mihon's commit, `mark` checks SY's copy against it and leaves the `↳ tachiyomiSY` row `?` if SY's
+    copy makes a different change (it says so, and Details get ``differs from mihon `abc` …``). Don't override that
+    with `--no-verify` on your own: say in the report what SY's copy has that the pick doesn't, and whether Komikku
+    needs it. Use `--no-verify` only when the pick's adaptation carries the same change (step 3), and say so.
   - If the pick leaves out a part that applies here (not a gone file), use
     `--status '?' --note 'Partial <YYYY-MM-DD>: picked without <part> (<why>)'` instead, so the row doesn't claim the
     whole commit.

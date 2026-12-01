@@ -109,7 +109,8 @@ Example: mihon `M1, M2` and SY `MS1, S2, S3, MS2` (MS1 copies M1, MS2 copies M2)
 
 ### Status detection (shown as Details ``master `abc` [method]``)
 
-A mihon commit and its SY copies share one status, and evidence for any of them counts for all of them.
+A mihon commit and its SY copies share one status, and evidence for any of them counts for all of them, except that an
+SY copy which differs from its mihon original stays `?` (see [SY copies that differ from the original](#sy-copies-that-differ-from-the-original)).
 
 | Method | Status | Meaning |
 |--------|--------|---------|
@@ -124,6 +125,33 @@ A mihon commit and its SY copies share one status, and evidence for any of them 
 Title matches only count if the title is unique among the listed upstream commits, has at least 3 words,
 and the target commit is at most 180 days older than the upstream commit.
 The title is normalized before comparing: lowercased, conventional-commit prefix removed, `(#N)` refs and quotes removed.
+
+### SY copies that differ from the original
+
+A shared `O` only proves that the target branch has the mihon commit. An SY copy often adapts it: it carries SY code
+(`d6250c24bc`, SY's copy of `6dfa10ffac`, adds keep rules for SY's source interfaces), or its lines differ because
+SY's code differed before. So when an SY row would be marked `O` only through its mihon original, the script
+first compares the two diffs. If they differ, the row gets `?` instead, with Details
+``differs from mihon `abc`: N changed lines only here, M only in mihon``.
+
+- **No check** when the target branch has the SY commit itself: it is in the target's history, or the target's
+  commits cite its hash and carry all its files (Details `hash of tachiyomiSY` / `in history as tachiyomiSY`).
+- **Which originals:** the mihon commits the row's Details name (`pick of mihon …`). That includes the SY-only rows
+  whose original is older than `since` or isn't listed.
+- **Trivial differences don't count:** line numbers and context (the diffs are read with `-U0`), whitespace, a line
+  removed and added back unchanged (a re-indent), imports, fork markers (`// SY -->`, inline `/* KMK <-- */`), app
+  names in strings (Mihon, Tachiyomi, TachiyomiSY, Komikku), `versionCode` / `versionName`, an app migration's
+  `override val version`, and the file a line is in (a renumbered SQLDelight migration still matches).
+  A mihon file the SY copy leaves out only counts when SY has that file and it is outside `partial_ignore_paths`, so a
+  copy without the `CHANGELOG.md` entry or without `fastlane/` is the same change.
+- **Rows already `O` are kept:** the check runs only when a row is about to become `O`. To recheck SY rows marked `O`
+  earlier, run `update --recheck-copies`. It turns the ones that differ to `?`, but leaves rows with Notes alone (a
+  decision was written down). On 2026-12-01 it would have turned 136 of the 980 SY `O` rows to `?`.
+- **`mark --status O` checks too.** On an SY row it compares the copy with the originals in its Details, unless
+  `HEAD` or the target branch has the SY commit itself, or it is being cherry-picked (`CHERRY_PICK_HEAD`). When it
+  differs, the row gets `?` and the difference goes in Details. Pass `--no-verify` once you've checked that this repo
+  has the change anyway (often the fork adapted it the same way SY did).
+- A row left `?` this way turns `O` once the target branch has the SY commit itself, or once you mark it by hand.
 
 ### Partial picks
 
@@ -196,8 +224,8 @@ templates). Their note is `AI checked <date>: omitted - version bump only (<file
 - If a commit is no longer reachable from its upstream branch (force-push), it moves to a **Gone from upstream** section
   and keeps its status and notes. Delete it by hand once you no longer need it.
 - Rows dated **before `since`** that are already in the file stay at the end of the list, unchanged, in their current
-  order. These were added by a one-off pass over older history (in Komikku: the mihon commits before its `since` that
-  SY never picked, whose Details start with `pre-<since>`). An empty or `?` row there only changes to `O`, when new `O`
+  order. Such rows come from a one-off pass over older history (Details starting with `pre-<since>`), or from moving
+  `since` later. An empty or `?` row there only changes to `O`, when new `O`
   evidence appears. You may delete such rows by hand; they are not re-added, and the summary simply counts the rows
   that are in the file.
 - If a commit is still upstream and dated on or after `since`, but no longer matches the filters (e.g. you changed

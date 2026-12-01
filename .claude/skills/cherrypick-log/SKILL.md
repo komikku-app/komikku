@@ -49,7 +49,12 @@ python3 $P uncertain --json --details 'partial:'  # only the partial picks (READ
 
 Rows whose Notes already contain `AI checked` are skipped (use `--include-reviewed` to redo them).
 A `↳ tachiyomiSY` row is SY's copy of the mihon row directly below it. Both share one status, so
-review the mihon commit once and mark both rows.
+review the mihon commit once and mark both rows. The exception: an SY copy that makes a different change (SY
+adaptations, Details ``differs from mihon `abc` …``) stays `?` even when the mihon row is `O`. `mark --status O`
+checks this and leaves such a row `?` (README "SY copies that differ from the original"). Review that row on its own:
+compare `git show <sy>` with `git show <mihon>`, and mark it `O --no-verify` only when `master` has SY's extra lines
+too (often in a `// KMK` or `// SY` block). Otherwise leave it `?` with an `AI checked` note naming what's missing, or
+saying why it doesn't apply here (X stays the maintainer's call, step 4).
 
 ## 3. Review each row
 

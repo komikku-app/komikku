@@ -33,7 +33,9 @@ How it works (full explanation in README.md next to this file):
   inside ``partial_check_paths``);
   otherwise it is a partial pick (``?``), and so are title or PR matches on those commits.
   Rows already marked ``O`` skip this check.
-  A commit and its copies in other upstreams share one status.
+  A commit and its copies in other upstreams share one status, except that a secondary copy that would be ``O`` only
+  through its primary original is compared with it first (``copy_check``); a copy that makes a different change stays
+  ``?``. ``mark --status O`` runs the same check, and ``update --recheck-copies`` rechecks copies already ``O``.
 * Re-running keeps ``O`` / ``X`` (and any other hand-written status) and the Notes
   column, re-checks empty / ``?`` rows (keeping an AI verdict unless ``O`` evidence appears,
   and always keeping a ``?`` with a ``Partial <date>:`` / ``Folded <date>:`` note),
@@ -122,6 +124,21 @@ BULLET_RE = re.compile(r"^\s*(?:[-*•+]|\d+[.)])\s+")
 CO_AUTHOR_RE = re.compile(r"^co-authored-by:(.*)$", re.I | re.M)
 ROW_LINK_RE = re.compile(r"\]\(https://github\.com/([\w.-]+/[\w.-]+)/commit/([0-9a-f]{40})\)")
 CELL_SPLIT_RE = re.compile(r"(?<!\\)\|")
+
+# Changed lines that don't tell two copies of a change apart: imports, fork markers (`// SY -->`, `-- KMK <--`, …),
+# each upstream's own app version, and the version of an app migration (each fork numbers them by its own versionCode).
+TRIVIAL_DIFF_LINE_RE = re.compile(
+    r"^(?:import\s|(?://|--|/\*|#|<!--)\s*(?:SY|EXH|KMK|TachiyomiSY)\b|(?:versionCode|versionName)\s*="
+    r"|override val version: Float =)"
+)
+# Inline fork markers (`/* SY --> */`, `// KMK <--` at a line's end), removed before comparing.
+INLINE_MARKER_RE = re.compile(r"\s*(?:/\*\s*(?:SY|EXH|KMK)\s*(?:-->|<--)?\s*\*/|//\s*(?:SY|EXH|KMK)\s*(?:-->|<--)\s*$)")
+# App names each fork puts in its strings ("… stored in Mihon"), compared as one.
+APP_NAME_RE = re.compile(r"\b(?:TachiyomiSY|Tachiyomi|Mihon|Komikku)")
+# Details text of a secondary row whose O came only from its primary original and whose change differs from it.
+COPY_DIFF_MARK = "differs from"
+# Details of a secondary row naming the primary commits it copies: "pick of mihon `abc`, `def` …".
+PICK_OF_RE = re.compile(r"pick of (\S+) ((?:`[0-9a-f]{7,40}`(?:, )?)+)")
 
 MIN_TITLE_WORDS = 3
 SIMILARITY = 0.85
@@ -306,6 +323,96 @@ def unpicked_files(
         if not carried:
             missing.append(path)
     return missing, applicable
+
+
+def diff_lines(text: str) -> dict[str, Counter]:
+    """Changed lines per file of a ``git show --format= --no-renames -U0`` diff, normalized for `copy_differences`.
+
+    Each line is a (``+`` / ``-``, text) pair with whitespace collapsed, inline fork markers removed and app names
+    (Mihon, TachiyomiSY, …) made the same. Lines that don't tell two copies of a change apart are left out: blank lines,
+    imports (they follow the code), fork markers (``// SY -->``, ``// KMK <--``, ``// EXH``), ``versionCode`` /
+    ``versionName`` (each upstream's own release), and a line removed and added back unchanged in the same file (a
+    re-indent). A binary file counts as one ``("~", "binary <name>")`` pair.
+    """
+    files: dict[str, Counter] = defaultdict(Counter)
+    path, header = "", False
+    for line in text.splitlines():
+        if line.startswith("diff --git "):
+            path, header = line.rsplit(" b/", 1)[-1], True
+            files[path]  # a file with only trivial changes still counts as changed
+            continue
+        if header:
+            if line.startswith("@@"):
+                header = False
+            elif line.startswith("Binary files "):
+                files[path][("~", f"binary {path.rsplit('/', 1)[-1]}")] += 1
+            continue
+        if line[:1] not in ("+", "-"):
+            continue
+        content = APP_NAME_RE.sub("<app>", " ".join(INLINE_MARKER_RE.sub("", line[1:]).split()))
+        if content and not TRIVIAL_DIFF_LINE_RE.match(content):
+            files[path][(line[0], content)] += 1
+    for lines in files.values():
+        for _, content in [k for k in lines if k[0] == "-"]:
+            moved = min(lines[("-", content)], lines[("+", content)])
+            lines[("-", content)] -= moved
+            lines[("+", content)] -= moved
+        for key in [k for k, n in lines.items() if n <= 0]:
+            del lines[key]
+    return files
+
+
+def copy_differences(
+    copy: dict[str, Counter],
+    originals: dict[str, Counter],
+    copy_has: set[str],
+) -> tuple[Counter, Counter]:
+    """Changed lines only in a secondary copy (`copy`), and only in the primary commits it copies (`originals`).
+
+    Both are `diff_lines` results. Lines are compared without their file, so a copy that keeps the change in another
+    path (a module laid out differently) still matches. An original's lines only count as missing from the copy when
+    the secondary has that file (`copy_has`): a copy leaving out a file it doesn't have (e.g. ``CHANGELOG.md``) is the
+    same change.
+    """
+    copy_all = sum(copy.values(), Counter())
+    originals_all = sum(originals.values(), Counter())
+    originals_here = sum((lines for path, lines in originals.items() if path in copy_has), Counter())
+    return copy_all - originals_all, originals_here - copy_all
+
+
+def copy_check(root: Path, copy: str, originals: list[str], primary: Upstream) -> str:
+    """Compare a secondary commit with the primary commits it copies: empty when they make the same change.
+
+    Otherwise a Details text saying how much differs. Trivial differences don't count: line numbers, context, whitespace,
+    imports, fork markers, app names, version codes, files the secondary doesn't have, and lines of the primary's
+    ``partial_ignore_paths`` the copy leaves out (see `diff_lines` and `copy_differences`). Lines are compared without
+    their path, so a SQLDelight migration the copy renumbers still matches.
+    """
+
+    def show(rev: str) -> dict[str, Counter]:
+        text = git(
+            "-c", "core.quotePath=false", "show", "--format=", "--no-renames", "--no-color", "--no-ext-diff", "-U0",
+            rev, cwd=root,
+        )
+        return diff_lines(text)
+
+    original_lines: dict[str, Counter] = defaultdict(Counter)
+    for h in originals:
+        for path, lines in show(h).items():
+            original_lines[path] += lines
+    copy_lines = show(copy)
+    has: set[str] = set()  # files of the originals the copy is expected to change: the secondary has them
+    paths = sorted(p for p in original_lines if not only_under([p], primary.partial_ignore_paths))
+    for rev in (copy, f"{copy}^") if paths else ():
+        out = git("--literal-pathspecs", "ls-tree", "-r", "-z", "--name-only", rev, "--", *paths, cwd=root, check=False)
+        has.update(p for p in out.split("\0") if p)
+    extra, missing = copy_differences(copy_lines, original_lines, has)
+    if not extra and not missing:
+        return ""
+    parts = [f"{sum(extra.values())} changed lines only here"] if extra else []
+    parts += [f"{sum(missing.values())} only in {primary.name}"] if missing else []
+    names = ", ".join(f"`{h[:SHORT_LEN]}`" for h in originals)
+    return f"{COPY_DIFF_MARK} {primary.name} {names}: {', '.join(parts)}"
 
 
 @dataclass
@@ -539,6 +646,7 @@ class Entry:
     details: list[str] = field(default_factory=list)
     status: str = ""
     pre_pick: bool = False  # own commit that copies an unlisted primary commit (older than `since`, or path-excluded)
+    originals: list[str] = field(default_factory=list)  # secondary commit: full hashes of the primary commits it copies
 
 
 class Builder:
@@ -655,7 +763,7 @@ class Builder:
                 )
                 if in_range:
                     target = in_range[0].full  # newest of the picked primary commits
-                    entry = Entry(s, up, "copy", target)
+                    entry = Entry(s, up, "copy", target, originals=[p.full for p in mapped])
                     picked = ", ".join(f"`{p.short}`" for p in in_range)
                     entry.details.append(f"pick of {self.primary.name} {picked} [{how}]")
                     for p in in_range:
@@ -672,6 +780,7 @@ class Builder:
                         why = f"before {self.cfg.since}"
                     entry.details.append(f"pick of {self.primary.name} {picked} ({why}) [{how}]")
                     entry.pre_pick = True
+                    entry.originals = [p.full for p in mapped]
                 self.members[entry.cluster].append(entry)
                 (attached[anchor] if anchor else bottom).append((sec_no, pos, entry))
 
@@ -709,6 +818,9 @@ class Builder:
         target.load_files(queries)
 
         branch = self.cfg.target_branch
+        # Commits the target branch has themselves (in its history, or fully picked by commits citing them), not only
+        # through another member of their cluster. A secondary copy's O needs `copy_check` unless it is one of them.
+        self.direct: set[str] = set()
         for key, members in self.members.items():
             found: list[tuple[str, str, str]] = []  # (status, target commit, method)
             partial: set[str] = set()  # target commits citing a member that left some of its files out
@@ -717,6 +829,7 @@ class Builder:
                 c = m.commit
                 if c.full in target.reachable:
                     found.append((STATUS_DONE, c.short, f"in history as {m.upstream.name}"))
+                    self.direct.add(c.full)
                 picks = cites.get(c.full)
                 if picks:
                     missing, applicable = target.unpicked(m.upstream, c.full, picks) if c.full in checked else ([], 0)
@@ -724,6 +837,8 @@ class Builder:
                     if missing:
                         partial.update(p[:SHORT_LEN] for p in picks)
                         method += f" (partial: {len(missing)} of {applicable} files not picked)"
+                    else:
+                        self.direct.add(c.full)
                     found.append((STATUS_MAYBE if missing else STATUS_DONE, picks[0][:SHORT_LEN], method))
 
             pr_keys = []
@@ -939,7 +1054,7 @@ def cmd_update(root: Path, cfg: Config, args: argparse.Namespace) -> None:
     builder.detect(entries + pre_entries, done={full for full, row in old_rows.items() if row.status == STATUS_DONE})
 
     rendered: list[tuple[Entry, list[str]]] = []  # (entry, cells) in list order
-    added = 0
+    added = differing = 0
     for e in entries:
         c = e.commit
         old = old_rows.get(c.full)
@@ -948,6 +1063,16 @@ def cmd_update(root: Path, cfg: Config, args: argparse.Namespace) -> None:
             added += 1
         else:
             status, notes = carry_over(old.status, old.notes, e.status)
+        # A secondary commit about to be marked O only because the primary commit it copies is here: check that it
+        # makes the same change. Rows already O are kept, unless --recheck-copies asks to check those without Notes.
+        if status == STATUS_DONE and e.originals and c.full not in builder.direct:
+            kept = old is not None and old.status == STATUS_DONE
+            if not kept or (args.recheck_copies and not old.notes):
+                diff = copy_check(root, c.full, e.originals, builder.primary)
+                if diff:
+                    status = STATUS_MAYBE
+                    e.details.append(diff)
+                    differing += 1
         label = f"↳ {e.upstream.name}" if e.kind == "copy" else e.upstream.name
         rendered.append(
             (
@@ -1051,7 +1176,8 @@ def cmd_update(root: Path, cfg: Config, args: argparse.Namespace) -> None:
         out.write_text(text, encoding="utf-8")
     print(
         f"{'(dry run) ' if args.dry_run else ''}{out}: {len(entries)} commits, "
-        f"{added} new, {changed} status changes, {len(gone)} gone",
+        f"{added} new, {changed} status changes, {len(gone)} gone, "
+        f"{differing} copies left '?' (they differ from the {builder.primary.name} commit they copy)",
         file=sys.stderr,
     )
 
@@ -1102,6 +1228,34 @@ def cmd_uncertain(root: Path, cfg: Config, args: argparse.Namespace) -> None:
     print(f"{shown} row(s)", file=sys.stderr)
 
 
+def mark_copy_check(root: Path, cfg: Config, row: Row) -> str:
+    """`copy_check` for a secondary row about to be marked O, from the originals its Details name.
+
+    Empty for a primary row, a row naming no original, or a commit this repo has itself: reachable from ``HEAD`` or the
+    target branch, cited by a commit on either (``cherry picked from commit …``), or being cherry-picked right now
+    (``CHERRY_PICK_HEAD``), as when the cherry-pick skill picks the secondary copy itself.
+    """
+    upstream = unesc(row.cells[2]).replace("↳", "").strip()
+    m = PICK_OF_RE.search(unesc(row.cells[6]))
+    if upstream == cfg.main_upstream.name or not m or m.group(1) != cfg.main_upstream.name:
+        return ""
+    refs = ["HEAD", cfg.target_branch]
+    if any(git_ok("merge-base", "--is-ancestor", row.full, ref, cwd=root) for ref in refs):
+        return ""
+    cite = f"--grep=cherry.picked from commit {row.full[:SHORT_LEN]}"
+    if git("log", *refs, "--format=%H", "-i", cite, "-1", cwd=root, check=False).strip():
+        return ""
+    if git("rev-parse", "-q", "--verify", "CHERRY_PICK_HEAD", cwd=root, check=False).strip() == row.full:
+        return ""
+    originals = [
+        git("rev-parse", "-q", "--verify", f"{short}^{{commit}}", cwd=root, check=False).strip()
+        for short in re.findall(r"`([0-9a-f]{7,40})`", m.group(2))
+    ]
+    if not originals or not all(originals):
+        return ""  # an original isn't fetched: nothing to compare
+    return copy_check(root, row.full, originals, cfg.main_upstream)
+
+
 def cmd_mark(root: Path, cfg: Config, args: argparse.Namespace) -> None:
     out = root / cfg.output
     rows = [(i, r) for i, r in parse_rows(out) if r.full.startswith(args.hash.lower())]
@@ -1115,6 +1269,17 @@ def cmd_mark(root: Path, cfg: Config, args: argparse.Namespace) -> None:
     cells = list(row.cells)
     if args.status is not None:
         cells[0] = "" if args.status == "none" else args.status
+    if cells[0] == STATUS_DONE and not args.no_verify:
+        diff = mark_copy_check(root, cfg, row)
+        if diff:
+            cells[0] = STATUS_MAYBE
+            if diff not in unesc(cells[6]):
+                cells[6] = esc("; ".join(filter(None, [unesc(cells[6]), diff])))
+            print(
+                f"{row.full[:SHORT_LEN]}: marked '?' instead of 'O': {diff}. Check the difference, then mark it "
+                "again with --no-verify if this repo has it anyway",
+                file=sys.stderr,
+            )
     if args.note:
         note = esc(args.note)
         cells[-1] = note if args.replace_note or not cells[-1] else f"{cells[-1]}; {note}"
@@ -1141,6 +1306,12 @@ def main() -> None:
     p_update.add_argument("--no-fetch", action="store_true", help="use the remote-tracking refs as they are")
     p_update.add_argument("--dry-run", action="store_true", help="do not write the file, print the summary")
     p_update.add_argument("--verbose", action="store_true", help="with --dry-run, print the whole file")
+    p_update.add_argument(
+        "--recheck-copies",
+        action="store_true",
+        help="also check secondary copies already marked O (without Notes) against their originals, "
+        "and mark the ones that differ '?'",
+    )
 
     p_unc = sub.add_parser("uncertain", help="list '?' rows (and optionally empty rows) to review")
     p_unc.add_argument("--include-empty", action="store_true", help="also list rows with an empty status")
@@ -1157,6 +1328,11 @@ def main() -> None:
     p_mark.add_argument("--note", help="text to append to Notes")
     p_mark.add_argument("--replace-note", action="store_true", help="replace Notes instead of appending")
     p_mark.add_argument("--force", action="store_true", help="allow changing an O / X row")
+    p_mark.add_argument(
+        "--no-verify",
+        action="store_true",
+        help="mark a secondary copy O without checking that it makes the same change as the original it copies",
+    )
 
     args = parser.parse_args()
     if args.command is None:

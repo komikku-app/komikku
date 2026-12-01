@@ -6,6 +6,7 @@ Run: python3 -m unittest discover -s .claude/skills/cherrypick-log -p 'test_*.py
 import sys
 import unittest
 from pathlib import Path
+from collections import Counter
 from unittest import mock
 
 sys.dont_write_bytecode = True
@@ -435,6 +436,100 @@ class OrderTest(unittest.TestCase):
         logs = {"prim": [self.m2, self.m1], "sec": [s2, ms1]}
         entries = fake_builder(self.cfg, logs, {ms1.full: ["src/a/A.kt"]}).build()
         self.assertEqual([e.commit for e in entries], [self.m2, self.m1, s2])
+
+
+def unified(path, *lines, binary=False):
+    """A ``git show -U0`` diff of one file with the given ``+`` / ``-`` lines."""
+    head = f"diff --git a/{path} b/{path}\nindex 1..2 100644\n"
+    if binary:
+        return head + f"Binary files a/{path} and b/{path} differ\n"
+    return head + f"--- a/{path}\n+++ b/{path}\n@@ -1 +1 @@\n" + "".join(f"{line}\n" for line in lines)
+
+
+class CopyCheckTest(unittest.TestCase):
+    def test_diff_lines_leaves_out_trivial_lines(self):
+        text = unified(
+            "app/A.kt",
+            "+import foo.Bar",  # imports follow the code
+            "+// SY -->",  # fork markers
+            "+    val x =   1 /* SY --> */",  # whitespace and inline markers
+            "-        fun keep()",  # re-indented: removed and added back
+            "+  fun keep()",
+            "-    versionCode = 17",  # each upstream's own release
+            "+    override val version: Float = 18f",  # an app migration's version
+            "-",
+            "--- a SQL comment the header check must not take for a file header",
+            '+<string name="a">Stored in Mihon</string>',
+        ) + unified("app/res/icon.png", binary=True)
+        self.assertEqual(
+            m.diff_lines(text),
+            {
+                "app/A.kt": Counter({
+                    ("+", "val x = 1"): 1,
+                    ("-", "-- a SQL comment the header check must not take for a file header"): 1,
+                    ("+", '<string name="a">Stored in <app></string>'): 1,
+                }),
+                "app/res/icon.png": Counter({("~", "binary icon.png"): 1}),
+            },
+        )
+
+    def test_app_names_compare_as_one(self):
+        mihon = m.diff_lines(unified("i18n/tr.xml", "-Mihonda saklanan"))
+        sy = m.diff_lines(unified("i18n/tr.xml", "-Tachiyomida saklanan"))
+        self.assertEqual(mihon["i18n/tr.xml"], sy["i18n/tr.xml"])
+
+    def test_copy_differences(self):
+        original = m.diff_lines(
+            unified("CHANGELOG.md", "+- Fixed a crash")
+            + unified("app/A.kt", "-old()", "+new()")
+            + unified("data/migrations/9.sqm", "+ALTER TABLE manga ADD COLUMN x;"),
+        )
+        # the same change: the migration renumbered, no CHANGELOG (the secondary has none)
+        same = m.diff_lines(unified("app/A.kt", "-old()", "+new()") + unified("data/migrations/31.sqm", "+ALTER TABLE manga ADD COLUMN x;"))
+        has = {"app/A.kt", "data/migrations/9.sqm"}
+        self.assertEqual(m.copy_differences(same, original, has), (Counter(), Counter()))
+        # an adaptation: an extra line, and a line of a file the secondary has left out
+        adapted = m.diff_lines(unified("app/A.kt", "+new()", "+sy()"))
+        extra, missing = m.copy_differences(adapted, original, has)
+        self.assertEqual(extra, Counter({("+", "sy()"): 1}))
+        self.assertEqual(missing, Counter({("-", "old()"): 1, ("+", "ALTER TABLE manga ADD COLUMN x;"): 1}))
+
+    def test_copy_check_text(self):
+        prim = m.Upstream("prim", "prim", "main", "o/prim", partial_ignore_paths=["CHANGELOG.md"])
+        diffs = {
+            "o" * 40: unified("CHANGELOG.md", "+- Fixed") + unified("app/A.kt", "-old()", "+new()"),
+            "s" * 40: unified("app/A.kt", "-old()", "+new()", "+sy()"),
+            "t" * 40: unified("app/A.kt", "-old()", "+new()"),
+        }
+
+        def git(*args, cwd, check=True, stdin=None):
+            if "show" in args:
+                return diffs[args[-1]]
+            return "app/A.kt\0" if "ls-tree" in args else ""
+
+        with mock.patch.object(m, "git", side_effect=git):
+            self.assertEqual(m.copy_check(Path("."), "t" * 40, ["o" * 40], prim), "")
+            self.assertEqual(
+                m.copy_check(Path("."), "s" * 40, ["o" * 40], prim),
+                f"differs from prim `{'o' * 10}`: 1 changed lines only here",
+            )
+
+    def test_copy_records_originals_and_direct_evidence(self):
+        prim = m.Upstream("prim", "prim", "main", "o/prim")
+        sec = m.Upstream("sec", "sec", "main", "o/sec")
+        cfg = m.Config("master", "2026-01-01", "out.md", "", prim, [sec])
+        orig = mk("1", "Fix the reader crash on start", "2026-01-02", "prim")
+        copy = mk("2", f"Fix the reader crash on start\n\n(cherry picked from commit {orig.full})", "2026-01-03", "sec")
+        pick = mk("a", f"Fix the reader crash on start\n\n(cherry picked from commit {orig.full})", "2026-01-04", "t")
+        builder = fake_builder(cfg, {"prim": [orig], "sec": [copy]})
+        entries = builder.build()
+        changes = {orig.full: [("M", "app/A.kt")], pick.full: [("M", "app/A.kt")]}
+        with mock.patch.object(m, "git", side_effect=fake_target_git([pick], changes, {f"{pick.full}^:app/A.kt"})):
+            builder.detect(entries)
+        by_commit = {e.commit.full: e for e in entries}
+        self.assertEqual(by_commit[copy.full].originals, [orig.full])
+        self.assertEqual([e.status for e in entries], ["O", "O"])  # the copy shares its original's O…
+        self.assertEqual(builder.direct, {orig.full})  # …but only the original is here itself
 
 
 if __name__ == "__main__":
