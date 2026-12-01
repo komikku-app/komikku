@@ -1,4 +1,4 @@
-Status: Upstream integrator — done: release tag, library category filter and MdList patches — left: nothing
+Status: Upstream integrator — done: release tag, library category filter, MdList and companion log tag patches — left: nothing
 
 # Android fixes for `master`
 
@@ -119,3 +119,22 @@ The commits are on local branches of the `master` checkout used for the gates (n
 `fix/app-release-odd-tag`, `fix/library-update-category-filter`, `fix/mdlist-missing-source`. The
 `httppageloader-race.patch` commit is on the local branch `fix/httppageloader-race` of this repository (made in a
 temporary worktree, since removed).
+
+## `log-tag-companion.patch`
+
+`fix(log): Tag a log line from a companion object with its class instead of Companion`
+
+- **Bug:** `exh.log` derives a log line's tag from the class of the object that calls `xLog*`. Called from a Kotlin
+  `companion object`, that class is `Foo$Companion`, so the tag is `Companion`, and lines from different classes
+  share that tag.
+- **On Android:** the log viewer and logcat show `Companion` instead of the class for every such line; found on the
+  desktop app (`SingleInstance` logged as `Companion`, macOS on-device pass).
+- **Fix:** a class named `Companion` is tagged with its enclosing class, in the XLog path and in the
+  `android.util.Log` fallback; a named companion (`companion object Registry`) keeps its own name. On `multiplatform`
+  the same block is already in `core/common/.../exh/log/Logging.kt` (`5a055cba6e`), byte-identical, so the merge of
+  `master` that brings this fix back needs no resolution.
+- **Test:** new `core/common/src/test/kotlin/exh/log/LoggingTagTest.kt` (a capturing XLog `Printer`): a class, its
+  companion, an error logged from its companion, a named companion. Before the fix the companion case failed with
+  `Companion`. The `android.util.Log` fallback is not covered (the module's unit tests have no default Android values).
+- **Gates:** `:core:common:testDebugUnitTest --tests exh.log.LoggingTagTest`; `spotlessApply`, `spotlessCheck`,
+  `:app:compileDebugKotlin` successful.
