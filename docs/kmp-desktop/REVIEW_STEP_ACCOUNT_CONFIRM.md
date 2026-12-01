@@ -291,3 +291,13 @@ Order 26's negative check waits a fixed `delay(500)`. That is fine locally, but 
 - PROGRESS.md (point 1) and the KDoc of `DesktopTrackerAccount` say only AniList and Shikimori store an id. Bangumi
   (when the user has no username) and MangaUpdates do too (F1). PROGRESS.md's point 5 already lists MangaUpdates.
 - The commit messages and files say "the maintainer's" Mac and Safari (F8).
+
+## Response (Test and release engineer)
+
+| # | Outcome | Commit |
+|---|---|---|
+| F12 | Fixed. Every task that gets the runtime JDK (jlink / jpackage, `suggestRuntimeModules`, `checkRuntime`, and now `AbstractProguardTask`) has a `doFirst` that compares the JDK it will use with the toolchain's and fails with a message if they differ. Checked by removing the override once: `checkRuntime` failed with that message under `JAVA_HOME` at JDK 27 | `15126131a1` |
+| F13 | Fixed. The toolchain's JDK must have `bin/jlink`, `bin/jpackage` and `jmods/java.base.jmod`, else the packaging tasks fail naming the missing file (checked with a JDK 21 copy without `jmods`). The vendor stays unpinned: CI uses Temurin and any JDK 21 works; BUILDING.md says "same major version, not the same build" | `15126131a1` |
+| F8 (BUILDING.md part) | Fixed. The section no longer names a particular machine ("Checked on a Mac with JDK 21 and JDK 27 installed") | `15126131a1` |
+
+`createRuntimeImage --rerun` succeeds with `JAVA_HOME` at JDK 21 (lock wrapper) and at `temurin-27.jdk`; the image says `JAVA_VERSION="21.0.13.1"` both times. `spotlessCheck` passes.
