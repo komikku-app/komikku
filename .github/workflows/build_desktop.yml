@@ -527,8 +527,8 @@ jobs:
   # KMK -->
   # M3: the packaged app's self-test with real extensions. The second macOS test build converted Keiyoushi's
   # extensions into classes the JVM's verifier rejects (no stack map frames, R8-inlined constructors) while the fixture
-  # passed; this job converts the extensions pinned in .github/desktop-test-extensions.txt (Hiperdex, Kagane, MangaDex,
-  # Weeb Central, Shonen Jump+), verifies every class and fails on classes the host libraries lack. Shonen Jump+ also
+  # passed; this job converts the extensions pinned in .github/desktop-test-extensions.txt (Kagane, MangaDex, Weeb Central,
+  # Shonen Jump+, Sleepy Translations as the Madara-theme source), verifies every class and fails on classes the host libraries lack. Shonen Jump+ also
   # unscrambles a generated page served on the loopback interface through its own interceptor (ANSWER 016: a decoded
   # page compared with the generated one; no network).
   # Contained (REVIEW_M3.md finding 1, ATLAS_INSTRUCTIONS.md ANSWER 010): creating their sources runs third-party code,
