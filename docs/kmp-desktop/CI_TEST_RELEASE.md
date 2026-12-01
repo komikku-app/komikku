@@ -5,6 +5,43 @@ Status: Test and release engineer — done: run 46120905511 read, R.2 fixed (15/
 The Test and release engineer's working file (INSTRUCTION 006): results of the desktop CI runs, open CI findings and
 designs not built yet. Forge folds what matters into PROGRESS.md / HANDOVER.md.
 
+## A pin can vanish upstream (ANSWER 019)
+
+The real extensions of `.github/desktop-test-extensions.txt` are fetched by the commit of Keiyoushi's `repo` branch that
+the list pins. Keiyoushi rewrites that branch's history and drops extensions: on 2026-11-28 it removed Hiperdex and
+the pinned commit `37749703` answered 404 for every APK (run 46469503188). The script now reports the two failures
+apart (`desktop_test_extensions.sh`, test: `desktop_test_extensions_test.sh`, run by `pr-check`); both fail the job
+before anything is loaded.
+
+| Message | Exit code | Meaning | What to do |
+|---|---|---|---|
+| `PINNED FILE GONE` | 3 | the pinned commit or APK answers HTTP 404, or the APK is not in that commit's `index.pb` | **maintenance**: re-pin |
+| `HASH MISMATCH` | 4 | the APK downloaded from the pinned commit has another SHA-256 than the list | **alarm**: possible tampering; do not re-pin blindly |
+| any other (`download failed (HTTP 503)`, no network) | 1 | not the pin's fault | re-run the job |
+
+A commit's `index.pb` and release assets do not change, so a hash mismatch for a file that still resolves is never
+routine: find out first whether the release asset was replaced (compare the asset's upload date and the release's
+commit in `keiyoushi/extensions`) before touching the list.
+
+Re-pinning (a reviewed commit, nothing is loaded while doing it):
+
+1. `bash .github/scripts/desktop_test_extensions.sh pin .github/desktop-test-extensions.txt` prints every line for the
+   current head of the `repo` branch (APK file name and SHA-256 computed from the download); a package that is no
+   longer in the index fails with `PINNED FILE GONE ... removed upstream`.
+2. For a removed extension pick a replacement of the same kind (the list's comment says which kind each one covers),
+   from `index.json` of that commit: content warning `CONTENT_WARNING_SAFE`, one language, `theme` in its
+   `build.gradle.kts` in `keiyoushi/extensions-source` (`gh api repos/keiyoushi/extensions/contents/index.json?ref=<commit>`),
+   and a site that does not sit behind Cloudflare (`curl -sI <homeUrl>`: no `server: cloudflare` / `cf-ray`). The line
+   is the package, the commit, the SHA-256 and the APK name, taken from the script's output.
+3. Run `fetch` into a scratch folder (it verifies the hashes) and, if the extension is new to the list,
+   `./gradlew :desktopApp:extensionLinkCheck --args="<folder> --all-checks"` (verified classes, source created).
+4. Commit the list alone (`ci(kmp): Re-pin ...`), with the old and new commit in the message. Review the diff of the
+   list as a reviewer would a dependency bump: the commit should be one that `keiyoushi/extensions` has on its `repo`
+   branch, and only the commit and hash columns of kept packages change.
+
+Pins on 2026-12-02: Kagane, MangaDex, Weeb Central, Shonen Jump+ and Sleepy Translations (the Madara-theme source,
+replacing Hiperdex), all at `5240c257`.
+
 ## Run 46132077598 (`a997a4421c`: the Windows test fixes, before `0517ff5675`)
 
 | Job | Result |
