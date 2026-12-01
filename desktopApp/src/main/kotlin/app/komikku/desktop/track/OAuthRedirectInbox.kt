@@ -14,8 +14,10 @@ import exh.log.xLogW
  * A redirect is only offered to a login that waits for it ([await]: the tracker login dialog of this app, after it
  * opened the authorize page). Any other one (no login in progress, another tracker, an unknown scheme or host) is
  * ignored and logged without its parameters. The waiting login then takes it only when it carries the random `state`
- * of that login's authorize URL (`DesktopTrackerLogin.credentialFromRedirect`), so a page or program that opens a
- * `komikku://` address while the dialog waits cannot log the app in with a code or token of its own (login CSRF).
+ * of that login's authorize URL (`DesktopTrackerLogin.checkRedirect`), so a page or program that opens a
+ * `komikku://` address while the dialog waits cannot log the app in with a code or token of its own (login CSRF). A
+ * redirect the login cannot use but explains in its dialog (no `state` sent back, no code) brings the window up like a
+ * taken one, so the message is seen ([Receipt]).
  */
 object OAuthRedirectInbox {
 
@@ -27,7 +29,19 @@ object OAuthRedirectInbox {
 
     private val HOST = Regex("[a-z0-9-]{1,64}")
 
-    private class Waiter(val scheme: String, val host: String, val receive: (String) -> Boolean)
+    /** What the waiting login did with a redirect. */
+    enum class Receipt {
+        /** It logs in with it. */
+        LoggingIn,
+
+        /** It cannot use it and its dialog says why: the window comes to the front so the message is seen. */
+        Explained,
+
+        /** Not used, and the window stays where it is (no login waits for it, a login is running, a wrong `state`). */
+        Ignored,
+    }
+
+    private class Waiter(val scheme: String, val host: String, val receive: (String) -> Receipt)
 
     private val waiters = mutableListOf<Waiter>()
 
@@ -43,10 +57,11 @@ object OAuthRedirectInbox {
     }
 
     /**
-     * Hands the redirects to `[scheme]://[host]` to [receive] until the result is closed; [receive] returns whether it
-     * took the redirect (`false` e.g. while a login is already running). A newer wait for the same address replaces it.
+     * Hands the redirects to `[scheme]://[host]` to [receive] until the result is closed; [receive] says what it did
+     * with the redirect ([Receipt.Ignored] e.g. while a login is already running). A newer wait for the same address
+     * replaces it.
      */
-    fun await(scheme: String, host: String, receive: (String) -> Boolean): AutoCloseable {
+    fun await(scheme: String, host: String, receive: (String) -> Receipt): AutoCloseable {
         val waiter = Waiter(scheme.lowercase(), host.lowercase(), receive)
         synchronized(waiters) {
             waiters.removeAll { it.scheme == waiter.scheme && it.host == waiter.host }
@@ -55,7 +70,10 @@ object OAuthRedirectInbox {
         return AutoCloseable { synchronized(waiters) { waiters.remove(waiter) } }
     }
 
-    /** Delivers [uri] to the login waiting for it; `false` when it was ignored. Any thread. */
+    /**
+     * Delivers [uri] to the login waiting for it; `true` when that login logs in with it ([Receipt.LoggingIn]). Any
+     * thread.
+     */
     fun deliver(uri: String): Boolean {
         val text = uri.trim()
         if (!isRedirect(text)) {
@@ -73,22 +91,25 @@ object OAuthRedirectInbox {
             xLogW("OAuth redirect: ignored $scheme://$host, no login for it is in progress")
             return false
         }
-        val taken = try {
+        val receipt = try {
             waiter.receive(text)
         } catch (e: Exception) {
             xLogE("OAuth redirect: the login waiting for $scheme://$host failed to take it", e)
-            false
+            Receipt.Ignored
         }
-        if (!taken) {
-            xLogW("OAuth redirect: ignored $scheme://$host, its login did not take it")
-            return false
+        when (receipt) {
+            Receipt.LoggingIn -> xLogI("OAuth redirect: $scheme://$host handed to its login")
+            Receipt.Explained -> xLogW("OAuth redirect: $scheme://$host not usable, its login dialog says why")
+            Receipt.Ignored -> {
+                xLogW("OAuth redirect: ignored $scheme://$host, its login did not take it")
+                return false
+            }
         }
-        xLogI("OAuth redirect: $scheme://$host handed to its login")
         try {
             onAccepted?.invoke()
         } catch (e: Exception) {
             xLogE("OAuth redirect: could not bring the window to the front", e)
         }
-        return true
+        return receipt == Receipt.LoggingIn
     }
 }

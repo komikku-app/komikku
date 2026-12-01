@@ -2,6 +2,7 @@ package app.komikku.desktop.track
 
 import android.app.Application
 import app.komikku.desktop.backup.DesktopBackupService
+import app.komikku.desktop.compat.DesktopLog
 import app.komikku.desktop.di.DesktopInjekt
 import app.komikku.desktop.reader.FakeHttpSource
 import app.komikku.desktop.reader.TestLibrary
@@ -122,7 +123,7 @@ class TrackingTest {
         }
         val mdLogin = DesktopTrackerLogin.newLogin(mdMethod)
         val mdState = mdLogin.authUrl.toHttpUrl().queryParameter("state")
-        DesktopTrackerLogin.credentialFromRedirect(mdLogin, "tachiyomisy://mangadex-auth?code=abc&state=$mdState", acceptBare = false) shouldBe "abc"
+        DesktopTrackerLogin.credentialFromRedirect(mdLogin, "tachiyomisy://mangadex-auth?code=abc&state=$mdState", pasted = false) shouldBe "abc"
         runBlocking { DesktopTrackerLogin.loginWithCredential(mdList, "abc") } shouldBe false
         mdList.isLoggedIn shouldBe false
         // REVIEW_REDIRECT.md 1.1: every OAuth tracker's login carries a state, and the authorize URL keeps its parameters
@@ -359,9 +360,8 @@ class TrackingTest {
 
         model.startOAuthLogin(oauth, method)
         val state = opened.last().toHttpUrl().queryParameter("state")
-        // A pasted address needs this login's state too
-        model.loginWithRedirect(oauth, method, "komikku://fake-auth?code=${FakeTracker.PASSWORD}", invalidMessage = "invalid")
-        model.state.value.error shouldBe "invalid"
+        // A pasted address with another login's state is refused (one without a state is the user's own action like a
+        // bare code: order 15)
         model.loginWithRedirect(oauth, method, "komikku://fake-auth?code=${FakeTracker.PASSWORD}&state=$dismissedState", invalidMessage = "invalid")
         model.state.value.error shouldBe "invalid"
         model.state.value.busy shouldBe false
@@ -413,6 +413,108 @@ class TrackingTest {
             next.isLoggedIn shouldBe true
         } finally {
             gate.complete(Unit)
+            model.dismiss()
+        }
+    }
+
+    @Test
+    @Order(15)
+    fun `a received redirect without a state says so, and pasting that address completes the login`() = runBlocking<Unit> {
+        val oauth = OAuthFakeTracker(id = 910L)
+        val method = TrackerLoginMethod.OAuthPaste({ "https://tracker.invalid/authorize" }, "fake-auth", "code")
+        val model = TrackingSettingsScreenModel(openBrowser = {})
+        var raised = 0
+        OAuthRedirectInbox.onAccepted = { raised++ }
+        try {
+            model.startOAuthLogin(oauth, method)
+            // ANSWER 019: a service that does not echo the state fails visibly, never silently
+            val noState = "komikku://fake-auth?code=${FakeTracker.PASSWORD}"
+            OAuthRedirectInbox.deliver(noState) shouldBe false
+            model.state.value.error shouldBe app.stringResource(KMR.strings.desktop_tracker_redirect_no_state, oauth.name, "komikku")
+            model.state.value.busy shouldBe false
+            model.state.value.dialog.shouldBeInstanceOf<TrackingSettingsScreenModel.Dialog.OAuthPaste>()
+            // The window comes up so the message is seen, but nothing logged in
+            raised shouldBe 1
+            delay(300)
+            oauth.isLoggedIn shouldBe false
+
+            // What the message says to paste works: the whole address without a state (or only its code)
+            model.loginWithRedirect(oauth, method, noState, invalidMessage = "invalid")
+            awaitCondition("pasted login finished") { model.state.value.dialog == null && !model.state.value.busy }
+            oauth.isLoggedIn shouldBe true
+        } finally {
+            OAuthRedirectInbox.onAccepted = null
+            model.dismiss()
+        }
+    }
+
+    @Test
+    @Order(16)
+    fun `a received redirect with another state is refused, logged without its code and noted in the dialog`() = runBlocking<Unit> {
+        val oauth = OAuthFakeTracker(id = 911L)
+        val method = TrackerLoginMethod.OAuthPaste({ "https://tracker.invalid/authorize" }, "fake-auth", "code")
+        val opened = mutableListOf<String>()
+        val model = TrackingSettingsScreenModel(openBrowser = { opened += it })
+        var raised = 0
+        OAuthRedirectInbox.onAccepted = { raised++ }
+        val lines = mutableListOf<String>()
+        val previousSink = DesktopLog.sink
+        DesktopLog.sink = { _, tag, message -> synchronized(lines) { lines += "$tag: $message" } }
+        try {
+            model.startOAuthLogin(oauth, method)
+            val state = opened.single().toHttpUrl().queryParameter("state")
+            OAuthRedirectInbox.deliver("komikku://fake-auth?code=${FakeTracker.PASSWORD}&state=forged") shouldBe false
+            model.state.value.error shouldBe app.stringResource(KMR.strings.desktop_tracker_redirect_wrong_state)
+            // A possibly forged address does not bring the window up
+            raised shouldBe 0
+            delay(300)
+            model.state.value.busy shouldBe false
+            oauth.isLoggedIn shouldBe false
+            synchronized(lines) {
+                lines.any { "another login's state" in it } shouldBe true
+                lines.none { FakeTracker.PASSWORD in it || "forged" in it } shouldBe true
+            }
+
+            // The dialog still waits for this login's own redirect
+            OAuthRedirectInbox.deliver("komikku://fake-auth?code=${FakeTracker.PASSWORD}&state=$state") shouldBe true
+            awaitCondition("login finished") { model.state.value.dialog == null && !model.state.value.busy }
+            oauth.isLoggedIn shouldBe true
+        } finally {
+            DesktopLog.sink = previousSink
+            OAuthRedirectInbox.onAccepted = null
+            model.dismiss()
+        }
+    }
+
+    @Test
+    @Order(17)
+    fun `a received redirect without a code says the service refused, and the dialog keeps waiting`() = runBlocking<Unit> {
+        val oauth = OAuthFakeTracker(id = 912L)
+        val method = TrackerLoginMethod.OAuthPaste({ "https://tracker.invalid/authorize" }, "fake-auth", "code")
+        val opened = mutableListOf<String>()
+        val model = TrackingSettingsScreenModel(openBrowser = { opened += it })
+        var raised = 0
+        OAuthRedirectInbox.onAccepted = { raised++ }
+        try {
+            model.startOAuthLogin(oauth, method)
+            val state = opened.single().toHttpUrl().queryParameter("state")
+            val refused = app.stringResource(KMR.strings.desktop_tracker_redirect_no_code, oauth.name)
+            OAuthRedirectInbox.deliver("komikku://fake-auth?error=access_denied&state=$state") shouldBe false
+            model.state.value.error shouldBe refused
+            raised shouldBe 1
+            // Without a code the state does not matter: nothing can log in with it
+            model.loginWithRedirect(oauth, method, "komikku://other-auth?code=x", invalidMessage = "invalid")
+            model.state.value.error shouldBe "invalid"
+            OAuthRedirectInbox.deliver("komikku://fake-auth?error=access_denied") shouldBe false
+            model.state.value.error shouldBe refused
+            model.state.value.busy shouldBe false
+            oauth.isLoggedIn shouldBe false
+
+            OAuthRedirectInbox.deliver("komikku://fake-auth?code=${FakeTracker.PASSWORD}&state=$state") shouldBe true
+            awaitCondition("login finished") { model.state.value.dialog == null && !model.state.value.busy }
+            oauth.isLoggedIn shouldBe true
+        } finally {
+            OAuthRedirectInbox.onAccepted = null
             model.dismiss()
         }
     }

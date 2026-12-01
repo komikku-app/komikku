@@ -15,6 +15,7 @@ import eu.kanade.tachiyomi.data.track.myanimelist.MyAnimeListApi
 import eu.kanade.tachiyomi.data.track.shikimori.Shikimori
 import eu.kanade.tachiyomi.data.track.shikimori.ShikimoriApi
 import exh.log.xLogE
+import exh.log.xLogI
 import exh.log.xLogW
 import exh.md.utils.MdConstants
 import exh.md.utils.MdUtil
@@ -38,9 +39,11 @@ import java.util.Base64
  * dialog stays as the fallback, e.g. when the app runs from Gradle without a registration. [OAuthRedirect] extracts the
  * same parameter Android's `TrackLoginActivity` reads.
  *
- * Each login ([DesktopTrackerLogin.newLogin]) adds a random `state` to the authorize URL, and a redirect, received or
- * pasted as an address, is only used when it carries that same `state` back: one that another page or program opens
- * while the dialog waits (with a code or token issued to someone else's account, login CSRF) is refused. The client
+ * Each login ([DesktopTrackerLogin.newLogin]) adds a random `state` to the authorize URL, and a received redirect is
+ * only used when it carries that same `state` back: one that another page or program opens while the dialog waits
+ * (with a code or token issued to someone else's account, login CSRF) is refused. One without any `state` is refused
+ * too, and the dialog says the service did not send it back and asks for the address to be pasted; pasted, an address
+ * without a `state` is taken like a bare code (the user's own action), one with a wrong `state` never is. The client
  * secrets of Shikimori and Bangumi ship with the app and AniList's implicit grant returns the token itself, so only the
  * `state` binds their redirects to this login; MyAnimeList and MDList also have their PKCE verifier.
  */
@@ -87,6 +90,24 @@ class OAuthLogin internal constructor(
     }
 }
 
+/** What a received or pasted redirect gives for a login ([DesktopTrackerLogin.checkRedirect]). */
+sealed interface RedirectCheck {
+    /** The code / token to log in with. Not a data class, so its text never shows the credential. */
+    class Credential(val value: String) : RedirectCheck
+
+    /** Another tracker's redirect. */
+    data object OtherTracker : RedirectCheck
+
+    /** A `state` that is not this login's: possibly forged, never used. */
+    data object WrongState : RedirectCheck
+
+    /** Received with a code / token but no `state` at all: the service did not send it back. */
+    data object MissingState : RedirectCheck
+
+    /** No code / token: the service refused the login (`error=access_denied`) or sent nothing usable. */
+    data object NoCredential : RedirectCheck
+}
+
 object DesktopTrackerLogin {
 
     private const val STATE_BYTES = 32
@@ -130,27 +151,52 @@ object DesktopTrackerLogin {
     }
 
     /**
-     * The credential to log in with from [text] for [login], or `null`: when the redirect belongs to another tracker,
-     * carries no value, or (an address or a `key=value` list) does not carry [login]'s `state` back. A redirect the OS
-     * hands the app is always an address. Only a bare code / token pasted on its own ([OAuthRedirect.bareValue]) is
-     * taken without a `state`, and only when [acceptBare]: pasting is the user's own action and a bare value has no
-     * place for one. A refused `state` is logged without the redirect's parameters.
+     * What [text], a redirect the OS handed the app or ([pasted]) what the user pasted into the dialog, gives for
+     * [login]. In this order:
+     * - another tracker's address: [RedirectCheck.OtherTracker];
+     * - a bare code / token ([OAuthRedirect.bareValue]): taken when [pasted] (a received redirect is always an address);
+     * - a `state` that is not [login]'s (possibly forged, login CSRF): [RedirectCheck.WrongState], whatever else it
+     *   carries;
+     * - no code / token (e.g. `error=access_denied`): [RedirectCheck.NoCredential], with or without a `state`, since
+     *   nothing can log in with it;
+     * - no `state` at all while [login] has one: [RedirectCheck.MissingState] when received (the service did not echo
+     *   it, ANSWER 019), but taken when [pasted]: pasting is the user's own action, like a bare code, and the same
+     *   address with a wrong `state` is still refused.
+     *
+     * A refused redirect is logged without its parameters.
      */
-    fun credentialFromRedirect(login: OAuthLogin, text: String, acceptBare: Boolean): String? {
+    fun checkRedirect(login: OAuthLogin, text: String, pasted: Boolean): RedirectCheck {
         val method = login.method
         val redirect = OAuthRedirect.parse(text)
-        if (redirect.host != null && !redirect.host.equals(method.host, ignoreCase = true)) return null
-        if (redirect.bareValue != null) return redirect.bareValue.takeIf { acceptBare }
-        if (!login.stateMatches(redirect.parameters["state"])) {
-            val what = if (redirect.parameters["state"] == null) "without a state" else "with another login's state"
-            xLogW("OAuth redirect: refused a ${method.scheme}://${method.host} redirect $what")
-            return null
+        if (redirect.host != null && !redirect.host.equals(method.host, ignoreCase = true)) return RedirectCheck.OtherTracker
+        redirect.bareValue?.let { bare -> return if (pasted) RedirectCheck.Credential(bare) else RedirectCheck.NoCredential }
+        val where = "a ${if (pasted) "pasted" else "received"} ${method.scheme}://${method.host} redirect"
+        val state = redirect.parameters["state"]
+        if (state != null && !login.stateMatches(state)) {
+            xLogW("OAuth redirect: refused $where with another login's state")
+            return RedirectCheck.WrongState
         }
-        return redirect.value(method.parameter)
+        val credential = redirect.parameters[method.parameter]?.takeIf { it.isNotBlank() }
+        if (credential == null) {
+            xLogW("OAuth redirect: $where carries no ${method.parameter}")
+            return RedirectCheck.NoCredential
+        }
+        if (state == null && !login.stateMatches(null)) {
+            if (!pasted) {
+                xLogW("OAuth redirect: refused $where without a state; the service does not seem to send it back")
+                return RedirectCheck.MissingState
+            }
+            xLogI("OAuth redirect: took $where without a state, pasted by the user")
+        }
+        return RedirectCheck.Credential(credential)
     }
 
+    /** The code / token [checkRedirect] takes from [text] for [login], or `null` when it takes none. */
+    fun credentialFromRedirect(login: OAuthLogin, text: String, pasted: Boolean): String? =
+        (checkRedirect(login, text, pasted) as? RedirectCheck.Credential)?.value
+
     /**
-     * Logs [tracker] in with [credential], the code / token [credentialFromRedirect] took: OAuth trackers'
+     * Logs [tracker] in with [credential], the code / token [checkRedirect] took: OAuth trackers'
      * `login(username, password)` takes it as password (Android does the same).
      */
     suspend fun loginWithCredential(tracker: Tracker, credential: String): Boolean {

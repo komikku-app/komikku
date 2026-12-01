@@ -35,6 +35,7 @@ import app.komikku.desktop.platform.DesktopBrowser
 import app.komikku.desktop.track.DesktopTrackerLogin
 import app.komikku.desktop.track.OAuthLogin
 import app.komikku.desktop.track.OAuthRedirectInbox
+import app.komikku.desktop.track.RedirectCheck
 import app.komikku.desktop.track.TrackerLoginMethod
 import app.komikku.desktop.ui.browse.BrowseScaffold
 import cafe.adriel.voyager.core.model.StateScreenModel
@@ -162,7 +163,9 @@ class TrackingSettingsScreenModel(
     /**
      * Opens the authorize page of a new login of [method] and the dialog, which logs in with the redirect the OS hands
      * the app while it is open (only then: a redirect without a login of this app in progress is ignored) or with a
-     * pasted one. Either must carry this login's `state` ([DesktopTrackerLogin.credentialFromRedirect]).
+     * pasted one ([DesktopTrackerLogin.checkRedirect]). A received redirect it cannot use leaves it waiting and says
+     * why in the dialog: no `state` sent back (paste the address instead), no code (the service refused), or another
+     * login's `state` (ignored as possibly forged).
      */
     internal fun startOAuthLogin(tracker: Tracker, method: TrackerLoginMethod.OAuthPaste) {
         val login = DesktopTrackerLogin.newLogin(method)
@@ -171,14 +174,35 @@ class TrackingSettingsScreenModel(
             // Redirects may come on two threads at once (the OS's open-URL event, another start): one login at a time
             synchronized(redirectLock) {
                 val waiting = state.value.let { !it.busy && (it.dialog as? Dialog.OAuthPaste)?.login === login }
-                // The state is checked before the code / token is used; a refused redirect leaves the dialog waiting
-                val credential = if (waiting) DesktopTrackerLogin.credentialFromRedirect(login, redirect, acceptBare = false) else null
-                if (credential != null) loginWithCredential(tracker, credential)
-                credential != null
+                if (waiting) receiveRedirect(tracker, login, redirect) else OAuthRedirectInbox.Receipt.Ignored
             }
         }
         mutableState.update { it.copy(dialog = Dialog.OAuthPaste(tracker, login), error = null) }
         openBrowser(login.authUrl)
+    }
+
+    /**
+     * A redirect the OS handed the app while [login]'s dialog waits; the `state` is checked before the code / token is
+     * used. The messages are fixed texts: nothing of the received address is shown.
+     */
+    private fun receiveRedirect(tracker: Tracker, login: OAuthLogin, redirect: String): OAuthRedirectInbox.Receipt {
+        val message = when (val check = DesktopTrackerLogin.checkRedirect(login, redirect, pasted = false)) {
+            is RedirectCheck.Credential -> {
+                loginWithCredential(tracker, check.value)
+                return OAuthRedirectInbox.Receipt.LoggingIn
+            }
+            RedirectCheck.OtherTracker -> return OAuthRedirectInbox.Receipt.Ignored
+            // Possibly forged: noted, but it does not bring the window up
+            RedirectCheck.WrongState -> {
+                mutableState.update { it.copy(error = app.contextString(KMR.strings.desktop_tracker_redirect_wrong_state)) }
+                return OAuthRedirectInbox.Receipt.Ignored
+            }
+            RedirectCheck.MissingState ->
+                app.contextString(KMR.strings.desktop_tracker_redirect_no_state, tracker.name, login.method.scheme)
+            RedirectCheck.NoCredential -> app.contextString(KMR.strings.desktop_tracker_redirect_no_code, tracker.name)
+        }
+        mutableState.update { it.copy(error = message) }
+        return OAuthRedirectInbox.Receipt.Explained
     }
 
     private fun stopWaitingForRedirect() {
@@ -192,8 +216,9 @@ class TrackingSettingsScreenModel(
     }
 
     /**
-     * Logs in with [pasted], the redirected address the user pasted into the open dialog of [method]: it must carry
-     * that login's `state`, like a received one; a bare code / token is taken as it is (the user's own action).
+     * Logs in with [pasted], what the user pasted into the open dialog of [method]: an address with that login's
+     * `state`, or without any `state` (a service that does not send it back), or a bare code / token; an address with
+     * another login's `state` is refused ([DesktopTrackerLogin.checkRedirect]).
      */
     fun loginWithRedirect(tracker: Tracker, method: TrackerLoginMethod.OAuthPaste, pasted: String, invalidMessage: String) {
         if (tracker is MdList && !DesktopTrackerLogin.sourceAvailable(tracker, sourceManager, sourcePreferences)) {
@@ -201,7 +226,7 @@ class TrackingSettingsScreenModel(
             return
         }
         val login = (state.value.dialog as? Dialog.OAuthPaste)?.login?.takeIf { it.method == method }
-        val credential = login?.let { DesktopTrackerLogin.credentialFromRedirect(it, pasted, acceptBare = true) }
+        val credential = login?.let { DesktopTrackerLogin.credentialFromRedirect(login = it, text = pasted, pasted = true) }
         if (credential == null) {
             mutableState.update { it.copy(error = invalidMessage) }
             return

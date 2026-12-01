@@ -18,7 +18,7 @@ class OAuthRedirectTest {
     private val myAnimeList = TrackerLoginMethod.OAuthPaste({ "" }, "myanimelist-auth", "code", usesState = false)
 
     private fun credential(method: TrackerLoginMethod.OAuthPaste, text: String) =
-        DesktopTrackerLogin.credentialFromRedirect(DesktopTrackerLogin.newLogin(method), text, acceptBare = true)
+        DesktopTrackerLogin.credentialFromRedirect(DesktopTrackerLogin.newLogin(method), text, pasted = true)
 
     private val anilistWithState = TrackerLoginMethod.OAuthPaste(
         { "https://anilist.co/api/v2/oauth/authorize?client_id=1&response_type=token" },
@@ -49,38 +49,67 @@ class OAuthRedirectTest {
     @Test
     fun `a redirect with this login's state is accepted, in the query or in AniList's fragment`() {
         val mal = DesktopTrackerLogin.newLogin(myAnimeListWithState)
-        DesktopTrackerLogin.credentialFromRedirect(mal, "komikku://myanimelist-auth?code=abc&state=${mal.urlState}", acceptBare = false) shouldBe "abc"
+        DesktopTrackerLogin.credentialFromRedirect(mal, "komikku://myanimelist-auth?code=abc&state=${mal.urlState}", pasted = false) shouldBe "abc"
         val anilist = DesktopTrackerLogin.newLogin(anilistWithState)
         val redirect = "komikku://anilist-auth#access_token=tok&token_type=Bearer&expires_in=31536000&state=${anilist.urlState}"
-        DesktopTrackerLogin.credentialFromRedirect(anilist, redirect, acceptBare = false) shouldBe "tok"
+        DesktopTrackerLogin.credentialFromRedirect(anilist, redirect, pasted = false) shouldBe "tok"
     }
 
     @Test
-    fun `a redirect without a state, with a wrong one or with another login's is refused`() {
+    fun `a redirect with a wrong state or another login's is refused, received or pasted`() {
         val login = DesktopTrackerLogin.newLogin(anilistWithState)
         val other = DesktopTrackerLogin.newLogin(anilistWithState)
         listOf(
-            "komikku://anilist-auth#access_token=tok",
             "komikku://anilist-auth#access_token=tok&state=",
             "komikku://anilist-auth#access_token=tok&state=wrong",
             "komikku://anilist-auth#access_token=tok&state=${other.urlState}",
             "komikku://anilist-auth#access_token=tok&state=${login.urlState}x",
+            "access_token=tok&state=wrong",
+            // Possibly forged: refused even when it carries no token
+            "komikku://anilist-auth#error=access_denied&state=wrong",
+        ).forEach { redirect ->
+            DesktopTrackerLogin.checkRedirect(login, redirect, pasted = false) shouldBe RedirectCheck.WrongState
+            DesktopTrackerLogin.checkRedirect(login, redirect, pasted = true) shouldBe RedirectCheck.WrongState
+        }
+        DesktopTrackerLogin.credentialFromRedirect(login, "access_token=tok&state=${login.urlState}", pasted = true) shouldBe "tok"
+    }
+
+    @Test
+    fun `a received redirect without a state is refused as such, the same address pasted is taken`() {
+        val login = DesktopTrackerLogin.newLogin(anilistWithState)
+        listOf(
+            "komikku://anilist-auth#access_token=tok",
             // A state in the fragment does not count when the query carries the token
             "komikku://anilist-auth?access_token=tok#state=${login.urlState}",
-            // Pasted as a parameter list, the state is needed too
             "access_token=tok",
         ).forEach { redirect ->
-            DesktopTrackerLogin.credentialFromRedirect(login, redirect, acceptBare = false) shouldBe null
-            DesktopTrackerLogin.credentialFromRedirect(login, redirect, acceptBare = true) shouldBe null
+            DesktopTrackerLogin.checkRedirect(login, redirect, pasted = false) shouldBe RedirectCheck.MissingState
+            DesktopTrackerLogin.credentialFromRedirect(login, redirect, pasted = false) shouldBe null
+            // ANSWER 019: pasting is the user's own action, like a bare code
+            DesktopTrackerLogin.credentialFromRedirect(login, redirect, pasted = true) shouldBe "tok"
         }
-        DesktopTrackerLogin.credentialFromRedirect(login, "access_token=tok&state=${login.urlState}", acceptBare = true) shouldBe "tok"
+    }
+
+    @Test
+    fun `a redirect without a code or token is reported as such, with or without the state`() {
+        val login = DesktopTrackerLogin.newLogin(myAnimeListWithState)
+        listOf(
+            "komikku://myanimelist-auth?error=access_denied&state=${login.urlState}",
+            "komikku://myanimelist-auth?error=access_denied",
+            "komikku://myanimelist-auth?code=&state=${login.urlState}",
+            "komikku://myanimelist-auth",
+        ).forEach { redirect ->
+            DesktopTrackerLogin.checkRedirect(login, redirect, pasted = false) shouldBe RedirectCheck.NoCredential
+            DesktopTrackerLogin.checkRedirect(login, redirect, pasted = true) shouldBe RedirectCheck.NoCredential
+        }
+        DesktopTrackerLogin.checkRedirect(login, "komikku://anilist-auth?code=x", pasted = false) shouldBe RedirectCheck.OtherTracker
     }
 
     @Test
     fun `a bare pasted code or token needs no state, a received redirect is never bare`() {
         val login = DesktopTrackerLogin.newLogin(myAnimeListWithState)
-        DesktopTrackerLogin.credentialFromRedirect(login, "def50200a1", acceptBare = true) shouldBe "def50200a1"
-        DesktopTrackerLogin.credentialFromRedirect(login, "def50200a1", acceptBare = false) shouldBe null
+        DesktopTrackerLogin.credentialFromRedirect(login, "def50200a1", pasted = true) shouldBe "def50200a1"
+        DesktopTrackerLogin.credentialFromRedirect(login, "def50200a1", pasted = false) shouldBe null
     }
 
     @Test

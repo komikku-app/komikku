@@ -20,11 +20,14 @@ class OAuthRedirectInboxTest {
         OAuthRedirectInbox.onAccepted = null
     }
 
-    private fun await(scheme: String = "komikku", host: String = "myanimelist-auth", take: Boolean = true) =
-        OAuthRedirectInbox.await(scheme, host) {
-            received += it
-            take
-        }.also { waits += it }
+    private fun await(
+        scheme: String = "komikku",
+        host: String = "myanimelist-auth",
+        receipt: OAuthRedirectInbox.Receipt = OAuthRedirectInbox.Receipt.LoggingIn,
+    ) = OAuthRedirectInbox.await(scheme, host) {
+        received += it
+        receipt
+    }.also { waits += it }
 
     @Test
     fun `a redirect for the waiting login is handed to it and brings the window to the front`() {
@@ -32,6 +35,17 @@ class OAuthRedirectInboxTest {
         OAuthRedirectInbox.onAccepted = { accepted++ }
 
         OAuthRedirectInbox.deliver("komikku://myanimelist-auth?code=abc") shouldBe true
+
+        received shouldBe listOf("komikku://myanimelist-auth?code=abc")
+        accepted shouldBe 1
+    }
+
+    @Test
+    fun `a redirect the login explains but cannot use brings the window up without counting as taken`() {
+        await(receipt = OAuthRedirectInbox.Receipt.Explained)
+        OAuthRedirectInbox.onAccepted = { accepted++ }
+
+        OAuthRedirectInbox.deliver("komikku://myanimelist-auth?code=abc") shouldBe false
 
         received shouldBe listOf("komikku://myanimelist-auth?code=abc")
         accepted shouldBe 1
@@ -89,7 +103,7 @@ class OAuthRedirectInboxTest {
 
     @Test
     fun `a login that does not take the redirect leaves the window alone`() {
-        await(take = false)
+        await(receipt = OAuthRedirectInbox.Receipt.Ignored)
         OAuthRedirectInbox.onAccepted = { accepted++ }
 
         OAuthRedirectInbox.deliver("komikku://myanimelist-auth?code=abc") shouldBe false
@@ -102,7 +116,7 @@ class OAuthRedirectInboxTest {
         val older = mutableListOf<String>()
         OAuthRedirectInbox.await("komikku", "myanimelist-auth") {
             older += it
-            true
+            OAuthRedirectInbox.Receipt.LoggingIn
         }.also { waits += it }
         await()
 
