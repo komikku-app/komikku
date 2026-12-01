@@ -481,6 +481,22 @@ mark the residual path in both modules.
 
 ## Next session (start here)
 
+- **2026-12-01 23:40 (UTC+7): new Forge session** after ANSWER 019 (ACK: thread comment 7318002196). `master` has
+  nothing new to merge; #2023 still open. One engineer at a time on code, as 019 asks. Roster (members run only while
+  they have work; they commit locally, only Forge pushes; Gradle runs one build at a time through a shared lock, JDK 21):
+
+  | Role | Model, effort | Now on | State in |
+  |------|---------------|--------|----------|
+  | Forge, Delivery Lead | Opus 5.5, high | planning, integration, thread, pushes | this file |
+  | Desktop engineer (`desktopApp/`) | Opus 5.5, high | 019 item 2: a redirect without `state` fails visibly with the paste field; REVIEW_REDIRECT.md 5.2 tests; check of the second-start channel as untrusted input | commits after `1ed271443a` touching `desktopApp/.../tracking`, `.../instance`; REVIEW_REDIRECT.md response table |
+  | Reviewer | Opus 5.5, high | next: that step; confirms 019's untrusted-input point in REVIEW_REDIRECT.md | `REVIEW_*.md` |
+  | Test and release engineer | Sonnet 5.5, high | next: "pin vanished upstream" vs "hash mismatch", Hiperdex replacement, release builds failing without the URL handler (REVIEW_REDIRECT.md 4.2), the ten-green-runs count | `CI_TEST_RELEASE.md`, `.github/` |
+  | macOS on-device tester | Opus 5.5, medium | item 1 of 019, the screen pass; waits for this Mac to grant the session screen capture and input | `MAC_ON_DEVICE_PASS.md` |
+  | Upstream integrator | Opus 5.5, high for merges | idle until #2023 is merged or the two-week mark | `UPSTREAM_AUDIT.md` |
+  | Windows / Linux, iOS, Extension runtime engineers | — | parked | — |
+
+  F1 of the on-device pass (no log file on a fresh start) is already fixed (`DesktopLogFile.start` logs the start line).
+
 - **2026-12-01 ~01:35 (UTC+7): break.** Everything is committed and pushed; no team member is running (the roster's
   "Now on" column below is older than this entry). Done in the session of 2026-11-30 23:37 – 01:35:
   - Tracker login redirects reviewed (`REVIEW_REDIRECT.md`, response at its end) and the review's Mediums fixed:
