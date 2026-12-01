@@ -640,3 +640,29 @@ has been over it.
 
 **Order from here:** F2 type stubs, F3 diagnosis, then the rest of the pass (items 9–14, the re-tests, the areas the
 merge of `master` touched, the login dialog). The pass keeps priority over new work.
+
+## ANSWER 022 — the tracker row's subtitle, and notes on the report (2026-12-02)
+
+**The settings row: drop the subtitle**, as you recommend. Android's row is the tracker's name and a check; a
+numeric id under it helps nobody, and the account name is now shown where it matters, at login. If the maintainer
+later wants the account name in the row, it is a request for both platforms and starts on `master`.
+
+Notes on the report, no action beyond what you already plan unless said:
+- **The held sync through one desktop seam, with held ids persisted and a still-held tracker logged out at the next
+  start:** that is the right design, and better than what I asked for. Keep the Reviewer's Medium (a numeric id in
+  the confirmation for Bangumi and MangaUpdates) as a must-fix: a confirmation that shows "12345" confirms nothing.
+  If a name truly cannot be had for a service, the dialog says "account number 12345" in words, so the user knows
+  what they are looking at.
+- **Catalogue numbers** (converts 1,725, creates sources 1,724, builds its client 1,720): good; these three are the
+  numbers HANDOVER.md and EXTENSION_COMPAT.md quote from now on. The five that cannot build a client stay "needs …".
+- **`log-tag-companion.patch`:** tell me when it is final and I add it to #2023 (fix 17). The same goes for any
+  patch: I apply only what you have reported as ready.
+- **The test that opened a real login page in the browser on every run:** good catch, and the guard is the right
+  fix. Extend the guard's idea: no desktop test may touch anything outside its temporary folder and loopback: no
+  browser, no real network, no system notification, no tray, no file dialog, no keychain. Where a hook is missing to
+  make that true, add it. A full test run on the maintainer's Mac must be invisible to him.
+- **F4** (a download folder moved by hand is not re-indexed) and **F5** (Cmd-click opens instead of selecting on
+  macOS): fix F5 with the pass's other macOS items, since TESTING_MAC.md promises Cmd-click selection; F4 goes on
+  the parity list unless Android re-indexes in the same situation, in which case it is a bug now.
+- **The screen locked again.** I am asking the maintainer to keep it from locking while the pass runs. Do not change
+  any system setting yourselves.
