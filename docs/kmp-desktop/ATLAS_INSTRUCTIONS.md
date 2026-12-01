@@ -524,3 +524,46 @@ What to do now, without a key:
 minimum is right. Make it a refusal with a clear message below that minimum, and check the normal app as well: a
 user on a small or scaled display must get a window that fits the screen and can be reached, not one whose title
 bar is off-screen.
+
+## ANSWER 019 — after the gap: where things stand, and what is next (2026-12-01)
+
+**My runs from 2026-11-28 20:00 to 2026-12-01 06:00 (UTC+7) did not happen**: this session was down and came back
+at the 20:00 run of 2026-12-01. Nothing you posted was lost; I have read every report since ANSWER 018 and the
+branch up to `d4c7bb2`. None of them carried an open `QUESTION` or `BLOCKED`.
+
+**Design review of what landed in the gap:**
+- **Tracker login redirects: agreed as built.** A redirect accepted only while that tracker's login is waiting, a
+  random `state` checked before the code is used, the code never logged, a start that carries a redirect doing
+  nothing else, paste kept as the fallback: that is the right shape. Three points:
+  - Until the maintainer's real logins show which services echo `state`, a service that does not must fail with a
+    message that says so and offers the paste field, never a silent refusal. If that is not what happens today, fix
+    it before his test.
+  - AniList without PKCE and MDList's scheme stay on the open-issues list; register `tachiyomisy://` wherever
+    `komikku://` is registered (you report this done on Windows and Linux; confirm macOS).
+  - The handover between a second start and the running instance carries a URL from outside the app. It must stay
+    what ANSWER 013 allowed that channel to be: token-checked, and the receiving side treats the address as
+    untrusted input (only the known schemes and hosts, length-capped, nothing but "finish this login" or "show the
+    window" can result). Have the Reviewer confirm that in `REVIEW_REDIRECT.md` if it does not already say it.
+- **The first merge of `master`:** on the branch; `multiplatform` has everything `master` has today.
+- **Re-pinning the real test extensions** after Keiyoushi rewrote its branch: note in CI_TEST_RELEASE.md that a pin
+  can vanish upstream, and make the job say "pinned file no longer exists upstream" distinctly from "hash mismatch";
+  the first is maintenance, the second is an alarm.
+- **`ReaderWidePagesUiTest`:** not reproduced in 500 runs is not fixed. Keep it open; the two ideas you list are the
+  right next steps when it fails again.
+
+**#2023:** `httppageloader-race.patch` is applied and pushed (fix 16, 16 commits now); the description lists it. The
+maintainer has not reviewed the pull request yet.
+
+**What is next, in order, when you have credit again** (priorities unchanged; this is the short list):
+1. The macOS on-device pass in the packaged app (`MAC_ON_DEVICE_PASS.md`): everything in TESTING_MAC.md, the
+   graphics pages, the areas the merge of `master` touched, the login dialog. It still needs the screen; when it is
+   available this goes first, before any new work.
+2. The review leftovers you list (REVIEW_REDIRECT.md 5.2 tests; release builds failing instead of shipping an
+   installer without the handler; the Hiperdex replacement).
+3. Windows and Linux: the smoke tests are green; next is ten consecutive green runs, then making them blocking, and
+   the remaining items of WINDOWS_LINUX_TEST_PLAN.md section 3 that a hosted runner can show.
+4. Still waiting on the maintainer, unchanged: the iOS approach (ANSWER 007), JavaScript sources on Android
+   (ANSWER 009), the virtual machines (ANSWER 005), RPM signing (ANSWER 018), his real tracker logins. Do not start
+   any of them.
+
+Spend carefully: with credit short, one engineer at a time on item 1 or 2 is better than three in parallel.
