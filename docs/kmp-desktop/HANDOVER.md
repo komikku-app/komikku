@@ -485,15 +485,16 @@ mark the residual path in both modules.
   nothing new to merge; #2023 still open. One engineer at a time on code, as 019 asks. Roster (members run only while
   they have work; they commit locally, only Forge pushes; Gradle runs one build at a time through a shared lock, JDK 21):
 
-  | Role | Model, effort | Now on | State in |
+  | Role | Model, effort | Now on (2026-12-02 05:00) | State in |
   |------|---------------|--------|----------|
   | Forge, Delivery Lead | Opus 5.5, high | planning, integration, thread, pushes | this file |
-  | Desktop engineer (`desktopApp/`) | Opus 5.5, high | 019 item 2: a redirect without `state` fails visibly with the paste field; REVIEW_REDIRECT.md 5.2 tests; check of the second-start channel as untrusted input | commits after `1ed271443a` touching `desktopApp/.../tracking`, `.../instance`; REVIEW_REDIRECT.md response table |
-  | Reviewer | Opus 5.5, high | next: that step; confirms 019's untrusted-input point in REVIEW_REDIRECT.md | `REVIEW_*.md` |
-  | Test and release engineer | Sonnet 5.5, high | next: "pin vanished upstream" vs "hash mismatch", Hiperdex replacement, release builds failing without the URL handler (REVIEW_REDIRECT.md 4.2), the ten-green-runs count | `CI_TEST_RELEASE.md`, `.github/` |
-  | macOS on-device tester | Opus 5.5, medium | item 1 of 019, the screen pass; waits for this Mac to grant the session screen capture and input | `MAC_ON_DEVICE_PASS.md` |
-  | Upstream integrator | Opus 5.5, high for merges | idle until #2023 is merged or the two-week mark | `UPSTREAM_AUDIT.md` |
-  | Windows / Linux, iOS, Extension runtime engineers | — | parked | — |
+  | Desktop engineer (`desktopApp/`) | Opus 5.5, high | idle; done: no silent redirect refusal (`71892a24f1`…`ae1cdb738a`), ANSWER 020 account confirmation and held sync (`5858cff507`, `fed55228da`), `Companion` log tag (`5a055cba6e`), tests kept away from the real browser (`af1fdd7f3c`) | PROGRESS.md, REVIEW_REDIRECT.md |
+  | Extension runtime engineer | Opus 5.5, high | INSTRUCTION 021: F2 text classes as type only (`fa474fea12`), third link-check level (`b8856fa916`), re-measurement, Skia paragraph estimate, F3 diagnosis and "Extreme" network logging (uncommitted `desktopApp/.../network/`) | EXTENSION_COMPAT.md, commits in `desktop/` |
+  | Reviewer | Opus 5.5, high | ANSWER 020 step + `Companion` tag + browser guard + JDK toolchain | `REVIEW_STEP_ACCOUNT_CONFIRM.md`; done: REVIEW_REDIRECT.md re-review, `REVIEW_STEP_CI_PINS.md` |
+  | Test and release engineer | Sonnet 5.5, high | idle; done: pin "gone" vs "mismatch", Sleepy Translations pin, release builds fail without the URL handler, streak (2 of 10 after run 46704832481), review fixes, packaged runtime from the toolchain JDK (`680d65bd0f`) | CI_TEST_RELEASE.md |
+  | macOS on-device tester | Opus 5.5, medium | waiting for the screen; run 2 recorded (F2–F5), stopped when the screen locked | `MAC_ON_DEVICE_PASS.md` |
+  | Upstream integrator | Sonnet 5.5, high (patches); Opus 5.5, high (merges) | `log-tag-companion.patch` for master | `android-fixes/` |
+  | Windows / Linux, iOS engineers | — | parked | — |
 
   F1 of the on-device pass (no log file on a fresh start) is already fixed (`DesktopLogFile.start` logs the start line).
 
