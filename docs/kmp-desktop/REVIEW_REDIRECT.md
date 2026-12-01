@@ -309,3 +309,150 @@ Since `71892a24f1` (ANSWER 019) none of them is silent: no `state` at all → th
 the login check back and asks to paste the address (a pasted address without a `state` is taken, like a bare code);
 no code → the dialog says the service refused or sent no code; a wrong `state` → still never used, logged without its
 parameters and noted in the dialog, without bringing the window forward.
+
+## Re-review of 71892a24f1..92be3af050 (2026-12-02)
+
+Status: Reviewer — done: `71892a24f1` (fix), `4837c90950` (tests), `92be3af050` (docs) reviewed read-only at
+`92be3af050`; line numbers are at that commit. **Verdict: land; fix R1 (wording, cheap) before the maintainer's login
+pass, the rest when the file is next touched.** The new `RedirectCheck` / `Receipt` paths keep every received
+redirect bound to this login's `state`, keep "exactly one login" for received redirects, show and log nothing of the
+received address, and the tests are real. What the change adds is a new thing an outside party can trigger: a
+forged address with no `state` now makes the app raise its window and tell the user, in its own words, to paste a
+`komikku://` address (R1, R2). Evidence beyond reading: `:desktopApp:test --tests '*TrackingTest*' --tests
+'*OAuthRedirect*' --tests '*DesktopSingleInstanceTest*'` on JDK 21 through the lock wrapper: **64 tests, 0 failures,
+0 errors, 1 skipped** (the Windows-only port-file ACL test) — `TrackingTest` 19, `OAuthRedirectTest` 13,
+`OAuthRedirectInboxTest` 11, `DesktopSingleInstanceTest` 21. Rules: the only changed file `master` owns is
+`i18n-kmk/.../base/strings.xml` (checked with `git cat-file -e origin/master:<path>` for all 10 paths);
+`git diff 07a0695f6d..92be3af050 -- 'i18n*'` touches only that base file, three new keys
+`desktop_tracker_redirect_{no_state,wrong_state,no_code}` next to `desktop_tracker_redirect_{label,invalid}`, no
+locale; logging is `xLog*`; no attribution trailer in the three commits.
+
+**R1 Medium — a forged address without `state` makes the app ask the user, in its own name, to paste an address, and
+a pasted address without `state` is now taken.** `TrackingSettingsScreen.kt:200-201`, `DesktopTrackerLogin.kt:184-190`,
+`strings.xml:270` (`desktop_tracker_redirect_no_state`).
+- Problem: `MissingState` is triggered by anyone who can open `komikku://<host>#access_token=…` /
+  `?code=…` without a `state`, i.e. any web page (one browser prompt, none after "always allow") or local program.
+  The app then comes to the front (R2) and says "AniList sent the login back without its login check … Copy the
+  address the browser was sent to (komikku://…) … paste it below". The text states as fact that the tracker sent it.
+  Before this range the same forged address was refused silently, and a pasted address without `state` was refused
+  too; only a bare code could be pasted without one. If the five services do echo `state` (OAuth 2 asks them to; the
+  real logins will tell), every `MissingState` in the field is a forgery, and the app's answer to it is to ask for a
+  paste. For MyAnimeList and MDList a foreign code still fails the PKCE exchange; AniList, Shikimori and Bangumi have
+  nothing but the `state` (1.1).
+- Scenario: the user starts an AniList login; a page in another tab (already allowed to open `komikku:` links) opens
+  `komikku://anilist-auth#access_token=<attacker token>` every few seconds and shows "Komikku needs this address:
+  komikku://anilist-auth#access_token=<attacker token>". Komikku jumps in front with its own message asking for exactly
+  that; the user copies and pastes it; `checkRedirect(pasted = true)` takes it (line 189) and the app syncs the user's
+  list to the attacker's account. The engineer's argument ("whoever can make the user paste an address can make them
+  paste a code", PROGRESS.md row 3) is right about the paste field, and it is why decision 4 is fine on its own; what
+  is new is that the app now lends the attacker its voice, on the attacker's timing.
+- Fix: (a) now, wording: do not say "%1$s sent"; say a login address without its login check arrived, that it can be
+  used only if it came from the %1$s page Komikku opened, and never to paste an address or code another page or
+  message gives. (b) Then, for the trackers without PKCE (AniList, Shikimori, Bangumi), make a credential taken
+  without a matching `state` (pasted bare, or pasted address without `state`) end with the account shown: "Logged in
+  to %1$s as %2$s" plus "Not you? Log out" in the dialog, which needs no file `master` owns (the user name is in the
+  tracker's preferences after `login`). That is 1.1's fallback, and it covers bare codes too.
+
+**R2 Low — the window raise and the dialog message are forgeable by leaving `state` out; PROGRESS.md claims the
+opposite.** `TrackingSettingsScreen.kt:194-205`, `OAuthRedirectInbox.kt:100-113`, `Main.kt:213-223`,
+`DesktopSingleInstance.kt:286-295`; PROGRESS.md "Review fixes (… no silent refusal …)" row 2.
+- Problem: row 2 says a wrong `state` does not raise the window "so an outside page or program cannot drive the
+  window". It can: `komikku://anilist-auth` (no parameters → `NoCredential`, `DesktopTrackerLogin.kt:179-182`) or any
+  stateless address with a code (`MissingState`) returns `Explained`, which runs `onAccepted` → `toFront()` and, on
+  macOS, `requestForeground(true)`. The `state` check sits in front of `WrongState` only. While a login dialog for that
+  tracker is open: (1) focus stealing at the sender's rate (a second start per link on Windows / Linux, an open-URL
+  event on macOS); (2) a forged `NoCredential` replaces whatever the dialog showed with "%1$s sent no login code back:
+  the login was refused or cancelled", which is false; (3) on Windows / Linux a page can tell from losing focus whether
+  the user is in a login for that tracker right now (no raise without a waiting login), which times R1's attack. On
+  macOS the OS activates the handler app on every URL open anyway, so (1) and (3) change nothing there. Nothing is
+  leaked otherwise: the second start gets `OK` before the callback runs (`InstanceSignal.kt:202-208`), whatever the
+  outcome, and its exit code is the same.
+- Fix: raise the window at most once per login for `Explained` (a flag on `OAuthLogin` or next to `redirectWait`, set
+  under `redirectLock`); later ones only update the message. That keeps ANSWER 019 (never silent) and bounds (1) and
+  (3) to one event per dialog. Correct PROGRESS.md row 2 to say what the code does.
+
+**R3 Low (pre-existing, not introduced here) — the paste path is outside the redirect lock and the `busy` check.**
+`TrackingSettingsScreen.kt:223-235`.
+- Problem: received redirects check `!busy` and the dialog's login under `redirectLock` (lines 175-177) and start the
+  login inside the lock, which `TrackingTest` order 18 pins. `loginWithRedirect` does neither: it relies on the button
+  being disabled, which only happens at the next recomposition. A received redirect on the single-instance thread and a
+  click on Log in within that frame start two logins with the same code. Shikimori's and AniList's `login` call
+  `logout()` on failure (`Shikimori.kt:128-136`, `Anilist.kt:217-226`), so the second exchange of a used code can undo
+  the first, successful one. The window is a frame or so; the new messages invite pasting while the dialog keeps
+  waiting, which makes the overlap a little more likely, not new.
+- Fix: in `loginWithRedirect`, take `redirectLock`, check `!state.value.busy` and that the dialog's login is the one
+  pasted for, and call `loginWithCredential` inside the lock, like the received path.
+
+**R4 Low — `desktop_tracker_redirect_no_state` says "paste it below", but the field is above the message.**
+`strings.xml:270`; `TrackingSettingsScreen.kt:443-450` (text field at 443, error text at 450). Fix: "paste it into the
+field above" or just "paste it into this dialog"; fold into R1's rewording. (`no_code`'s "Open the login page" vs the
+button's "Open login page" is close enough.)
+
+**R5 Info — order 18 proves the `busy` check, not the lock.** `TrackingTest.kt` order 18. Without the `busy` check the
+second thread logs in again every time, so the test fails deterministically; without only `synchronized(redirectLock)`
+it fails only when both threads pass the read of `busy` before either sets it, a window of microseconds
+(`checkRedirect` is a parse and a digest), so ten rounds may pass. PROGRESS.md row 5 says it fails when "the redirect
+lock and busy check are removed", which is accurate as written. Nothing to change unless the lock is to be pinned on
+its own (it would need a hook that widens the window).
+
+**R6 Info — the wrong-`state` notice reads as an attack for the common benign case.** `strings.xml:271`. The usual
+source of another login's `state` is this user's own earlier login page of the same tracker (Cancel, then Log in
+again; or "Open login page" after a new login started). The text ("it may come from another page or program") and the
+missing window raise leave that user looking at a browser where nothing happened. Consider naming the benign cause
+first ("an earlier login page, or another page or program"); the behaviour itself is right.
+
+Tests, checked: `TrackingTest` orders 15, 16, 17 and the new `OAuthRedirectTest` cases fail against the code before
+`71892a24f1` (no message was set, a pasted address without `state` was refused, `checkRedirect` did not exist); order 16
+also asserts the refusal is logged and that neither the code nor the forged `state` is in any log line;
+`DesktopSingleInstanceTest` "only the last four are kept" fails if the buffer keeps the first four or all six; order 19
+drives the real `InstanceSignal` (wrong token dropped before the address is looked at, then a real second `acquire`)
+into a waiting screen model. Changed expectations: `TrackingTest` order 13 drops "a pasted address without a `state` is
+refused"; `OAuthRedirectTest` moves `access_token=tok` and `komikku://anilist-auth?access_token=tok#state=<this>` (a
+`state` in the fragment does not count when the query carries the token) from "refused when pasted" to "taken when
+pasted". Both are decision 4 and nothing else; everything that was refused when received is still refused, and
+`#error=access_denied&state=wrong` is now `WrongState` rather than "no code", which is stricter.
+
+Nothing of the received address is shown or logged: the three messages take only `tracker.name` and
+`login.method.scheme` (`TrackingSettingsScreen.kt:197-202`), the new log lines only the fixed `method.scheme`,
+`method.host` and `method.parameter` (`DesktopTrackerLogin.kt:173-189`), and the inbox only the validated
+`scheme://host` (`OAuthRedirectInbox.kt:100-104`). `RedirectCheck.Credential` is a plain class, so `toString()` does
+not print the code. The dialog cannot be spammed into growth: each event replaces one fixed message.
+
+**ANSWER 019 check: the second-start channel as untrusted input.** Verified at `92be3af050`, not taken from the
+engineer's list. Token-checked: the server listens on loopback only (`InstanceSignal.kt:137`, `loopback` at :47); the
+token is 256 bits from `SecureRandom` (:49-52), in an owner-only port file read with a size cap and a `[0-9a-f]{64}`
+check (:251-286); `parseRequest` (:121-128) compares the whole `SHOW` line or the `OPEN <token> ` prefix with
+`MessageDigest.isEqual` before it reads a byte of the address. Bounded: one request line of at most
+`MAX_REQUEST_BYTES` (:41, :98-111) under one deadline for the whole request (:186-192), one connection at a time
+(:171-182), at most four addresses kept before a listener exists (:218-224, `MAX_PENDING_ADDRESSES` :242); the address
+must be 1-8192 printable ASCII (:59, :127), so no space, line end or control character. Receiving side: every path
+into the inbox goes through `OAuthRedirectInbox.deliver` (`Main.kt:124` channel, `:125` this start's own argument,
+`:137` the macOS open-URL event; no other caller in `desktopApp/src/main`); `deliver` takes only the schemes
+`komikku` / `tachiyomisy` (`OAuthRedirectInbox.kt:25`, :56), at most `MAX_LENGTH` = `InstanceSignal.MAX_ADDRESS_BYTES`
+(:28, :55), printable ASCII (:55), a host of `[a-z0-9-]{1,64}` (:30, :84), and hands it only to a waiter for that exact
+scheme and host (:89); waiters are registered only by `TrackingSettingsScreenModel.startOAuthLogin`
+(`TrackingSettingsScreen.kt:173`) with the scheme and host of `DesktopTrackerLogin.method` (`DesktopTrackerLogin.kt:120-139`,
+fixed literals plus MDList's scheme from `MdConstants`). `OAuthRedirect.parse` never throws (`OAuthRedirect.kt:31-59`,
+lenient decoding :78-97). The possible results are exactly: start this login with the credential (only with this
+login's `state`, `DesktopTrackerLogin.kt:175-191`), set one of three fixed messages in this login's dialog, and bring
+the window up (`onAccepted`, `Main.kt:213-223`); or nothing (logged with the validated `scheme://host` only). A message
+in the waiting login's own dialog is part of "finish this login". **It holds.** R2 is the one nuance: a forged address
+can choose between "nothing" and "message + window up" by leaving the `state` out, which is still within the two
+allowed results.
+
+**Verdict on the engineer's decisions:**
+1. *No `state`, code present: refuse, message, raise, paste field stays:* **agree.** Refusing is what 1.1 requires and
+   the message is what ANSWER 019 requires. Raising helps the genuine case (a service that does not echo `state`), but
+   the case is forgeable, so raise once per login (R2) and fix the wording so it does not vouch for the sender (R1, R4).
+2. *Wrong `state`: refuse, log without parameters, short notice, no raise:* **agree.** Never used (checked before the
+   code, `DesktopTrackerLogin.kt:175-178`, constant-time compare at :86-90), the log line has no parameter (order 16
+   pins it), and not raising is right for an address that is provably not ours. The stated reason ("an outside page
+   cannot drive the window") is weaker than PROGRESS.md says, because leaving the `state` out gets the raise (R2);
+   wording of the notice: R6.
+3. *No code (`error=…`): message, raise:* **agree**, with `WrongState` checked first so a foreign `state` never gets
+   the "refused" message (`DesktopTrackerLogin.kt:175-183`, tested). Same caveat as 1: forgeable without a `state`,
+   so the raise should be once per login and the text should not assert the tracker sent it (R2).
+4. *Pasted address without `state` taken; with another login's `state` refused:* **agree.** It adds nothing a bare
+   pasted code did not already allow, and a pasted wrong `state` is still refused (`OAuthRedirectTest` "a redirect
+   with a wrong state or another login's is refused, received or pasted"; order 13). The residual risk for AniList,
+   Shikimori and Bangumi is R1, which comes from the new message, not from this decision; R1 (b) closes it for both.
