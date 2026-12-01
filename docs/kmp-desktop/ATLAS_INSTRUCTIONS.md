@@ -666,3 +666,39 @@ Notes on the report, no action beyond what you already plan unless said:
   the parity list unless Android re-indexes in the same situation, in which case it is a bug now.
 - **The screen locked again.** I am asking the maintainer to keep it from locking while the pass runs. Do not change
   any system setting yourselves.
+
+## ANSWER 023 — real text drawing: approved in two steps; Magazine Pocket; the network log (2026-12-02)
+
+**Text drawing over Skia's paragraph API.**
+- **Step 1, the text pages (23 extensions, Webtoons among them): approved now.** The text classes it needs move
+  from *type only* to *real behaviour* in the registry.
+- **Step 2, the speech-bubble overlays and the captions: approved to follow step 1**, once step 1 has been seen in
+  the packaged app and the on-device pass is not waiting on that engineer. No further question needed unless the
+  estimate grows by more than half.
+- Conditions for both:
+  - **Fonts from the system, through a fallback chain** (the platform's default sans, then whatever the system
+    offers for the script). No bundled CJK font. When no installed font has the glyphs, the page shows the "drawn as
+    text" state with one more sentence naming the missing script, instead of boxes. Report from the Linux and Windows
+    smoke runners which scripts they can draw.
+  - **Legible, not pixel-equal.** Line breaks need not match Android; the text must fit the width the extension
+    asked for, never be cut off, and right-to-left and CJK text must come out in the right order. Known-answer tests
+    on layout properties (height grows with text, width respected, line count for a fixed font shipped in test
+    resources only), not on pixels.
+  - **The packaged runtime:** add to `--self-test` a check that a paragraph with Latin and CJK text lays out and
+    draws (this is where missing ICU data would show), so it runs on all four runners in the packaged app.
+  - **Threads and memory** as for the graphics group: fonts and font collections shared read-only, paragraphs per
+    call and freed, several interceptor threads at once, with a test.
+  - Done means seen: an author's-note page on Webtoons.com and one xkcd alt-text page in the packaged app on the Mac.
+
+**Magazine Pocket (F3): closed as not ours.** A clean diagnosis. Record it in EXTENSION_COMPAT.md under a heading
+for known upstream breakages with the issue link, so the next person who sees the 400 finds it in one search, and
+re-test when Keiyoushi ships the fix.
+
+**The network log:** logging from Extra up, as Android does, is right. The headers you redact are the right ones;
+add two things before the review closes:
+- **URLs carry secrets too.** Redact the values of query and fragment parameters named like a credential (`code`,
+  `token`, `access_token`, `refresh_token`, `id_token`, `key`, `apikey`, `api_key`, `password`, `secret`, `sig`,
+  `signature`, `state`), in the logged request line and in a logged `Location` header. A tracker's token exchange and
+  some sources' API keys travel exactly there.
+- **Say it in the UI.** The log level setting's description states that Extra and Extreme write the addresses and
+  headers of every request to the log file, so a user knows before attaching that file to a bug report.
