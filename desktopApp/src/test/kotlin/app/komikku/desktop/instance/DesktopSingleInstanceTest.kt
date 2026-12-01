@@ -101,6 +101,24 @@ class DesktopSingleInstanceTest {
     }
 
     @Test
+    fun `of the addresses that come before the window is there, only the last four are kept`() {
+        val dataDir = folder("data")
+        val instance = primary(dataDir)
+        val addresses = (1..6).map { "komikku://myanimelist-auth?code=$it" }
+
+        addresses.forEach {
+            DesktopSingleInstance.acquire(dataDir, openAddress = it) shouldBe DesktopSingleInstance.Outcome.ShownOther
+        }
+        // Requests are handled one at a time: once this one is answered, the last address is in the buffer
+        DesktopSingleInstance.acquire(dataDir) shouldBe DesktopSingleInstance.Outcome.ShownOther
+        val opened = LinkedBlockingQueue<String>()
+        instance.onOpenRequest = { opened.put(it) }
+
+        List(4) { opened.poll(5, TimeUnit.SECONDS) } shouldBe addresses.takeLast(4)
+        opened.poll(300, TimeUnit.MILLISECONDS) shouldBe null
+    }
+
+    @Test
     fun `an address with surrounding white space is handed on trimmed, not reported as busy`() {
         val dataDir = folder("data")
         val opened = LinkedBlockingQueue<String>()

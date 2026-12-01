@@ -4,6 +4,9 @@ import android.app.Application
 import app.komikku.desktop.backup.DesktopBackupService
 import app.komikku.desktop.compat.DesktopLog
 import app.komikku.desktop.di.DesktopInjekt
+import app.komikku.desktop.instance.DesktopSingleInstance
+import app.komikku.desktop.instance.InstancePortFile
+import app.komikku.desktop.instance.InstanceSignal
 import app.komikku.desktop.reader.FakeHttpSource
 import app.komikku.desktop.reader.TestLibrary
 import app.komikku.desktop.ui.browse.FixedSourceManager
@@ -49,8 +52,15 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.addSingletonFactory
 import uy.kohesive.injekt.api.get
 import java.io.File
+import java.net.InetSocketAddress
+import java.net.Socket
 import java.security.MessageDigest
 import java.util.Base64
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
 
 /**
  * 8.3: the borrowed trackers / track interactors on desktop with an in-test tracker: credentials login,
@@ -516,6 +526,87 @@ class TrackingTest {
         } finally {
             OAuthRedirectInbox.onAccepted = null
             model.dismiss()
+        }
+    }
+
+    @Test
+    @Order(18)
+    fun `two redirects delivered at once from two threads log in once`() = runBlocking<Unit> {
+        val method = TrackerLoginMethod.OAuthPaste({ "https://tracker.invalid/authorize" }, "fake-auth", "code")
+        val opened = mutableListOf<String>()
+        val model = TrackingSettingsScreenModel(openBrowser = { opened += it })
+        try {
+            repeat(10) { round ->
+                val counting = CountingOAuthTracker(id = 920L + round)
+                model.startOAuthLogin(counting, method)
+                val redirect = "komikku://fake-auth?code=${FakeTracker.PASSWORD}&state=${opened.last().toHttpUrl().queryParameter("state")}"
+                val barrier = CyclicBarrier(2)
+                val results = ConcurrentLinkedQueue<Boolean>()
+                val threads = List(2) {
+                    thread(name = "redirect $round-$it") {
+                        barrier.await(5, TimeUnit.SECONDS)
+                        results += OAuthRedirectInbox.deliver(redirect)
+                    }
+                }
+                threads.forEach { it.join(10_000) }
+                results.sorted() shouldBe listOf(false, true)
+                awaitCondition("login $round finished") { model.state.value.dialog == null && !model.state.value.busy }
+                counting.isLoggedIn shouldBe true
+                counting.logins.get() shouldBe 1
+            }
+        } finally {
+            model.dismiss()
+        }
+    }
+
+    @Test
+    @Order(19)
+    fun `a redirect another start hands over the single-instance channel finishes the waiting login`() = runBlocking<Unit> {
+        val oauth = OAuthFakeTracker(id = 913L)
+        val method = TrackerLoginMethod.OAuthPaste({ "https://tracker.invalid/authorize" }, "fake-auth", "code")
+        val opened = mutableListOf<String>()
+        val model = TrackingSettingsScreenModel(openBrowser = { opened += it })
+        val dataDir = File(dir, "instance").apply { mkdirs() }
+        val instance = DesktopSingleInstance.acquire(dataDir)
+            .shouldBeInstanceOf<DesktopSingleInstance.Outcome.Primary>().instance
+        try {
+            // Main's wiring
+            instance.onOpenRequest = { OAuthRedirectInbox.deliver(it) }
+            model.startOAuthLogin(oauth, method)
+            val redirect = "komikku://fake-auth?code=${FakeTracker.PASSWORD}&state=${opened.single().toHttpUrl().queryParameter("state")}"
+
+            // A request with another token is dropped before the address is looked at
+            val endpoint = InstancePortFile.read(dataDir.toPath().resolve(DesktopSingleInstance.PORT_FILE)).shouldNotBeNull()
+            Socket().use { socket ->
+                socket.connect(InetSocketAddress(InstanceSignal.loopback, endpoint.port), 2_000)
+                socket.soTimeout = 5_000
+                socket.getOutputStream().apply {
+                    write(InstanceSignal.openRequest(InstanceSignal.newToken(), redirect))
+                    flush()
+                }
+                socket.getInputStream().read() shouldBe -1
+            }
+            delay(300)
+            oauth.isLoggedIn shouldBe false
+
+            // A second start on the same data folder, as Windows / Linux start the app with the link
+            DesktopSingleInstance.acquire(dataDir, openAddress = redirect) shouldBe DesktopSingleInstance.Outcome.ShownOther
+            awaitCondition("login finished") { model.state.value.dialog == null && !model.state.value.busy }
+            oauth.isLoggedIn shouldBe true
+        } finally {
+            instance.close()
+            model.dismiss()
+        }
+    }
+
+    /** Counts its logins; each takes a moment, so a second redirect arrives while the first is running. */
+    private class CountingOAuthTracker(id: Long) : OAuthFakeTracker(id) {
+        val logins = AtomicInteger()
+
+        override suspend fun login(username: String, password: String) {
+            logins.incrementAndGet()
+            delay(100)
+            super.login(username, password)
         }
     }
 
