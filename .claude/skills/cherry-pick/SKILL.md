@@ -38,7 +38,8 @@ conversation only, not for commit messages or PR descriptions.
    isn't fetched yet fails `rev-parse`), `git fetch mihon` / `git fetch tachiyomiSY` and retry both.
 3. Look up its row in the working tree's `cherrypick_log.md` (`grep "commit/<full-hash>" cherrypick_log.md`), so
    notes that aren't committed yet count too. A mihon row can have a `↳ tachiyomiSY` row right above it: SY's copy of
-   the same commit (its Details say `pick of mihon …`). Both share one status.
+   the same commit (its Details say `pick of mihon …`). Both share one status. When the mihon row is `O` or `X` and SY's
+   copy isn't, the `↳ tachiyomiSY` row is elsewhere in the list: find it with `grep "pick of mihon.*<short-hash>"`.
    - `O`: already picked. Stop and say where (`git log --oneline -i --grep=<first 7 characters of the hash>`; a
      citation can use a short hash, and a 7-character prefix can also match another commit, so check each hit).
    - `?` with `partial:` in its Details: part of it is already here (same `git log`). Say which part, and pick only

@@ -49,7 +49,7 @@ They go before the command. Quote `?` in zsh (`--status '?'`).
 |--------|---------|
 | Status | `O` cherry-picked into the target branch · `?` maybe, needs review (including commits that cancel each other out, see [Revert chains](#revert-chains-flagged-)) · empty (written as one space so the raw table stays aligned) = not found · `X` won't pick (set by hand, or version-bump-only commits, see [Omitted commits](#omitted-commits-x)) |
 | Commit | Short hash, linked to the full GitHub commit. The script reads the full hash back from this link, so don't edit it |
-| Upstream | `mihon`, `tachiyomiSY`, or `↳ tachiyomiSY` for SY's copy of the mihon commit directly below it |
+| Upstream | `mihon`, `tachiyomiSY`, or `↳ tachiyomiSY` for SY's copy of a mihon commit (named in Details), usually the mihon row directly below it (see [Order](#order-newest-first)) |
 | Date | Committer date, i.e. when the commit landed on that upstream branch (ISO) |
 | Title / Author | First line of the commit message and its author |
 | Details | Generated on every run: why the row is listed (`repo-wide: …`, only with [path filters](#path-filters-optional)), how it was paired and how its status was found (see below) |
@@ -100,12 +100,14 @@ If it copies a mihon commit dropped by `exclude_only_paths` (and is not dropped 
 ### Order (newest first)
 
 - Primary commits keep the primary branch order.
-- An SY copy goes **directly above** its mihon original. If one SY commit squashes several mihon commits, it goes above the newest of them.
-- An SY-only commit goes directly above the group of the nearest **older** SY commit that copies a mihon commit.
-  SY-only commits with no older copy go at the bottom.
+- An SY copy goes **directly above** its mihon original. If one SY commit squashes several mihon commits, it goes above the newest of them that is not `O` / `X` (the newest of them if all are).
+- An SY copy that is **not** `O` / `X` while its mihon original is (every listed original, for a squash) is no longer kept next to it: it is placed like an SY-only commit (next rule). It keeps its `↳ tachiyomiSY` label, and Details still name its original (`pick of mihon …`). A copy that is `O` / `X` itself stays next to its original. The statuses counted are the ones the run writes, so a row marked with `mark` moves on the next `update`.
+- An SY-only commit goes directly above the group of the nearest **older** SY copy that is still shown above its original.
+  SY-only commits with no such older copy go at the bottom.
 
 Example: mihon `M1, M2` and SY `MS1, S2, S3, MS2` (MS1 copies M1, MS2 copies M2) produce
-`MS2, M2, S3, S2, MS1, M1`.
+`MS2, M2, S3, S2, MS1, M1`. Once M1 is `O` while MS1 is still empty or `?`, MS1 is placed like an SY-only commit: it has no older copy left to follow, so it
+goes to the bottom with the SY-only commits that followed it (`MS2, M2, M1, S3, S2, MS1`).
 
 ### Status detection (shown as Details ``master `abc` [method]``)
 

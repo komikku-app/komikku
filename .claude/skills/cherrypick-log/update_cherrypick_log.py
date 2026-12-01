@@ -22,9 +22,11 @@ How it works (full explanation in README.md next to this file):
   the upstream's ``repo_wide_min_modules`` modules.
 * A secondary commit is paired with the primary commit it copies, checked in this order:
   ``cherry picked from commit <hash>`` marker, then the same PR number with a similar
-  title, then the same title and author. A copy is shown directly above its original.
+  title, then the same title and author. A copy is shown directly above its original, unless
+  its original is already ``O`` / ``X`` and the copy itself is not: then it is placed like a
+  secondary-only commit (still labelled ``↳``).
   A secondary-only commit is shown directly above the group of the nearest OLDER
-  secondary commit that copies a primary commit (or at the bottom if there is none).
+  secondary commit that copies a primary commit and is still shown above it (or at the bottom if there is none).
 * Status column: ``O`` cherry-picked into the target branch, ``?`` maybe, empty = not
   found, ``X`` = will not pick (set by hand). Detection uses the target branch's history,
   ``cherry picked from commit`` markers, ``owner/repo#N`` PR references and titles.
@@ -647,6 +649,8 @@ class Entry:
     status: str = ""
     pre_pick: bool = False  # own commit that copies an unlisted primary commit (older than `since`, or path-excluded)
     originals: list[str] = field(default_factory=list)  # secondary commit: full hashes of the primary commits it copies
+    in_range: list[str] = field(default_factory=list)  # copy: the listed primary commits it copies, newest first
+    detached: bool = False  # copy not O / X whose listed originals all are: placed like a secondary-only commit
 
 
 class Builder:
@@ -742,17 +746,18 @@ class Builder:
 
     def build(self) -> list[Entry]:
         self.index_primary()
-        primary_entries = {c.full: Entry(c, self.primary, "primary", c.full) for c in self.prim_in_range}
-        attached: dict[str, list[tuple[int, int, Entry]]] = defaultdict(list)
-        bottom: list[tuple[int, int, Entry]] = []
+        self.primary_entries = {c.full: Entry(c, self.primary, "primary", c.full) for c in self.prim_in_range}
+        # Secondary entries per secondary upstream, oldest -> newest, as (secondary index, log position, entry).
+        self.placements: list[list[tuple[int, int, Entry]]] = []
         self.members: dict[str, list[Entry]] = defaultdict(list)
-        for e in primary_entries.values():
+        for e in self.primary_entries.values():
             self.members[e.cluster].append(e)
 
         for sec_no, up in enumerate(self.secondaries):
             path_excluded = self.path_excluded(up)
             commits = [c for c in self.log(up, self.cfg.since) if not self.excluded(c) and c.full not in path_excluded]
-            anchor: str | None = None
+            placed: list[tuple[int, int, Entry]] = []
+            self.placements.append(placed)
             for pos in range(len(commits) - 1, -1, -1):  # oldest -> newest
                 s = commits[pos]
                 mapped, how = self.pair(s)
@@ -764,12 +769,12 @@ class Builder:
                 if in_range:
                     target = in_range[0].full  # newest of the picked primary commits
                     entry = Entry(s, up, "copy", target, originals=[p.full for p in mapped])
+                    entry.in_range = [p.full for p in in_range]
                     picked = ", ".join(f"`{p.short}`" for p in in_range)
                     entry.details.append(f"pick of {self.primary.name} {picked} [{how}]")
                     for p in in_range:
                         self.members[p.full].append(entry)
-                    attached[target].append((sec_no, pos, entry))
-                    anchor = target
+                    placed.append((sec_no, pos, entry))
                     continue
                 entry = Entry(s, up, "own", s.full)
                 if mapped:
@@ -782,17 +787,42 @@ class Builder:
                     entry.pre_pick = True
                     entry.originals = [p.full for p in mapped]
                 self.members[entry.cluster].append(entry)
-                (attached[anchor] if anchor else bottom).append((sec_no, pos, entry))
+                placed.append((sec_no, pos, entry))
 
-        ordered: list[Entry] = []
-        for p in self.prim_in_range:
-            ordered += [e for _, _, e in sorted(attached.get(p.full, []), key=lambda t: (t[0], t[1]))]
-            ordered.append(primary_entries[p.full])
-        ordered += [e for _, _, e in sorted(bottom, key=lambda t: (t[0], t[1]))]
+        ordered = self.arrange(set())
         for e in ordered:
             if e.commit.full in self.repo_wide:
                 paths = ", ".join(e.upstream.exclude_only_paths)
                 e.details.insert(0, f"{REPO_WIDE_MARK} {self.repo_wide[e.commit.full]} modules, only under {paths}")
+        return ordered
+
+    def arrange(self, settled: Collection[str]) -> list[Entry]:
+        """The `build` entries in list order, given the commits already settled (rows with status O or X).
+
+        A copy goes directly above the newest of its listed originals that is not settled, or above the newest of them
+        when the copy is settled too. A copy that is not settled while its listed originals all are is `detached`: like
+        a secondary-only commit, it goes directly above the group of the nearest older copy that is still attached (or
+        at the bottom), and anchors nothing.
+        """
+        attached: dict[str, list[tuple[int, int, Entry]]] = defaultdict(list)
+        bottom: list[tuple[int, int, Entry]] = []
+        for placed in self.placements:
+            anchor: str | None = None
+            for item in placed:
+                e = item[2]
+                open_originals = [h for h in e.in_range if h not in settled]
+                e.detached = bool(e.in_range) and not open_originals and e.commit.full not in settled
+                if e.in_range and not e.detached:
+                    anchor = (open_originals or e.in_range)[0]
+                    attached[anchor].append(item)
+                else:
+                    (attached[anchor] if anchor else bottom).append(item)
+
+        ordered: list[Entry] = []
+        for p in self.prim_in_range:
+            ordered += [e for _, _, e in sorted(attached.get(p.full, []), key=lambda t: (t[0], t[1]))]
+            ordered.append(self.primary_entries[p.full])
+        ordered += [e for _, _, e in sorted(bottom, key=lambda t: (t[0], t[1]))]
         return ordered
 
     # -- detection in the target branch ----------------------------------------------
@@ -1073,14 +1103,13 @@ def cmd_update(root: Path, cfg: Config, args: argparse.Namespace) -> None:
                     status = STATUS_MAYBE
                     e.details.append(diff)
                     differing += 1
-        label = f"↳ {e.upstream.name}" if e.kind == "copy" else e.upstream.name
         rendered.append(
             (
                 e,
                 [
                     status,
                     f"[{c.short}](https://github.com/{e.upstream.github}/commit/{c.full})",
-                    label,
+                    f"↳ {e.upstream.name}" if e.kind == "copy" else e.upstream.name,
                     c.date,
                     esc(c.subject),
                     esc(c.author),
@@ -1101,6 +1130,13 @@ def cmd_update(root: Path, cfg: Config, args: argparse.Namespace) -> None:
             evidence = [d for d in e.details if d not in unesc(cells[6])]
             cells[6] = esc("; ".join([unesc(cells[6]), *evidence]).strip("; "))
         rendered.append((e, cells))
+
+    # A copy that is not O / X of primary commits that are leaves its original and is placed like a secondary-only
+    # commit. Revert-chain flags only touch empty / '?' rows, so they can't change which commits are settled.
+    settled = {e.commit.full for e, cells in rendered if cells[0] in (STATUS_DONE, STATUS_SKIP)}
+    cells_of = {id(e): cells for e, cells in rendered}
+    arranged = builder.arrange(settled)
+    rendered = [(e, cells_of[id(e)]) for e in arranged] + rendered[len(entries):]
 
     flag_revert_chains(rendered)
     changed = sum(
@@ -1155,8 +1191,10 @@ def cmd_update(root: Path, cfg: Config, args: argparse.Namespace) -> None:
         f"**Status:** `{STATUS_DONE}` cherry-picked · `{STATUS_MAYBE}` maybe, needs review (includes commits that "
         f"cancel each other out, flagged by the script) · empty = not found · `{STATUS_SKIP}` won't pick (set by hand, "
         + (f"version-bump-only commits, or a `{REPO_WIDE_MARK}` row the review found not to apply" if repo_wide else "or version-bump-only commits")
-        + f"). **Upstream** `↳ name` = copy of the {builder.primary.name} commit "
-        "right below it. **Details** = how pairing / status was found (regenerated); **Notes** = yours, kept.",
+        + f"). **Upstream** `↳ name` = copy of a {builder.primary.name} commit (named in Details), shown right above "
+        f"it, unless the {builder.primary.name} commit is `{STATUS_DONE}` / `{STATUS_SKIP}` and the copy isn't: then it "
+        "is placed like an own commit. **Details** = how pairing / status was found (regenerated); "
+        "**Notes** = yours, kept.",
         "",
         *summary,
         "",

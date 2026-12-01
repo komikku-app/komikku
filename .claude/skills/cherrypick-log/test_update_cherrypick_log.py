@@ -430,6 +430,41 @@ class OrderTest(unittest.TestCase):
         entries = fake_builder(self.cfg, logs).build()
         self.assertEqual([e.commit for e in entries], [ms2, self.m2, self.m1, s_old])
 
+    def test_copy_of_settled_original_is_placed_like_an_own_commit(self):
+        ms1, ms2 = self.copy("3", self.m1, "2026-01-02"), self.copy("6", self.m2, "2026-01-06")
+        s2, s3 = mk("4", "Own commit", "2026-01-04", "sec"), mk("5", "Another own commit", "2026-01-05", "sec")
+        logs = {"prim": [self.m2, self.m1], "sec": [ms2, s3, s2, ms1]}
+        builder = fake_builder(self.cfg, logs)
+        builder.build()
+
+        # M1 settled: MS1 has no attached older copy to follow, so it goes last with the own commits after it
+        entries = builder.arrange({self.m1.full})
+        self.assertEqual([e.commit for e in entries], [ms2, self.m2, self.m1, s3, s2, ms1])
+        self.assertEqual([e.detached for e in entries], [False, False, False, False, False, True])
+        self.assertEqual(entries[-1].cluster, self.m1.full)  # still shares M1's status
+
+        # M2 settled: MS2 follows the nearest older attached copy (MS1), above the own commits
+        entries = builder.arrange({self.m2.full})
+        self.assertEqual([e.commit for e in entries], [self.m2, ms2, s3, s2, ms1, self.m1])
+
+        # both settled: every SY commit goes to the bottom
+        entries = builder.arrange({self.m1.full, self.m2.full})
+        self.assertEqual([e.commit for e in entries], [self.m2, self.m1, ms2, s3, s2, ms1])
+
+        # M1 and its copy MS1 both settled: MS1 stays above M1 and still anchors the own commits
+        entries = builder.arrange({self.m1.full, ms1.full})
+        self.assertEqual([e.commit for e in entries], [ms2, self.m2, s3, s2, ms1, self.m1])
+        self.assertFalse(any(e.detached for e in entries))
+
+    def test_squash_copy_moves_to_newest_unsettled_original(self):
+        both = mk("3", f"Squash\n\n(cherry picked from commit {self.m1.full})\n(cherry picked from commit {self.m2.full})",
+                  "2026-01-04", "sec")
+        builder = fake_builder(self.cfg, {"prim": [self.m2, self.m1], "sec": [both]})
+        self.assertEqual([e.commit for e in builder.build()], [both, self.m2, self.m1])
+        entries = builder.arrange({self.m2.full})
+        self.assertEqual([e.commit for e in entries], [self.m2, both, self.m1])
+        self.assertFalse(entries[1].detached)
+
     def test_path_excluded_copy_does_not_anchor(self):
         ms1 = self.copy("3", self.m1, "2026-01-02")
         s2 = mk("4", "Own commit", "2026-01-04", "sec")
