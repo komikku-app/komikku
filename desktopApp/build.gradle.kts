@@ -4,6 +4,9 @@ import org.jetbrains.compose.ComposeExtension
 import org.jetbrains.compose.ComposePlugin
 import org.jetbrains.compose.desktop.DesktopExtension
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import org.jetbrains.compose.desktop.application.tasks.AbstractCheckNativeDistributionRuntime
+import org.jetbrains.compose.desktop.application.tasks.AbstractJvmToolOperationTask
+import org.jetbrains.compose.desktop.application.tasks.AbstractSuggestModulesTask
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -314,6 +317,33 @@ extensions.configure<ComposeExtension> {
 }
 
 // KMK -->
+/*
+ * The JDK that jlink / jpackage build the packaged app's runtime from is the one in `.github/.java-version` (what CI
+ * packages with), found through the Gradle toolchain (JAVA_HOME, the OS's JDK folders, SDKMAN, ...), not the JDK that
+ * happens to run Gradle: a newer JDK's jmods lack modules the list in runtime-modules.txt names (`jdk.random` is gone
+ * from JDK 27, jlink failed with "Module jdk.random not found") and would also change what the app ships. Resolved only
+ * when a packaging task needs it, so builds that do not package work without that JDK installed.
+ */
+val runtimeJdkVersion: Int = rootProject.file(".github/.java-version").readText().trim().toInt()
+val runtimeJdkLauncher = javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(runtimeJdkVersion)) }
+val runtimeJdkHome: Provider<String> = provider {
+    try {
+        runtimeJdkLauncher.get().metadata.installationPath.asFile.absolutePath
+    } catch (e: Exception) {
+        throw GradleException(
+            "The packaged app's runtime image needs a JDK $runtimeJdkVersion (.github/.java-version), and Gradle " +
+                "found none (it looks in JAVA_HOME, the OS's JDK folders and SDKMAN). Install one, e.g. Temurin " +
+                "$runtimeJdkVersion, then run Gradle again; Gradle itself may run on another JDK. See BUILDING.md, " +
+                "\"Which JDK builds the runtime\". Gradle said: ${e.cause?.message ?: e.message}",
+        )
+    }
+}
+// After the Compose plugin has registered its tasks (it sets their JDK from `java.home` in afterEvaluate)
+afterEvaluate {
+    tasks.withType<AbstractJvmToolOperationTask>().configureEach { javaHome.set(runtimeJdkHome) }
+    tasks.withType<AbstractSuggestModulesTask>().configureEach { javaHome.set(runtimeJdkHome) }
+    tasks.withType<AbstractCheckNativeDistributionRuntime>().configureEach { jdkHome.set(runtimeJdkHome) }
+}
 apply(from = "packaging/linux/deb-maintainer-scripts.gradle.kts")
 apply(from = "packaging/windows/url-protocol.gradle.kts")
 // KMK <--

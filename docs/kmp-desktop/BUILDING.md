@@ -6,7 +6,8 @@ The desktop app is the Gradle module `:desktopApp` (Compose Multiplatform for th
 ## Requirements
 
 - JDK 21 (the version in `.github/.java-version`; the same JDK as the Android build). Packaging uses the
-  JDK's `jpackage` / `jlink`, so a full JDK is needed, not a JRE.
+  JDK's `jpackage` / `jlink`, so a full JDK is needed, not a JRE. Gradle may run on a newer JDK; the packaging
+  tasks still use a JDK 21 ("Which JDK builds the runtime", below).
 - The Android SDK setup of the Android build: Gradle configures the whole project, Android modules included.
 - Packaging only builds installers for the OS it runs on (jpackage cannot cross-build):
   - Linux: `.deb` needs `dpkg-deb` / `fakeroot`, `.rpm` needs `rpmbuild` (package `rpm`).
@@ -212,6 +213,23 @@ a signed RPM installs after `sudo rpm --import Komikku-<v>-linux-x64-rpm-signing
 `.deb` needs nothing: `apt` does not check signatures of a local `.deb` file. The `.tar.gz` needs no installation:
 unpack it and start `Komikku/bin/Komikku`. The same text for users: the release notes template
 (`.github/scripts/desktop_release_notes.md`) and [`TESTING_LINUX.md`](TESTING_LINUX.md).
+
+### Which JDK builds the runtime
+
+`jlink` and `jpackage` (and `checkRuntime`, `suggestRuntimeModules`) use the JDK that the Gradle toolchain finds for the
+major version in `.github/.java-version` (21), never the JDK that happens to run Gradle. `desktopApp/build.gradle.kts`
+sets it on those tasks, so the packaged runtime is the same on every machine. Before this, `createRuntimeImage` failed on
+a machine whose default JDK was 27 ("Module jdk.random not found": JDK 27 no longer has that module, and
+`runtime-modules.txt` lists it).
+
+- Gradle looks for the JDK in `JAVA_HOME`, the OS's JDK folders (on macOS `/Library/Java/JavaVirtualMachines` and
+  `~/Library/Java/JavaVirtualMachines`), SDKMAN, asdf, Homebrew and similar; no JDK is downloaded. Install a Temurin 21 next to
+  the newer one and nothing else needs to be set.
+- Without a JDK 21 the packaging tasks fail at once with "The packaged app's runtime image needs a JDK 21 ...". Builds that do not
+  package (tests, `run`, compile) do not look for it.
+- Checked on the maintainer's Mac: with `JAVA_HOME` at JDK 21 and at JDK 27 (`temurin-27.jdk`) `:desktopApp:createRuntimeImage`
+  succeeds and the image's `release` file says `JAVA_VERSION="21.0.13.1"` in both cases; with only JDK 27 visible
+  (`-Porg.gradle.java.installations.auto-detect=false -Porg.gradle.java.installations.fromEnv=NONE`) it fails with that message.
 
 ## Release pipeline
 
