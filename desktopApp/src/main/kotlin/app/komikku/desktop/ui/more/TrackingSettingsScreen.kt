@@ -57,11 +57,16 @@ import eu.kanade.tachiyomi.util.system.toast
 import exh.log.xLogW
 import exh.pref.DelegateSourcePreferences
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.i18n.MR
@@ -107,6 +112,13 @@ class TrackingSettingsScreenModel(
     /** The running login: Cancel stops it, so it cannot log in afterwards or close a later login's dialog and wait. */
     @Volatile
     private var loginJob: Job? = null
+
+    /**
+     * The latest login of each tracker (by id; under its own lock). A new login of a tracker waits until the one before
+     * it ended, so a cancelled login that still stores its credentials and logs them out again cannot touch it
+     * (REVIEW_STEP_ACCOUNT_CONFIRM.md F3).
+     */
+    private val latestLogins = mutableMapOf<Long, Job>()
 
     @Immutable
     data class State(
@@ -297,41 +309,71 @@ class TrackingSettingsScreenModel(
             // Before the login stores anything: nothing syncs to this account until the user confirms it
             trackerManager.holdUntilConfirmed(tracker.id)
         }
-        loginJob = screenModelScope.launch {
-            val error = try {
-                // A login that ends without an exception but still logged out
-                if (withIOContext { block() }) null else app.contextString(failed)
-            } catch (e: CancellationException) {
-                // Cancel: a login to be confirmed may have stored its credentials after Cancel logged it out
-                if (needsConfirmation) tracker.logout()
-                throw e
-            } catch (e: Exception) {
-                e.message?.takeIf { it.isNotBlank() } ?: app.contextString(MR.strings.unknown_error)
-            }
-            if (error != null) {
-                if (needsConfirmation) {
-                    awaitingConfirmation = null
-                    trackerManager.release(tracker.id)
-                }
-                mutableState.update { it.copy(busy = false, error = error) }
-                return@launch
-            }
-            stopWaitingForRedirect()
-            val account = try {
-                withIOContext { account(tracker) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                xLogW("Tracker login: could not read the account of ${tracker.name}", e)
-                null
-            }
-            if (needsConfirmation) {
-                mutableState.update { it.copy(busy = false, error = null, dialog = Dialog.ConfirmAccount(tracker, account)) }
-            } else {
-                mutableState.update { it.copy(busy = false, error = null, dialog = null) }
-                showMessage(accountText(tracker, account))
-            }
+        val job = synchronized(latestLogins) {
+            val previous = latestLogins[tracker.id]
+            screenModelScope.launch(start = CoroutineStart.LAZY) { runLogin(tracker, previous, failed, needsConfirmation, block) }
+                .also { latestLogins[tracker.id] = it }
         }
+        loginJob = job
+        job.start()
+    }
+
+    private suspend fun runLogin(
+        tracker: Tracker,
+        previous: Job?,
+        failed: StringResource,
+        needsConfirmation: Boolean,
+        block: suspend () -> Boolean,
+    ) {
+        val self = currentCoroutineContext().job
+        val error = try {
+            // An earlier login of this tracker that was cancelled may still store its credentials and log them out again
+            previous?.join()
+            // A login that ends without an exception but still logged out
+            if (withIOContext { block() }) null else app.contextString(failed)
+        } catch (e: CancellationException) {
+            if (needsConfirmation) logOutCancelled(tracker, previous)
+            throw e
+        } catch (e: Exception) {
+            e.message?.takeIf { it.isNotBlank() } ?: app.contextString(MR.strings.unknown_error)
+        }
+        val latest = synchronized(latestLogins) { latestLogins[tracker.id] === self }
+        if (error != null) {
+            if (needsConfirmation) {
+                if (awaitingConfirmation === tracker) awaitingConfirmation = null
+                if (latest) trackerManager.release(tracker.id)
+            }
+            mutableState.update { it.copy(busy = false, error = error) }
+            return
+        }
+        // REVIEW_STEP_ACCOUNT_CONFIRM.md F4: a login bound to this app ends a hold that escaped the dialog's exits
+        if (!needsConfirmation && latest) trackerManager.release(tracker.id)
+        stopWaitingForRedirect()
+        val account = try {
+            withIOContext { account(tracker) }
+        } catch (e: CancellationException) {
+            if (needsConfirmation) logOutCancelled(tracker, previous)
+            throw e
+        } catch (e: Exception) {
+            xLogW("Tracker login: could not read the account of ${tracker.name}", e)
+            null
+        }
+        if (needsConfirmation) {
+            mutableState.update { it.copy(busy = false, error = null, dialog = Dialog.ConfirmAccount(tracker, account)) }
+        } else {
+            mutableState.update { it.copy(busy = false, error = null, dialog = null) }
+            showMessage(accountText(tracker, account))
+        }
+    }
+
+    /**
+     * Cancel stopped a login to be confirmed, which may have stored its credentials after Cancel logged it out
+     * ([dropUnconfirmed]): logged out again. A newer login of the tracker waits for this one to end before it logs in,
+     * so this never logs it out; and this one first waits for the login before it, for the same reason.
+     */
+    private suspend fun logOutCancelled(tracker: Tracker, previous: Job?) {
+        withContext(NonCancellable) { previous?.join() }
+        tracker.logout()
     }
 
     /**
@@ -357,29 +399,52 @@ class TrackingSettingsScreenModel(
         )
     }
 
-    /** "This is my account" in [Dialog.ConfirmAccount]. */
+    /**
+     * "This is my account" in [Dialog.ConfirmAccount]. Ignored once "Not you? Log out" was pressed (both can land in
+     * one frame, before the buttons are disabled: REVIEW_STEP_ACCOUNT_CONFIRM.md F2).
+     */
     fun confirmAccount() {
-        val dialog = state.value.dialog as? Dialog.ConfirmAccount ?: return
         synchronized(redirectLock) {
-            if (awaitingConfirmation === dialog.tracker) awaitingConfirmation = null
+            val dialog = state.value.dialog as? Dialog.ConfirmAccount ?: return
+            if (state.value.busy || awaitingConfirmation !== dialog.tracker) return
+            awaitingConfirmation = null
             trackerManager.release(dialog.tracker.id)
             mutableState.update { it.copy(dialog = null, error = null) }
         }
     }
 
-    /** "Not you? Log out" in [Dialog.ConfirmAccount]. */
+    /**
+     * "Not you? Log out" in [Dialog.ConfirmAccount]: logged out at once, before the dialog closes ([dismiss] →
+     * [dropUnconfirmed]), so a "This is my account" right after it finds nothing to confirm.
+     */
     fun rejectAccount() {
-        val dialog = state.value.dialog as? Dialog.ConfirmAccount ?: return
-        logout(dialog.tracker)
+        synchronized(redirectLock) {
+            val dialog = state.value.dialog as? Dialog.ConfirmAccount ?: return
+            if (state.value.busy) return
+            if (awaitingConfirmation === dialog.tracker) dismiss() else logout(dialog.tracker)
+        }
     }
 
-    /** Logs out a tracker whose account was never confirmed; none of them is MDList (it has PKCE), so no session to revoke. */
+    /**
+     * Logs out a tracker whose account was never confirmed: a local preference write, since none of them is MDList (it
+     * has PKCE), so no session to revoke. Its hold ends when its login has ended: a login still running may still store
+     * its credentials, and logs them out again before it ends ([logOutCancelled], REVIEW_STEP_ACCOUNT_CONFIRM.md F3).
+     */
     private fun dropUnconfirmed() {
         val tracker = awaitingConfirmation ?: return
         awaitingConfirmation = null
         xLogW("Tracker login: ${tracker.name}'s account was not confirmed, logging out")
         tracker.logout()
-        trackerManager.release(tracker.id)
+        val job = synchronized(latestLogins) { latestLogins[tracker.id] }
+        if (job == null) {
+            trackerManager.release(tracker.id)
+        } else {
+            // Runs at once when the login has already ended
+            job.invokeOnCompletion {
+                // A newer login of the tracker holds or releases it itself
+                if (synchronized(latestLogins) { latestLogins[tracker.id] === job }) trackerManager.release(tracker.id)
+            }
+        }
     }
 
     fun askLogout(tracker: Tracker) = mutableState.update { it.copy(dialog = Dialog.Logout(tracker)) }

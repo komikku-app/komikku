@@ -33,8 +33,10 @@ import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldStartWith
 import io.kotest.matchers.types.shouldBeInstanceOf
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -65,6 +67,7 @@ import java.net.Socket
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -87,6 +90,10 @@ class TrackingTest {
 
     /** An OAuth-like tracker without PKCE that the borrowed interactors find (ANSWER 020's held sync, order 26). */
     private val unconfirmed = OAuthFakeTracker(id = 970L)
+
+    /** Trackers the manager knows, for the confirmation's ordering (orders 28 to 30). */
+    private val confirmLater = SlowLogoutTracker(id = 971L)
+    private val gated = GatedOAuthTracker(id = 972L)
     private lateinit var manga: Manga
 
     @BeforeAll
@@ -94,7 +101,7 @@ class TrackingTest {
         dir = File(System.getProperty("komikku.dataDir"), "tracking").apply { mkdirs() }
         app = DesktopInjekt.init(dir)
         Injekt.addSingletonFactory<SourceManager> { FixedSourceManager(listOf(FakeHttpSource("http://localhost:1"))) }
-        Injekt.addSingletonFactory { TrackerManager(extraTrackers = listOf(tracker, enhanced, unconfirmed)) }
+        Injekt.addSingletonFactory { TrackerManager(extraTrackers = listOf(tracker, enhanced, unconfirmed, confirmLater, gated)) }
         manga = TestLibrary.insertManga(FakeHttpSource.ID, "/manga/tracked", "Tracked manga")
         val chapters = TestLibrary.insertChapters(manga, "/chapter/1" to "Chapter 1", "/chapter/2" to "Chapter 2")
         // Chapter 1 (number 2.0 in TestLibrary's numbering: first inserted = highest) — mark the lowest read
@@ -920,6 +927,110 @@ class TrackingTest {
     }
 
     @Test
+    @Order(28)
+    fun `This is my account right after Not you cannot release the account before it is logged out`() = runBlocking<Unit> {
+        val trackers = Injekt.get<TrackerManager>()
+        val model = TrackingSettingsScreenModel(openBrowser = {}, showMessage = {}, account = { DesktopTrackerAccount.Account("Reader One") })
+        val method = TrackerLoginMethod.OAuthPaste({ "https://tracker.invalid/authorize" }, "fake-auth", "code")
+        try {
+            model.startOAuthLogin(confirmLater, method)
+            model.loginWithRedirect(confirmLater, method, FakeTracker.PASSWORD, invalidMessage = "invalid")
+            awaitCondition("pasted login finished") { model.state.value.dialog is TrackingSettingsScreenModel.Dialog.ConfirmAccount }
+            trackers.get(confirmLater.id) shouldBe null
+            // REVIEW_STEP_ACCOUNT_CONFIRM.md F2: both buttons in one frame, "Not you" first; a logout anywhere else
+            // than here takes a moment
+            confirmLater.quickThread = Thread.currentThread()
+            model.rejectAccount()
+            model.confirmAccount()
+            (confirmLater.isLoggedIn && trackers.get(confirmLater.id) != null) shouldBe false
+            awaitCondition("logged out") { model.state.value.dialog == null && !confirmLater.isLoggedIn }
+            // Still held when it was logged out, released after
+            confirmLater.foundAtLogout.first() shouldBe false
+            awaitCondition("released") { trackers.get(confirmLater.id) == confirmLater }
+        } finally {
+            confirmLater.quickThread = null
+            model.dismiss()
+            confirmLater.logout()
+        }
+    }
+
+    @Test
+    @Order(29)
+    fun `a cancelled login stays held until it ended, and does not log out the login that followed it`() = runBlocking<Unit> {
+        val trackers = Injekt.get<TrackerManager>()
+        val messages = CopyOnWriteArrayList<String>()
+        val opened = mutableListOf<String>()
+        val model = TrackingSettingsScreenModel(
+            openBrowser = { opened += it },
+            showMessage = { messages += it },
+            account = { DesktopTrackerAccount.Account(it.getUsername()) },
+        )
+        val method = TrackerLoginMethod.OAuthPaste({ "https://tracker.invalid/authorize" }, "fake-auth", "code")
+        val first = CompletableDeferred<Unit>()
+        val second = CompletableDeferred<Unit>()
+        try {
+            // REVIEW_STEP_ACCOUNT_CONFIRM.md F3: a pasted code (to be confirmed) whose login stores the account after Cancel
+            gated.gate = first
+            model.startOAuthLogin(gated, method)
+            model.loginWithRedirect(gated, method, "code-pasted", invalidMessage = "invalid")
+            awaitCondition("login running") { gated.started.get() == 1 }
+            model.dismiss()
+            trackers.get(gated.id) shouldBe null
+            first.complete(Unit)
+            awaitCondition("cancelled login ended") { gated.stored.size == 1 && !gated.isLoggedIn && trackers.get(gated.id) != null }
+            // Still held when it stored the account, then logged out and released
+            gated.stored.single() shouldBe ("code-pasted" to false)
+
+            // Cancelled again, and a new login with this login's state starts before the cancelled one ended
+            gated.gate = second
+            model.startOAuthLogin(gated, method)
+            model.loginWithRedirect(gated, method, "code-pasted-again", invalidMessage = "invalid")
+            awaitCondition("login running") { gated.started.get() == 2 }
+            model.dismiss()
+            model.startOAuthLogin(gated, method)
+            val state = opened.last().toHttpUrl().queryParameter("state")
+            OAuthRedirectInbox.deliver("komikku://fake-auth?code=code-mine&state=$state") shouldBe true
+            delay(300)
+            second.complete(Unit)
+            awaitCondition("both logins ended") { gated.stored.size == 3 && messages.isNotEmpty() && !model.state.value.busy }
+            delay(300)
+            gated.stored.drop(1).map { it.first } shouldBe listOf("code-pasted-again", "code-mine")
+            gated.stored[1].second shouldBe false
+            messages shouldBe listOf(loggedInAs(gated, "code-mine"))
+            gated.isLoggedIn shouldBe true
+            gated.getUsername() shouldBe "code-mine"
+            trackers.get(gated.id) shouldBe gated
+        } finally {
+            first.complete(Unit)
+            second.complete(Unit)
+            model.dismiss()
+            gated.logout()
+        }
+    }
+
+    @Test
+    @Order(30)
+    fun `a login that needs no confirmation ends an earlier hold of the tracker`() = runBlocking<Unit> {
+        val trackers = Injekt.get<TrackerManager>()
+        val messages = CopyOnWriteArrayList<String>()
+        val model = TrackingSettingsScreenModel(openBrowser = {}, showMessage = { messages += it }, account = { DesktopTrackerAccount.Account("Reader One") })
+        // REVIEW_STEP_ACCOUNT_CONFIRM.md F4: a hold that escaped the dialog's exits
+        trackers.holdUntilConfirmed(confirmLater.id)
+        val method = TrackerLoginMethod.OAuthPaste({ "https://tracker.invalid/authorize" }, "fake-auth", "code", boundByPkce = true)
+        try {
+            model.startOAuthLogin(confirmLater, method)
+            model.loginWithRedirect(confirmLater, method, FakeTracker.PASSWORD, invalidMessage = "invalid")
+            awaitCondition("login finished") { messages.isNotEmpty() }
+            confirmLater.isLoggedIn shouldBe true
+            trackers.get(confirmLater.id) shouldBe confirmLater
+        } finally {
+            model.dismiss()
+            confirmLater.logout()
+            trackers.release(confirmLater.id)
+        }
+    }
+
+    @Test
     @Order(31)
     fun `a malformed account answer is an unreadable account, never a name`() = runBlocking<Unit> {
         val trackers = Injekt.get<TrackerManager>()
@@ -970,6 +1081,43 @@ class TrackingTest {
 
     private suspend fun trackIdOf(tracker: Tracker) =
         Injekt.get<GetTracks>().await(manga.id).single { it.trackerId == tracker.id }.id
+
+    /**
+     * Stores the code it logs in with as the account. [gate] holds back the next login, which waits for it without being
+     * cancellable, as a login's network call in flight does; [started] counts the logins that began, [stored] records
+     * each stored account and whether the tracker manager found the tracker right after it was stored.
+     */
+    private class GatedOAuthTracker(id: Long) : OAuthFakeTracker(id) {
+        @Volatile
+        var gate: CompletableDeferred<Unit>? = null
+        val stored = CopyOnWriteArrayList<Pair<String, Boolean>>()
+        val started = AtomicInteger()
+
+        override suspend fun login(username: String, password: String) {
+            started.incrementAndGet()
+            val wait = gate.also { gate = null }
+            withContext(NonCancellable) { wait?.await() }
+            saveCredentials(password, password)
+            stored += password to (Injekt.get<TrackerManager>().get(id) != null)
+        }
+    }
+
+    /**
+     * Its logout takes a moment when it runs on another thread than [quickThread] (a slow disk), and records whether the
+     * tracker manager found it (not held) as it began.
+     */
+    private class SlowLogoutTracker(id: Long) : OAuthFakeTracker(id) {
+        @Volatile
+        var quickThread: Thread? = null
+        val foundAtLogout = CopyOnWriteArrayList<Boolean>()
+
+        override fun logout() {
+            val quick = quickThread
+            if (quick != null && Thread.currentThread() !== quick) Thread.sleep(300)
+            if (quick != null) foundAtLogout += Injekt.get<TrackerManager>().get(id) != null
+            super.logout()
+        }
+    }
 
     /** Counts its logins; each takes a moment, so a second redirect arrives while the first is running. */
     private class CountingOAuthTracker(id: Long) : OAuthFakeTracker(id) {
