@@ -70,6 +70,47 @@ object FixtureClasses {
     }
 
     /**
+     * A subclass of `eu.kanade.tachiyomi.source.online.HttpSource` named [name], whose `client` getter first calls
+     * the static `()V` method [clientCall] (`owner` to `method`) when given, then returns a new `OkHttpClient`, as a
+     * source whose client adds an interceptor that cannot load fails there (INSTRUCTION 021). Its other abstract
+     * members are left unimplemented (never called by the link check).
+     */
+    fun httpSource(internalName: String, name: String, clientCall: Pair<String, String>? = null): ByteArray {
+        val superName = "eu/kanade/tachiyomi/source/online/HttpSource"
+        val writer = ClassWriter(ClassWriter.COMPUTE_MAXS)
+        writer.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC or Opcodes.ACC_SUPER, internalName, null, superName, null)
+        writer.constructor(superName)
+        mapOf("getName" to name, "getLang" to "en", "getBaseUrl" to "https://example.invalid").forEach { (method, value) ->
+            writer.visitMethod(Opcodes.ACC_PUBLIC, method, "()Ljava/lang/String;", null, null).apply {
+                visitCode()
+                visitLdcInsn(value)
+                visitInsn(Opcodes.ARETURN)
+                visitMaxs(0, 0)
+                visitEnd()
+            }
+        }
+        writer.visitMethod(Opcodes.ACC_PUBLIC, "getSupportsLatest", "()Z", null, null).apply {
+            visitCode()
+            visitInsn(Opcodes.ICONST_0)
+            visitInsn(Opcodes.IRETURN)
+            visitMaxs(0, 0)
+            visitEnd()
+        }
+        writer.visitMethod(Opcodes.ACC_PUBLIC, "getClient", "()Lokhttp3/OkHttpClient;", null, null).apply {
+            visitCode()
+            clientCall?.let { (owner, method) -> visitMethodInsn(Opcodes.INVOKESTATIC, owner, method, "()V", false) }
+            visitTypeInsn(Opcodes.NEW, "okhttp3/OkHttpClient")
+            visitInsn(Opcodes.DUP)
+            visitMethodInsn(Opcodes.INVOKESPECIAL, "okhttp3/OkHttpClient", "<init>", "()V", false)
+            visitInsn(Opcodes.ARETURN)
+            visitMaxs(0, 0)
+            visitEnd()
+        }
+        writer.visitEnd()
+        return writer.toByteArray()
+    }
+
+    /**
      * An empty public class [internalName] (with a no-argument constructor) whose static `touch()`
      * calls `owner.method` with descriptor [descriptor] statically: used to reference a missing
      * symbol for the link checker.

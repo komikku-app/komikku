@@ -7,8 +7,11 @@ import app.komikku.desktop.extension.ExtensionPaths
 import app.komikku.desktop.extension.ExtensionRuntime
 import app.komikku.desktop.extension.apk.ApkInspector
 import app.komikku.desktop.extension.loader.ExtensionClassLoader
+import eu.kanade.tachiyomi.source.Source
+import eu.kanade.tachiyomi.source.online.HttpSource
 import java.io.File
 import java.util.concurrent.ExecutionException
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
@@ -24,13 +27,18 @@ interface ExtensionHostEnvironment {
 }
 
 /**
- * The link check's per-extension checks beyond the references (`LinkCheckMain`'s `--verify`, `--create-sources` and
- * `--compat-usage`), each written as one line of the report after the extension's link check (see [CatalogueSummary]):
+ * The link check's per-extension checks beyond the references (`LinkCheckMain`'s `--verify`, `--create-sources`,
+ * `--build-clients` and `--compat-usage`), each written as one line of the report after the extension's link check
+ * (see [CatalogueSummary]):
  *
  * - `Verification: <n> verified, <n> rejected, <n> unresolved`: every class of the converted jar loaded and linked
  *   (the JVM's verifier), like the self-test;
  * - `Sources: <n> created` / `Sources: unsupported on desktop: needs <class.member>` / `Sources: failed: <cause>` /
  *   `Sources: not an extension: <reason>`: the sources instantiated like the extension manager does;
+ * - `Clients: <n> of <n> built` / `Clients: unsupported on desktop: needs <class.member> (<source>)` /
+ *   `Clients: failed: <cause> (<source>)`: after the sources were created, the HTTP client of every `HttpSource`
+ *   built (its `client`; no request is made). INSTRUCTION 021: an extension whose sources are created can still be
+ *   unusable as a whole when building its client fails;
  * - `Compat classes used: <classes>`: the compat layer's classes the extension references (`COMPAT_REGISTRY.md`).
  */
 class ExtensionChecks(
@@ -40,7 +48,11 @@ class ExtensionChecks(
     private val hostClassLoader: ClassLoader,
     private val dataDir: File,
     private val sourceTimeoutSeconds: Long = 60,
+    /** Also build each HTTP source's client after creating the sources (implies [createSources]). */
+    private val buildClients: Boolean = false,
 ) {
+
+    private val instantiate = createSources || buildClients
 
     private var environmentReady = false
 
@@ -65,20 +77,21 @@ class ExtensionChecks(
             verification.rejected.take(LISTED).forEach { out.appendLine("  rejected: $it") }
             verification.unresolved.take(LISTED).forEach { out.appendLine("  unresolved: $it") }
         }
-        if (createSources && apk != null) out.appendLine("Sources: ${sources(apk, jar)}")
+        if (instantiate && apk != null) sources(apk, jar).forEach(out::appendLine)
         if (compatUsage) {
             val used = links.usedHostClasses.map { it.substringBefore('$').replace('/', '.') }.distinct().sorted()
             out.appendLine("Compat classes used: ${used.joinToString().ifEmpty { "none" }}")
         }
     }
 
-    private fun sources(apk: File, jar: File): String {
+    /** The `Sources:` line and, with [buildClients], the `Clients:` line once the sources were created. */
+    private fun sources(apk: File, jar: File): List<String> {
         val extension = when (
             val result = runCatching { ExtensionPackage.from(ApkInspector.inspect(apk)) }.getOrElse { e ->
                 ExtensionPackageResult.Rejected("${e.message}")
             }
         ) {
-            is ExtensionPackageResult.Rejected -> return "not an extension: ${result.reason.firstLine()}"
+            is ExtensionPackageResult.Rejected -> return listOf("Sources: not an extension: ${result.reason.firstLine()}")
             is ExtensionPackageResult.Valid -> result.extension
         }
         if (!environmentReady) {
@@ -94,20 +107,42 @@ class ExtensionChecks(
         )
         val executor = Executors.newSingleThreadExecutor { Thread(it, "linkcheck-sources").apply { isDaemon = true } }
         return try {
-            val created = executor.submit<Int> {
-                ExtensionRuntime.instantiateSources(extension.sourceClassNames, loader).size
+            val sources = executor.submit<List<Source>> {
+                ExtensionRuntime.instantiateSources(extension.sourceClassNames, loader)
             }.get(sourceTimeoutSeconds, TimeUnit.SECONDS)
-            "$created created"
+            val lines = mutableListOf("Sources: ${sources.size} created")
+            if (buildClients && sources.isNotEmpty()) lines += "Clients: ${clients(sources, executor)}"
+            lines
         } catch (e: ExecutionException) {
-            val chain = generateSequence(e.cause) { it.cause }.toList()
-            chain.filterIsInstance<UnsupportedOnDesktop>().firstOrNull()?.let { "unsupported on desktop: needs ${it.needs}" }
-                ?: "failed: ${chain.last().toString().firstLine()}"
+            listOf("Sources: ${failure(e)}")
         } catch (_: TimeoutException) {
-            "failed: no result after $sourceTimeoutSeconds s"
+            listOf("Sources: failed: no result after $sourceTimeoutSeconds s")
         } finally {
             executor.shutdownNow()
             loader.close()
         }
+    }
+
+    /** Gets every HTTP source's `client` on [executor] (the thread the sources were created on), stopping at the first failure. */
+    private fun clients(sources: List<Source>, executor: ExecutorService): String {
+        val http = sources.filterIsInstance<HttpSource>()
+        for (source in http) {
+            try {
+                executor.submit<Any> { source.client }.get(sourceTimeoutSeconds, TimeUnit.SECONDS)
+            } catch (e: ExecutionException) {
+                return "${failure(e)} (${runCatching { source.name }.getOrDefault(source.javaClass.name)})"
+            } catch (_: TimeoutException) {
+                return "failed: no result after $sourceTimeoutSeconds s (${source.name})"
+            }
+        }
+        return "${http.size} of ${http.size} built"
+    }
+
+    /** `unsupported on desktop: needs <member>` when an [UnsupportedOnDesktop] caused [e], else `failed: <root cause>`. */
+    private fun failure(e: ExecutionException): String {
+        val chain = generateSequence(e.cause) { it.cause }.toList()
+        return chain.filterIsInstance<UnsupportedOnDesktop>().firstOrNull()?.let { "unsupported on desktop: needs ${it.needs}" }
+            ?: "failed: ${chain.last().toString().firstLine()}"
     }
 
     private fun String.firstLine(): String = lineSequence().first()

@@ -12,8 +12,10 @@ private const val USAGE = """Usage: linkCheck [<extension.apk | converted.jar | 
   --work=<dir>         folder for downloads, converted jars and the run's data (default: a temporary folder)
   --verify             also load and link every class (the JVM's verifier)
   --create-sources     also instantiate the sources (needs the desktop app's class path: :desktopApp:extensionLinkCheck)
+  --build-clients      also build each HTTP source's client once its sources are created (no request is made;
+                       implies --create-sources)
   --compat-usage       also list the compat layer's classes each extension references
-  --all-checks         --verify --create-sources --compat-usage
+  --all-checks         --verify --create-sources --build-clients --compat-usage
   --output=<file>      also write the report there (written as it goes)
   --summary=<file>     write a Markdown summary of the report there
   --summarize          the inputs are reports of earlier runs: only write their summary (--summary, else stdout)
@@ -30,7 +32,7 @@ private const val USAGE = """Usage: linkCheck [<extension.apk | converted.jar | 
 fun main(args: Array<String>) {
     fun option(name: String): String? = args.firstOrNull { it.startsWith("--$name=") }?.substringAfter('=')
     val flags = args.filter { it.startsWith("--") && '=' !in it }.toSet()
-    val unknown = flags - setOf("--verify", "--create-sources", "--compat-usage", "--all-checks", "--summarize", "--strict")
+    val unknown = flags - setOf("--verify", "--create-sources", "--build-clients", "--compat-usage", "--all-checks", "--summarize", "--strict")
     if (unknown.isNotEmpty()) usage("Unknown option(s): ${unknown.joinToString()}")
     val output = option("output")?.let(::File)
     val summary = option("summary")?.let(::File)
@@ -69,6 +71,7 @@ fun main(args: Array<String>) {
         compatUsage = all || "--compat-usage" in flags,
         hostClassLoader = hostClassLoader,
         dataDir = File(work, "data"),
+        buildClients = all || "--build-clients" in flags,
     )
     val checker = LinkChecker(hostClassLoader, trackHostClass = checks::isCompatClass)
     output?.let {

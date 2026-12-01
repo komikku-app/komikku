@@ -485,10 +485,11 @@ The packaged app runs it too: `java -cp 'Komikku/lib/app/*' app.komikku.desktop.
 | `--work=<dir>` | downloads, converted jars and the run's data folder (default: a temporary folder, deleted) |
 | `--verify` | load and link every class (the JVM verifier): `Verification: <n> verified, <n> rejected, <n> unresolved` |
 | `--create-sources` | instantiate the sources like the extension manager: `Sources: <n> created`, `Sources: unsupported on desktop: needs <member>`, `Sources: failed: <cause>` |
+| `--build-clients` | after creating the sources, build each HTTP source's client (`client`, no request made): `Clients: <n> of <n> built`, `Clients: unsupported on desktop: needs <member> (<source>)`, `Clients: failed: <cause> (<source>)`; implies `--create-sources` (INSTRUCTION 021) |
 | `--compat-usage` | `Compat classes used: …` (the counts in `desktop/android-compat/COMPAT_REGISTRY.md`) |
-| `--all-checks` | the three above |
+| `--all-checks` | the four above |
 | `--output=<file>` | the report, written as it goes |
-| `--summary=<file>` | a Markdown summary: how many convert, resolve, verify, create sources; per missing `android.*` class and member, how many extensions reference it and how many of those do not create their sources; compat class usage |
+| `--summary=<file>` | a Markdown summary: how many convert, resolve, verify, create sources, build every source's HTTP client; per missing `android.*` class and member, how many extensions reference it and how many of those do not create their sources; compat class usage |
 | `--summarize` | the inputs are earlier reports: write only their summary |
 | `--strict` | exit code 1 when a symbol is missing |
 

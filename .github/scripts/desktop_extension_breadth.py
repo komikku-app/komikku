@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """KMK: summary of the link check over the whole Keiyoushi catalogue (docs/kmp-desktop/ATLAS_INSTRUCTIONS.md, ANSWER 010),
-run by .github/workflows/desktop_extension_breadth.yml.
+run by the `extension-breadth` job of .github/workflows/build_desktop.yml.
 
     desktop_extension_breadth.py <linkCheck report> <index commit> > summary.md
 
 Reads the text report of `:desktop:extension-runtime:linkCheck` (one `== <apk>: ...` block per extension) and writes
-Markdown: how many extensions resolve fully, which `android.*` (and other missing) classes the catalogue references
-and how many extensions each blocks, the most common missing members, and the extensions that could not be checked.
+Markdown: the three levels of INSTRUCTION 021 when the report has them (`--create-sources --build-clients`: how many
+extensions convert, create their sources and build the HTTP client of every source), how many extensions resolve
+fully, which `android.*` (and other missing) classes the catalogue references and how many extensions each blocks,
+the most common missing members, and the extensions that could not be checked.
 """
 import re
 import sys
@@ -18,11 +20,14 @@ LISTED = 60
 HEADER = re.compile(r"^== (?P<name>.+?): (?:(?P<classes>\d+) classes checked|failed: (?P<error>.*))$")
 SECTION = re.compile(r"^Missing (?P<kind>classes|methods|fields) \(\d+\):$")
 ENTRY = re.compile(r"^  (?P<ref>\S+)  <- ")
+SOURCES_CREATED = re.compile(r"^[1-9]\d* created$")
+CLIENTS_BUILT = re.compile(r"^(?P<built>\d+) of (?P<total>\d+) built$")
 UNTRANSLATED = re.compile(r"^\((?P<count>\d+) method\(s\) of (?P<name>.+?) could not be translated by dex2jar\)$")
 
 
 def parse(lines):
-    """Per extension: {'classes': set, 'members': set, 'error': str or None, 'untranslated': int}."""
+    """Per extension: {'classes': set, 'members': set, 'error': str or None, 'untranslated': int,
+    'sources': str or None, 'clients': str or None}."""
     extensions = {}
     untranslated = {}
     current = None
@@ -35,8 +40,19 @@ def parse(lines):
             continue
         match = HEADER.match(line)
         if match:
-            current = {"classes": set(), "members": set(), "error": match["error"], "untranslated": 0}
+            current = {
+                "classes": set(), "members": set(), "error": match["error"], "untranslated": 0,
+                "sources": None, "clients": None,
+            }
             extensions[match["name"]] = current
+            kind = None
+            continue
+        if current is not None and line.startswith("Sources: "):
+            current["sources"] = line[len("Sources: "):]
+            kind = None
+            continue
+        if current is not None and line.startswith("Clients: "):
+            current["clients"] = line[len("Clients: "):]
             kind = None
             continue
         match = SECTION.match(line)
@@ -57,6 +73,15 @@ def parse(lines):
         if name in extensions:
             extensions[name]["untranslated"] = count
     return extensions
+
+
+def creates_sources(ext):
+    return ext["sources"] is not None and SOURCES_CREATED.match(ext["sources"]) is not None
+
+
+def builds_clients(ext):
+    match = CLIENTS_BUILT.match(ext["clients"] or "")
+    return match is not None and match["built"] == match["total"]
 
 
 def is_android(name):
@@ -105,17 +130,27 @@ def main():
             (android_classes if is_android(ref) else other_classes)[ref] += 1
         members.update(ext["members"])
 
+    levels = []
+    if any(ext["sources"] is not None for ext in checked.values()):
+        created = [name for name, ext in checked.items() if creates_sources(ext)]
+        levels = ["| Converts (dex2jar) | {} |".format(len(checked)), "| Creates its sources | {} |".format(len(created))]
+        if any(ext["clients"] is not None for ext in checked.values()):
+            built = [name for name in created if builds_clients(checked[name])]
+            levels.append("| Builds the HTTP client of every source | {} |".format(len(built)))
+
     out = [
         "## Link check of the Keiyoushi catalogue",
         "",
-        f"Index: `keiyoushi/extensions` repo branch at `{sys.argv[2]}`. Static check only (dex2jar conversion and",
-        "reference resolution against the packaged app's jars and the runner's JDK); no extension code was run.",
+        f"Index: `keiyoushi/extensions` repo branch at `{sys.argv[2]}`. Conversion (dex2jar) and reference resolution",
+        "against the packaged app's jars and the runner's JDK; with `--create-sources --build-clients`, each extension's",
+        "sources are created and their HTTP clients built in a job without secrets (no request is made).",
         "\"Resolves\" means every class, method and field the extension references exists on the desktop, not that",
         "its sources work.",
         "",
         "| Extensions | Count |",
         "|---|---:|",
         f"| In the report | {total} |",
+        *levels,
         f"| Every reference resolves | {len(clean)} |",
         f"| Missing only `android.*` / `androidx.*` / `dalvik.*` symbols | {len(android_only)} |",
         f"| Missing symbols of other libraries (host gaps) | {len(host_gaps)} |",
@@ -130,6 +165,22 @@ def main():
     )
     out += table("Classes of other libraries the desktop lacks, or lacks members of (host gaps)", other_classes, total)
     out += table("Most common missing members", members, total)
+    not_created = sorted(name for name, ext in checked.items() if ext["sources"] is not None and not creates_sources(ext))
+    if not_created:
+        out += ["### Sources not created", ""]
+        out += [f"- `{name}`: {checked[name]['sources']}" for name in not_created[:LISTED]]
+        if len(not_created) > LISTED:
+            out.append(f"- … {len(not_created) - LISTED} more in the report")
+        out.append("")
+    not_built = sorted(
+        name for name, ext in checked.items() if ext["clients"] is not None and not builds_clients(ext)
+    )
+    if not_built:
+        out += ["### HTTP client not built", ""]
+        out += [f"- `{name}`: {checked[name]['clients']}" for name in not_built[:LISTED]]
+        if len(not_built) > LISTED:
+            out.append(f"- … {len(not_built) - LISTED} more in the report")
+        out.append("")
     if failed:
         out += ["### Could not be checked", ""]
         out += [f"- `{name}`: {extensions[name]['error']}" for name in failed[:LISTED]]

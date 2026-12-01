@@ -2,7 +2,8 @@ package app.komikku.desktop.extension.linkcheck
 
 /**
  * Markdown summary of one or more link check reports (`LinkCheckMain`'s text output; batches of a catalogue are
- * summarised together): how many extensions convert, resolve every reference, verify and create their sources, which
+ * summarised together): how many extensions convert, resolve every reference, verify, create their sources and build
+ * the HTTP client of every source (the three levels of INSTRUCTION 021: converts, creates sources, builds client), which
  * missing `android.*` classes and members they reference anywhere (also inside method bodies) and how many extensions
  * each one concerns, and how many extensions use each compat class.
  */
@@ -14,6 +15,7 @@ object CatalogueSummary {
     private val UNTRANSLATED = Regex("""^\((\d+) method\(s\) of (.+?) could not be translated by dex2jar\)$""")
     private val VERIFICATION = Regex("""^Verification: (\d+) verified, (\d+) rejected, (\d+) unresolved$""")
     private const val SOURCES = "Sources: "
+    private const val CLIENTS = "Clients: "
     private const val COMPAT = "Compat classes used: "
 
     private val ANDROID_PREFIXES = listOf("android.", "androidx.", "dalvik.", "com.google.android.")
@@ -24,10 +26,15 @@ object CatalogueSummary {
         val missingMembers = sortedSetOf<String>()
         var verified: Boolean? = null
         var sources: String? = null
+        var clients: String? = null
         val compat = sortedSetOf<String>()
 
         val sourcesCreated: Boolean get() = sources?.matches(CREATED) == true
+
+        val clientsBuilt: Boolean get() = clients?.let { line -> BUILT.matchEntire(line)?.let { it.groupValues[1] == it.groupValues[2] } } == true
     }
+
+    private val BUILT = Regex("""(\d+) of (\d+) built""")
 
     private val CREATED = Regex("""[1-9]\d* created""")
 
@@ -38,6 +45,7 @@ object CatalogueSummary {
         val converted = extensions.filter { it.error == null }
         val sourcesChecked = converted.filter { it.sources != null }
         val created = sourcesChecked.filter { it.sourcesCreated }
+        val clientsChecked = created.filter { it.clients != null }
         val androidClassUsers = converted.filter { ext -> ext.missingClasses.any(::isAndroid) }
         // A member is only reported missing when its class exists (a missing class is reported instead)
         val androidMemberUsers = converted.filter { ext -> ext.missingMembers.any(::isAndroid) }
@@ -55,6 +63,10 @@ object CatalogueSummary {
             if (sourcesChecked.isNotEmpty()) {
                 appendLine("| Sources created | ${created.size} of ${sourcesChecked.size} |")
                 appendLine("| Sources not created: unsupported on desktop | ${sourcesChecked.count { it.sources!!.startsWith("unsupported") }} |")
+            }
+            if (clientsChecked.isNotEmpty()) {
+                appendLine("| HTTP client built for every source | ${clientsChecked.count { it.clientsBuilt }} of ${sourcesChecked.size} |")
+                appendLine("| HTTP client not built: unsupported on desktop | ${clientsChecked.count { it.clients!!.startsWith("unsupported") }} |")
             }
             appendLine("| Reference a missing `android.*` class anywhere | ${androidClassUsers.size} |")
             appendLine("| Reference a missing member of an existing `android.*` class | ${androidMemberUsers.size} |")
@@ -83,6 +95,15 @@ object CatalogueSummary {
                 appendLine("| Extension | Result |")
                 appendLine("|---|---|")
                 failedSources.forEach { appendLine("| ${it.name} | ${it.sources!!.replace("|", "\\|")} |") }
+                appendLine()
+            }
+            val failedClients = clientsChecked.filterNot { it.clientsBuilt }
+            if (failedClients.isNotEmpty()) {
+                appendLine("### HTTP clients not built (${failedClients.size})")
+                appendLine()
+                appendLine("| Extension | Result |")
+                appendLine("|---|---|")
+                failedClients.forEach { appendLine("| ${it.name} | ${it.clients!!.replace("|", "\\|")} |") }
                 appendLine()
             }
             val failed = extensions.filter { it.error != null }
@@ -154,6 +175,11 @@ object CatalogueSummary {
             }
             if (line.startsWith(SOURCES)) {
                 ext.sources = line.removePrefix(SOURCES)
+                kind = null
+                continue
+            }
+            if (line.startsWith(CLIENTS)) {
+                ext.clients = line.removePrefix(CLIENTS)
                 kind = null
                 continue
             }

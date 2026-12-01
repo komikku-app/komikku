@@ -7,6 +7,7 @@ import app.komikku.desktop.extension.testing.TestSigningKey
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.ByteArrayOutputStream
@@ -86,9 +87,28 @@ class CatalogueCheckTest {
         }
     }
 
-    private fun report(apk: File): String {
+    /** An extension whose one source is an `HttpSource` whose `client` calls [clientCall] first. */
+    private fun httpApk(pkg: String, clientCall: Pair<String, String>? = null): File {
+        val work = File(dir, "work-$pkg").apply { mkdirs() }
+        val className = pkg.replace('.', '/') + "/FixtureSource"
+        val jar = File(work, "classes.jar")
+        FixtureClasses.jar(jar, mapOf(className to FixtureClasses.httpSource(className, "Fixture", clientCall)))
+        return File(dir, "$pkg.apk").also { apk ->
+            FixtureApk(packageName = pkg, sourceClass = ".FixtureSource", dex = FixtureClasses.dex(jar, work))
+                .writeSigned(apk, TestSigningKey.rsa())
+        }
+    }
+
+    private fun report(apk: File, buildClients: Boolean = false): String {
         val loader = javaClass.classLoader
-        val checks = ExtensionChecks(verify = true, createSources = true, compatUsage = true, loader, File(dir, "data"))
+        val checks = ExtensionChecks(
+            verify = true,
+            createSources = true,
+            compatUsage = true,
+            loader,
+            File(dir, "data"),
+            buildClients = buildClients,
+        )
         val jar = File(dir, apk.nameWithoutExtension + ".jar").also { DexJarConverter.convert(apk, it) }
         val links = LinkChecker(loader, trackHostClass = checks::isCompatClass).check(jar)
         return StringBuilder(links.format(apk.name)).also { checks.appendTo(it, apk, jar, links) }.toString()
@@ -117,6 +137,33 @@ class CatalogueCheckTest {
         summary shouldContain "| `android.hardware.Camera` | 2 | 1 | eu.kanade.tachiyomi.extension.en.looping.apk, " +
             "eu.kanade.tachiyomi.extension.en.plain.apk |"
         summary shouldContain "| `android.os.Looper` | 1 |"
+    }
+
+    @Test
+    fun `builds the HTTP client of every source and names what stops one`() {
+        val plain = report(httpApk("eu.kanade.tachiyomi.extension.en.http"), buildClients = true)
+        // The shape of F2: the client adds an interceptor whose class needs a class desktop lacks
+        val textual = report(httpApk("eu.kanade.tachiyomi.extension.en.textual", "android/text/MissingLayout" to "make"), buildClients = true)
+        val looping = report(httpApk("eu.kanade.tachiyomi.extension.en.loopclient", "android/os/Looper" to "loop"), buildClients = true)
+        val withoutClients = report(httpApk("eu.kanade.tachiyomi.extension.en.unbuilt", "android/os/Looper" to "loop"))
+
+        plain shouldContain "Sources: 1 created"
+        plain shouldContain "Clients: 1 of 1 built"
+        textual shouldContain "Sources: 1 created"
+        textual shouldContain "Clients: failed: "
+        textual shouldContain "android.text.MissingLayout"
+        textual shouldContain "(Fixture)"
+        looping shouldContain "Clients: unsupported on desktop: needs android.os.Looper.loop() (Fixture)"
+        withoutClients shouldContain "Sources: 1 created"
+        withoutClients shouldNotContain "Clients:"
+
+        val summary = CatalogueSummary.summarize(listOf(plain, textual, looping).joinToString("\n").lineSequence())
+        summary shouldContain "| Converted (dex2jar) | 3 |"
+        summary shouldContain "| Sources created | 3 of 3 |"
+        summary shouldContain "| HTTP client built for every source | 1 of 3 |"
+        summary shouldContain "| HTTP client not built: unsupported on desktop | 1 |"
+        summary shouldContain "### HTTP clients not built (2)"
+        summary shouldContain "| eu.kanade.tachiyomi.extension.en.loopclient.apk | unsupported on desktop: needs android.os.Looper.loop() (Fixture) |"
     }
 
     @Test
