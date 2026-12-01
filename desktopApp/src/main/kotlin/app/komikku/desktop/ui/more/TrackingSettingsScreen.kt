@@ -192,9 +192,9 @@ class TrackingSettingsScreenModel(
                 return OAuthRedirectInbox.Receipt.LoggingIn
             }
             RedirectCheck.OtherTracker -> return OAuthRedirectInbox.Receipt.Ignored
-            // Possibly forged: noted, but it does not bring the window up
+            // Not this login's (often an earlier login page, possibly forged): noted, but it does not bring the window up
             RedirectCheck.WrongState -> {
-                mutableState.update { it.copy(error = app.contextString(KMR.strings.desktop_tracker_redirect_wrong_state)) }
+                mutableState.update { it.copy(error = app.contextString(KMR.strings.desktop_tracker_redirect_wrong_state, tracker.name)) }
                 return OAuthRedirectInbox.Receipt.Ignored
             }
             RedirectCheck.MissingState ->

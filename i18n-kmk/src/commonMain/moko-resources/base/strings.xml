@@ -263,13 +263,15 @@
     <string name="desktop_refresh">Refresh</string>
     <string name="desktop_browser_open_failed">Could not open the browser. Open this address yourself:</string>
     <string name="desktop_tracker_open_login">Open login page</string>
-    <string name="desktop_tracker_paste_redirect">Log in in the browser that opened. When it asks to open Komikku, allow it: the login then finishes here. If it does not, copy the address the browser tried to open (komikku://… or tachiyomisy://…), or only the code / token in it, and paste it here.</string>
+    <string name="desktop_tracker_paste_redirect">Log in in the browser that opened. When it asks to open Komikku, allow it: the login then finishes here. If it does not, copy the address the browser tried to open (komikku://… or tachiyomisy://…), or only the code / token in it, and paste it here. Only paste what the login page you opened from here gave you, never an address or code from another page, message or person.</string>
     <string name="desktop_tracker_redirect_label">Address or code</string>
     <string name="desktop_tracker_redirect_invalid">This is not a login result for %1$s</string>
-    <!-- %1$s is the tracker name, %2$s the app scheme its login returns to (komikku or tachiyomisy) -->
-    <string name="desktop_tracker_redirect_no_state">%1$s sent the login back without its login check, so Komikku cannot accept it automatically. Copy the address the browser was sent to (%2$s://…), or only the code / token in it, paste it below and press Log in.</string>
-    <string name="desktop_tracker_redirect_wrong_state">Ignored a login address that does not belong to this login: it may come from another page or program. Finish the login in the page Komikku opened, or open the login page again.</string>
-    <string name="desktop_tracker_redirect_no_code">%1$s sent no login code back: the login was refused or cancelled. Open the login page to try again.</string>
+    <!-- %1$s is the tracker name, %2$s the app scheme its login returns to (komikku or tachiyomisy). Komikku cannot tell who sent the address, so the text must not say the tracker sent it -->
+    <string name="desktop_tracker_redirect_no_state">A %1$s login address arrived without its login check, so Komikku did not use it. If your %1$s login page, opened from this dialog, sent your browser to a %2$s:// address, copy that address or only the code / token in it into the field above and press Log in. Never paste an address or code that another page, message or person gives you.</string>
+    <!-- %1$s is the tracker name -->
+    <string name="desktop_tracker_redirect_wrong_state">Ignored a %1$s login address from another login, usually an earlier login page. Press Open login page and log in there again.</string>
+    <!-- %1$s is the tracker name. Komikku cannot tell who sent the address -->
+    <string name="desktop_tracker_redirect_no_code">A %1$s login address arrived without a login code: the login may have been refused or cancelled. Press Open login page to try again.</string>
     <string name="desktop_tracker_not_available">Not available on desktop</string>
     <string name="desktop_tracker_needs_source">Install the matching extension to use this tracker</string>
     <string name="desktop_mdlist_needs_source">Needs an enabled MangaDex source: install the MangaDex extension, enable its language and the source, and turn on delegated sources</string>

@@ -474,7 +474,7 @@ class TrackingTest {
             model.startOAuthLogin(oauth, method)
             val state = opened.single().toHttpUrl().queryParameter("state")
             OAuthRedirectInbox.deliver("komikku://fake-auth?code=${FakeTracker.PASSWORD}&state=forged") shouldBe false
-            model.state.value.error shouldBe app.stringResource(KMR.strings.desktop_tracker_redirect_wrong_state)
+            model.state.value.error shouldBe app.stringResource(KMR.strings.desktop_tracker_redirect_wrong_state, oauth.name)
             // A possibly forged address does not bring the window up
             raised shouldBe 0
             delay(300)
