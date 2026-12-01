@@ -612,6 +612,47 @@ class TrackingTest {
         }
     }
 
+    @Test
+    @Order(20)
+    fun `a pasted code while a received redirect logs in, or at the same moment, logs in once`() = runBlocking<Unit> {
+        val method = TrackerLoginMethod.OAuthPaste({ "https://tracker.invalid/authorize" }, "fake-auth", "code")
+        val opened = mutableListOf<String>()
+        val model = TrackingSettingsScreenModel(openBrowser = { opened += it })
+        try {
+            // REVIEW_REDIRECT.md re-review R3: the paste path takes the redirect lock and checks busy like a received one
+            val first = CountingOAuthTracker(id = 940L)
+            model.startOAuthLogin(first, method)
+            val firstState = opened.last().toHttpUrl().queryParameter("state")
+            OAuthRedirectInbox.deliver("komikku://fake-auth?code=${FakeTracker.PASSWORD}&state=$firstState") shouldBe true
+            model.loginWithRedirect(first, method, FakeTracker.PASSWORD, invalidMessage = "invalid")
+            awaitCondition("first login finished") { model.state.value.dialog == null && !model.state.value.busy }
+            first.logins.get() shouldBe 1
+
+            repeat(10) { round ->
+                val counting = CountingOAuthTracker(id = 941L + round)
+                model.startOAuthLogin(counting, method)
+                val redirect = "komikku://fake-auth?code=${FakeTracker.PASSWORD}&state=${opened.last().toHttpUrl().queryParameter("state")}"
+                val barrier = CyclicBarrier(2)
+                val threads = listOf(
+                    thread(name = "redirect $round") {
+                        barrier.await(5, TimeUnit.SECONDS)
+                        OAuthRedirectInbox.deliver(redirect)
+                    },
+                    thread(name = "paste $round") {
+                        barrier.await(5, TimeUnit.SECONDS)
+                        model.loginWithRedirect(counting, method, FakeTracker.PASSWORD, invalidMessage = "invalid")
+                    },
+                )
+                threads.forEach { it.join(10_000) }
+                awaitCondition("login $round finished") { model.state.value.dialog == null && !model.state.value.busy }
+                counting.isLoggedIn shouldBe true
+                counting.logins.get() shouldBe 1
+            }
+        } finally {
+            model.dismiss()
+        }
+    }
+
     /** Counts its logins; each takes a moment, so a second redirect arrives while the first is running. */
     private class CountingOAuthTracker(id: Long) : OAuthFakeTracker(id) {
         val logins = AtomicInteger()

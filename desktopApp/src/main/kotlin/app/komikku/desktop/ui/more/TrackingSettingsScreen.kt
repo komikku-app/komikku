@@ -224,20 +224,25 @@ class TrackingSettingsScreenModel(
     /**
      * Logs in with [pasted], what the user pasted into the open dialog of [method]: an address with that login's
      * `state`, or without any `state` (a service that does not send it back), or a bare code / token; an address with
-     * another login's `state` is refused ([DesktopTrackerLogin.checkRedirect]).
+     * another login's `state` is refused ([DesktopTrackerLogin.checkRedirect]). Ignored while a login runs.
      */
     fun loginWithRedirect(tracker: Tracker, method: TrackerLoginMethod.OAuthPaste, pasted: String, invalidMessage: String) {
         if (tracker is MdList && !DesktopTrackerLogin.sourceAvailable(tracker, sourceManager, sourcePreferences)) {
             mutableState.update { it.copy(error = needsSourceMessage(tracker)) }
             return
         }
-        val login = (state.value.dialog as? Dialog.OAuthPaste)?.login?.takeIf { it.method == method }
-        val credential = login?.let { DesktopTrackerLogin.credentialFromRedirect(login = it, text = pasted, pasted = true) }
-        if (credential == null) {
-            mutableState.update { it.copy(error = invalidMessage) }
-            return
+        // Like a received redirect: under the redirect lock and only while no login runs, so a paste and a redirect at
+        // the same moment start one login (REVIEW_REDIRECT.md re-review R3)
+        synchronized(redirectLock) {
+            if (state.value.busy) return
+            val login = (state.value.dialog as? Dialog.OAuthPaste)?.login?.takeIf { it.method == method }
+            val credential = login?.let { DesktopTrackerLogin.credentialFromRedirect(login = it, text = pasted, pasted = true) }
+            if (credential == null) {
+                mutableState.update { it.copy(error = invalidMessage) }
+                return
+            }
+            loginWithCredential(tracker, credential)
         }
-        loginWithCredential(tracker, credential)
     }
 
     private fun loginWithCredential(tracker: Tracker, credential: String) {
