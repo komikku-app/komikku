@@ -469,3 +469,33 @@ allowed results.
 | R6 Info, wrong-`state` notice reads as an attack | Fixed with R1: "Ignored a %1$s login address from another login, usually an earlier login page. Press Open login page and log in there again." | `d45383d10c` |
 
 Gates: see PROGRESS.md "Re-review fixes".
+
+### Check of the fixes (Reviewer, 2026-12-02)
+
+Checked `d45383d10c`, `374aab7874`, `ae1cdb738a`, `9bbf74f21d` read-only at `9bbf74f21d`. **No new finding.**
+`:desktopApp:test --tests '*TrackingTest*' --tests '*OAuthRedirect*'` (JDK 21, lock wrapper): 45 tests, 0 failures
+(`TrackingTest` 20, `OAuthRedirectInboxTest` 12, `OAuthRedirectTest` 13).
+
+- **R1 (a), R4, R6, wording** (`strings.xml:266-274`): no message says the tracker sent the address any more; the
+  no-state text makes use conditional on "your %1$s login page, opened from this dialog", points to "the field above"
+  (right: the error text sits under the field, `TrackingSettingsScreen.kt` dialog), and warns against pasting what
+  another page, message or person gives; the general paste text has the same warning. That is R1's intent. The
+  wrong-`state` text now names only the benign cause; its advice (Open login page, log in again) is safe for a forged
+  one too, so that is fine. Only base `strings.xml` changed; none of these keys exists in any other locale, so the
+  changed `desktop_tracker_paste_redirect` text leaves no translation stale. R1 (b) is open with the Architect, as the
+  response says.
+- **R2, raise flag** (`TrackingSettingsScreen.kt:91`, `:209-210`): read and written only inside `receiveRedirect`,
+  which runs only under `redirectLock` (`:178`), so two redirects cannot both raise; compared by identity, so each new
+  login (a new `OAuthLogin`) may raise once. `WrongState` returns `Noted` (no raise) and `deliver` returns `false` for
+  `Noted` without calling `onAccepted` (`OAuthRedirectInbox.kt`). Accepted trade-off, worth knowing in the login pass:
+  if the first unusable address of a login was forged, a genuine one from a service that does not echo `state` updates
+  the message but does not raise the window.
+- **R3, paste lock** (`:236-246`): the busy check, the dialog's login, the `state` check and the start of the login
+  (`login()` sets `busy` before it returns) are all under `redirectLock`, like the received path. No lock-order
+  problem: the inbox calls the waiter outside its own lock, `dismiss` takes `redirectLock` then the inbox's, and
+  nothing under `redirectLock` waits on the UI thread (`screenModelScope.launch` does not block).
+- **Tests**: order 15's extra deliveries (raise stays 1, then 2 for a new login) and order 17's `raised shouldBe 1`
+  fail without `374aab7874` (3 and 2 raises); order 20's first part (a paste while a received redirect's login runs)
+  fails without `ae1cdb738a` (two logins) deterministically; its ten simultaneous rounds pin the `busy` check, not
+  the lock on its own (same limit as R5). No expectation was loosened. Docs (PROGRESS.md row 2 correction, "Re-review
+  fixes", the response table) match the code.
