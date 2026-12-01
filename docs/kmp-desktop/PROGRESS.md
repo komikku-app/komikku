@@ -4775,6 +4775,37 @@ Gates after the last code change (`af1fdd7f3c`, JDK 21): `spotlessCheck`, `:app:
 alone afterwards: another role's new, untracked `DesktopHttpLogTest` does not compile yet. The tracker, single-instance,
 browser-guard and log-tag tests all passed in that run.
 
+## Text classes, three catalogue levels and Magazine Pocket (INSTRUCTION 021, F2 and F3, 2026-12-02)
+
+Extension runtime engineer. Details, numbers and the proposal: EXTENSION_COMPAT.md ("Three levels per extension",
+"Text classes", "Proposal for the Architect: real text drawing over Skia's paragraph API", "Magazine Pocket").
+
+- **F2** (`fa474fea12`): `android.text.TextPaint`, `Layout` (with `Alignment`), `StaticLayout` (with `Builder`),
+  `android.graphics.Typeface`, `Paint.FontMetrics`, `android.text.style.CharacterStyle` / `MetricAffectingSpan` /
+  `UpdateAppearance` / `UpdateLayout` as *type only*; `Paint`'s text settings are stored instead of refused; what
+  measures or draws text throws `UnsupportedOnDesktop`, shown as "drawn as text". Before, 22 of the 33 extensions
+  referencing these classes (Webtoons.com among them) failed as a whole when their client was built; now all 33
+  create their sources and build their clients (headless). Tests: `TextLayoutTest`, `CatalogueTextMembersTest`
+  (every member the catalogue references, with its descriptor), `TextInterceptorShapeTest` (the library's
+  interceptor restated: client built, other pages load, a text page reaches the drawn-as-text state).
+  `BitmapTest` and `ReaderUnsupportedPageTest` asserted that `Paint.setTextSize` throws; INSTRUCTION 021 makes setters
+  store, so those two assertions now check a measuring member (`measureText`, `hasGlyph`) instead.
+- **Third level** (`b8856fa916`): `--build-clients` in the link check (in `--all-checks`), `Clients:` lines, summary
+  row and table; the breadth job's summary script reports the three levels. Catalogue at Keiyoushi `190002b2bc`
+  (1,725 APKs): converts 1,725, creates sources 1,724, builds every client 1,720. The breadth job's exit 1 in run
+  46704832481 was an unbound `INDEX_COMMIT` in the step that wrote it to `$GITHUB_ENV`; the workflow fix and the
+  switch to `--create-sources --build-clients` are handed to Forge for the Test and release engineer (the workflow is
+  theirs).
+- **F3** (`f98c2dea3e`): the "Extra" / "Extreme" levels now log the HTTP traffic (desktop `DesktopNetworkHelper` +
+  `DesktopHttpLog`, secrets redacted, level read per request; `master`'s `NetworkHelper` unchanged). Magazine Pocket's
+  400 is its own `/episode/list` request refused for a missing `X-Manga-Client-Id` header the site now requires
+  (keiyoushi/extensions-source#21608, same on Android): not a desktop defect, nothing to fix here.
+- **Text drawing** (proposal, not built): about 3 days for the text pages (23 extensions), about a week for all three
+  groups; waits for the Architect.
+- **Gates** after the last code change: `spotlessApply`, `spotlessCheck`, `:app:verifyBorrowedSources` pass;
+  `:desktop:android-compat:test` 115 tests, `:desktop:extension-runtime:test` 38 (1 skipped), `:desktopApp:test` 601
+  (1 skipped), no failure. No `master`-owned file touched.
+
 ## Commit message corrections
 
 Pushed commits are not rewritten, so wrong messages are corrected here.
