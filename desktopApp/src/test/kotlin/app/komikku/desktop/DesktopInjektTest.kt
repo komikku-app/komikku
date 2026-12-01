@@ -5,6 +5,7 @@ import app.komikku.desktop.di.DesktopInjekt
 import app.komikku.desktop.source.DesktopSourceManager
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.AppTheme
+import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.network.NetworkHelper
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
@@ -18,6 +19,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.io.TempDir
 import tachiyomi.core.common.preference.DesktopPreferenceStore
+import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.data.DatabaseHandler
 import tachiyomi.domain.category.interactor.CreateCategoryWithName
@@ -110,5 +112,18 @@ class DesktopInjektTest {
         Injekt.get<SourceRepository>().getSources().first().map { it.id } shouldContainExactly listOf(LocalSource.ID)
         Injekt.get<GetRemoteManga>().shouldBeInstanceOf<GetRemoteManga>()
         Injekt.get<UiPreferences>().appTheme().get() shouldBe AppTheme.MONET
+    }
+
+    @Test
+    fun `the tracker manager keeps held trackers in the app state store`() {
+        // ANSWER 020: a held tracker must survive a restart (logged out then), so the graph's TrackerManager writes the
+        // held ids to the app-state preference, which backups leave out
+        val trackers = Injekt.get<TrackerManager>()
+        val held = Injekt.get<PreferenceStore>().getStringSet(Preference.appStateKey("desktop_trackers_held"), emptySet())
+        trackers.holdUntilConfirmed(trackers.aniList.id)
+        held.get() shouldBe setOf(trackers.aniList.id.toString())
+        trackers.get(trackers.aniList.id) shouldBe null
+        trackers.release(trackers.aniList.id)
+        held.get() shouldBe emptySet()
     }
 }

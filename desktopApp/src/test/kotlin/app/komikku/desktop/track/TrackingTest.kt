@@ -13,6 +13,7 @@ import app.komikku.desktop.ui.browse.FixedSourceManager
 import app.komikku.desktop.ui.manga.TrackingScreenModel
 import app.komikku.desktop.ui.more.TrackingSettingsScreenModel
 import app.komikku.shared.reader.ReaderTrackerHook
+import eu.kanade.domain.track.interactor.RefreshTracks
 import eu.kanade.domain.track.model.toDbTrack
 import eu.kanade.domain.track.service.DelayedTrackingUpdateJob
 import eu.kanade.domain.track.service.TrackPreferences
@@ -882,6 +883,7 @@ class TrackingTest {
 
         val model = TrackingSettingsScreenModel(openBrowser = {}, showMessage = {})
         val method = TrackerLoginMethod.OAuthPaste({ "https://tracker.invalid/authorize" }, "fake-auth", "code")
+        val sheet = TrackingScreenModel(manga.id)
         try {
             model.startOAuthLogin(unconfirmed, method)
             model.loginWithRedirect(unconfirmed, method, FakeTracker.PASSWORD, invalidMessage = "invalid")
@@ -895,13 +897,31 @@ class TrackingTest {
             delay(500)
             unconfirmed.remote[remoteId]!!.lastChapterRead shouldBe before
             Injekt.get<DelayedTrackingStore>().getItems().none { it.trackId == trackIdOf(unconfirmed) } shouldBe true
+            // REVIEW_STEP_ACCOUNT_CONFIRM.md F7: RefreshTracks does not read it, the tracking sheet (the way to AddTracks)
+            // does not offer it, and the delayed job keeps an item queued for it without sending it
+            val localBefore = Injekt.get<GetTracks>().await(manga.id).single { it.trackerId == unconfirmed.id }.lastChapterRead
+            unconfirmed.remote[remoteId]!!.lastChapterRead = 9.0
+            Injekt.get<RefreshTracks>().await(manga.id)
+            Injekt.get<GetTracks>().await(manga.id).single { it.trackerId == unconfirmed.id }.lastChapterRead shouldBe localBefore
+            unconfirmed.remote[remoteId]!!.lastChapterRead = before
+            awaitCondition("tracking sheet loaded") { sheet.state.value.items.isNotEmpty() }
+            sheet.state.value.items.map { it.tracker.id } shouldNotContain unconfirmed.id
+            val delayed = Injekt.get<DelayedTrackingStore>()
+            delayed.add(trackIdOf(unconfirmed), 7.5)
+            DelayedTrackingUpdateJob.runOnce(app) shouldBe false
+            unconfirmed.remote[remoteId]!!.lastChapterRead shouldBe before
+            delayed.getItems().any { it.trackId == trackIdOf(unconfirmed) } shouldBe true
 
             model.confirmAccount()
             trackers.get(unconfirmed.id) shouldBe unconfirmed
             awaitCondition("shown as logged in") { unconfirmed.id in model.state.value.loggedIn }
+            awaitCondition("offered in the tracking sheet") { unconfirmed.id in sheet.state.value.items.map { it.tracker.id } }
+            DelayedTrackingUpdateJob.runOnce(app) shouldBe true
+            unconfirmed.remote[remoteId]!!.lastChapterRead shouldBe 7.5
             hook.onChapterRead(manga, 8.0)
             awaitCondition("remote at chapter 8") { unconfirmed.remote[remoteId]?.lastChapterRead == 8.0 }
         } finally {
+            sheet.onDispose()
             model.dismiss()
         }
     }
