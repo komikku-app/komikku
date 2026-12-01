@@ -1,0 +1,144 @@
+From ae21c4a77e9bffcafa574a64868a2e70ca1bdca7 Mon Sep 17 00:00:00 2001
+From: Cuong-Tran <16017808+cuong-tran@users.noreply.github.com>
+Date: Wed, 2 Dec 2026 04:56:17 +0700
+Subject: [PATCH] fix(log): Tag a log line from a companion object with its
+ class instead of Companion
+
+The tag of an xLog line is made from the receiver's class name, so every line
+logged from a companion object (xLogW inside `companion object { ... }`) was
+tagged "Companion" in logcat, which says nothing about where it came from. The
+tag is now the name of the enclosing class when the receiver is a class named
+Companion, in the XLog path and in its android.util.Log fallback. A named
+companion object and every other receiver keep their tag.
+
+Test: LoggingTagTest in core/common (a class, its companion and an error from
+its companion are tagged with the class; a named companion keeps its own name).
+It fails before the fix with "Companion" and passes after.
+---
+ .../common/src/main/kotlin/exh/log/Logging.kt | 20 ++++--
+ .../src/test/kotlin/exh/log/LoggingTagTest.kt | 68 +++++++++++++++++++
+ 2 files changed, 84 insertions(+), 4 deletions(-)
+ create mode 100644 core/common/src/test/kotlin/exh/log/LoggingTagTest.kt
+
+diff --git a/core/common/src/main/kotlin/exh/log/Logging.kt b/core/common/src/main/kotlin/exh/log/Logging.kt
+index fa4631b6ce..42762821e2 100644
+--- a/core/common/src/main/kotlin/exh/log/Logging.kt
++++ b/core/common/src/main/kotlin/exh/log/Logging.kt
+@@ -5,9 +5,21 @@ import com.elvishew.xlog.Logger
+ import com.elvishew.xlog.XLog
+ import com.elvishew.xlog.LogLevel as XLogLevel
+ 
+-private fun Any.xLog(): Logger = XLog.tag(this::class.java.simpleName).build()
++// KMK -->
++/**
++ * The log tag of [this]: its class name, or for a companion object the name of the class it belongs to (its own name
++ * is `Companion`, which says nothing).
++ */
++private val Any.logTag: String
++    get() {
++        val type = this::class.java
++        return type.enclosingClass?.takeIf { type.simpleName == "Companion" }?.simpleName ?: type.simpleName
++    }
++
++private fun Any.xLog(): Logger = XLog.tag(logTag).build()
+ 
+-private fun Any.xLogStack(): Logger = XLog.tag(this::class.java.simpleName).enableStackTrace(0).build()
++private fun Any.xLogStack(): Logger = XLog.tag(logTag).enableStackTrace(0).build()
++// KMK <--
+ 
+ // KMK -->
+ /**
+@@ -21,7 +33,7 @@ private inline fun Any.safeXLog(androidLevel: Int, log: Any?, block: () -> Unit)
+     try {
+         block()
+     } catch (_: IllegalStateException) {
+-        Log.println(androidLevel, this::class.java.simpleName, log.toString())
++        Log.println(androidLevel, /* KMK --> */ logTag /* KMK <-- */, log.toString())
+     }
+ }
+ 
+@@ -29,7 +41,7 @@ private inline fun Any.safeXLog(androidLevel: Int, log: Any?, e: Throwable, bloc
+     try {
+         block()
+     } catch (_: IllegalStateException) {
+-        Log.println(androidLevel, this::class.java.simpleName, log.toString() + "\n" + Log.getStackTraceString(e))
++        Log.println(androidLevel, /* KMK --> */ logTag /* KMK <-- */, log.toString() + "\n" + Log.getStackTraceString(e))
+     }
+ }
+ 
+diff --git a/core/common/src/test/kotlin/exh/log/LoggingTagTest.kt b/core/common/src/test/kotlin/exh/log/LoggingTagTest.kt
+new file mode 100644
+index 0000000000..ea9a7d6101
+--- /dev/null
++++ b/core/common/src/test/kotlin/exh/log/LoggingTagTest.kt
+@@ -0,0 +1,68 @@
++package exh.log
++
++import com.elvishew.xlog.LogConfiguration
++import com.elvishew.xlog.XLog
++import com.elvishew.xlog.printer.Printer
++import io.kotest.matchers.shouldBe
++import org.junit.jupiter.api.BeforeAll
++import org.junit.jupiter.api.Test
++import java.util.Collections
++import com.elvishew.xlog.LogLevel as XLogLevel
++
++/**
++ * The tag of an `xLog*` line is the logging class's name; a line logged from a companion object is tagged with the
++ * class it belongs to, not `Companion`.
++ */
++class LoggingTagTest {
++
++    private class Logged {
++        fun log() = xLogW("from the class")
++
++        companion object {
++            fun log() = xLogW("from its companion")
++
++            fun logError() = xLogE("failure in its companion", IllegalStateException("test"))
++        }
++    }
++
++    private class Named {
++        companion object Registry {
++            fun log() = xLogW("from a named companion")
++        }
++    }
++
++    @Test
++    fun `a line logged from a companion object is tagged with its class`() {
++        lines.clear()
++        Logged().log()
++        Logged.log()
++        Logged.logError()
++
++        tagOf("from the class") shouldBe "Logged"
++        tagOf("from its companion") shouldBe "Logged"
++        tagOf("failure in its companion") shouldBe "Logged"
++    }
++
++    @Test
++    fun `a named companion object keeps its own name`() {
++        lines.clear()
++        Named.log()
++
++        tagOf("from a named companion") shouldBe "Registry"
++    }
++
++    private fun tagOf(message: String): String = synchronized(lines) { lines.first { message in it.second }.first }
++
++    companion object {
++        private val lines: MutableList<Pair<String, String>> = Collections.synchronizedList(mutableListOf())
++
++        @JvmStatic
++        @BeforeAll
++        fun initXLog() {
++            XLog.init(
++                LogConfiguration.Builder().logLevel(XLogLevel.ALL).build(),
++                Printer { _, tag, message -> lines += tag to message },
++            )
++        }
++    }
++}
+
+base-commit: 15610e67e4a13e20f104bc515923ddcdc6a92fdc
