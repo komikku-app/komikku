@@ -299,9 +299,13 @@ are exposed like AniList (1.1). Owner Forge (PROGRESS.md is Forge's).
 | 4.2 Low, release task keeps an installer without the handler | The second jpackage run now gets a copy of its input (`1b9d0d4983`); the fallback stays and the Windows smoke row fails when it is used. Making release builds fail instead waits until a CI run shows the handler registered | `1b9d0d4983` |
 | 4.3, 4.4 Info | No change | — |
 | 5.1 Medium, delivery not seen on Windows / Linux | Smoke rows that open `komikku://myanimelist-auth?code=test` against the running app | `5ddbb6aae6` |
-| 5.2 Low, missing tests | Partly: start arguments, `state` cases, paste, Cancel then a new login, padded address. Not done: two redirects at once, the eviction at four pending addresses, `InstanceSignal` through to the screen model | `8398130a6f`…`c1bd81d8ff` |
+| 5.2 Low, missing tests | Done: start arguments, `state` cases, paste, Cancel then a new login, padded address (`8398130a6f`…`c1bd81d8ff`); two redirects at once from two threads (one login), the eviction at four pending addresses, a second start over the real `InstanceSignal` through `onOpenRequest` and the inbox into a waiting screen model (`4837c90950`). No bug found | `8398130a6f`…`c1bd81d8ff`, `4837c90950` |
 | 5.3 Info | No change | — |
 | 6.1 Low, PROGRESS.md claim | Corrected | `e3157dbe99` |
 
 Behaviour change from the fix: a received redirect that cannot be used (wrong `state`, or no code such as
 `error=access_denied`) is ignored and the dialog keeps waiting; before, a redirect without a code showed "invalid".
+Since `71892a24f1` (ANSWER 019) none of them is silent: no `state` at all → the dialog says the service did not send
+the login check back and asks to paste the address (a pasted address without a `state` is taken, like a bare code);
+no code → the dialog says the service refused or sent no code; a wrong `state` → still never used, logged without its
+parameters and noted in the dialog, without bringing the window forward.

@@ -4672,6 +4672,39 @@ Android dependency next to `preferencektx` (UPSTREAM_AUDIT.md 5.2).
 maintainer) and the point 5 items stay as they were; the Android fix patches stay in `android-fixes/` (ANSWER 012);
 `build_pull_request.yml` stays `master`'s.
 
+## Review fixes (tracker login redirects: no silent refusal, REVIEW_REDIRECT.md 5.2)
+
+ANSWER 019 asked that a service which does not echo the login's `state` fail with a message and the paste field,
+never silently; REVIEW_REDIRECT.md 5.2 listed three missing tests.
+
+| # | Item | Outcome | Commit |
+|---|------|---------|--------|
+| 1 | A received redirect with a code / token but **no `state`** was ignored without a word (the dialog kept waiting) | Refused, and the dialog says the service did not send the login check back, so the address cannot be accepted automatically, and asks to paste that address (`komikku://…` / `tachiyomisy://…`) or only its code / token; the window comes to the front so the message is seen (`KMR.desktop_tracker_redirect_no_state`) | `71892a24f1` |
+| 2 | **Decision: a wrong `state`** (present, not this login's: possibly forged) | Still never used, and no longer silent: logged without the redirect's parameters ("refused a received … redirect with another login's state") and a short notice in the dialog (`desktop_tracker_redirect_wrong_state`). It does **not** bring the window forward, so an outside page or program cannot drive the window; the dialog keeps waiting for the real redirect | `71892a24f1` |
+| 3 | **Decision: what can be pasted** in the no-`state` case | A bare code / token was already taken. A pasted address **without any `state`** is now taken too: pasting is the user's own action, and whoever can make the user paste an address can make them paste a code, so the `state` adds nothing there; it is what message 1 asks for, and `TrackingTest` order 15 proves the paste then logs in. A pasted address with **another login's** `state` is still refused | `71892a24f1` |
+| 4 | A received redirect with **no code** (`error=access_denied`) was ignored, the dialog waited for ever | The dialog says the service sent no login code back (refused or cancelled), with or without a `state`, and brings the window up; it keeps waiting, so a retry from the login page still finishes (`desktop_tracker_redirect_no_code`) | `71892a24f1` |
+| 5 | REVIEW_REDIRECT.md 5.2: two redirects at once, the four-address buffer, the channel into a waiting login | Tests added, no bug found: `TrackingTest` order 18 (the same redirect from two threads at once, ten rounds, exactly one login; it fails when the redirect lock and `busy` check are removed), `DesktopSingleInstanceTest` "only the last four are kept", `TrackingTest` order 19 (a second `acquire` with the address over the real channel → `onOpenRequest` → inbox → waiting `TrackingSettingsScreenModel`; a request with another token never reaches it) | `4837c90950` |
+
+How it is built: `DesktopTrackerLogin.checkRedirect(login, text, pasted)` returns a `RedirectCheck` (`Credential`,
+`OtherTracker`, `WrongState`, `MissingState`, `NoCredential`) in that order of precedence; the inbox's waiter returns
+`OAuthRedirectInbox.Receipt` (`LoggingIn`, `Explained`: brings the window up, `Ignored`), and `deliver` stays `true`
+only for `LoggingIn`. The messages are fixed texts with the tracker name and scheme from the login method: nothing of
+the received address is shown. `TrackingTest` order 13 no longer expects a pasted address without a `state` to be
+refused (decision 3). The three new strings are desktop keys in `i18n-kmk` base `strings.xml` (a file `master` owns;
+added next to the other `desktop_tracker_*` keys, no translations, no other locale touched).
+
+Receiving side of the second-start channel, checked read-only for ANSWER 019 (REVIEW_REDIRECT.md 2 already says so; no
+change needed): the token is compared in constant time before the address is read (`InstanceSignal.parseRequest`); the
+line is bounded (`MAX_REQUEST_BYTES`, one read deadline) and the address must be 1–8192 printable ASCII; the inbox takes
+only `komikku` / `tachiyomisy`, at most 8192 printable ASCII, a host of `[a-z0-9-]{1,64}`, and hands it only to a login
+waiting for that exact scheme and host, which only `DesktopTrackerLogin.method`'s fixed tracker hosts register; the
+only results are "finish (or explain) this login" and "bring the window up".
+
+Gates after the last code change (`4837c90950`, JDK 21): `spotlessApply`, `spotlessCheck`,
+`:app:verifyBorrowedSources`, `:app:compileDebugKotlin` (for the `strings.xml` change) pass; full `:desktopApp:test`
+115 classes, 585 tests, 0 failures, 0 errors, 1 skipped (the Windows-only port-file ACL test). No flaky test seen.
+Not tried on the device: the new messages need the packaged app and real logins (the maintainer's login pass).
+
 ## Commit message corrections
 
 Pushed commits are not rewritten, so wrong messages are corrected here.
@@ -4692,9 +4725,10 @@ Pushed commits are not rewritten, so wrong messages are corrected here.
 
 - **Which services echo `state`** (REVIEW_REDIRECT.md 1.1, fixed in `8398130a6f`): every OAuth login now carries a
   random `state` that the received address must return. Not yet confirmed by a real login for MyAnimeList, AniList
-  (fragment), Shikimori, Bangumi and MDList; a service that does not echo it refuses every login until its line in
-  `DesktopTrackerLogin.method` gets `usesState = false` (then AniList, Shikimori and Bangumi need the review's
-  "Log in as <user>?" confirmation).
+  (fragment), Shikimori, Bangumi and MDList. A service that does not echo it no longer fails silently (`71892a24f1`):
+  the dialog says so and the user pastes the address, which is taken without a `state`; switching its line in
+  `DesktopTrackerLogin.method` to `usesState = false` would make the received redirect work again (then AniList,
+  Shikimori and Bangumi need the review's "Log in as <user>?" confirmation).
 - **The code is on the second start's command line on Linux** (REVIEW_REDIRECT.md 1.3): other local users can read it
   in the process list for the second or two that start lasts. Inherent to OS scheme handlers; PKCE (MyAnimeList,
   MDList) makes a read code useless to them.
