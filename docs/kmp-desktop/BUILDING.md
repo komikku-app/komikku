@@ -256,8 +256,9 @@ the trigger and the marker file when the port reaches master.
   list with `.github/scripts/desktop_test_extensions.sh pin .github/desktop-test-extensions.txt` in a reviewed commit),
   `extension-breadth` (non-blocking, `contents: read`, no secrets; on the weekly schedule once the workflow is on the
   default branch, and on this branch's bring-up runs: the link checker inside the packaged Linux app over every APK
-  of Keiyoushi's live index, a static check; summary in the job summary, full report in the artifact
-  `desktop-extension-breadth-<sha>`), `release` (`contents: write`; needs `plan` and `package`; only when the mode is
+  of Keiyoushi's live index; it converts each extension, creates its sources and builds their HTTP clients, so extension code
+  runs and no action step follows it: the summary and the first 400 KB of the report go into the job summary, not an
+  artifact), `release` (`contents: write`; needs `plan` and `package`; only when the mode is
   not `none`).
 - **Non-blocking jobs** (`continue-on-error`; `release` never depends on them): `windows-test` runs `:desktopApp:test`
   on `windows-2022` and uploads the test report when it fails; `smoke` installs the `package` job's `.deb` / `.msi` on

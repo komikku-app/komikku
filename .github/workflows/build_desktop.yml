@@ -662,9 +662,15 @@ jobs:
   # ANSWER 010: the breadth check. The link checker inside the packaged Linux app (its jars as the host class path, the
   # runner's JDK 21; the app's runtime has no `java` command) over every APK in Keiyoushi's live index: which android.*
   # classes the catalogue references and how many extensions each blocks, host library gaps, conversion failures, as
-  # a job summary and the artifact desktop-extension-breadth-<sha>. Static (no extension code runs), no secrets, never
-  # gates anything. On the schedule (once this workflow is on the default branch) and on this branch's bring-up runs,
-  # never on a tag or a dispatched run.
+  # the job summary (no artifact, see below). INSTRUCTION 021: the three levels per extension,
+  # converts / creates its sources / builds the HTTP client of every source (extension code runs to create the sources
+  # and build the clients; the checker makes no request itself, ANSWER 010: no secrets, `contents: read`, never gates
+  # anything). On the schedule (once this workflow is on the default branch) and on this branch's bring-up runs, never
+  # on a tag or a dispatched run.
+  # Contained like `extension-check` (ANSWER 010): the extensions come from the live index, not pinned by hash, and
+  # their code now runs, so no step runs after it that is an action: an action's runtime token can write caches and
+  # artifacts, and a cache written on the default branch could be restored by a release run's `package` job (which holds
+  # the signing secrets). The report therefore goes into the job summary (a file the shell step writes), not an artifact.
   extension-breadth:
     name: Link check of the Keiyoushi catalogue (non-blocking)
     needs: package
@@ -697,6 +703,7 @@ jobs:
           name: Komikku-desktop-linux-X64-${{ github.sha }}
           path: packages
 
+      # The last step of this job (see the note above the job): no action after the extension code
       - name: Link check
         run: |
           set -euo pipefail
@@ -705,28 +712,31 @@ jobs:
             echo "::error::No head commit of keiyoushi/extensions' repo branch"
             exit 1
           fi
-          echo "INDEX_COMMIT=$commit" >> "$GITHUB_ENV"
           tarballs=(packages/*.tar.gz)
           mkdir -p app breadth
           tar -xzf "${tarballs[0]}" -C app
           # The checker reads every APK URL of the index itself (a grep missed names with capitals), downloads each into
           # its temporary work folder, checks it and deletes it; a download that fails is a "failed:" block of the report
-          "$JAVA_HOME_21_X64/bin/java" -cp 'app/Komikku/lib/app/*' app.komikku.desktop.extension.linkcheck.LinkCheckMainKt \
+          "$JAVA_HOME_21_X64/bin/java" -Djava.awt.headless=true -cp 'app/Komikku/lib/app/*' \
+            app.komikku.desktop.extension.linkcheck.LinkCheckMainKt \
             "--index=https://raw.githubusercontent.com/keiyoushi/extensions/$commit/index.pb" \
-            --output=breadth/linkcheck.txt > /dev/null 2> breadth/progress.log
+            --create-sources --build-clients --output=breadth/linkcheck.txt > /dev/null 2> breadth/progress.log
           echo "$(grep -c '^== ' breadth/linkcheck.txt) APKs in the index at $commit checked," \
             "$(grep -c '^== .*: failed: ' breadth/linkcheck.txt || true) failed (download or conversion)"
-          python3 .github/scripts/desktop_extension_breadth.py breadth/linkcheck.txt "$INDEX_COMMIT" > breadth/summary.md
+          # The step's own $commit: a value written to $GITHUB_ENV is there in later steps only (run 46704832481 failed here)
+          python3 .github/scripts/desktop_extension_breadth.py breadth/linkcheck.txt "$commit" > breadth/summary.md
           cat breadth/summary.md >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload the report
-        if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: desktop-extension-breadth-${{ github.sha }}
-          path: breadth/
-          if-no-files-found: warn
-          retention-days: 30
+          # The full report (the summary file is limited to 1 MiB for all of the step): its first part, collapsed
+          {
+            echo
+            echo '<details><summary>linkcheck.txt (first 400 KB)</summary>'
+            echo
+            echo '```'
+            head -c 400000 breadth/linkcheck.txt
+            echo
+            echo '```'
+            echo '</details>'
+          } >> "$GITHUB_STEP_SUMMARY"
 
   # Track D, step 1 (docs/kmp-desktop/WINDOWS_LINUX_TEST_PLAN.md): the desktop unit + headless UI tests and the
   # Android compat layer's tests (:desktop:android-compat) on Windows, where they had never run. Non-blocking (`continue-on-error`): a failure marks this job red but neither fails the
