@@ -4748,6 +4748,33 @@ Gates after the last code change (`fed55228da`, JDK 21): `spotlessApply`, `spotl
 `:app:verifyBorrowedSources`, `:app:compileDebugKotlin` (base `strings.xml` changed) pass; full `:desktopApp:test` 115
 classes, 594 tests, 0 failures, 0 errors, 1 skipped (the Windows-only port-file ACL test). No flaky test seen.
 
+## Log tag `Companion`, and tests that opened the user's browser (INSTRUCTION 021, 2026-12-02)
+
+- **Log tag** (`5a055cba6e`): the `xLog*` tag is made in `core/common` `exh/log/Logging.kt` from the receiver's class
+  name, so a line logged from a companion object was tagged `Companion`. The tag is now the enclosing class for a class
+  named `Companion` (XLog path and its `android.util.Log` fallback), inside `// KMK` markers. **Change to a file
+  `master` owns**: `core/common/src/main/kotlin/exh/log/Logging.kt`; Android gets the same better tag, so it is a
+  candidate `android-fixes` patch for the Upstream integrator. Companion loggers checked under `desktopApp/src/main`,
+  `app-shared/src/desktopMain` and `app-shared/src/main`: `MacOsNotifier` (2), `MangayomiSourceStore` (3),
+  `DesktopSingleInstance` (6, named `SingleInstance` since `1a704c4471`); `JsSourcesScreenModel.asStoreException` logged
+  on its `Exception` receiver (tagged with the exception's class) and now logs on the companion. Test: `LogTagTest`
+  (failed with `Companion` before).
+- **Browser in tests** (`af1fdd7f3c`): the Gradle test JVM is not headless on a desktop, so `Desktop.browse` really
+  opens a tab. `TrackingUiTest` clicked MyAnimeList's Log in and Open login page on the real screen, whose model opens
+  the page through `DesktopBrowser` by default: two MyAnimeList authorize tabs per full `:desktopApp:test` run on a Mac
+  (the tabs the macOS tester found). `DesktopBrowser` now opens through replaceable hooks, `KomikkuApp` provides a
+  `LocalUriHandler` that goes through it, and `DesktopDataDirTeardown` (every test class) installs a guard that fails
+  any test reaching the browser or the file manager. With the guard, the full suite showed `TrackingUiTest` as the only
+  test that did; it now uses a recording fake. Test: `DesktopBrowserGuardTest`.
+
+Gates after the last code change (`af1fdd7f3c`, JDK 21): `spotlessCheck`, `:app:verifyBorrowedSources`,
+`:app:compileDebugKotlin` (for `Logging.kt`) pass. Full `:desktopApp:test` on the shared tree: 596 tests, 1 failure,
+1 skipped. The failure is `ReaderUnsupportedPageTest` "a member a compat class lacks …", line 84, the new INSTRUCTION
+021 F2 assertion about `Paint.hasGlyph`, which depends on the Extension runtime engineer's uncommitted
+`desktop/android-compat` text classes in the same tree; none of these commits touches that area. It could not be rerun
+alone afterwards: another role's new, untracked `DesktopHttpLogTest` does not compile yet. The tracker, single-instance,
+browser-guard and log-tag tests all passed in that run.
+
 ## Commit message corrections
 
 Pushed commits are not rewritten, so wrong messages are corrected here.
