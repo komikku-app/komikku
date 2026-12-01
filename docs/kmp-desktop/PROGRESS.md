@@ -4713,8 +4713,8 @@ Not tried on the device: the new messages need the packaged app and real logins 
   put it into the field above (the message is under the field), and warns never to paste an address or code another
   page, message or person gives; the general paste instruction has the same warning. The wrong-state notice names an
   earlier login page as the usual cause and says to press Open login page. Decision 3 (a pasted address without a
-  `state` is taken) stands. Open, for the Architect: "Logged in as X — Not you? Log out" after a login without a
-  matching `state` for the trackers without PKCE (AniList, Shikimori, Bangumi), the review's R1 (b).
+  `state` is taken) stands. The review's R1 (b), "Logged in as X — Not you? Log out", was approved in ANSWER 020 and
+  is built in `5858cff507` / `fed55228da` (next section).
 - **R2** (`374aab7874`): an unusable received redirect (no `state`, no code) updates the message every time but brings
   the window up only once per login (`OAuthRedirectInbox.Receipt.Noted` for the later ones and for a wrong `state`).
   What an outside page or program can do while a login dialog waits: one window raise per login and one of the fixed
@@ -4727,6 +4727,26 @@ Not tried on the device: the new messages need the packaged app and real logins 
 Gates after the last code change (`ae1cdb738a`, JDK 21): `spotlessApply`, `spotlessCheck`, `:app:verifyBorrowedSources`,
 `:app:compileDebugKotlin` (base `strings.xml` changed) pass; full `:desktopApp:test` 115 classes, 587 tests, 0 failures,
 0 errors, 1 skipped (the Windows-only port-file ACL test). No flaky test seen. Not tried on the device.
+
+## Tracker logins show the account, and a pasted login is confirmed before anything syncs (ANSWER 020)
+
+| # | ANSWER 020 point | Outcome | Commit |
+|---|------------------|---------|--------|
+| 1 | Every login shows the account | Every desktop tracker login (credentials, OAuth with or without PKCE) ends with "Logged in to <tracker> as <name>", read right after the login, in a message as the dialog closes. The name is what the tracker stored, except AniList and Shikimori, which store the numeric user id: `DesktopTrackerAccount` asks their service with the token the login just stored (AniList GraphQL `Viewer { name }`, Shikimori `users/whoami` `nickname`; desktop-only file) | `5858cff507` |
+| 2 | Risky case asks | A login of a tracker without PKCE (AniList, Shikimori, Bangumi; `OAuthPaste.boundByPkce` is set for MyAnimeList and MDList in `DesktopTrackerLogin.method`) whose code or token came without this login's `state` (a pasted code, a pasted address without a `state`, a method with `usesState = false`) shows the account in a dialog with "This is my account" / "Not you? Log out" that does not dismiss itself. **Decision:** a pasted address that carries this login's `state` is bound like a received one and closes with the message. Anything else that ends an unconfirmed login logs it out again: Cancel while it runs (also when the cancelled login stores its credentials afterwards), leaving the screen, quitting the app (point 3) | `5858cff507` |
+| 3 | Nothing synced before the confirmation | Measured first: every desktop sync path (`TrackChapter` for the reader hook and the delayed update job, `RefreshTracks` + `SyncChapterProgressWithTrack`, `AddTracks`, the tracking sheet, the library filters) finds its trackers through the desktop `TrackerManager` (`app-shared` desktopMain, not on `master`), so it is one desktop-only seam and no file `master` owns. A held tracker is left out of `get`, `getAll`, `loggedInTrackers` and `loggedInTrackersFlow` from before the login stores anything until the user confirms; the held ids are app state (`desktop_trackers_held`, not in backups), and a tracker still held at the next start is logged out | `fed55228da` |
+| 4 | Failed name lookup | "Logged in to <tracker>, but Komikku could not read the account name"; in the risky case the dialog still asks, with no name, and a failed lookup is never a confirmation | `5858cff507` |
+| 5 | Settings row | No change: Android's row (`master` `TrackingPreferenceWidget`) shows the tracker name and a check icon only, no account name. The desktop row has shown the stored user name as its subtitle since `677dd0bbf8` (an id for AniList, Shikimori and MangaUpdates); left as it was, see below | — |
+| 6 | Strings, tests | Five new `i18n-kmk` base keys (`desktop_tracker_logged_in_as`, `_logged_in_no_name`, `_confirm_account`, `_confirm_yes`, `_not_you_logout`). `TrackingTest` 21 (PKCE and credentials), 22 (no PKCE with this login's `state`, received or pasted), 23 (no PKCE pasted: confirm, Not you, failed lookup, leaving the screen), 24 (failed lookup after a bound login), 25 (the AniList and Shikimori lookups against a local server), 26 (the held sync: failed before the hold), 27 (held across a restart). Orders 13 and 15 now confirm after their pasted login; order 20 uses a PKCE method (it tests the lock) | `5858cff507`, `fed55228da` |
+
+Open, for Forge / the Architect: should the desktop settings row stop showing the stored user name, to match Android
+exactly (point 5)? It predates this work; I did not change it.
+
+Not tried on the device (needs the packaged app and real logins); the lookups are tested only against a local server.
+
+Gates after the last code change (`fed55228da`, JDK 21): `spotlessApply`, `spotlessCheck`,
+`:app:verifyBorrowedSources`, `:app:compileDebugKotlin` (base `strings.xml` changed) pass; full `:desktopApp:test` 115
+classes, 594 tests, 0 failures, 0 errors, 1 skipped (the Windows-only port-file ACL test). No flaky test seen.
 
 ## Commit message corrections
 
