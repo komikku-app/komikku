@@ -6,6 +6,7 @@ import org.jetbrains.compose.desktop.DesktopExtension
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.compose.desktop.application.tasks.AbstractCheckNativeDistributionRuntime
 import org.jetbrains.compose.desktop.application.tasks.AbstractJvmToolOperationTask
+import org.jetbrains.compose.desktop.application.tasks.AbstractProguardTask
 import org.jetbrains.compose.desktop.application.tasks.AbstractSuggestModulesTask
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -326,23 +327,58 @@ extensions.configure<ComposeExtension> {
  */
 val runtimeJdkVersion: Int = rootProject.file(".github/.java-version").readText().trim().toInt()
 val runtimeJdkLauncher = javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(runtimeJdkVersion)) }
+val runtimeJdkHelp = "Install a full JDK $runtimeJdkVersion (e.g. Temurin $runtimeJdkVersion; Gradle looks in JAVA_HOME, the " +
+    "OS's JDK folders and SDKMAN, and may itself run on another JDK) and run Gradle again. See BUILDING.md, " +
+    "\"Which JDK builds the runtime\"."
 val runtimeJdkHome: Provider<String> = provider {
-    try {
-        runtimeJdkLauncher.get().metadata.installationPath.asFile.absolutePath
+    val home = try {
+        runtimeJdkLauncher.get().metadata.installationPath.asFile
     } catch (e: Exception) {
         throw GradleException(
             "The packaged app's runtime image needs a JDK $runtimeJdkVersion (.github/.java-version), and Gradle " +
-                "found none (it looks in JAVA_HOME, the OS's JDK folders and SDKMAN). Install one, e.g. Temurin " +
-                "$runtimeJdkVersion, then run Gradle again; Gradle itself may run on another JDK. See BUILDING.md, " +
-                "\"Which JDK builds the runtime\". Gradle said: ${e.cause?.message ?: e.message}",
+                "found none. $runtimeJdkHelp Gradle said: ${e.cause?.message ?: e.message}",
         )
+    }
+    // jlink builds the image from the JDK's jmods: a JRE, or a JDK package without them (Debian / Ubuntu ship them
+    // in openjdk-21-jmods), would only fail later with "Module java.base not found"
+    val missing = listOf("bin/jlink", "bin/jpackage", "jmods/java.base.jmod").filterNot { path ->
+        File(home, path).isFile || File(home, "$path.exe").isFile
+    }
+    if (missing.isNotEmpty()) {
+        throw GradleException(
+            "The JDK $runtimeJdkVersion that Gradle found for the packaged app's runtime image, $home, lacks " +
+                "${missing.joinToString()} (a JRE, or a JDK package without its jmods). $runtimeJdkHelp",
+        )
+    }
+    home.absolutePath
+}
+
+/**
+ * Makes [task] run its jlink / jpackage / ProGuard tool with the runtime JDK and checks that, right before it runs: the
+ * Compose plugin sets the JDK of these tasks itself (from `java.home`, in its own afterEvaluate), so a plugin upgrade
+ * that moves that assignment behind ours would silently bring back Gradle's JDK. The task then fails instead.
+ */
+fun useRuntimeJdk(task: Task, jdkHome: Property<String>) {
+    jdkHome.set(runtimeJdkHome)
+    task.doFirst {
+        val actual = jdkHome.get()
+        val expected = runtimeJdkHome.get()
+        if (actual != expected) {
+            throw GradleException(
+                "${task.path} would use the JDK at $actual, not the JDK $runtimeJdkVersion at $expected that " +
+                    "desktopApp/build.gradle.kts sets: the Compose Gradle plugin's own setting won over it (a plugin " +
+                    "upgrade changed the order?). Fix the override before packaging; see BUILDING.md, " +
+                    "\"Which JDK builds the runtime\".",
+            )
+        }
     }
 }
 // After the Compose plugin has registered its tasks (it sets their JDK from `java.home` in afterEvaluate)
 afterEvaluate {
-    tasks.withType<AbstractJvmToolOperationTask>().configureEach { javaHome.set(runtimeJdkHome) }
-    tasks.withType<AbstractSuggestModulesTask>().configureEach { javaHome.set(runtimeJdkHome) }
-    tasks.withType<AbstractCheckNativeDistributionRuntime>().configureEach { jdkHome.set(runtimeJdkHome) }
+    tasks.withType<AbstractJvmToolOperationTask>().configureEach { useRuntimeJdk(this, javaHome) }
+    tasks.withType<AbstractSuggestModulesTask>().configureEach { useRuntimeJdk(this, javaHome) }
+    tasks.withType<AbstractProguardTask>().configureEach { useRuntimeJdk(this, javaHome) }
+    tasks.withType<AbstractCheckNativeDistributionRuntime>().configureEach { useRuntimeJdk(this, jdkHome) }
 }
 apply(from = "packaging/linux/deb-maintainer-scripts.gradle.kts")
 apply(from = "packaging/windows/url-protocol.gradle.kts")

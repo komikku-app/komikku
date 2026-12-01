@@ -216,20 +216,27 @@ unpack it and start `Komikku/bin/Komikku`. The same text for users: the release 
 
 ### Which JDK builds the runtime
 
-`jlink` and `jpackage` (and `checkRuntime`, `suggestRuntimeModules`) use the JDK that the Gradle toolchain finds for the
-major version in `.github/.java-version` (21), never the JDK that happens to run Gradle. `desktopApp/build.gradle.kts`
-sets it on those tasks, so the packaged runtime is the same on every machine. Before this, `createRuntimeImage` failed on
-a machine whose default JDK was 27 ("Module jdk.random not found": JDK 27 no longer has that module, and
-`runtime-modules.txt` lists it).
+`jlink` and `jpackage` (and `checkRuntime`, `suggestRuntimeModules`, ProGuard if it is ever enabled) use the JDK that the
+Gradle toolchain finds for the major version in `.github/.java-version` (21), never the JDK that happens to run Gradle.
+`desktopApp/build.gradle.kts` sets it on those tasks, so the packaged runtime has the same Java major version on every
+machine. Before this, `createRuntimeImage` failed on a machine whose default JDK was 27 ("Module jdk.random not found":
+JDK 27 no longer has that module, and `runtime-modules.txt` lists it).
 
 - Gradle looks for the JDK in `JAVA_HOME`, the OS's JDK folders (on macOS `/Library/Java/JavaVirtualMachines` and
   `~/Library/Java/JavaVirtualMachines`), SDKMAN, asdf, Homebrew and similar; no JDK is downloaded. Install a Temurin 21 next to
-  the newer one and nothing else needs to be set.
-- Without a JDK 21 the packaging tasks fail at once with "The packaged app's runtime image needs a JDK 21 ...". Builds that do not
+  the newer one and nothing else needs to be set. The vendor is not pinned (any JDK 21 build works; CI uses Temurin), so
+  "the same" means the same major version, not the same build.
+- The JDK must be a full one: `bin/jlink`, `bin/jpackage` and `jmods/java.base.jmod` have to exist (a JRE, or a Debian /
+  Ubuntu `openjdk-21-jdk` without `openjdk-21-jmods`, has not). Otherwise the packaging tasks fail at once saying what is
+  missing. With no JDK 21 at all they fail with "The packaged app's runtime image needs a JDK 21 ...". Builds that do not
   package (tests, `run`, compile) do not look for it.
-- Checked on the maintainer's Mac: with `JAVA_HOME` at JDK 21 and at JDK 27 (`temurin-27.jdk`) `:desktopApp:createRuntimeImage`
-  succeeds and the image's `release` file says `JAVA_VERSION="21.0.13.1"` in both cases; with only JDK 27 visible
-  (`-Porg.gradle.java.installations.auto-detect=false -Porg.gradle.java.installations.fromEnv=NONE`) it fails with that message.
+- Right before each of those tasks runs, a check compares the JDK the Compose plugin will use with the toolchain's and fails
+  if they differ (the plugin sets its default from `java.home` itself; a plugin upgrade that changes the order must not bring
+  Gradle's JDK back silently).
+- Checked on a Mac with JDK 21 and JDK 27 installed: with `JAVA_HOME` at either, `:desktopApp:createRuntimeImage` succeeds and
+  the image's `release` file says `JAVA_VERSION="21.0.13.1"`; with only JDK 27 visible
+  (`-Porg.gradle.java.installations.auto-detect=false -Porg.gradle.java.installations.fromEnv=NONE`) it fails with the
+  "needs a JDK 21" message; with a JDK 21 copy without `jmods` it names the missing file.
 
 ## Release pipeline
 
