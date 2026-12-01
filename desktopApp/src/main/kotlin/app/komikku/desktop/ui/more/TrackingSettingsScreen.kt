@@ -32,6 +32,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import app.komikku.desktop.platform.DesktopBrowser
+import app.komikku.desktop.track.DesktopTrackerAccount
 import app.komikku.desktop.track.DesktopTrackerLogin
 import app.komikku.desktop.track.OAuthLogin
 import app.komikku.desktop.track.OAuthRedirectInbox
@@ -52,6 +53,8 @@ import eu.kanade.tachiyomi.data.track.EnhancedTracker
 import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.data.track.mdlist.MdList
+import eu.kanade.tachiyomi.util.system.toast
+import exh.log.xLogW
 import exh.pref.DelegateSourcePreferences
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -81,6 +84,10 @@ class TrackingSettingsScreenModel(
     private val delegateSourcePreferences: DelegateSourcePreferences = Injekt.get(),
     private val app: Application = Injekt.get(),
     private val openBrowser: (String) -> Unit = { DesktopBrowser.open(it) },
+    /** How a finished login that needs no confirmation shows its account (a toast; tests collect it). */
+    private val showMessage: (String) -> Unit = { app.toast(it) },
+    /** The account name a finished login shows ([DesktopTrackerAccount]); throws when it cannot be read. */
+    private val accountName: suspend (Tracker) -> String = { DesktopTrackerAccount.name(it) },
 ) : StateScreenModel<TrackingSettingsScreenModel.State>(State()) {
 
     /** The redirect the open OAuth dialog waits for ([OAuthRedirectInbox]); closed with the dialog. */
@@ -89,6 +96,13 @@ class TrackingSettingsScreenModel(
 
     /** The login whose dialog already brought the window up for an unusable redirect (once per login; under [redirectLock]). */
     private var raisedFor: OAuthLogin? = null
+
+    /**
+     * The tracker of a login whose account the user has to confirm (ANSWER 020), from the moment it starts until they
+     * confirm it; anything else that ends it (Cancel while it runs, leaving the screen) logs that tracker out again.
+     */
+    @Volatile
+    private var awaitingConfirmation: Tracker? = null
 
     /** The running login: Cancel stops it, so it cannot log in afterwards or close a later login's dialog and wait. */
     @Volatile
@@ -119,6 +133,12 @@ class TrackingSettingsScreenModel(
             val authUrl: String get() = login.authUrl
         }
         data class Logout(override val tracker: Tracker) : Dialog
+
+        /**
+         * A login of a tracker without PKCE finished without this login's `state` (pasted, ANSWER 020): shows the
+         * account ([name], `null` when it could not be read) and stays until the user confirms it or logs out.
+         */
+        data class ConfirmAccount(override val tracker: Tracker, val name: String?) : Dialog
     }
 
     init {
@@ -191,7 +211,7 @@ class TrackingSettingsScreenModel(
     private fun receiveRedirect(tracker: Tracker, login: OAuthLogin, redirect: String): OAuthRedirectInbox.Receipt {
         val message = when (val check = DesktopTrackerLogin.checkRedirect(login, redirect, pasted = false)) {
             is RedirectCheck.Credential -> {
-                loginWithCredential(tracker, check.value)
+                loginWithCredential(tracker, check.value, needsConfirmation(login.method, check))
                 return OAuthRedirectInbox.Receipt.LoggingIn
             }
             RedirectCheck.OtherTracker -> return OAuthRedirectInbox.Receipt.Ignored
@@ -216,7 +236,15 @@ class TrackingSettingsScreenModel(
         redirectWait = null
     }
 
-    fun loginWithCredentials(tracker: Tracker, username: String, password: String) = login {
+    /**
+     * ANSWER 020: a credential taken without this login's `state` (a pasted code, a pasted address without one, a method
+     * without one) is bound to this login only by PKCE; without it, anyone's code or token would do, so the account is
+     * to be confirmed.
+     */
+    private fun needsConfirmation(method: TrackerLoginMethod.OAuthPaste, credential: RedirectCheck.Credential) =
+        !method.boundByPkce && !credential.stateMatched
+
+    fun loginWithCredentials(tracker: Tracker, username: String, password: String) = login(tracker) {
         tracker.login(username, password)
         tracker.isLoggedIn
     }
@@ -236,36 +264,96 @@ class TrackingSettingsScreenModel(
         synchronized(redirectLock) {
             if (state.value.busy) return
             val login = (state.value.dialog as? Dialog.OAuthPaste)?.login?.takeIf { it.method == method }
-            val credential = login?.let { DesktopTrackerLogin.credentialFromRedirect(login = it, text = pasted, pasted = true) }
+            val credential = login?.let { DesktopTrackerLogin.checkRedirect(it, pasted, pasted = true) } as? RedirectCheck.Credential
             if (credential == null) {
                 mutableState.update { it.copy(error = invalidMessage) }
                 return
             }
-            loginWithCredential(tracker, credential)
+            loginWithCredential(tracker, credential.value, needsConfirmation(method, credential))
         }
     }
 
-    private fun loginWithCredential(tracker: Tracker, credential: String) {
+    private fun loginWithCredential(tracker: Tracker, credential: String, needsConfirmation: Boolean) {
         // MDList: MangaDexLoginHelper.login (Android code) logs the cause and returns false; an authorization code works
         // once, so the message says to start again from the browser step
         val failed = if (tracker is MdList) KMR.strings.desktop_mdlist_login_failed else KMR.strings.login_failed
-        login(failed) { DesktopTrackerLogin.loginWithCredential(tracker, credential) }
+        login(tracker, failed, needsConfirmation) { DesktopTrackerLogin.loginWithCredential(tracker, credential) }
     }
 
-    private fun login(failed: StringResource = KMR.strings.login_failed, block: suspend () -> Boolean) {
+    /**
+     * Runs the login [block] of [tracker]. When it succeeds, the account name is read and shown (ANSWER 020): in a
+     * message as the dialog closes, or, when [needsConfirmation], in a dialog that stays until the user confirms the
+     * account or logs out. A name that cannot be read is said so, and is never taken as a confirmation.
+     */
+    private fun login(
+        tracker: Tracker,
+        failed: StringResource = KMR.strings.login_failed,
+        needsConfirmation: Boolean = false,
+        block: suspend () -> Boolean,
+    ) {
         mutableState.update { it.copy(busy = true, error = null) }
+        if (needsConfirmation) awaitingConfirmation = tracker
         loginJob = screenModelScope.launch {
             val error = try {
                 // A login that ends without an exception but still logged out
                 if (withIOContext { block() }) null else app.contextString(failed)
             } catch (e: CancellationException) {
+                // Cancel: a login to be confirmed may have stored its credentials after Cancel logged it out
+                if (needsConfirmation) tracker.logout()
                 throw e
             } catch (e: Exception) {
                 e.message?.takeIf { it.isNotBlank() } ?: app.contextString(MR.strings.unknown_error)
             }
-            if (error == null) stopWaitingForRedirect()
-            mutableState.update { it.copy(busy = false, error = error, dialog = if (error == null) null else it.dialog) }
+            if (error != null) {
+                if (needsConfirmation) awaitingConfirmation = null
+                mutableState.update { it.copy(busy = false, error = error) }
+                return@launch
+            }
+            stopWaitingForRedirect()
+            val name = try {
+                withIOContext { accountName(tracker) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                xLogW("Tracker login: could not read the account name of ${tracker.name}", e)
+                null
+            }
+            if (needsConfirmation) {
+                mutableState.update { it.copy(busy = false, error = null, dialog = Dialog.ConfirmAccount(tracker, name)) }
+            } else {
+                mutableState.update { it.copy(busy = false, error = null, dialog = null) }
+                showMessage(loggedInMessage(tracker, name))
+            }
         }
+    }
+
+    private fun loggedInMessage(tracker: Tracker, name: String?) = if (name != null) {
+        app.contextString(KMR.strings.desktop_tracker_logged_in_as, tracker.name, name)
+    } else {
+        app.contextString(KMR.strings.desktop_tracker_logged_in_no_name, tracker.name)
+    }
+
+    /** "This is my account" in [Dialog.ConfirmAccount]. */
+    fun confirmAccount() {
+        val dialog = state.value.dialog as? Dialog.ConfirmAccount ?: return
+        synchronized(redirectLock) {
+            if (awaitingConfirmation === dialog.tracker) awaitingConfirmation = null
+            mutableState.update { it.copy(dialog = null, error = null) }
+        }
+    }
+
+    /** "Not you? Log out" in [Dialog.ConfirmAccount]. */
+    fun rejectAccount() {
+        val dialog = state.value.dialog as? Dialog.ConfirmAccount ?: return
+        logout(dialog.tracker)
+    }
+
+    /** Logs out a tracker whose account was never confirmed; none of them is MDList (it has PKCE), so no session to revoke. */
+    private fun dropUnconfirmed() {
+        val tracker = awaitingConfirmation ?: return
+        awaitingConfirmation = null
+        xLogW("Tracker login: ${tracker.name}'s account was not confirmed, logging out")
+        tracker.logout()
     }
 
     fun askLogout(tracker: Tracker) = mutableState.update { it.copy(dialog = Dialog.Logout(tracker)) }
@@ -276,23 +364,29 @@ class TrackingSettingsScreenModel(
             try {
                 withIOContext { DesktopTrackerLogin.logout(tracker, sourceManager, sourcePreferences) }
             } finally {
+                if (awaitingConfirmation === tracker) awaitingConfirmation = null
                 dismiss()
             }
         }
     }
 
-    /** Cancel: stops the running login, if any, closes the dialog and its wait for a redirect. */
+    /**
+     * Cancel: stops the running login, if any, closes the dialog and its wait for a redirect. A login that was to be
+     * confirmed is logged out again (it may have stored its credentials before it was stopped).
+     */
     fun dismiss() {
         synchronized(redirectLock) {
             loginJob?.cancel()
             loginJob = null
             stopWaitingForRedirect()
+            dropUnconfirmed()
             mutableState.update { it.copy(dialog = null, error = null, busy = false) }
         }
     }
 
     override fun onDispose() {
         stopWaitingForRedirect()
+        synchronized(redirectLock) { dropUnconfirmed() }
         super.onDispose()
     }
 }
@@ -337,6 +431,7 @@ class TrackingSettingsScreen : Screen() {
         when (val dialog = state.dialog) {
             is TrackingSettingsScreenModel.Dialog.Credentials -> CredentialsDialog(dialog.tracker, state, model)
             is TrackingSettingsScreenModel.Dialog.OAuthPaste -> OAuthPasteDialog(dialog, state, model)
+            is TrackingSettingsScreenModel.Dialog.ConfirmAccount -> ConfirmAccountDialog(dialog, state, model)
             is TrackingSettingsScreenModel.Dialog.Logout -> AlertDialog(
                 onDismissRequest = model::dismiss,
                 title = { Text(stringResource(MR.strings.logout_title, dialog.tracker.name)) },
@@ -469,6 +564,43 @@ private fun OAuthPasteDialog(
             ) { Text(stringResource(MR.strings.login)) }
         },
         dismissButton = { TextButton(onClick = model::dismiss) { Text(stringResource(MR.strings.action_cancel)) } },
+    )
+}
+
+/** ANSWER 020: the account a pasted login of a tracker without PKCE logged in to; only the two buttons close it. */
+@Composable
+private fun ConfirmAccountDialog(
+    dialog: TrackingSettingsScreenModel.Dialog.ConfirmAccount,
+    state: TrackingSettingsScreenModel.State,
+    model: TrackingSettingsScreenModel,
+) {
+    AlertDialog(
+        onDismissRequest = {},
+        modifier = Modifier.testTag("tracker-confirm-account"),
+        title = { Text(dialog.tracker.name) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    if (dialog.name != null) {
+                        stringResource(KMR.strings.desktop_tracker_logged_in_as, dialog.tracker.name, dialog.name)
+                    } else {
+                        stringResource(KMR.strings.desktop_tracker_logged_in_no_name, dialog.tracker.name)
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Text(stringResource(KMR.strings.desktop_tracker_confirm_account, dialog.tracker.name))
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = model::confirmAccount, enabled = !state.busy, modifier = Modifier.testTag("tracker-confirm-yes")) {
+                Text(stringResource(KMR.strings.desktop_tracker_confirm_yes))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = model::rejectAccount, enabled = !state.busy, modifier = Modifier.testTag("tracker-not-you")) {
+                Text(stringResource(KMR.strings.desktop_tracker_not_you_logout))
+            }
+        },
     )
 }
 

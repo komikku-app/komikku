@@ -18,10 +18,12 @@ import eu.kanade.domain.track.service.DelayedTrackingUpdateJob
 import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.domain.track.store.DelayedTrackingStore
 import eu.kanade.tachiyomi.data.backup.create.BackupOptions
+import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.data.track.anilist.AnilistApi
 import eu.kanade.tachiyomi.data.track.myanimelist.MyAnimeListApi
 import eu.kanade.tachiyomi.data.track.myanimelist.dto.MALOAuth
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
@@ -33,7 +35,10 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.MethodOrderer
 import org.junit.jupiter.api.Order
@@ -385,7 +390,10 @@ class TrackingTest {
         val bare = OAuthFakeTracker(id = 907L)
         model.startOAuthLogin(bare, method)
         model.loginWithRedirect(bare, method, FakeTracker.PASSWORD, invalidMessage = "invalid")
-        awaitCondition("bare login finished") { model.state.value.dialog == null && !model.state.value.busy }
+        // ANSWER 020: without PKCE and without this login's state, the account is to be confirmed (order 23)
+        awaitCondition("bare login finished") { model.state.value.dialog is TrackingSettingsScreenModel.Dialog.ConfirmAccount }
+        model.confirmAccount()
+        model.state.value.dialog shouldBe null
         bare.isLoggedIn shouldBe true
     }
 
@@ -461,7 +469,9 @@ class TrackingTest {
 
             // What the message says to paste works: the whole address without a state (or only its code)
             model.loginWithRedirect(oauth, method, noState, invalidMessage = "invalid")
-            awaitCondition("pasted login finished") { model.state.value.dialog == null && !model.state.value.busy }
+            // ANSWER 020: a pasted address without a state on a tracker without PKCE asks to confirm the account
+            awaitCondition("pasted login finished") { model.state.value.dialog is TrackingSettingsScreenModel.Dialog.ConfirmAccount }
+            model.confirmAccount()
             oauth.isLoggedIn shouldBe true
         } finally {
             OAuthRedirectInbox.onAccepted = null
@@ -615,7 +625,8 @@ class TrackingTest {
     @Test
     @Order(20)
     fun `a pasted code while a received redirect logs in, or at the same moment, logs in once`() = runBlocking<Unit> {
-        val method = TrackerLoginMethod.OAuthPaste({ "https://tracker.invalid/authorize" }, "fake-auth", "code")
+        // Bound by PKCE, so a pasted login closes like a received one: this test is about the lock (ANSWER 020: order 23)
+        val method = TrackerLoginMethod.OAuthPaste({ "https://tracker.invalid/authorize" }, "fake-auth", "code", boundByPkce = true)
         val opened = mutableListOf<String>()
         val model = TrackingSettingsScreenModel(openBrowser = { opened += it })
         try {
@@ -650,6 +661,159 @@ class TrackingTest {
             }
         } finally {
             model.dismiss()
+        }
+    }
+
+    private fun loggedInAs(tracker: Tracker, name: String) = app.stringResource(KMR.strings.desktop_tracker_logged_in_as, tracker.name, name)
+
+    @Test
+    @Order(21)
+    fun `a login of a tracker with PKCE, or with credentials, shows the account and closes`() = runBlocking<Unit> {
+        val messages = mutableListOf<String>()
+        val model = TrackingSettingsScreenModel(openBrowser = {}, showMessage = { messages += it })
+        // ANSWER 020: every login ends by showing the account, read from the tracker after the login
+        val pkce = OAuthFakeTracker(id = 960L)
+        val method = TrackerLoginMethod.OAuthPaste({ "https://tracker.invalid/authorize" }, "fake-auth", "code", boundByPkce = true)
+        model.startOAuthLogin(pkce, method)
+        model.loginWithRedirect(pkce, method, FakeTracker.PASSWORD, invalidMessage = "invalid")
+        awaitCondition("pasted login finished") { model.state.value.dialog == null && !model.state.value.busy }
+        pkce.isLoggedIn shouldBe true
+        messages shouldBe listOf(loggedInAs(pkce, "oauth user"))
+
+        val credentials = FakeTracker(id = 961L, name = "Credentials tracker")
+        model.loginWithCredentials(credentials, "reader", FakeTracker.PASSWORD)
+        awaitCondition("credentials login finished") { messages.size == 2 }
+        messages.last() shouldBe loggedInAs(credentials, "reader")
+        model.state.value.dialog shouldBe null
+    }
+
+    @Test
+    @Order(22)
+    fun `a tracker without PKCE logged in by a redirect with its own state shows the account and closes`() = runBlocking<Unit> {
+        val messages = mutableListOf<String>()
+        val opened = mutableListOf<String>()
+        val model = TrackingSettingsScreenModel(openBrowser = { opened += it }, showMessage = { messages += it }, accountName = { "Reader One" })
+        val oauth = OAuthFakeTracker(id = 962L)
+        val method = TrackerLoginMethod.OAuthPaste({ "https://tracker.invalid/authorize" }, "fake-auth", "code")
+        model.startOAuthLogin(oauth, method)
+        val state = opened.single().toHttpUrl().queryParameter("state")
+        OAuthRedirectInbox.deliver("komikku://fake-auth?code=${FakeTracker.PASSWORD}&state=$state") shouldBe true
+        awaitCondition("login finished") { model.state.value.dialog == null && !model.state.value.busy }
+        oauth.isLoggedIn shouldBe true
+        messages shouldBe listOf(loggedInAs(oauth, "Reader One"))
+
+        // A pasted address with this login's state is bound to it just as well
+        val pasted = OAuthFakeTracker(id = 963L)
+        model.startOAuthLogin(pasted, method)
+        val pastedState = opened.last().toHttpUrl().queryParameter("state")
+        model.loginWithRedirect(pasted, method, "komikku://fake-auth?code=${FakeTracker.PASSWORD}&state=$pastedState", invalidMessage = "invalid")
+        awaitCondition("pasted login finished") { model.state.value.dialog == null && !model.state.value.busy }
+        messages.last() shouldBe loggedInAs(pasted, "Reader One")
+    }
+
+    @Test
+    @Order(23)
+    fun `a tracker without PKCE logged in from a paste asks to confirm the account, and Not you logs out`() = runBlocking<Unit> {
+        val messages = mutableListOf<String>()
+        var lookupFails = false
+        val model = TrackingSettingsScreenModel(
+            openBrowser = {},
+            showMessage = { messages += it },
+            accountName = { if (lookupFails) throw Exception("offline") else "Reader One" },
+        )
+        val method = TrackerLoginMethod.OAuthPaste({ "https://tracker.invalid/authorize" }, "fake-auth", "code")
+
+        val confirmed = OAuthFakeTracker(id = 964L)
+        model.startOAuthLogin(confirmed, method)
+        model.loginWithRedirect(confirmed, method, FakeTracker.PASSWORD, invalidMessage = "invalid")
+        awaitCondition("pasted login finished") { !model.state.value.busy && model.state.value.dialog !is TrackingSettingsScreenModel.Dialog.OAuthPaste }
+        val dialog = model.state.value.dialog.shouldBeInstanceOf<TrackingSettingsScreenModel.Dialog.ConfirmAccount>()
+        dialog.tracker shouldBe confirmed
+        dialog.name shouldBe "Reader One"
+        // It does not dismiss itself, and nothing else was shown
+        delay(300)
+        model.state.value.dialog shouldBe dialog
+        messages shouldBe emptyList()
+        model.confirmAccount()
+        model.state.value.dialog shouldBe null
+        confirmed.isLoggedIn shouldBe true
+
+        val rejected = OAuthFakeTracker(id = 965L)
+        model.startOAuthLogin(rejected, method)
+        model.loginWithRedirect(rejected, method, "komikku://fake-auth?code=${FakeTracker.PASSWORD}", invalidMessage = "invalid")
+        awaitCondition("pasted login finished") { model.state.value.dialog is TrackingSettingsScreenModel.Dialog.ConfirmAccount }
+        model.rejectAccount()
+        awaitCondition("logged out") { model.state.value.dialog == null && !rejected.isLoggedIn }
+
+        // A failed lookup says so and is never taken as confirmed
+        lookupFails = true
+        val unnamed = OAuthFakeTracker(id = 966L)
+        model.startOAuthLogin(unnamed, method)
+        model.loginWithRedirect(unnamed, method, FakeTracker.PASSWORD, invalidMessage = "invalid")
+        awaitCondition("pasted login finished") { model.state.value.dialog is TrackingSettingsScreenModel.Dialog.ConfirmAccount }
+        (model.state.value.dialog as TrackingSettingsScreenModel.Dialog.ConfirmAccount).name shouldBe null
+        delay(300)
+        model.state.value.dialog.shouldBeInstanceOf<TrackingSettingsScreenModel.Dialog.ConfirmAccount>()
+        model.rejectAccount()
+        awaitCondition("logged out") { model.state.value.dialog == null && !unnamed.isLoggedIn }
+
+        // Leaving the screen with the question open is no confirmation either
+        lookupFails = false
+        val left = OAuthFakeTracker(id = 967L)
+        model.startOAuthLogin(left, method)
+        model.loginWithRedirect(left, method, FakeTracker.PASSWORD, invalidMessage = "invalid")
+        awaitCondition("pasted login finished") { model.state.value.dialog is TrackingSettingsScreenModel.Dialog.ConfirmAccount }
+        model.onDispose()
+        left.isLoggedIn shouldBe false
+    }
+
+    @Test
+    @Order(24)
+    fun `a failed account lookup after a bound login says so and still closes`() = runBlocking<Unit> {
+        val messages = mutableListOf<String>()
+        val model = TrackingSettingsScreenModel(openBrowser = {}, showMessage = { messages += it }, accountName = { throw Exception("offline") })
+        val pkce = OAuthFakeTracker(id = 968L)
+        val method = TrackerLoginMethod.OAuthPaste({ "https://tracker.invalid/authorize" }, "fake-auth", "code", boundByPkce = true)
+        model.startOAuthLogin(pkce, method)
+        model.loginWithRedirect(pkce, method, FakeTracker.PASSWORD, invalidMessage = "invalid")
+        awaitCondition("login finished") { messages.isNotEmpty() }
+        messages shouldBe listOf(app.stringResource(KMR.strings.desktop_tracker_logged_in_no_name, pkce.name))
+        model.state.value.dialog shouldBe null
+        pkce.isLoggedIn shouldBe true
+    }
+
+    @Test
+    @Order(25)
+    fun `the account name is asked from AniList and Shikimori, read from the others`() = runBlocking<Unit> {
+        val trackers = Injekt.get<TrackerManager>()
+        val server = MockWebServer().apply { start() }
+        val client = OkHttpClient()
+        try {
+            server.enqueue(MockResponse.Builder().code(200).body("""{"data":{"Viewer":{"name":"Ani Reader"}}}""").build())
+            trackers.aniList.saveCredentials("5893522", "anilist-token")
+            DesktopTrackerAccount.name(trackers.aniList, client, anilistUrl = server.url("/").toString()) shouldBe "Ani Reader"
+            server.takeRequest().let {
+                it.headers["Authorization"] shouldBe "Bearer anilist-token"
+                it.body!!.utf8() shouldContain "Viewer"
+            }
+
+            server.enqueue(MockResponse.Builder().code(200).body("""{"id":42,"nickname":"Shiki Reader"}""").build())
+            trackers.shikimori.saveCredentials("42", "shikimori-token")
+            DesktopTrackerAccount.name(trackers.shikimori, client, shikimoriUrl = server.url("/api/users/whoami").toString()) shouldBe "Shiki Reader"
+            server.takeRequest().let {
+                it.headers["Authorization"] shouldBe "Bearer shikimori-token"
+                it.headers["User-Agent"]!! shouldStartWith "Komikku v"
+            }
+
+            // A service error is an error, never a name
+            server.enqueue(MockResponse.Builder().code(500).body("").build())
+            shouldThrow<Exception> { DesktopTrackerAccount.name(trackers.aniList, client, anilistUrl = server.url("/").toString()) }
+
+            trackers.myAnimeList.saveCredentials("mal-reader", "mal-token")
+            DesktopTrackerAccount.name(trackers.myAnimeList, client) shouldBe "mal-reader"
+        } finally {
+            listOf(trackers.aniList, trackers.shikimori, trackers.myAnimeList).forEach { it.logout() }
+            server.close()
         }
     }
 

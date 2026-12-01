@@ -56,7 +56,9 @@ sealed interface TrackerLoginMethod {
      * credential is its [parameter]. Each [authUrl] call starts a new login (MyAnimeList and MDList store a new PKCE
      * verifier), so call it once per login, through [DesktopTrackerLogin.newLogin]. [usesState]: the login adds a
      * `state` to the authorize URL and requires it back on the redirect; `false` only for a service that turns out not
-     * to echo it (its redirects are then bound to nothing but the open dialog).
+     * to echo it (its redirects are then bound to nothing but the open dialog). [boundByPkce]: the code exchange needs
+     * this login's PKCE verifier (MyAnimeList, MDList), so a code issued to anyone else fails; without it a login taken
+     * without this login's `state` asks the user to confirm the account (ANSWER 020).
      */
     data class OAuthPaste(
         val authUrl: () -> String,
@@ -64,6 +66,7 @@ sealed interface TrackerLoginMethod {
         val parameter: String,
         val scheme: String = "komikku",
         val usesState: Boolean = true,
+        val boundByPkce: Boolean = false,
     ) : TrackerLoginMethod
 
     /** Komga / Kavita / Suwayomi: logged in by the matching installed source (Android: `loginNoop`). */
@@ -92,8 +95,12 @@ class OAuthLogin internal constructor(
 
 /** What a received or pasted redirect gives for a login ([DesktopTrackerLogin.checkRedirect]). */
 sealed interface RedirectCheck {
-    /** The code / token to log in with. Not a data class, so its text never shows the credential. */
-    class Credential(val value: String) : RedirectCheck
+    /**
+     * The code / token to log in with; [stateMatched]: it came with this login's `state` (`false` for a bare code, a
+     * pasted address without a `state` and a method without one). Not a data class, so its text never shows the
+     * credential.
+     */
+    class Credential(val value: String, val stateMatched: Boolean) : RedirectCheck
 
     /** Another tracker's redirect. */
     data object OtherTracker : RedirectCheck
@@ -123,6 +130,7 @@ object DesktopTrackerLogin {
             { MyAnimeListApi.authUrl(Injekt.get<TrackPreferences>(), tracker).toString() },
             "myanimelist-auth",
             "code",
+            boundByPkce = true,
         )
         is Anilist -> TrackerLoginMethod.OAuthPaste({ AnilistApi.authUrl().toString() }, "anilist-auth", "access_token")
         is Shikimori -> TrackerLoginMethod.OAuthPaste({ ShikimoriApi.authUrl().toString() }, "shikimori-auth", "code")
@@ -133,6 +141,7 @@ object DesktopTrackerLogin {
             "mangadex-auth",
             "code",
             MdConstants.Login.redirectUri.substringBefore("://"),
+            boundByPkce = true,
         )
         is EnhancedTracker -> TrackerLoginMethod.Enhanced
         else -> TrackerLoginMethod.Credentials
@@ -169,7 +178,7 @@ object DesktopTrackerLogin {
         val method = login.method
         val redirect = OAuthRedirect.parse(text)
         if (redirect.host != null && !redirect.host.equals(method.host, ignoreCase = true)) return RedirectCheck.OtherTracker
-        redirect.bareValue?.let { bare -> return if (pasted) RedirectCheck.Credential(bare) else RedirectCheck.NoCredential }
+        redirect.bareValue?.let { bare -> return if (pasted) RedirectCheck.Credential(bare, stateMatched = false) else RedirectCheck.NoCredential }
         val where = "a ${if (pasted) "pasted" else "received"} ${method.scheme}://${method.host} redirect"
         val state = redirect.parameters["state"]
         if (state != null && !login.stateMatches(state)) {
@@ -188,7 +197,7 @@ object DesktopTrackerLogin {
             }
             xLogI("OAuth redirect: took $where without a state, pasted by the user")
         }
-        return RedirectCheck.Credential(credential)
+        return RedirectCheck.Credential(credential, stateMatched = state != null && login.state != null)
     }
 
     /** The code / token [checkRedirect] takes from [text] for [login], or `null` when it takes none. */
