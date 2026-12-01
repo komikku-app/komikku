@@ -1,5 +1,7 @@
-Status: macOS on-device tester — run 2 in progress (screen unlocked): first pass items 1–8 and the `android.graphics`
-pages done; failures F2–F3 found (see "Failures"); left: items 9–14, re-tests, merge areas, tracker login dialog
+Status: macOS on-device tester — run 2 stopped when the Mac's screen locked again (2026-12-02 ~00:58): first pass,
+the `android.graphics` pages, app lock, backup, tray and the tracker login dialog done; failures F2–F5 (see
+"Failures"); left: offline reading, narrow window, library range selection / filter panel, a Cloudflare source,
+global search, Settings search, the JavaScript source repository, quit during a long library update
 
 # On-device pass of the packaged macOS app (track C1)
 
@@ -55,16 +57,16 @@ The Mac's screen was locked during the whole run (frontmost process `loginwindow
 | 2 | Window | locked | **passed** | Moved and resized; full screen with the green button and back with the green button (revealed at the top edge); after Cmd+Q and a relaunch the window came back at the same position and size (200, 100, 1100 × 760). Ctrl+Cmd+F does nothing (the app has no menu bar menus, only the app menu) — minor |
 | 3 | Extension repo | locked | **passed** | Keiyoushi's `index.min.json` address typed into "Extension stores" → listed as "Keiyoushi" (`…/repo/index.pb`), the Available list fills at once |
 | 4 | Extension | locked | **passed** | MangaDex, Weeb Central, Webtoons.com, Magazine Pocket and Tonari no Young Jump installed (a few seconds each, no trust prompt); each shows under Browse → Sources. No search field on the Extensions tab: finding an entry among about 1,400 means scrolling — see notes |
-| 5 | JavaScript source repo | locked | | |
-| 6 | Browse | locked | **passed** (Tonari no Young Jump, Magazine Pocket) | Latest / Browse rows load with covers. Search, Cmd-click: not yet |
+| 5 | JavaScript source repo | locked | not tested | Ran out of screen time (screen locked) |
+| 6 | Browse | locked | **passed** | Tonari no Young Jump, Magazine Pocket, MangaDex: Latest / Browse rows load with covers; a MangaDex search ("Frieren") lists results with covers. Cmd-click on a result opens it (and a stray "Tracking" dialog, see F5) instead of selecting it |
 | 7 | Library | locked | **passed** | "Add to library" on a Tonari no Young Jump title (no categories yet, so no picker) → "In library" |
-| 8 | Read | locked | **passed** (paged) | Tonari no Young Jump chapter 1 opens in the paged reader, two pages side by side, Space and the arrow keys turn pages (right-to-left order for this source), Esc goes back; details then show "Page: 5" and "Resume". Webtoon mode, zoom: not yet |
-| 9 | Download | locked | partly | The chapter downloaded in about 4 s (67 files in a `.cbz` under `storage/downloads/Tonari no Young Jump (JA)/…`); queue view and offline reading: not yet |
-| 10 | Backup | locked | | |
-| 11 | Settings | locked | partly | "Show NSFW sources" off and the Japanese language switch kept after a relaunch |
-| 12 | Tray / notifications | partly passed | | |
-| 13 | App lock | locked | | |
-| 14 | Quit / relaunch | locked | partly | Cmd+Q with nothing running: the process was gone within 0.5 s; library and settings kept |
+| 8 | Read | locked | **passed** | Paged: Tonari no Young Jump chapter 1, two pages side by side, Space / arrows turn pages, Esc goes back, details show "Page: 5" and "Resume". Long strip (MangaDex "Blank World" Vol.1 Ch.1, 57 pages): switched in the reader settings panel, mouse-wheel scrolling moves through the pages (counter 1 → 9 / 57); for a moment after switching the screen is blank white until the wheel is used. Zoom: not tried |
+| 9 | Download | locked | partly | The chapter downloaded in about 4 s (67 files in a `.cbz` under `storage/downloads/Tonari no Young Jump (JA)/…`, pages whole); More → Download queue shows "No downloads" afterwards. Offline reading not testable (turning Wi-Fi off is a system setting) |
+| 10 | Backup | locked | **passed** (create) / partly (restore) | Create backup → choice dialog → the native macOS Save panel ("Create backup", name `app.komikku_<date>.tachibk`, folder `backup`) → saved (1.3 kB) and "Backup created: <path>" shown. Restore backup → the native Open panel lists the file; the restore itself was not run (the panel was cancelled) |
+| 11 | Settings | locked | **passed** | Theme System → Light applied at once and kept after a relaunch; a smart-update change kept; NSFW switch and language kept. Storage location → the native folder panel; **New Folder** in it shows the folder at once, choosing it sets the setting (`…/storage/newstore`, with `autobackup`, `downloads`, `local` created) |
+| 12 | Tray / notifications | partly passed | partly | Menu-bar icon: a monochrome template "K" glyph matching the other menu-bar icons in a light menu bar; switched off / on in Appearance it disappears / comes back. Its menu: "Open Komikku" (brings a hidden window back) and "Exit". Notification banner: **not seen** — but a plain `osascript -e 'display notification …'` from a shell showed no banner either on this Mac, so banners from Script Editor are off here (system setting, not changed). No system prompt appeared |
+| 13 | App lock | locked | **passed** | PIN set (two fields); Cmd+H then showing the app → "Unlock Komikku"; a wrong PIN → "Wrong PIN or password"; the right one unlocks. Same after minimising with the yellow button and restoring. A second start on the same data folder while hidden shows the lock screen. Turning the lock off asks for the current PIN; done at the end |
+| 14 | Quit / relaunch | locked | **passed** | Cmd+Q: gone within 0.5 s each time; after relaunch library, read progress ("Page: 5"), theme and storage setting kept; the log ends without an exception |
 
 ## `android.graphics` pages (ANSWER 016 / 017)
 
@@ -74,32 +76,54 @@ The Mac's screen was locked during the whole run (frontmost process `loginwindow
 | Magazine Pocket | **failed** (F3) | Browse works, but every title's details fail with "Could not load: HTTP error 400", so no chapter could be opened |
 | A page drawn as text | **failed** (F2) | Webtoons.com fails as a whole: Latest and Browse show "android/text/TextPaint", with "Show author's notes" on or off |
 
+## Tracker login dialog (no real login)
+
+| Step | Run 2 | Note |
+|------|-------|------|
+| Settings → Tracking → MyAnimeList → Login | **passed** | The browser opens MyAnimeList's "Allow Komikku" page (not used, no credentials typed); the dialog explains the flow and offers a paste field |
+| `komikku://myanimelist-auth?code=test` with the dialog waiting (app hidden first) | **passed** | The window came to the front once; red message under the field: the service sent the login back without its login check, copy the address and paste it; no login happened. Log: `W/DesktopTrackerLogin: … redirect without a state …` |
+| `komikku://myanimelist-auth?error=access_denied` | **passed** | Message "MyAnimeList sent no login code back: the login was refused or cancelled. Open the login page to try again." |
+| Cancel, then `komikku://myanimelist-auth?code=x` with no login waiting (app hidden) | **passed** | Nothing visible, the app stayed hidden (did not raise); log `W/OAuthRedirectInbox: … ignored …, no login for it is in progress` |
+
+The redirects were sent by starting the packaged binary with the address as argument on the same data folder (the
+single-instance hand-over that `open` uses); log `I/SingleInstance: … asked it to open an address`. `open 'komikku://…'`
+itself was not used, because LaunchServices could hand it to the maintainer's own Komikku (same bundle id).
+
+## Areas the merge of `master` touched
+
+| Item | Run 2 | Note |
+|------|-------|------|
+| MDList in Settings → Tracking | **passed** | Listed with Login |
+| Library range selection | not tested | Screen locked before it (needs several entries) |
+| Library filter panel | not tested | Same |
+| A Cloudflare-protected source | not tested | Same |
+
 ## TESTING_MAC.md "Re-test after M2"
 
 | # | Item | Run 1 | Run 2 | Note (run 2) |
 |---|------|-------|-------|--------------|
 | 1 | APK extension | locked | **passed** | See item 4 above; the log has no `cant find zipfs support` |
-| 2 | Narrow window | locked | | |
-| 3 | Folder picker | locked | | |
-| 4 | Library update notification | locked | | |
+| 2 | Narrow window | locked | not tested | Screen locked before it |
+| 3 | Folder picker | locked | **passed** | See item 11 (native panel, New Folder, chosen) |
+| 4 | Library update notification | locked | not testable | The update ran ("Updating library (1 / 1) · +1", a new chapter added); no banner, but none from a plain `osascript` either (see item 12) |
 
 ## TESTING_MAC.md "Re-test after M3"
 
 | # | Item | Run 1 | Run 2 | Note (run 2) |
 |---|------|-------|-------|--------------|
 | 1 | APK extensions (Hiperdex, Kagane, MangaDex) | locked | partly | MangaDex installs and its sources show (Multi and English); Hiperdex / Kagane not tried |
-| 2 | Quit during a library update / backup | locked | | |
-| 3 | App lock and Cmd+H | locked | | |
-| 4 | Folder panel and notification (from M2) | locked | | |
+| 2 | Quit during a library update / backup | locked | partly | Cmd+Q right after "Update library" (one entry): gone within 0.5 s, no exception; the update may already have finished — a long update was not available |
+| 3 | App lock and Cmd+H | locked | **passed** | See item 13 |
+| 4 | Folder panel and notification (from M2) | locked | partly | Folder panel passed; notification not testable here |
 
 ## HANDOVER.md "Done" screens
 
 | Screen | Run 1 | Run 2 | Note (run 2) |
 |--------|-------|-------|--------------|
-| Library | passed (empty state) | | |
+| Library | passed (empty state) | **passed** | One entry with unread count and language badges; Update library / Update category; progress line under the search bar |
 | Manga details | locked | **passed** | Cover, title, author, description, Add to library / Set categories / Tracking, chapter list with download buttons, Resume with the page |
 | Reader, paged | locked | **passed** | See item 8 |
-| Reader, webtoon | locked | | |
+| Reader, webtoon | locked | **passed** | See item 8 |
 | Updates | passed (empty state) | | |
 | History | passed (empty state) | | |
 | Browse → Sources | passed (empty state) | **passed** | Groups by language, "Last used", pin and settings buttons; every source shows a globe instead of its extension's icon (minor) |
@@ -108,14 +132,14 @@ The Mac's screen was locked during the whole run (frontmost process `loginwindow
 | Browse → Migrate | passed (empty state) | | |
 | Browse → Feed | passed (empty state) | | |
 | Global search | locked | | |
-| Downloads | locked | | |
-| Backup and restore | locked | | |
-| Trackers screens (no login) | passed | | |
+| Downloads | locked | partly | Empty queue screen |
+| Backup and restore | locked | partly | See item 10 |
+| Trackers screens (no login) | passed | **passed** | MDList is listed (with Login) after the merge of `master`; Komga disabled with its reason |
 | Settings pages | partly passed | partly | Browse, Advanced open; the language filter (Browse → Sources → filter) works |
 | Settings search | locked | | |
-| App lock | locked | | |
+| App lock | locked | **passed** | See item 13 |
 | Settings → Advanced | partly passed | | |
-| Tray | partly passed | | |
+| Tray | partly passed | **passed** | See item 12 |
 
 ## Failures
 
@@ -167,7 +191,34 @@ OS, architecture, Java, data folder).
 - **Owner proposal (Forge):** compare with the same extension version on Android from the same network; if Android
   works, log the failing request (URL, headers) on desktop to find the difference.
 
+### F4 — a moved downloads folder is not picked up; the downloaded chapter shows as not downloaded — low (unclear)
+
+- **Steps:** download a chapter; Settings → Data and storage → Storage location → a new folder; move the existing
+  `downloads/<source>` folder into the new location by hand; relaunch.
+- **What happened:** the chapter's row shows the download button again (not "downloaded").
+- **Note:** the move was done by hand outside the app, so this may be expected (Android also does not move downloads);
+  "Reindex downloads" in Advanced was not tried. Recorded so Forge can decide.
+
+### F5 — Cmd-click on a browse result opens the entry (and an empty "Tracking" dialog) — low
+
+- **Steps:** MangaDex → search "Frieren" → Cmd-click two results.
+- **What happened:** the first Cmd-click opened the entry; the second landed on the entry's Tracking button and opened
+  an empty "Tracking" dialog (title and Close only, no trackers listed although none is logged in — an empty list
+  without a hint). TESTING_MAC.md step 6 expects Cmd-click to select in lists; browse results have no selection.
+- **Owner proposal:** decide whether browse grids should support selection; give the empty Tracking dialog a "log in to
+  a tracker in Settings → Tracking" line.
+
 ## Notes on the run
+
+- **Screen locked again at about 00:58** while the pass waited for the usage reset: the capture is black,
+  `CGSSessionScreenIsLocked` true, the app's window list empty to System Events. The app (my own pid) was ended with
+  SIGTERM (no keyboard reaches a locked session): gone after 5.5 s; the rest of the pass needs the screen unlocked.
+- **A shell-started binary shows a generic Dock icon**, the `open`-started app the Komikku icon (item 1).
+- **Log tags of the single-instance pair differ:** the second start logs `I/SingleInstance: …`, the running one
+  `I/Server: Single instance: …` (tag from the inner class name) — minor, same family as the test failure noted under
+  "Unit tests".
+- **Safari MyAnimeList tabs:** several "Allow Komikku" tabs were open in the maintainer's Safari before this pass reached
+  the tracker item (one more came from this pass's Login). They were left alone (not closed: the maintainer's browser).
 
 - **Focus taken by other processes:** while the pass ran, Java processes of other roles' Gradle test runs
   (`jdk-21…/bin/java`, a new short-lived pid each time) became the frontmost app for a moment now and then, and Safari
@@ -200,4 +251,4 @@ yet committed in the shared tree; it is not part of this pass. (Run 2 does not r
 
 ## System prompts for the maintainer
 
-Run 1: none. Run 2 so far: none.
+Run 1: none. Run 2: none (no permission prompt appeared; nothing was allowed).
