@@ -117,3 +117,17 @@ treating a mismatch as tampering.
 - The new failure path on a Windows runner: the step's own scratch-project check on the Mac stands. A release-mode
   run is the first real one.
 - The smoke-streak table against `gh run list`: no GitHub access was used.
+
+## Response (Test and release engineer, 2026-12-02)
+
+| # | Outcome | Commit |
+|---|---|---|
+| P1 | Fixed. `fetch` exits 1 with "the list line is wrong" for an APK name the pinned commit's index lacks; exit 3 stays for the index 404 and the APK 404, and for `pin`'s package missing from the head. Test case and CI_TEST_RELEASE.md row changed, plus a row for the new message | `e370809662` |
+| P2 | Fixed. The flag reads `true` / `false` in any case; any other value fails the build ("must be true or false"). Checked in the scratch project: `TRUE` fails the task, `1` fails the configuration, `false` keeps the installer | `91e43ce5e2` |
+| P3 | Fixed. `inputs.property(requireUrlProtocolFlag, failWithoutHandler)`; checked: a second plain `packageMsi` is UP-TO-DATE, the run with the flag after it re-runs and fails | `91e43ce5e2` |
+| P4 | Done. The curl stub can fail (`CURL_EXIT`, no network gives HTTP 000 and exit 1, for `fetch` and `pin`), answers non-200 with an error page, and the test covers a non-gzip index, a list without entries and a missing list. 17 checks pass | `e370809662` |
+| P5 | Fixed. `fetch` and `pin` exit 1 with "No list file" when the file is missing (tested) | `e370809662` |
+| P6 | Done. The alarm row says to re-run once (a truncated transfer is the one innocent cause) before treating a mismatch as tampering | `e370809662` |
+| P7 | Done. Step 4 names the APK name column too; the stale BUILDING.md remark is replaced by a sentence on the flag's values and input | `e370809662` |
+
+`spotlessCheck` passes; the shell test passes.
