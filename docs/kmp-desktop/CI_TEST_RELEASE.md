@@ -15,9 +15,10 @@ before anything is loaded.
 
 | Message | Exit code | Meaning | What to do |
 |---|---|---|---|
-| `PINNED FILE GONE` | 3 | the pinned commit or APK answers HTTP 404, or the APK is not in that commit's `index.pb` | **maintenance**: re-pin |
-| `HASH MISMATCH` | 4 | the APK downloaded from the pinned commit has another SHA-256 than the list | **alarm**: possible tampering; do not re-pin blindly |
-| any other (`download failed (HTTP 503)`, no network) | 1 | not the pin's fault | re-run the job |
+| `PINNED FILE GONE` | 3 | the pinned commit or APK answers HTTP 404 (`pin`: a package is not in the head's `index.pb` any more) | **maintenance**: re-pin |
+| `HASH MISMATCH` | 4 | the APK downloaded from the pinned commit has another SHA-256 than the list | **alarm**: possible tampering; re-run the job once (a truncated transfer is the one innocent cause), and if it repeats do not re-pin blindly |
+| `the list line is wrong` | 1 | the list names an APK that its commit's `index.pb` does not have; a commit's index never changes, so the line was wrong when it was written (a hand-edited version, another package's name) | fix the line |
+| any other (`download failed (HTTP 503)`, no network, a malformed list) | 1 | not the pin's fault | re-run the job |
 
 A commit's `index.pb` and release assets do not change, so a hash mismatch for a file that still resolves is never
 routine: find out first whether the release asset was replaced (compare the asset's upload date and the release's
@@ -37,7 +38,7 @@ Re-pinning (a reviewed commit, nothing is loaded while doing it):
    `./gradlew :desktopApp:extensionLinkCheck --args="<folder> --all-checks"` (verified classes, source created).
 4. Commit the list alone (`ci(kmp): Re-pin ...`), with the old and new commit in the message. Review the diff of the
    list as a reviewer would a dependency bump: the commit should be one that `keiyoushi/extensions` has on its `repo`
-   branch, and only the commit and hash columns of kept packages change.
+   branch, and the commit, hash and APK name (it carries the version) columns of kept packages change.
 
 Pins on 2026-12-02: Kagane, MangaDex, Weeb Central, Shonen Jump+ and Sleepy Translations (the Madara-theme source,
 replacing Hiperdex), all at `5240c257`.
@@ -99,8 +100,9 @@ build" is `packageReleaseMsi` / `packageReleaseExe`, or any Windows package task
 tasks, so its Package step passes that property whenever the plan job's release mode is not `none`. Checked on the Mac
 with a scratch Gradle project that applies the real script to fake package tasks and a jpackage that exits 1 (all four
 combinations behaved as above); not run on a Windows runner (a release-mode run is the first to take the new branch,
-and on a working second run it changes nothing). BUILDING.md's description of the fallback (the "komikku:// handler"
-paragraph under Windows) still says "kept with a warning" without the release exception: for its owner.
+and on a working second run it changes nothing). The property takes `true` / `false` in any case and fails the build on any other value (a typo
+must not turn the check off), and it is an input of the package tasks, so adding it re-runs a task that was up to date
+(both checked in the scratch project).
 
 ## Run 46132077598 (`a997a4421c`: the Windows test fixes, before `0517ff5675`)
 

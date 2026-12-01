@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # KMK: tests of desktop_test_extensions.sh without a network (ANSWER 019): `curl` is replaced by a function that answers
 # from the variables below, so the script's messages and exit codes are checked as they are:
-#   exit 3 "PINNED FILE GONE" (404, or the file is not in the index): maintenance
+#   exit 3 "PINNED FILE GONE" (404; `pin`: the package is not in the head's index): maintenance
 #   exit 4 "HASH MISMATCH": an alarm
-#   exit 1: anything else (HTTP 503 here), neither of the two messages
+#   exit 1: anything else (HTTP 503, curl failing, a file name the commit's index lacks), neither of the two messages
 # Run: bash .github/scripts/desktop_test_extensions_test.sh
 set -uo pipefail
 
@@ -26,9 +26,11 @@ test_apk_url="https://github.com/keiyoushi/extensions/releases/download/v1.2.3/$
 index_with_apk() { printf 'x %s y\n' "$test_apk_url" | gzip -c; }
 index_without_apk() { printf 'x https://github.com/keiyoushi/extensions/releases/download/v1/tachiyomi-en.other-v1.0.apk y\n' | gzip -c; }
 
-# What the stub answers: INDEX_STATUS (with INDEX_KIND), APK_STATUS (with APK_BODY)
+# What the stub answers: INDEX_STATUS (with INDEX_KIND), APK_STATUS (with APK_BODY); CURL_EXIT is curl's own exit code
+# (6: could not resolve host); a status other than 200 comes with an error page as body, never the real one
 INDEX_STATUS=200
 INDEX_KIND=with
+CURL_EXIT=0
 APK_STATUS=200
 APK_BODY=$content
 
@@ -45,16 +47,27 @@ curl() {
     esac
     shift
   done
-  local status body
+  local status
+  [ "$CURL_EXIT" -eq 0 ] || { printf '000'; return "$CURL_EXIT"; }
   case "$url" in
     *index.pb) status=$INDEX_STATUS ;;
     *.apk) status=$APK_STATUS ;;
     *) echo "unexpected URL $url" >&2; return 22 ;;
   esac
-  case "$url" in
-    *index.pb) if [ "$INDEX_KIND" = with ]; then index_with_apk > "$out"; else index_without_apk > "$out"; fi ;;
-    *.apk) printf '%s' "$APK_BODY" > "$out" ;;
-  esac
+  if [ "$status" != 200 ]; then
+    printf '404: Not Found (an error page)' > "$out"
+  else
+    case "$url" in
+      *index.pb)
+        case "$INDEX_KIND" in
+          with) index_with_apk > "$out" ;;
+          without) index_without_apk > "$out" ;;
+          garbage) printf 'not gzip' > "$out" ;;
+        esac
+        ;;
+      *.apk) printf '%s' "$APK_BODY" > "$out" ;;
+    esac
+  fi
   [ "$write" = '%{http_code}' ] && printf '%s' "$status"
   return 0
 }
@@ -105,8 +118,20 @@ check "fetch: the pinned commit is gone (index 404)" 3 "PINNED FILE GONE" "HASH 
 INDEX_STATUS=200
 
 INDEX_KIND=without
-check "fetch: the file is not in the index of the pinned commit" 3 "PINNED FILE GONE" "HASH MISMATCH" run fetch "$list" "$dir"
+check "fetch: the file is not in the index of the pinned commit (a wrong list line, not a vanished pin)" 1 "the list line is wrong" "PINNED FILE GONE" run fetch "$list" "$dir"
+INDEX_KIND=garbage
+check "fetch: an index that is not gzip" 1 "not a gzip file" "PINNED FILE GONE" run fetch "$list" "$dir"
 INDEX_KIND=with
+
+CURL_EXIT=6
+check "fetch: no network (curl fails)" 1 "HTTP 000" "PINNED FILE GONE" run fetch "$list" "$dir"
+check "pin: no network (curl fails)" 1 "HTTP 000" "PINNED FILE GONE" run pin "$list" "$commit"
+CURL_EXIT=0
+
+printf '# only a comment\n' > "$scratch/empty.txt"
+check "fetch: a list without entries" 1 "No extension in" "" run fetch "$scratch/empty.txt" "$dir"
+check "fetch: a missing list file" 1 "No list file" "" run fetch "$scratch/missing.txt" "$dir"
+check "pin: a missing list file" 1 "No list file" "" run pin "$scratch/missing.txt" "$commit"
 
 APK_STATUS=404
 check "fetch: the APK itself is gone (404)" 3 "PINNED FILE GONE" "HASH MISMATCH" run fetch "$list" "$dir"

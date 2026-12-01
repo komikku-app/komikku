@@ -10,12 +10,13 @@
 #       that index, for a reviewed commit that bumps the list. Runs nothing it downloads.
 #
 # Two failures are kept apart on purpose (ANSWER 019); both fail the job and neither runs the file:
-#   exit 3, "PINNED FILE GONE": the pinned commit or the APK no longer exists upstream (HTTP 404, or the file is not in
-#       the commit's index). Maintenance: Keiyoushi rewrote its branch or removed the extension; re-pin in a reviewed
-#       commit (docs/kmp-desktop/CI_TEST_RELEASE.md, "A pin can vanish upstream").
+#   exit 3, "PINNED FILE GONE": the pinned commit or the APK no longer exists upstream (HTTP 404; for `pin` also: the
+#       package is not in the head's index). Maintenance: Keiyoushi rewrote its branch or removed the extension;
+#       re-pin in a reviewed commit (docs/kmp-desktop/CI_TEST_RELEASE.md, "A pin can vanish upstream").
 #   exit 4, "HASH MISMATCH": the file downloaded from the pinned commit has another SHA-256 than the list. An alarm:
-#       possible tampering, do not re-pin blindly; find out why first.
-# Any other failure (no network, HTTP 5xx, a malformed list) exits 1 and says so; a re-run decides.
+#       possible tampering, do not re-pin blindly; re-run once, then find out why.
+# Any other failure (no network, HTTP 5xx, a malformed list, a list line naming an APK that its commit's index does not
+# have: the line is wrong, the index of a commit never changes) exits 1 and says so.
 set -euo pipefail
 
 repo=keiyoushi/extensions
@@ -79,6 +80,7 @@ check_package() {
 
 fetch() {
   local list=$1 dir=$2 package commit hash apk rest link actual count=0
+  [ -f "$list" ] || fail "No list file $list"
   mkdir -p "$dir"
   while read -r package commit hash apk rest; do
     check_package "$package"
@@ -88,7 +90,9 @@ fetch() {
     [ -z "$rest" ] || fail "$package: unexpected fields '$rest'"
     load_index "$commit"
     link=$(url "$index_file" "${apk//./\\.}")
-    [ -n "$link" ] || gone "$package: $apk is not in the index of $repo commit $commit"
+    # A commit's index never changes, so a file name it lacks is a wrong list line (a typo, another package's version),
+    # not a pin that vanished upstream
+    [ -n "$link" ] || fail "$package: the list line is wrong: $apk is not in the index of $repo commit $commit"
     echo "$package: $link"
     download "$link" "$work/download.apk"
     case "$http_status" in
@@ -110,6 +114,7 @@ fetch() {
 
 pin() {
   local list=$1 commit=${2:-} package short link apk
+  [ -f "$list" ] || fail "No list file $list"
   if [ -z "$commit" ]; then
     commit=$(git ls-remote "https://github.com/$repo.git" refs/heads/repo | cut -f 1)
   fi
