@@ -45,8 +45,9 @@ source settings screen shares with the extension.
 | `android.graphics.ColorFilter` | type only | 6 | Base of `ColorMatrixColorFilter`; what `Paint.setColorFilter` takes. |
 | `android.graphics.ColorMatrix` | real behaviour | 1 | 4 x 5 matrix (constructors, array, `set`, `reset`); `tenkaiscan` builds one when its source is created (ANSWER 016: rides along). |
 | `android.graphics.ColorMatrixColorFilter` | real behaviour | 1 | Skia's matrix colour filter, Android's 0..255 offsets scaled to Skia's 0..1. |
-| `android.graphics.Paint` | real behaviour | 182 | Colour, alpha, flags (a new paint filters bitmaps, as on Android 9+), style, stroke width / cap / join / miter, colour filter. Text members (`setTextSize`, `measureText`, …) throw `UnsupportedOnDesktop`; `setTypeface` needs `Typeface`, which the layer does not have. |
+| `android.graphics.Paint` | real behaviour | 182 | Colour, alpha, flags (a new paint filters bitmaps, as on Android 9+), style, stroke width / cap / join / miter, colour filter. Text settings (`setTextSize`, `setTextAlign`, `setTextScaleX`, `setLetterSpacing`, `setTypeface`) are stored (INSTRUCTION 021, F2); members that measure text (`measureText`, `hasGlyph`, `getFontMetrics`, `getFontSpacing`, `getTextBounds`) throw `UnsupportedOnDesktop`. Nested `FontMetrics` / `FontMetricsInt` (3): type only. |
 | `android.graphics.Rect` | real behaviour | 162 | Integer rectangle (fields, `set`, `width` / `height`, centres, `isEmpty`, `offset`, `contains`, `equals`). |
+| `android.graphics.Typeface` | type only | 33 | INSTRUCTION 021, F2: family, style and font file kept (`DEFAULT`, `DEFAULT_BOLD`, `SERIF`, `SANS_SERIF`, `MONOSPACE`, `create`, `createFromFile`); no font is read, since text is neither measured nor drawn. |
 | `android.graphics.drawable.Drawable` | type only | 35 | Type of the extension icon; no drawing. |
 | `android.icu.text.Collator` | real behaviour | 2 | On `java.text.Collator` (strength, decomposition, `compare`, `getInstance`, `freeze`); named in ANSWER 010. `getInstance` returns a `RuleBasedCollator`, as on Android. Count: extensions that referenced it before it existed. |
 | `android.icu.text.RuleBasedCollator` | real behaviour | 2 | On `java.text.RuleBasedCollator` plus ICU's numeric collation (digit runs by value, leading zeros ignored; ANSWER 016). `setCaseLevel(true)` throws `UnsupportedOnDesktop`. `projectsuki` also needs ICU's `StringSearch`, `BreakIterator` and `Normalizer2` (not in the layer). Count: as for `Collator`. |
@@ -64,12 +65,19 @@ source settings screen shares with the extension.
 | `android.text.Editable` | type only | 131 | Interface. |
 | `android.text.Html` | real behaviour | 23 | `fromHtml` to plain text (jsoup); no spans. |
 | `android.text.InputType` | type only | 0 | Constants. |
+| `android.text.Layout` | type only | 31 | INSTRUCTION 021, F2: no layout is ever made on desktop; `getHeight`, `getLineCount`, `draw`, … throw `UnsupportedOnDesktop`. Nested `Alignment`. |
 | `android.text.Spannable` | type only | 1 | Interface; `setSpan` / `removeSpan` are no-ops in its implementations. Count: as for `Collator`. |
 | `android.text.SpannableString` | real behaviour | 23 | Immutable plain text; spans are dropped. Count: as for `Collator`. |
 | `android.text.SpannableStringBuilder` | real behaviour | 0 | Mutable plain text; spans are dropped. |
 | `android.text.Spanned` | type only | 23 | Interface; desktop text carries no spans. |
+| `android.text.StaticLayout` | type only | 31 | INSTRUCTION 021, F2: the constructor and `Builder.build()` (5) measure text and throw `UnsupportedOnDesktop`, which the reader shows as a page "drawn as text"; `Builder.obtain` and its setters store their values. |
+| `android.text.TextPaint` | type only | 33 | INSTRUCTION 021, F2: a `Paint` with `bgColor`, `baselineShift`, `linkColor`, `drawableState`, `density`; values stored, measuring throws (see `Paint`). |
 | `android.text.TextWatcher` | type only | 131 | Interface; never called (no text views). |
 | `android.text.format.Formatter` | real behaviour | 0 | `formatFileSize` / `formatShortFileSize`. |
+| `android.text.style.CharacterStyle` | type only | 23 | INSTRUCTION 021, F2: base of extensions' spans; never applied (desktop text carries no spans). |
+| `android.text.style.MetricAffectingSpan` | type only | 23 | INSTRUCTION 021, F2: the text-interceptor library's fallback-font span subclasses it; never applied. |
+| `android.text.style.UpdateAppearance` | type only | 0 | Marker interface of spans. |
+| `android.text.style.UpdateLayout` | type only | 0 | Marker interface of spans. |
 | `android.util.Base64` | real behaviour | 525 | Android's flags (no-wrap, URL-safe, padding). |
 | `android.util.DisplayMetrics` | real behaviour | 95 | Density 1 (160 dpi). |
 | `android.util.Log` | real behaviour | 1321 | To the desktop log. |

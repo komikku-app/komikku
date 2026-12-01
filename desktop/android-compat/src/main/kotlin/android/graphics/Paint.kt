@@ -9,8 +9,9 @@ import org.jetbrains.skia.Paint as SkPaint
 /**
  * android-compat: `android.graphics.Paint`, what bitmap and shape drawing use: colour and alpha, flags (anti-alias,
  * bitmap filtering; a new paint filters bitmaps, as on Android 9 and later), style, stroke and a colour filter
- * ([ColorMatrixColorFilter]). Text members throw
- * `UnsupportedOnDesktop` (text drawing is not part of the desktop layer yet).
+ * ([ColorMatrixColorFilter]). Text settings (size, alignment, scale, letter spacing, [Typeface]) are stored, so text
+ * paints can be built (INSTRUCTION 021, F2); members that measure text throw `UnsupportedOnDesktop` (text drawing is
+ * not part of the desktop layer yet).
  */
 open class Paint(flags: Int) {
 
@@ -21,6 +22,32 @@ open class Paint(flags: Int) {
     enum class Join { MITER, ROUND, BEVEL }
 
     enum class Align { LEFT, CENTER, RIGHT }
+
+    /** Android's font metrics, filled by [getFontMetrics] (which throws on desktop); type only. */
+    open class FontMetrics {
+        @JvmField var top = 0f
+
+        @JvmField var ascent = 0f
+
+        @JvmField var descent = 0f
+
+        @JvmField var bottom = 0f
+
+        @JvmField var leading = 0f
+    }
+
+    /** As [FontMetrics], in whole pixels; type only. */
+    open class FontMetricsInt {
+        @JvmField var top = 0
+
+        @JvmField var ascent = 0
+
+        @JvmField var descent = 0
+
+        @JvmField var bottom = 0
+
+        @JvmField var leading = 0
+    }
 
     constructor() : this(0)
 
@@ -36,6 +63,11 @@ open class Paint(flags: Int) {
     private var strokeCap = Cap.BUTT
     private var strokeJoin = Join.MITER
     private var colorFilter: ColorFilter? = null
+    private var typeface: Typeface? = null
+    private var textSize = 12f
+    private var textAlign = Align.LEFT
+    private var textScaleX = 1f
+    private var letterSpacing = 0f
 
     fun set(src: Paint) {
         flags = src.flags
@@ -46,6 +78,11 @@ open class Paint(flags: Int) {
         strokeCap = src.strokeCap
         strokeJoin = src.strokeJoin
         colorFilter = src.colorFilter
+        typeface = src.typeface
+        textSize = src.textSize
+        textAlign = src.textAlign
+        textScaleX = src.textScaleX
+        letterSpacing = src.letterSpacing
     }
 
     open fun reset() = set(Paint())
@@ -119,19 +156,49 @@ open class Paint(flags: Int) {
         return filter
     }
 
-    open fun getTextSize(): Float = unsupported(CLASS, "getTextSize")
+    open fun getTypeface(): Typeface? = typeface
 
-    open fun setTextSize(textSize: Float): Unit = unsupported(CLASS, "setTextSize")
+    open fun setTypeface(typeface: Typeface?): Typeface? {
+        this.typeface = typeface
+        return typeface
+    }
 
-    open fun setTextAlign(align: Align): Unit = unsupported(CLASS, "setTextAlign")
+    open fun getTextSize(): Float = textSize
 
-    open fun setTextScaleX(scaleX: Float): Unit = unsupported(CLASS, "setTextScaleX")
+    open fun setTextSize(textSize: Float) {
+        // As Android: a size that is not positive is ignored
+        if (textSize > 0f) this.textSize = textSize
+    }
 
-    open fun setLetterSpacing(letterSpacing: Float): Unit = unsupported(CLASS, "setLetterSpacing")
+    open fun getTextAlign(): Align = textAlign
+
+    open fun setTextAlign(align: Align) {
+        textAlign = align
+    }
+
+    open fun getTextScaleX(): Float = textScaleX
+
+    open fun setTextScaleX(scaleX: Float) {
+        textScaleX = scaleX
+    }
+
+    open fun getLetterSpacing(): Float = letterSpacing
+
+    open fun setLetterSpacing(letterSpacing: Float) {
+        this.letterSpacing = letterSpacing
+    }
 
     open fun getFontSpacing(): Float = unsupported(CLASS, "getFontSpacing")
 
+    open fun getFontMetrics(): FontMetrics = unsupported(CLASS, "getFontMetrics")
+
+    open fun getFontMetrics(metrics: FontMetrics?): Float = unsupported(CLASS, "getFontMetrics")
+
+    open fun getFontMetricsInt(): FontMetricsInt = unsupported(CLASS, "getFontMetricsInt")
+
     open fun measureText(text: String): Float = unsupported(CLASS, "measureText")
+
+    open fun getTextBounds(text: String, start: Int, end: Int, bounds: Rect): Unit = unsupported(CLASS, "getTextBounds")
 
     open fun hasGlyph(string: String): Boolean = unsupported(CLASS, "hasGlyph")
 

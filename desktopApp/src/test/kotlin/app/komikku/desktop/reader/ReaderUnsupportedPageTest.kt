@@ -81,8 +81,9 @@ class ReaderUnsupportedPageTest {
             UnsupportedPage.Missing("android.graphics.Canvas.drawBitmap(Bitmap, Matrix, Paint)")
         UnsupportedPage.of(fetchError { throw NoClassDefFoundError("android/graphics/RectF") }) shouldBe
             UnsupportedPage.Missing("android.graphics.RectF")
-        UnsupportedPage.of(fetchError { Paint().setTextSize(1f).let { error("text size set") } }) shouldBe
-            UnsupportedPage.TextDrawing("android.graphics.Paint.setTextSize")
+        // Text settings are stored (INSTRUCTION 021, F2); measuring text is what fails
+        UnsupportedPage.of(fetchError { Paint().apply { setTextSize(1f) }.hasGlyph("a").let { error("glyph $it") } }) shouldBe
+            UnsupportedPage.TextDrawing("android.graphics.Paint.hasGlyph")
 
         UnsupportedPage.of(fetchError { throw NoSuchMethodError("'void com.example.Helper.run()'") }) shouldBe null
     }

@@ -143,7 +143,7 @@ class BitmapTest {
         val bitmap = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
         shouldThrow<UnsupportedOnDesktop> { Bitmap.createScaledBitmap(bitmap, 4, 4, true) }.needs shouldBe
             "android.graphics.Bitmap.createScaledBitmap"
-        shouldThrow<UnsupportedOnDesktop> { Paint().setTextSize(12f) }.needs shouldBe "android.graphics.Paint.setTextSize"
+        shouldThrow<UnsupportedOnDesktop> { Paint().measureText("x") }.needs shouldBe "android.graphics.Paint.measureText"
         shouldThrow<UnsupportedOnDesktop> { Canvas(bitmap).drawText("x", 0f, 0f, Paint()) }
         bitmap.recycle()
     }
