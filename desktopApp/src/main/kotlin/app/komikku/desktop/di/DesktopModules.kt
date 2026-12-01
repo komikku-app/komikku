@@ -8,6 +8,7 @@ import app.komikku.desktop.compat.DesktopPreferenceStores
 import app.komikku.desktop.extension.ExtensionRuntime
 import app.komikku.desktop.extensions.DesktopExtensionManager
 import app.komikku.desktop.library.desktopLibraryUpdateRunner
+import app.komikku.desktop.network.DesktopNetworkHelper
 import app.komikku.desktop.notification.DesktopNotifications
 import app.komikku.desktop.notification.DesktopNotifier
 import app.komikku.desktop.notification.DesktopSystemNotifier
@@ -224,12 +225,13 @@ class DesktopAppModule(
         }
         addSingletonFactory<ProtoBuf> { ProtoBuf }
 
-        addSingletonFactory {
+        addSingletonFactory<NetworkHelper> {
             // P7 review: the interceptors' per-host User-Agent overrides persist in a desktop preference.
             DesktopCloudflare.installHostState(get())
             // P8: a FlareSolverr-compatible service, when its address is set, solves challenges automatically.
             get<FlareSolverrBackend>()
-            NetworkHelper(app, get()).also { network ->
+            // F3: the client logs the traffic from the "Extra" log level on
+            DesktopNetworkHelper(app, get()).also { network ->
                 DesktopInjekt.onOpened("network cache", File(app.cacheDir, "network_cache")) {
                     network.client.cache?.close()
                 }
