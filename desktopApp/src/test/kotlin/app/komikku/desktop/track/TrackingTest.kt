@@ -698,7 +698,7 @@ class TrackingTest {
     fun `a tracker without PKCE logged in by a redirect with its own state shows the account and closes`() = runBlocking<Unit> {
         val messages = mutableListOf<String>()
         val opened = mutableListOf<String>()
-        val model = TrackingSettingsScreenModel(openBrowser = { opened += it }, showMessage = { messages += it }, accountName = { "Reader One" })
+        val model = TrackingSettingsScreenModel(openBrowser = { opened += it }, showMessage = { messages += it }, account = { DesktopTrackerAccount.Account("Reader One") })
         val oauth = OAuthFakeTracker(id = 962L)
         val method = TrackerLoginMethod.OAuthPaste({ "https://tracker.invalid/authorize" }, "fake-auth", "code")
         model.startOAuthLogin(oauth, method)
@@ -725,7 +725,7 @@ class TrackingTest {
         val model = TrackingSettingsScreenModel(
             openBrowser = {},
             showMessage = { messages += it },
-            accountName = { if (lookupFails) throw Exception("offline") else "Reader One" },
+            account = { if (lookupFails) throw Exception("offline") else DesktopTrackerAccount.Account("Reader One") },
         )
         val method = TrackerLoginMethod.OAuthPaste({ "https://tracker.invalid/authorize" }, "fake-auth", "code")
 
@@ -735,7 +735,7 @@ class TrackingTest {
         awaitCondition("pasted login finished") { !model.state.value.busy && model.state.value.dialog !is TrackingSettingsScreenModel.Dialog.OAuthPaste }
         val dialog = model.state.value.dialog.shouldBeInstanceOf<TrackingSettingsScreenModel.Dialog.ConfirmAccount>()
         dialog.tracker shouldBe confirmed
-        dialog.name shouldBe "Reader One"
+        dialog.account?.name shouldBe "Reader One"
         // It does not dismiss itself, and nothing else was shown
         delay(300)
         model.state.value.dialog shouldBe dialog
@@ -757,7 +757,7 @@ class TrackingTest {
         model.startOAuthLogin(unnamed, method)
         model.loginWithRedirect(unnamed, method, FakeTracker.PASSWORD, invalidMessage = "invalid")
         awaitCondition("pasted login finished") { model.state.value.dialog is TrackingSettingsScreenModel.Dialog.ConfirmAccount }
-        (model.state.value.dialog as TrackingSettingsScreenModel.Dialog.ConfirmAccount).name shouldBe null
+        (model.state.value.dialog as TrackingSettingsScreenModel.Dialog.ConfirmAccount).account shouldBe null
         delay(300)
         model.state.value.dialog.shouldBeInstanceOf<TrackingSettingsScreenModel.Dialog.ConfirmAccount>()
         model.rejectAccount()
@@ -777,7 +777,7 @@ class TrackingTest {
     @Order(24)
     fun `a failed account lookup after a bound login says so and still closes`() = runBlocking<Unit> {
         val messages = mutableListOf<String>()
-        val model = TrackingSettingsScreenModel(openBrowser = {}, showMessage = { messages += it }, accountName = { throw Exception("offline") })
+        val model = TrackingSettingsScreenModel(openBrowser = {}, showMessage = { messages += it }, account = { throw Exception("offline") })
         val pkce = OAuthFakeTracker(id = 968L)
         val method = TrackerLoginMethod.OAuthPaste({ "https://tracker.invalid/authorize" }, "fake-auth", "code", boundByPkce = true)
         model.startOAuthLogin(pkce, method)
@@ -790,14 +790,13 @@ class TrackingTest {
 
     @Test
     @Order(25)
-    fun `the account name is asked from AniList and Shikimori, read from the others`() = runBlocking<Unit> {
+    fun `the account is asked from AniList, Shikimori, Bangumi and MangaUpdates, read from the others`() = runBlocking<Unit> {
         val trackers = Injekt.get<TrackerManager>()
         val server = MockWebServer().apply { start() }
-        val client = OkHttpClient()
         try {
-            server.enqueue(MockResponse.Builder().code(200).body("""{"data":{"Viewer":{"name":"Ani Reader"}}}""").build())
+            server.enqueue(MockResponse.Builder().code(200).body("""{"data":{"Viewer":{"id":5893522,"name":"Ani Reader"}}}""").build())
             trackers.aniList.saveCredentials("5893522", "anilist-token")
-            DesktopTrackerAccount.name(trackers.aniList, client, anilistUrl = server.url("/").toString()) shouldBe "Ani Reader"
+            account(server, trackers.aniList) shouldBe DesktopTrackerAccount.Account("Ani Reader", number = "5893522")
             server.takeRequest().let {
                 it.headers["Authorization"] shouldBe "Bearer anilist-token"
                 it.body!!.utf8() shouldContain "Viewer"
@@ -805,23 +804,62 @@ class TrackingTest {
 
             server.enqueue(MockResponse.Builder().code(200).body("""{"id":42,"nickname":"Shiki Reader"}""").build())
             trackers.shikimori.saveCredentials("42", "shikimori-token")
-            DesktopTrackerAccount.name(trackers.shikimori, client, shikimoriUrl = server.url("/api/users/whoami").toString()) shouldBe "Shiki Reader"
+            account(server, trackers.shikimori) shouldBe DesktopTrackerAccount.Account("Shiki Reader", number = "42")
             server.takeRequest().let {
+                it.url.encodedPath shouldBe "/api/users/whoami"
                 it.headers["Authorization"] shouldBe "Bearer shikimori-token"
                 it.headers["User-Agent"]!! shouldStartWith "Komikku v"
             }
 
+            // Bangumi (REVIEW_STEP_ACCOUNT_CONFIRM.md F1): the stored name is the user id when no user name was set, so
+            // the nickname is asked, with the user name when one was set (otherwise the service gives the id there)
+            trackers.bangumi.saveCredentials("873214", "bangumi-token")
+            server.enqueue(MockResponse.Builder().code(200).body("""{"id":873214,"username":"bgm-reader","nickname":"Bangumi Reader"}""").build())
+            account(server, trackers.bangumi) shouldBe DesktopTrackerAccount.Account("Bangumi Reader", number = "873214", username = "bgm-reader")
+            server.takeRequest().let {
+                it.url.encodedPath shouldBe "/v0/me"
+                it.headers["Authorization"] shouldBe "Bearer bangumi-token"
+                it.headers["User-Agent"]!! shouldStartWith "Komikku v"
+            }
+            server.enqueue(MockResponse.Builder().code(200).body("""{"id":873214,"username":"873214","nickname":"Bangumi Reader"}""").build())
+            account(server, trackers.bangumi) shouldBe DesktopTrackerAccount.Account("Bangumi Reader", number = "873214")
+            server.takeRequest()
+            // No nickname either: the account number, which the dialog says in words (ANSWER 022)
+            server.enqueue(MockResponse.Builder().code(200).body("""{"id":873214,"username":"873214","nickname":""}""").build())
+            account(server, trackers.bangumi) shouldBe DesktopTrackerAccount.Account(null, number = "873214")
+            server.takeRequest()
+
+            // MangaUpdates stores the user id: its profile gives the user name
+            trackers.mangaUpdates.saveCredentials("1234567", "mu-session")
+            server.enqueue(MockResponse.Builder().code(200).body("""{"user_id":1234567,"username":"mu-reader"}""").build())
+            account(server, trackers.mangaUpdates) shouldBe DesktopTrackerAccount.Account("mu-reader", number = "1234567")
+            server.takeRequest().let {
+                it.url.encodedPath shouldBe "/v1/account/profile"
+                it.headers["Authorization"] shouldBe "Bearer mu-session"
+            }
+
             // A service error is an error, never a name
             server.enqueue(MockResponse.Builder().code(500).body("").build())
-            shouldThrow<Exception> { DesktopTrackerAccount.name(trackers.aniList, client, anilistUrl = server.url("/").toString()) }
+            shouldThrow<Exception> { account(server, trackers.aniList) }
+            server.takeRequest()
 
             trackers.myAnimeList.saveCredentials("mal-reader", "mal-token")
-            DesktopTrackerAccount.name(trackers.myAnimeList, client) shouldBe "mal-reader"
+            account(server, trackers.myAnimeList) shouldBe DesktopTrackerAccount.Account("mal-reader")
+            server.requestCount shouldBe 7
         } finally {
-            listOf(trackers.aniList, trackers.shikimori, trackers.myAnimeList).forEach { it.logout() }
+            listOf(trackers.aniList, trackers.shikimori, trackers.bangumi, trackers.mangaUpdates, trackers.myAnimeList).forEach { it.logout() }
             server.close()
         }
     }
+
+    private suspend fun account(server: MockWebServer, tracker: Tracker) = DesktopTrackerAccount.account(
+        tracker,
+        OkHttpClient(),
+        anilistUrl = server.url("/").toString(),
+        shikimoriUrl = server.url("/api/users/whoami").toString(),
+        bangumiUrl = server.url("/v0/me").toString(),
+        mangaUpdatesUrl = server.url("/v1/account/profile").toString(),
+    )
 
     @Test
     @Order(26)
@@ -879,6 +917,55 @@ class TrackingTest {
 
         first.release(first.aniList.id)
         store.get() shouldBe emptySet()
+    }
+
+    @Test
+    @Order(31)
+    fun `a malformed account answer is an unreadable account, never a name`() = runBlocking<Unit> {
+        val trackers = Injekt.get<TrackerManager>()
+        val server = MockWebServer().apply { start() }
+        try {
+            listOf(trackers.aniList, trackers.shikimori, trackers.bangumi, trackers.mangaUpdates).forEach { it.saveCredentials("1", "token") }
+            // REVIEW_STEP_ACCOUNT_CONFIRM.md F5: JSON null is no name ("null"), nor a number where a name belongs
+            val unreadable = mapOf(
+                trackers.aniList to listOf("""{"data":{"Viewer":{"name":null}}}""", """{"data":{"Viewer":null}}""", """{"data":null}""", "not json", "[]"),
+                trackers.shikimori to listOf("""{"nickname":null}""", """{"nickname":42}""", """{}""", "null", "<html></html>"),
+                trackers.bangumi to listOf("""{"nickname":null,"username":null}""", """{"nickname":"","id":null}""", """{"nickname":42}""", "{"),
+                trackers.mangaUpdates to listOf("""{"username":null}""", """{"username":7}""", """{"user_id":"x"}""", ""),
+            )
+            unreadable.forEach { (tracker, bodies) ->
+                bodies.forEach { body ->
+                    server.enqueue(MockResponse.Builder().code(200).body(body).build())
+                    shouldThrow<Exception> { account(server, tracker) }.message shouldNotBe null
+                    server.takeRequest()
+                }
+            }
+            // A null name with a readable number: the number, in words in the dialog
+            server.enqueue(MockResponse.Builder().code(200).body("""{"id":42,"nickname":null}""").build())
+            account(server, trackers.shikimori) shouldBe DesktopTrackerAccount.Account(null, number = "42")
+        } finally {
+            listOf(trackers.aniList, trackers.shikimori, trackers.bangumi, trackers.mangaUpdates).forEach { it.logout() }
+            server.close()
+        }
+    }
+
+    @Test
+    @Order(32)
+    fun `the confirmation names the account in words, with its number and user name`() = runBlocking<Unit> {
+        val model = TrackingSettingsScreenModel(openBrowser = {}, showMessage = {})
+        val bangumi = Injekt.get<TrackerManager>().bangumi
+        val named = DesktopTrackerAccount.Account("Bangumi Reader", number = "873214", username = "bgm-reader")
+        model.accountText(bangumi, named) shouldBe loggedInAs(bangumi, "Bangumi Reader")
+        model.accountDetails(named) shouldBe listOf(
+            app.stringResource(KMR.strings.desktop_tracker_account_username, "bgm-reader"),
+            app.stringResource(KMR.strings.desktop_tracker_account_number_detail, "873214"),
+        )
+        // ANSWER 022: a number alone is said to be one
+        val unnamed = DesktopTrackerAccount.Account(null, number = "873214")
+        model.accountText(bangumi, unnamed) shouldBe loggedInAs(bangumi, app.stringResource(KMR.strings.desktop_tracker_account_number, "873214"))
+        model.accountDetails(unnamed) shouldBe emptyList()
+        model.accountText(bangumi, null) shouldBe app.stringResource(KMR.strings.desktop_tracker_logged_in_no_name, bangumi.name)
+        model.onDispose()
     }
 
     private suspend fun trackIdOf(tracker: Tracker) =

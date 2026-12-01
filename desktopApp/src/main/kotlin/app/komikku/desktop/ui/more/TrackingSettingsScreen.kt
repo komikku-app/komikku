@@ -86,8 +86,8 @@ class TrackingSettingsScreenModel(
     private val openBrowser: (String) -> Unit = { DesktopBrowser.open(it) },
     /** How a finished login that needs no confirmation shows its account (a toast; tests collect it). */
     private val showMessage: (String) -> Unit = { app.toast(it) },
-    /** The account name a finished login shows ([DesktopTrackerAccount]); throws when it cannot be read. */
-    private val accountName: suspend (Tracker) -> String = { DesktopTrackerAccount.name(it) },
+    /** The account a finished login shows ([DesktopTrackerAccount]); throws when it cannot be read. */
+    private val account: suspend (Tracker) -> DesktopTrackerAccount.Account = { DesktopTrackerAccount.account(it) },
 ) : StateScreenModel<TrackingSettingsScreenModel.State>(State()) {
 
     /** The redirect the open OAuth dialog waits for ([OAuthRedirectInbox]); closed with the dialog. */
@@ -136,9 +136,9 @@ class TrackingSettingsScreenModel(
 
         /**
          * A login of a tracker without PKCE finished without this login's `state` (pasted, ANSWER 020): shows the
-         * account ([name], `null` when it could not be read) and stays until the user confirms it or logs out.
+         * [account] (`null` when it could not be read) and stays until the user confirms it or logs out.
          */
-        data class ConfirmAccount(override val tracker: Tracker, val name: String?) : Dialog
+        data class ConfirmAccount(override val tracker: Tracker, val account: DesktopTrackerAccount.Account?) : Dialog
     }
 
     init {
@@ -317,27 +317,44 @@ class TrackingSettingsScreenModel(
                 return@launch
             }
             stopWaitingForRedirect()
-            val name = try {
-                withIOContext { accountName(tracker) }
+            val account = try {
+                withIOContext { account(tracker) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                xLogW("Tracker login: could not read the account name of ${tracker.name}", e)
+                xLogW("Tracker login: could not read the account of ${tracker.name}", e)
                 null
             }
             if (needsConfirmation) {
-                mutableState.update { it.copy(busy = false, error = null, dialog = Dialog.ConfirmAccount(tracker, name)) }
+                mutableState.update { it.copy(busy = false, error = null, dialog = Dialog.ConfirmAccount(tracker, account)) }
             } else {
                 mutableState.update { it.copy(busy = false, error = null, dialog = null) }
-                showMessage(loggedInMessage(tracker, name))
+                showMessage(accountText(tracker, account))
             }
         }
     }
 
-    private fun loggedInMessage(tracker: Tracker, name: String?) = if (name != null) {
+    /**
+     * "Logged in to … as …" for [account], `null` when it could not be read. A service that gives only the account's
+     * number has it said in words ("account number 12345", ANSWER 022), never a bare number.
+     */
+    internal fun accountText(tracker: Tracker, account: DesktopTrackerAccount.Account?): String = if (account != null) {
+        val name = account.name ?: app.contextString(KMR.strings.desktop_tracker_account_number, account.number.orEmpty())
         app.contextString(KMR.strings.desktop_tracker_logged_in_as, tracker.name, name)
     } else {
         app.contextString(KMR.strings.desktop_tracker_logged_in_no_name, tracker.name)
+    }
+
+    /**
+     * The lines under the account name in the confirmation: the user name and account number the service gave, so that
+     * look-alike names can be told apart (REVIEW_STEP_ACCOUNT_CONFIRM.md F5). None when the number is already the name.
+     */
+    internal fun accountDetails(account: DesktopTrackerAccount.Account?): List<String> {
+        if (account?.name == null) return emptyList()
+        return listOfNotNull(
+            account.username?.let { app.contextString(KMR.strings.desktop_tracker_account_username, it) },
+            account.number?.let { app.contextString(KMR.strings.desktop_tracker_account_number_detail, it) },
+        )
     }
 
     /** "This is my account" in [Dialog.ConfirmAccount]. */
@@ -592,14 +609,8 @@ private fun ConfirmAccountDialog(
         title = { Text(dialog.tracker.name) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    if (dialog.name != null) {
-                        stringResource(KMR.strings.desktop_tracker_logged_in_as, dialog.tracker.name, dialog.name)
-                    } else {
-                        stringResource(KMR.strings.desktop_tracker_logged_in_no_name, dialog.tracker.name)
-                    },
-                    style = MaterialTheme.typography.titleMedium,
-                )
+                Text(model.accountText(dialog.tracker, dialog.account), style = MaterialTheme.typography.titleMedium)
+                model.accountDetails(dialog.account).forEach { Text(it, modifier = Modifier.testTag("tracker-account-detail")) }
                 Text(stringResource(KMR.strings.desktop_tracker_confirm_account, dialog.tracker.name))
             }
         },
