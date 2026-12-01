@@ -1,4 +1,4 @@
-Status: Extension runtime engineer — done: path traversal, converter, image formats (REVIEW_M3 findings 3, 2, 4); compat layer policy (registry, `UnsupportedOnDesktop`, per-extension data folders, the Extensions tab's unsupported state); catalogue measurement (1,701 Keiyoushi extensions); `Collator`, `Spannable`, `SpannableString`; the `android.graphics` group, `ColorMatrix` and `RuleBasedCollator` (ANSWER 016, REVIEW_GRAPHICS fixes) — left: the on-device check of the graphics group in the packaged app; text drawing (ANSWER 017, on the parity list)
+Status: Extension runtime engineer — done: path traversal, converter, image formats (REVIEW_M3 findings 3, 2, 4); compat layer policy (registry, `UnsupportedOnDesktop`, per-extension data folders, the Extensions tab's unsupported state); catalogue measurement (1,725 Keiyoushi extensions, three levels); `Collator`, `Spannable`, `SpannableString`; the `android.graphics` group, `ColorMatrix` and `RuleBasedCollator` (ANSWER 016, REVIEW_GRAPHICS fixes); the text classes as type only (INSTRUCTION 021, F2); HTTP logging and the Magazine Pocket diagnosis (F3) — left: the on-device check of the graphics group and of Webtoons.com in the packaged app; real text drawing (proposal below, waiting for the Architect)
 
 # Desktop extension compatibility
 
@@ -67,6 +67,125 @@ Each fix was test-first: the new test was run against the unfixed code and faile
   RuleBasedCollator)`, `setStrength`, `setNumericCollation(true)` and `freeze()`, and now creates its source;
   `projectsuki` references it too, in code its sources do not reach (it still needs ICU's `StringSearch`,
   `BreakIterator` and `Normalizer2`). See "`android.graphics`" below for its behaviour.
+
+## Three levels per extension (INSTRUCTION 021)
+
+"Creates its sources" was the wrong bar twice: Webtoons.com created its sources and still failed as a whole when its
+HTTP client was built (MAC_ON_DEVICE_PASS.md F2). The link check now has a third level, `--build-clients` (also in
+`--all-checks`, BUILDING.md "Extension link check"): once the sources are created, the `client` of every `HttpSource`
+is built, on the same thread and timeout, without making a request.
+
+Measured on 2 December 2026 over every APK of Keiyoushi's index at commit `190002b2bc` of the `repo` branch (1,725
+APKs), with `--all-checks` on the desktop app's class path after the text classes below were added:
+
+| Level | Extensions |
+|---|---:|
+| Converts (dex2jar, every method translated) | 1725 of 1725 |
+| Creates its sources | 1724 of 1725 |
+| Builds the HTTP client of every source | 1720 of 1725 |
+
+- Sources not created (1): `en.comix` (`android.webkit.WebView`, new in its current version).
+- Client not built (4): `all.projectsuki` (`android.icu.text.SearchIterator`, no ICU on desktop), `ar.procomic`
+  (`dalvik.system.DexClassLoader`: it loads code at run time), `en.reimanga` and `pt.xxxyaoi`
+  (`android.webkit.WebView`).
+- "Builds its client" is still not "works": a page interceptor, a WebView login or a site that refuses the request
+  fails later, at browse or page time. The next bar is a real browse, which needs the network and stays on-device.
+
+The scheduled breadth job does not run these levels yet: it needs `--create-sources --build-clients` in
+`build_desktop.yml` (Test and release engineer's file; change handed to Forge). Its summary script
+(`.github/scripts/desktop_extension_breadth.py`) already reports the three levels when the report has them.
+
+**The breadth job's exit 1 in run 46704832481.** The link check itself was fine ("1725 APKs … checked, 0 failed"):
+the step then ran `desktop_extension_breadth.py … "$INDEX_COMMIT"` under `set -u`, but `INDEX_COMMIT` was only written
+to `$GITHUB_ENV`, which takes effect in later steps, so bash stopped at "INDEX_COMMIT: unbound variable" before the
+summary was written. A script bug, not a finding or a threshold; the fix (use the step's own `$commit`) is in the same
+workflow change.
+
+## Text classes (INSTRUCTION 021, F2)
+
+Keiyoushi's text-interceptor library draws text-only pages (author's notes, alt text, chapter descriptions) as
+images; a source adds its interceptor when its HTTP client is built, and loading the interceptor's class needs
+`android.text.TextPaint`. Without the text classes, 22 of the 33 extensions that reference them could not build their
+client and failed as a whole (14 of the 23 library users, among them Webtoons.com, Tapas, xkcd, SMBC, comicfury,
+and 8 others: `dragonballmultiverse`, `manhuarm`, `mangamtl`, `thefarside`, `webtoonlib`, `dm5`, `jisumanhua`,
+`zaimanhua`); the other 11 (`booklive`, `cmoa`, … and two speech-bubble overlays) add theirs only when a page needs it.
+
+Added as *type only* (`desktop/android-compat/COMPAT_REGISTRY.md`): `android.text.TextPaint`, `Layout` (with
+`Alignment`), `StaticLayout` (with `Builder`), `android.graphics.Typeface`, `Paint.FontMetrics` / `FontMetricsInt`,
+and the span bases `android.text.style.CharacterStyle`, `MetricAffectingSpan`, `UpdateAppearance`, `UpdateLayout`.
+Scope is what the catalogue references (a scan of the 33 extensions' code, restated in `CatalogueTextMembersTest`
+with the JVM descriptors their code names). Constructors and setters store their values: `Paint`'s text size,
+alignment, scale, letter spacing and typeface are no longer refused (they were *real behaviour* members throwing
+`UnsupportedOnDesktop`), `Typeface.create` / `createFromFile` keep family, style and file, `StaticLayout.Builder`'s
+setters return the builder. What measures or draws text throws `UnsupportedOnDesktop`: `StaticLayout`'s constructor and
+`Builder.build()` (line breaking measures), `Layout.getHeight` / `getLineCount` / `draw`, `Paint.hasGlyph` /
+`measureText` / `getFontMetrics` / `getFontSpacing` / `getTextBounds`, `Canvas.drawText`. The reader shows that as "This
+page is drawn as text, which the desktop app does not support yet" (ANSWER 017), and every other page of the source
+loads.
+
+**Re-measured** (same run as above): all 33 create their sources and build their clients; 33 of 33 can browse as far
+as a headless check can tell (no request made). Test: `TextInterceptorShapeTest` restates the library's interceptor
+(lazy fallback font, `StaticLayout` per heading and body, PNG response on the host `tachiyomi-lib-textinterceptor`),
+builds a client with it, loads a page that is not text through it, and fails a text page with the reader's
+drawn-as-text state, without and with a fallback font. Still to see in the packaged app: Webtoons.com browse, open a
+title, read a chapter, open an author's-note page and see the unsupported state.
+
+### Proposal for the Architect: real text drawing over Skia's paragraph API
+
+Skiko, already a dependency, ships Skia's text stack (`org.jetbrains.skia.paragraph`: `ParagraphBuilder`,
+`ParagraphStyle`, `TextStyle`, `FontCollection`, `TypefaceFontProvider`; `Font`, `Typeface`, `FontMgr`, `TextLine`), the
+same one Compose for Desktop draws all its text with. Text drawing would move `TextPaint`, `StaticLayout`, `Layout`,
+`Typeface` and `Paint`'s and `Canvas`'s text members from *type only* to *real behaviour* (ANSWER 010: approval).
+
+| Group | Extensions | What it needs on top of today | Size |
+|---|---:|---|---|
+| Text pages through the text-interceptor library | 23 (Webtoons.com, Tapas, xkcd, SMBC, comicfury, booklive, cmoa, …) | `StaticLayout`'s 7-argument constructor as a paragraph laid out at a width (alignment, line spacing multiplier and add, include-pad), `Layout.getHeight` and `draw(Canvas)` (paint the paragraph on the bitmap's Skia canvas), `TextPaint` colour / size / typeface / anti-alias to a `TextStyle`, `Typeface.DEFAULT` / `DEFAULT_BOLD` / `createFromFile` (5 load a downloaded fallback font) to Skia typefaces, `Paint.hasGlyph` (glyph lookup); the fallback-font span can be left to the font collection's own fallback | 2 to 3 days with tests |
+| Speech-bubble overlays | 4 (`manhuarm`, `mangamtl`, `mangatek`, `rawkumame`) | `StaticLayout.Builder` (centre alignment, line spacing, include-pad, break strategy, hyphenation, `build`), `getLineCount`, `Paint.measureText`, `getFontMetrics`, stroked text (`Paint.Style.STROKE` as the paragraph's foreground paint), `Canvas.drawText`, plus `RectF` and `drawRoundRect` for `rawkumame`; they shrink the text until it fits the bubble, so they run many layouts per page | 2 to 3 days more |
+| Captions and comment pages | about 6 (`zaimanhua`, `dm5`, `jisumanhua`, `thefarside`, `dragonballmultiverse`, `webtoonlib`) | mostly covered by the two groups above (`drawText`, `measureText`, `Builder`); `Color` (`webtoonlib`) and each one checked | 1 day more |
+
+So: **the text pages alone in about 3 days; all three groups in about a week** (5 to 7 working days, with a test per
+group that draws a known text and checks layout height within a tolerance and that the expected area is inked, and the
+loopback CI check extended with one text page if it can be done without the network).
+
+Risks:
+- **Fonts differ per machine.** `FontMgr.default` finds the system's fonts: macOS and Windows have Latin and CJK
+  coverage; a minimal Linux (and the CI runners) may have few fonts or none, so a Japanese note could draw as boxes.
+  Bundling a font fixes it but costs size (a CJK font is 10 to 20 MB); a Latin-only bundled fallback plus system
+  fonts is the middle way. Emoji follow the system too.
+- **Line breaks and heights will not match Android's Minikin** to the pixel. The pages are generated images, so a
+  different wrap is acceptable; the bubble overlays' fit-the-bubble loops may pick another text size than on Android.
+- **Native memory and threads.** Paragraphs and fonts are native objects: closed after each page, a shared font
+  collection used from OkHttp's threads (Skia's font collection is meant to be shared; to verify under load, as the
+  bitmaps were). Text shaping needs Skia's ICU data, which Skiko carries for Compose (to confirm in the packaged app's
+  runtime image).
+- `includePad`, spacing and `FontMetrics` semantics differ in detail between Android and Skia: the tests state the
+  tolerance.
+
+Nothing of this is built: it waits for the Architect's answer (INSTRUCTION 021).
+
+## Magazine Pocket (INSTRUCTION 021, F3)
+
+**Logging first.** The "Extreme (network inspection)" level logged no traffic: `master`'s `NetworkHelper` adds OkHttp's
+logging interceptor only when `EHLogLevel` says so, which the desktop app never sets (its log level is the desktop
+log's priority), and that interceptor writes through OkHttp's platform logger, not the log file. The desktop graph now
+uses `DesktopNetworkHelper` (`desktopApp`, over `master`'s `open val client`; `master`'s file unchanged), whose client
+adds `DesktopHttpLog`, a network interceptor that from the "Extra" level on (as Android adds its logger from "Extra" on;
+"Extreme" included) logs each request as sent (method, URL, protocol, headers including the user agent and cookies
+OkHttp adds) and its response (code, message, time, headers), with `Authorization`, `Proxy-Authorization`, `Cookie`
+and `Set-Cookie` values redacted. The level is read at each request, so setting it during a session applies at once.
+Test: `DesktopHttpLogTest`.
+
+**Diagnosis** (one read-only run of the real extension 1.6.3 through the desktop client, headless, 2 December 2026):
+Latest (`/web/title/weekly`), a title's details (`/title/list`, `/genre/list`) all answer 200; only the chapter list,
+`POST https://api.pocket.shonenmagazine.com/episode/list`, answers 400 with `{"response_code":1001,"error_message":
+"request parameter is invalid."}`. The request is the one the extension builds (read from its converted classes): its
+own form body (`episode_id_list`, the ids joined with Kotlin's default ", "), its `X-Manga-Platform: 3` and
+`X-Manga-Hash` (SHA-256 / SHA-512 of the parameters, plain JDK and Kotlin code), the user agent and referer of its
+headers; nothing in it comes from the compat layer. The site is reachable from outside Japan (the other calls work),
+so it is not a regional refusal. Upstream, Keiyoushi's issue keiyoushi/extensions-source#21608 (open since 30 November
+2026) reports the same HTTP 400 on Android (Mihon 0.21.3): the site added a mandatory `X-Manga-Client-Id` header on
+some endpoints, `/episode/list` among them. **Not a desktop defect**: the extension is broken for every app until
+Keiyoushi updates it. The unscrambling of its pages stays unchecked on device until then.
 
 ## Catalogue measurement (ANSWER 010, design point 2)
 

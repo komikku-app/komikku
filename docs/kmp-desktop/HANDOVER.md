@@ -767,15 +767,20 @@ mark the residual path in both modules.
    **Extensions that draw pages (ANSWER 016 / 017):** the `android.graphics` first group (`Bitmap`, `BitmapFactory`,
    `Canvas`, `Paint`, `Rect`, `ColorMatrix`) is in; GigaViewer and Magazine Pocket chapters unscramble, seen headless,
    **not in the packaged app** until the Mac pass. **Text drawing is not done** (`StaticLayout`, `TextPaint`,
-   `Typeface`, `Paint`'s text members): about 23 extensions draw text-only pages as images through Keiyoushi's
+   `Typeface`, `Paint`'s text members; since INSTRUCTION 021 they exist as *type only*, so the sources load): 23 extensions draw text-only pages as images through Keiyoushi's
    text-interceptor library (author's notes, alt text, chapter descriptions, notices: webtoons, tapastic, xkcd, SMBC,
    comicfury, booklive, cmoa, …), 4 draw translated lettering into speech bubbles (manhuarm, mangamtl, mangatek,
-   rawkumame), the rest captions or comment pages (zaimanhua, dm5, jisumanhua, thefarside). Only those pages fail; the
-   rest of each source works, except `thefarside`, broken as a whole (a caption on every page). Until then such a page
+   rawkumame), the rest captions or comment pages (zaimanhua, dm5, jisumanhua, thefarside). Until INSTRUCTION 021 that
+   was not true: 22 of these 33 extensions (Webtoons.com among them) could not build their HTTP client, because it adds
+   the interceptor and loading its class needed `TextPaint`, so they failed as a whole (MAC_ON_DEVICE_PASS.md F2). With
+   the text classes as *type only*, all 33 create their sources and build their clients (headless, Keiyoushi index
+   `190002b2bc`); only the pages drawn as text fail, except `thefarside`, unusable as a whole (a caption on every page).
+   Seen headless; Webtoons.com in the packaged app is on the on-device list. Until then such a page
    shows the reader's "unsupported" state ("This page is drawn as text, which the desktop app does not support yet";
    another missing Android class or member is named), with no retry. Plan: start with the text-interceptor library
    (one `StaticLayout` / `TextPaint` / `Typeface` over Skia's text layout serves its 23), then the overlays and
-   captions. `projectsuki`'s ICU search (`StringSearch`, `BreakIterator`, `Normalizer2`) stays at "needs …": no ICU on
+   captions; estimate (about 3 days for the text pages, about a week for all three groups) in EXTENSION_COMPAT.md,
+   waiting for the Architect. `projectsuki`'s ICU search (`StringSearch`, `BreakIterator`, `Normalizer2`) stays at "needs …": no ICU on
    desktop.
 5. I5–I7 (iOS core, iOS app, macOS CI) need a macOS host; re-check the JS catalogue size first (PLAN 8.9).
 6. Optional: report the quickjs-kt bugs upstream (draft in `QUICKJS_KT_SECURITY_REPORT.md`, with the crash and
