@@ -445,8 +445,19 @@ class TrackingTest {
             model.state.value.dialog.shouldBeInstanceOf<TrackingSettingsScreenModel.Dialog.OAuthPaste>()
             // The window comes up so the message is seen, but nothing logged in
             raised shouldBe 1
+            // REVIEW_REDIRECT.md re-review R2: a forged address can leave the state out, so the window comes up once per
+            // login at most; later ones only replace the message
+            OAuthRedirectInbox.deliver(noState) shouldBe false
+            OAuthRedirectInbox.deliver("komikku://fake-auth") shouldBe false
+            model.state.value.error shouldBe app.stringResource(KMR.strings.desktop_tracker_redirect_no_code, oauth.name)
+            raised shouldBe 1
             delay(300)
             oauth.isLoggedIn shouldBe false
+            // A new login may bring the window up once again
+            model.startOAuthLogin(oauth, method)
+            OAuthRedirectInbox.deliver(noState) shouldBe false
+            model.state.value.error shouldBe app.stringResource(KMR.strings.desktop_tracker_redirect_no_state, oauth.name, "komikku")
+            raised shouldBe 2
 
             // What the message says to paste works: the whole address without a state (or only its code)
             model.loginWithRedirect(oauth, method, noState, invalidMessage = "invalid")
@@ -517,6 +528,8 @@ class TrackingTest {
             model.state.value.error shouldBe "invalid"
             OAuthRedirectInbox.deliver("komikku://fake-auth?error=access_denied") shouldBe false
             model.state.value.error shouldBe refused
+            // Once per login (R2)
+            raised shouldBe 1
             model.state.value.busy shouldBe false
             oauth.isLoggedIn shouldBe false
 

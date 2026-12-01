@@ -87,6 +87,9 @@ class TrackingSettingsScreenModel(
     private var redirectWait: AutoCloseable? = null
     private val redirectLock = Any()
 
+    /** The login whose dialog already brought the window up for an unusable redirect (once per login; under [redirectLock]). */
+    private var raisedFor: OAuthLogin? = null
+
     /** The running login: Cancel stops it, so it cannot log in afterwards or close a later login's dialog and wait. */
     @Volatile
     private var loginJob: Job? = null
@@ -195,13 +198,16 @@ class TrackingSettingsScreenModel(
             // Not this login's (often an earlier login page, possibly forged): noted, but it does not bring the window up
             RedirectCheck.WrongState -> {
                 mutableState.update { it.copy(error = app.contextString(KMR.strings.desktop_tracker_redirect_wrong_state, tracker.name)) }
-                return OAuthRedirectInbox.Receipt.Ignored
+                return OAuthRedirectInbox.Receipt.Noted
             }
             RedirectCheck.MissingState ->
                 app.contextString(KMR.strings.desktop_tracker_redirect_no_state, tracker.name, login.method.scheme)
             RedirectCheck.NoCredential -> app.contextString(KMR.strings.desktop_tracker_redirect_no_code, tracker.name)
         }
         mutableState.update { it.copy(error = message) }
+        // Anyone can send an address without a state or a code, so the window comes up once per login at most
+        if (raisedFor === login) return OAuthRedirectInbox.Receipt.Noted
+        raisedFor = login
         return OAuthRedirectInbox.Receipt.Explained
     }
 

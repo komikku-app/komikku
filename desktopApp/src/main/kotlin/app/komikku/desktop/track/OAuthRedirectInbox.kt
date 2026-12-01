@@ -16,8 +16,8 @@ import exh.log.xLogW
  * ignored and logged without its parameters. The waiting login then takes it only when it carries the random `state`
  * of that login's authorize URL (`DesktopTrackerLogin.checkRedirect`), so a page or program that opens a
  * `komikku://` address while the dialog waits cannot log the app in with a code or token of its own (login CSRF). A
- * redirect the login cannot use but explains in its dialog (no `state` sent back, no code) brings the window up like a
- * taken one, so the message is seen ([Receipt]).
+ * redirect the login cannot use but explains in its dialog (no `state`, no code) brings the window up like a taken
+ * one, so the message is seen, but only once per login: anyone can send such an address ([Receipt]).
  */
 object OAuthRedirectInbox {
 
@@ -37,7 +37,10 @@ object OAuthRedirectInbox {
         /** It cannot use it and its dialog says why: the window comes to the front so the message is seen. */
         Explained,
 
-        /** Not used, and the window stays where it is (no login waits for it, a login is running, a wrong `state`). */
+        /** It cannot use it and its dialog says why, but the window stays where it is (already raised, or forged). */
+        Noted,
+
+        /** Not used and nothing shown (no login waits for it, a login is running, another tracker's address). */
         Ignored,
     }
 
@@ -100,6 +103,10 @@ object OAuthRedirectInbox {
         when (receipt) {
             Receipt.LoggingIn -> xLogI("OAuth redirect: $scheme://$host handed to its login")
             Receipt.Explained -> xLogW("OAuth redirect: $scheme://$host not usable, its login dialog says why")
+            Receipt.Noted -> {
+                xLogW("OAuth redirect: $scheme://$host not usable, noted in its login dialog")
+                return false
+            }
             Receipt.Ignored -> {
                 xLogW("OAuth redirect: ignored $scheme://$host, its login did not take it")
                 return false

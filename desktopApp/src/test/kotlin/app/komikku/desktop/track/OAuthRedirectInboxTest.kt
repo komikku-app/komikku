@@ -52,6 +52,17 @@ class OAuthRedirectInboxTest {
     }
 
     @Test
+    fun `a redirect the login only notes leaves the window alone`() {
+        await(receipt = OAuthRedirectInbox.Receipt.Noted)
+        OAuthRedirectInbox.onAccepted = { accepted++ }
+
+        OAuthRedirectInbox.deliver("komikku://myanimelist-auth?code=abc") shouldBe false
+
+        received shouldBe listOf("komikku://myanimelist-auth?code=abc")
+        accepted shouldBe 0
+    }
+
+    @Test
     fun `without a login in progress a redirect is ignored`() {
         OAuthRedirectInbox.onAccepted = { accepted++ }
 
