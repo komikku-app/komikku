@@ -190,6 +190,14 @@ OS, architecture, Java, data folder).
   refuses this network (the Mac is outside Japan). The unscrambling of its pages could not be checked.
 - **Owner proposal (Forge):** compare with the same extension version on Android from the same network; if Android
   works, log the failing request (URL, headers) on desktop to find the difference.
+- **Diagnosed 2026-12-02** (`f98c2dea3e` makes the Extra / Extreme log levels log the traffic): only
+  `POST …/episode/list` fails, HTTP 400 "request parameter is invalid" (response_code 1001); Latest and the details
+  work. The request is the extension's own (its form body and headers, nothing from the compat layer). Upstream:
+  keiyoushi/extensions-source#21608, the same on Android; the site now requires an `X-Manga-Client-Id` header. **Not a
+  desktop defect:** re-test when Keiyoushi updates the extension. Its page unscrambling stays unchecked until then.
+- **Added to the on-device list for the next run:** Webtoons.com (browse, open a title, read a chapter, open an
+  author's-note page and see "This page is drawn as text…"), and the Extreme log level showing `D/HttpLog` request and
+  response lines without a relaunch.
 
 ### F4 — a moved downloads folder is not picked up; the downloaded chapter shows as not downloaded — low (unclear)
 
