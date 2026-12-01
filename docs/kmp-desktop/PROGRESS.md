@@ -4679,8 +4679,8 @@ never silently; REVIEW_REDIRECT.md 5.2 listed three missing tests.
 
 | # | Item | Outcome | Commit |
 |---|------|---------|--------|
-| 1 | A received redirect with a code / token but **no `state`** was ignored without a word (the dialog kept waiting) | Refused, and the dialog says the service did not send the login check back, so the address cannot be accepted automatically, and asks to paste that address (`komikku://…` / `tachiyomisy://…`) or only its code / token; the window comes to the front so the message is seen (`KMR.desktop_tracker_redirect_no_state`) | `71892a24f1` |
-| 2 | **Decision: a wrong `state`** (present, not this login's: possibly forged) | Still never used, and no longer silent: logged without the redirect's parameters ("refused a received … redirect with another login's state") and a short notice in the dialog (`desktop_tracker_redirect_wrong_state`). It does **not** bring the window forward, so an outside page or program cannot drive the window; the dialog keeps waiting for the real redirect | `71892a24f1` |
+| 1 | A received redirect with a code / token but **no `state`** was ignored without a word (the dialog kept waiting) | Refused, and the dialog says the service did not send the login check back, so the address cannot be accepted automatically, and asks to paste that address (`komikku://…` / `tachiyomisy://…`) or only its code / token; the window comes to the front so the message is seen (`KMR.desktop_tracker_redirect_no_state`). Since `d45383d10c` / `374aab7874`: worded without saying the tracker sent it, with a warning against pasting what another page or person gives, and the window comes up once per login | `71892a24f1` |
+| 2 | **Decision: a wrong `state`** (present, not this login's: possibly forged) | Still never used, and no longer silent: logged without the redirect's parameters ("refused a received … redirect with another login's state") and a short notice in the dialog (`desktop_tracker_redirect_wrong_state`). It does **not** bring the window forward; the dialog keeps waiting for the real redirect. Correction (re-review R2): this does not stop an outside page or program from driving the window, since one can leave the `state` out instead; since `374aab7874` that gets it one window raise per login and a fixed message in the dialog, nothing more | `71892a24f1` |
 | 3 | **Decision: what can be pasted** in the no-`state` case | A bare code / token was already taken. A pasted address **without any `state`** is now taken too: pasting is the user's own action, and whoever can make the user paste an address can make them paste a code, so the `state` adds nothing there; it is what message 1 asks for, and `TrackingTest` order 15 proves the paste then logs in. A pasted address with **another login's** `state` is still refused | `71892a24f1` |
 | 4 | A received redirect with **no code** (`error=access_denied`) was ignored, the dialog waited for ever | The dialog says the service sent no login code back (refused or cancelled), with or without a `state`, and brings the window up; it keeps waiting, so a retry from the login page still finishes (`desktop_tracker_redirect_no_code`) | `71892a24f1` |
 | 5 | REVIEW_REDIRECT.md 5.2: two redirects at once, the four-address buffer, the channel into a waiting login | Tests added, no bug found: `TrackingTest` order 18 (the same redirect from two threads at once, ten rounds, exactly one login; it fails when the redirect lock and `busy` check are removed), `DesktopSingleInstanceTest` "only the last four are kept", `TrackingTest` order 19 (a second `acquire` with the address over the real channel → `onOpenRequest` → inbox → waiting `TrackingSettingsScreenModel`; a request with another token never reaches it) | `4837c90950` |
@@ -4704,6 +4704,29 @@ Gates after the last code change (`4837c90950`, JDK 21): `spotlessApply`, `spotl
 `:app:verifyBorrowedSources`, `:app:compileDebugKotlin` (for the `strings.xml` change) pass; full `:desktopApp:test`
 115 classes, 585 tests, 0 failures, 0 errors, 1 skipped (the Windows-only port-file ACL test). No flaky test seen.
 Not tried on the device: the new messages need the packaged app and real logins (the maintainer's login pass).
+
+### Re-review fixes (REVIEW_REDIRECT.md "Re-review of 71892a24f1..92be3af050")
+
+- **R1, R4, R6** (`d45383d10c`): the three messages no longer say the tracker sent the address (anyone can open a
+  `komikku://` address): "a login address arrived without its login check / without a login code". The no-state one
+  says the address is usable only if the tracker's login page opened from this dialog sent the browser there, says to
+  put it into the field above (the message is under the field), and warns never to paste an address or code another
+  page, message or person gives; the general paste instruction has the same warning. The wrong-state notice names an
+  earlier login page as the usual cause and says to press Open login page. Decision 3 (a pasted address without a
+  `state` is taken) stands. Open, for the Architect: "Logged in as X — Not you? Log out" after a login without a
+  matching `state` for the trackers without PKCE (AniList, Shikimori, Bangumi), the review's R1 (b).
+- **R2** (`374aab7874`): an unusable received redirect (no `state`, no code) updates the message every time but brings
+  the window up only once per login (`OAuthRedirectInbox.Receipt.Noted` for the later ones and for a wrong `state`).
+  What an outside page or program can do while a login dialog waits: one window raise per login and one of the fixed
+  messages. `TrackingTest` orders 15 and 17 failed before the fix.
+- **R3** (`ae1cdb738a`, pre-existing): `loginWithRedirect` takes the redirect lock, checks `busy` and the dialog's login
+  like a received redirect, and does nothing while a login runs. `TrackingTest` order 20 (a paste during a received
+  redirect's login: failed before with two logins; ten rounds of both at once: one login each).
+- **R5**: no change (order 18 pins the `busy` check; the lock alone would need a hook that widens the race window).
+
+Gates after the last code change (`ae1cdb738a`, JDK 21): `spotlessApply`, `spotlessCheck`, `:app:verifyBorrowedSources`,
+`:app:compileDebugKotlin` (base `strings.xml` changed) pass; full `:desktopApp:test` 115 classes, 587 tests, 0 failures,
+0 errors, 1 skipped (the Windows-only port-file ACL test). No flaky test seen. Not tried on the device.
 
 ## Commit message corrections
 

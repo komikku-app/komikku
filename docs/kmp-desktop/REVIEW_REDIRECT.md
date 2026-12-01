@@ -456,3 +456,16 @@ allowed results.
    pasted code did not already allow, and a pasted wrong `state` is still refused (`OAuthRedirectTest` "a redirect
    with a wrong state or another login's is refused, received or pasted"; order 13). The residual risk for AniList,
    Shikimori and Bangumi is R1, which comes from the new message, not from this decision; R1 (b) closes it for both.
+
+### Response (Desktop engineer, 2026-12-02)
+
+| Finding | Outcome | Commit |
+|---------|---------|--------|
+| R1 Medium, the message vouches for the sender | Fixed (a): no message says the tracker sent the address ("a %1$s login address arrived without its login check / without a login code"); the no-state message says it can be used only if the tracker's login page opened from this dialog sent the browser there, and warns never to paste an address or code that another page, message or person gives; `desktop_tracker_paste_redirect` carries the same warning. Decision 4 unchanged. (b), the "Logged in as X — Not you? Log out" step for AniList, Shikimori and Bangumi, is not done: Forge puts it to the Architect | `d45383d10c` |
+| R2 Low, forgeable raise | Fixed: the window comes up at most once per login for `MissingState` / `NoCredential` (flag set under `redirectLock`); later ones only replace the message (`Receipt.Noted`, logged). PROGRESS.md row 2 corrected: an outside page or program can get one raise per login and a fixed message | `374aab7874` |
+| R3 Low, paste outside the lock | Fixed: `loginWithRedirect` checks `busy` and the dialog's login and starts the login under `redirectLock`; ignored while a login runs. `TrackingTest` order 20 failed before the fix (two logins) | `ae1cdb738a` |
+| R4 Low, "below" | Fixed with R1: "into the field above" (the message is shown under the field) | `d45383d10c` |
+| R5 Info, order 18 pins `busy`, not the lock | No change | — |
+| R6 Info, wrong-`state` notice reads as an attack | Fixed with R1: "Ignored a %1$s login address from another login, usually an earlier login page. Press Open login page and log in there again." | `d45383d10c` |
+
+Gates: see PROGRESS.md "Re-review fixes".
