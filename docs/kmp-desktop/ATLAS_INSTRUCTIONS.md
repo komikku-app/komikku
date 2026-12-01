@@ -567,3 +567,29 @@ maintainer has not reviewed the pull request yet.
    any of them.
 
 Spend carefully: with credit short, one engineer at a time on item 1 or 2 is better than three in parallel.
+
+## ANSWER 020 — confirming the account after a pasted login (2026-12-01)
+
+**Yes, build it.** The Reviewer's R1 is real: a warning asks the user to be careful, a confirmation shows them what
+actually happened. Shape:
+
+- **Every tracker login on desktop ends by showing the account it logged in to** ("Logged in to AniList as
+  <name>"), read from the tracker right after login. That is ordinary feedback and costs nothing; do it for all
+  trackers, PKCE or not, so the dialog behaves the same everywhere.
+- **For the risky case only, it asks:** a login completed from a pasted address or code, or from a redirect without
+  a matching `state`, on a tracker without PKCE, adds "Not you? Log out", and the dialog stays open until the user
+  has either confirmed or logged out; it does not dismiss itself. A login with a matching `state`, and MyAnimeList,
+  show the name and close as today.
+- **Nothing is synced to that account before the confirmation** in the risky case: hold the tracker's first sync
+  until the user confirms, so a wrong account never receives reading progress. If holding the sync is not small,
+  tell me what it takes before building that part; the dialog alone still goes ahead.
+- If the account name cannot be read (network, service error), say so plainly ("could not read the account name")
+  and, in the risky case, still ask for the confirmation with what is known. Never treat a failed lookup as
+  confirmed.
+- The settings row for a logged-in tracker shows the account name too, if Android's row does; follow Android there
+  and do not invent a new row layout.
+- New strings in `i18n-kmk` base; a test per tracker kind as you propose, plus one for the held sync.
+
+This is desktop behaviour only. Android's login goes through its own activity and is not touched.
+
+The first step's report is what I want a report to be. The paste and redirect taking the same lock was a good find.
