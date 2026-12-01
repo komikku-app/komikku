@@ -11,9 +11,21 @@
  * own argument file (build/compose/tmp/<task>.args.txt), a resource folder holding it and, as --input, a copy of the
  * input taken from the first run's app image (Compose has deleted its own by then). The build fails when
  * jpackage's main.wxs has no single place for the component. When the second run cannot start (a path in the
- * arguments is gone), fails or does not report using it, the first run's installer (without the handler) is kept
- * with a warning and the end of the second run's log; the Windows smoke test then fails on the missing registration.
+ * arguments is gone), fails or does not report using it, what happens depends on the build:
+ * - a branch build (`packageMsi` / `packageExe`, CI without a release): the first run's installer (without the
+ *   handler) is kept with a warning and the end of the second run's log; the Windows smoke test then fails on the
+ *   missing registration;
+ * - a release build (`packageReleaseMsi` / `packageReleaseExe`, or any Windows package task with
+ *   `-Pkomikku.requireUrlProtocol=true`, which the workflow passes when the run attaches to a release): the task
+ *   fails and no installer is left, so a release never ships one on which tracker logins need the paste fallback
+ *   (REVIEW_REDIRECT.md 4.2). CI run 46469503188 showed the second run working on a Windows runner.
  */
+
+/** The flag that makes the fallback an error for every Windows package task (the release tasks always do). */
+val requireUrlProtocolFlag = "komikku.requireUrlProtocol"
+
+/** Whether the task [taskName] must fail instead of keeping an installer without the handler. */
+fun handlerRequired(taskName: String, flag: String?) = taskName.startsWith("packageRelease") || flag == "true"
 
 /** Scheme to the GUID of its component; fixed: a component's GUID must not change while its key path stays the same. */
 val urlProtocolComponents = mapOf(
@@ -67,6 +79,7 @@ tasks.named { it in setOf("packageMsi", "packageExe", "packageReleaseMsi", "pack
     val jpackageTemp = work.resolve("jpackage")
     val composeArgs = layout.buildDirectory.file("compose/tmp/$name.args.txt")
     val extension = name.takeLast(3).lowercase()
+    val failWithoutHandler = handlerRequired(name, providers.gradleProperty(requireUrlProtocolFlag).orNull)
     @Suppress("UNCHECKED_CAST")
     (property("freeArgs") as ListProperty<String>).addAll("--temp", jpackageTemp.path)
     // jpackage refuses a folder that is not empty
@@ -182,14 +195,24 @@ tasks.named { it in setOf("packageMsi", "packageExe", "packageReleaseMsi", "pack
         if (failure == null) {
             plainInstaller.delete()
         } else {
-            // The installer without the komikku:// handler is kept; the smoke test reports the missing registration
-            installer.delete()
-            check(plainInstaller.renameTo(installer)) { "$name: could not restore $installer" }
             val logTail = if (log.isFile) {
                 " Last lines of $log:\n" + log.readLines().takeLast(60).joinToString("\n")
             } else {
                 ""
             }
+            if (failWithoutHandler) {
+                // A release: no installer at all rather than one without the handler
+                installer.delete()
+                plainInstaller.delete()
+                throw GradleException(
+                    "$name: jpackage with the komikku:// main.wxs $failure, and a release installer must have " +
+                        "the komikku:// handler (-P$requireUrlProtocolFlag=true or a packageRelease* task); " +
+                        "deleted the installer.$logTail",
+                )
+            }
+            // The installer without the komikku:// handler is kept; the smoke test reports the missing registration
+            installer.delete()
+            check(plainInstaller.renameTo(installer)) { "$name: could not restore $installer" }
             logger.warn(
                 "warning: $name: jpackage with the komikku:// main.wxs $failure; kept the installer without the " +
                     "komikku:// handler.$logTail",

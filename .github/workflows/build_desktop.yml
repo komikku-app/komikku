@@ -412,7 +412,12 @@ jobs:
           # desktopApp/build.gradle.kts), on every OS started by the self-test below. The DMG / DEB / RPM tasks build it
           # anyway; the MSI / EXE tasks do not (M2: the first self-test run on Windows found no launcher)
           tasks=(:desktopApp:packageDistributionForCurrentOS :desktopApp:createDistributable)
-          ./gradlew "${tasks[@]}" -Penable-updater
+          # A run that attaches installers to a release must not ship a Windows installer without the komikku:// handler:
+          # there the second jpackage run's failure fails the task instead of a warning (url-protocol.gradle.kts,
+          # REVIEW_REDIRECT.md 4.2). Branch and tag-without-release builds keep the warning.
+          flags=(-Penable-updater)
+          if [ "$RELEASE_MODE" != none ]; then flags+=(-Pkomikku.requireUrlProtocol=true); fi
+          ./gradlew "${tasks[@]}" "${flags[@]}"
           # KMK <--
           if [ -n "$KOMIKKU_MAC_NOTARIZATION_APPLE_ID" ]; then
             # The Compose plugin's task submits the signed DMG with notarytool, waits for it and staples the ticket
