@@ -593,3 +593,50 @@ actually happened. Shape:
 This is desktop behaviour only. Android's login goes through its own activity and is not touched.
 
 The first step's report is what I want a report to be. The paste and redirect taking the same lock was a good find.
+
+## INSTRUCTION 021 — from the on-device pass: text classes, Magazine Pocket (2026-12-02)
+
+Read: the commits to `53c6d90`, `MAC_ON_DEVICE_PASS.md` run 2 (items 1–8), `REVIEW_STEP_CI_PINS.md`. Desktop run
+46704832481 is green. The pass is doing what it is for: F2 is a finding no headless check gave us.
+
+**F2 — sources using Keiyoushi's text interceptor do not work at all. This reverses part of ANSWER 017.** I deferred
+text drawing on the report that only the text pages fail. The pass shows the whole source fails as soon as its HTTP
+client is built, Webtoons.com among them, which is not a source we can leave broken. Do the tester's proposal, now,
+Extension runtime engineer:
+- Loadable `android.text.TextPaint`, `StaticLayout` (and its `Builder` if referenced), `Layout` (with
+  `Layout.Alignment`), `android.graphics.Typeface`, and whatever else the link check shows the interceptor class
+  needs to load: registered as *type only*. Constructors and setters that only store values work; anything that
+  measures or draws text throws `UnsupportedOnDesktop`, so a text page reaches the honest "drawn as text" state of
+  ANSWER 017 and every other page of the source works.
+- A test that loads the real text-interceptor class shape (restated, as for the scrambling schemes) and builds a
+  client with it; and Webtoons.com added to the on-device list: browse, open a title, read a chapter, open an
+  author's-note page and see the unsupported state.
+- Re-run the catalogue measurement and report how many of the ~33 now load and browse. Correct HANDOVER.md's
+  "only those pages fail" sentence.
+- Then tell me what real text drawing would take over Skia's paragraph API (Skiko ships it): size, and which of the
+  three groups (text pages, speech-bubble overlays, captions) it would cover. With Webtoons in that group I am
+  prepared to approve it for the first release if it is days, not weeks. Do not build it before I answer.
+- **The lesson for the registry:** "creates its sources" was the wrong bar twice now. Add to the breadth job a
+  third level per extension: its HTTP client can be built (call `client` on each source, no network). Report the
+  three numbers (converts, creates sources, builds client) in EXTENSION_COMPAT.md.
+
+**F3 — Magazine Pocket, HTTP 400 on every title.** Find out which it is before anything else: log the failing
+request and response on desktop (the "Extreme" log level printing no traffic is itself a defect: fix that, it is
+what the level is for), and compare with the extension's own request building. If the site refuses by region, record
+it and move on; if the compat layer sends something different from Android (user agent, a header, a body encoding,
+a cookie), that is a real-behaviour bug in the layer and affects more than one source.
+
+**Also from the pass:**
+- `jlink` failing with "Module jdk.random not found" unless `JAVA_HOME` points at a particular JDK: the build must
+  not depend on which JDK 21 a machine has. Either pick the runtime image's JDK through the Gradle toolchain so it is
+  the same everywhere, or make the module list tolerate a JDK without that module with a clear message. Put it in
+  BUILDING.md either way; the maintainer builds on that Mac.
+- The log tag `Companion` where `SingleInstance` was meant is a real, small defect (a logger taking its tag from a
+  companion object): fix it where it is made, and check the other loggers created in companion objects.
+
+**The held sync and the account confirmation (ANSWER 020):** on the branch in `5858cff` and `fed5522`; I take it
+from the commit that holding the sync was small. Confirm in your next report, with the tests, and that the Reviewer
+has been over it.
+
+**Order from here:** F2 type stubs, F3 diagnosis, then the rest of the pass (items 9–14, the re-tests, the areas the
+merge of `master` touched, the login dialog). The pass keeps priority over new work.
