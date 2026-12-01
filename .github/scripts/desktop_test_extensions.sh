@@ -8,6 +8,14 @@
 #   desktop_test_extensions.sh pin <list> [<commit>]
 #       Prints the list's lines for the repo branch at <commit> (default: its head), with the APK names and SHA-256 of
 #       that index, for a reviewed commit that bumps the list. Runs nothing it downloads.
+#
+# Two failures are kept apart on purpose (ANSWER 019); both fail the job and neither runs the file:
+#   exit 3, "PINNED FILE GONE": the pinned commit or the APK no longer exists upstream (HTTP 404, or the file is not in
+#       the commit's index). Maintenance: Keiyoushi rewrote its branch or removed the extension; re-pin in a reviewed
+#       commit (docs/kmp-desktop/CI_TEST_RELEASE.md, "A pin can vanish upstream").
+#   exit 4, "HASH MISMATCH": the file downloaded from the pinned commit has another SHA-256 than the list. An alarm:
+#       possible tampering, do not re-pin blindly; find out why first.
+# Any other failure (no network, HTTP 5xx, a malformed list) exits 1 and says so; a re-run decides.
 set -euo pipefail
 
 repo=keiyoushi/extensions
@@ -16,6 +24,24 @@ prefix=eu.kanade.tachiyomi.extension.
 fail() {
   echo "::error::$*" >&2
   exit 1
+}
+
+# A pin that no longer exists upstream: maintenance, not an attack (exit code 3)
+gone() {
+  echo "::error::PINNED FILE GONE (maintenance, re-pin; not a hash problem): $*" >&2
+  exit 3
+}
+
+# A downloaded file that is not the pinned one: possible tampering (exit code 4)
+mismatch() {
+  echo "::error::HASH MISMATCH (ALARM, possible tampering; do not re-pin blindly): $*" >&2
+  exit 4
+}
+
+# download <url> <file>: fetches the URL (following redirects) into the file and sets http_status to the final HTTP
+# status, `000` when there was no HTTP answer at all. Never fails by itself: the caller decides what a status means.
+download() {
+  http_status=$(curl -sSL --retry 3 -o "$2" -w '%{http_code}' "$1") || http_status=000
 }
 
 sha256() {
@@ -27,15 +53,19 @@ entries() {
   sed -e 's/#.*//' -e '/^[[:space:]]*$/d' "$1"
 }
 
-# index <commit>: the repo branch's index.pb at <commit>, decompressed, as a file in $work (fetched once)
-index() {
-  local file="$work/index-$1.bin"
-  if [ ! -f "$file" ]; then
-    curl -fsSL --retry 3 -o "$work/index.pb" "https://raw.githubusercontent.com/$repo/$1/index.pb" \
-      || fail "No index.pb at $repo commit $1"
-    gzip -dc "$work/index.pb" > "$file"
+# load_index <commit>: sets index_file to the repo branch's index.pb at <commit>, decompressed, in $work (fetched once).
+# Runs in the calling shell (not in $(...)), so that its exit codes reach the script.
+load_index() {
+  index_file="$work/index-$1.bin"
+  if [ ! -f "$index_file" ]; then
+    download "https://raw.githubusercontent.com/$repo/$1/index.pb" "$work/index.pb"
+    case "$http_status" in
+      200) ;;
+      404) gone "$repo has no commit $1 (its branch was rewritten?)" ;;
+      *) fail "Could not fetch index.pb of $repo commit $1 (HTTP $http_status)" ;;
+    esac
+    gzip -dc "$work/index.pb" > "$index_file" || fail "index.pb of $repo commit $1 is not a gzip file"
   fi
-  echo "$file"
 }
 
 # url <index file> <regular expression of the APK file name>: the first download URL in the index that matches
@@ -56,14 +86,20 @@ fetch() {
     [[ $hash =~ ^[0-9a-f]{64}$ ]] || fail "$package: '$hash' is not a SHA-256"
     [[ $apk =~ ^tachiyomi-[a-z0-9_.]+-v[0-9.]+\.apk$ ]] || fail "$package: '$apk' is not an APK file name"
     [ -z "$rest" ] || fail "$package: unexpected fields '$rest'"
-    link=$(url "$(index "$commit")" "${apk//./\\.}")
-    [ -n "$link" ] || fail "$package: $apk is not in the index of $repo commit $commit"
+    load_index "$commit"
+    link=$(url "$index_file" "${apk//./\\.}")
+    [ -n "$link" ] || gone "$package: $apk is not in the index of $repo commit $commit"
     echo "$package: $link"
-    curl -fsSL --retry 3 -o "$work/download.apk" "$link" || fail "$package: download failed"
+    download "$link" "$work/download.apk"
+    case "$http_status" in
+      200) ;;
+      404) rm -f "$work/download.apk"; gone "$package: $link no longer exists (HTTP 404)" ;;
+      *) rm -f "$work/download.apk"; fail "$package: download failed (HTTP $http_status)" ;;
+    esac
     actual=$(sha256 "$work/download.apk")
     if [ "$actual" != "$hash" ]; then
       rm -f "$work/download.apk"
-      fail "$package: $apk has SHA-256 $actual, the list pins $hash; not loaded"
+      mismatch "$package: $apk has SHA-256 $actual, the list pins $hash; not loaded"
     fi
     mv "$work/download.apk" "$dir/$apk"
     count=$((count + 1))
@@ -73,41 +109,53 @@ fetch() {
 }
 
 pin() {
-  local list=$1 commit=${2:-} package short link apk index_file
+  local list=$1 commit=${2:-} package short link apk
   if [ -z "$commit" ]; then
     commit=$(git ls-remote "https://github.com/$repo.git" refs/heads/repo | cut -f 1)
   fi
   [[ $commit =~ ^[0-9a-f]{40}$ ]] || fail "'$commit' is not a full commit hash"
-  index_file=$(index "$commit")
+  load_index "$commit"
   while read -r package _; do
     check_package "$package"
     short=${package#"$prefix"}
     link=$(url "$index_file" "tachiyomi-${short//./\\.}-v[0-9.]+\.apk")
-    [ -n "$link" ] || fail "$package is not in the index of $repo commit $commit"
+    [ -n "$link" ] || gone "$package is not in the index of $repo commit $commit (removed upstream: drop it from the list or pick a replacement)"
     apk=${link##*/}
-    curl -fsSL --retry 3 -o "$work/download.apk" "$link" || fail "$package: download failed"
+    download "$link" "$work/download.apk"
+    case "$http_status" in
+      200) ;;
+      404) rm -f "$work/download.apk"; gone "$package: $link no longer exists (HTTP 404)" ;;
+      *) rm -f "$work/download.apk"; fail "$package: download failed (HTTP $http_status)" ;;
+    esac
     echo "$package $commit $(sha256 "$work/download.apk") $apk"
     rm -f "$work/download.apk"
   done < <(entries "$list")
 }
 
-if [ "$#" -lt 2 ]; then
-  echo "usage: $0 fetch <list> <dir> | pin <list> [<commit>]" >&2
-  exit 2
-fi
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
-case "$1" in
-  fetch)
-    [ "$#" -eq 3 ] || fail "usage: $0 fetch <list> <dir>"
-    fetch "$2" "$3"
-    ;;
-  pin)
-    [ "$#" -le 3 ] || fail "usage: $0 pin <list> [<commit>]"
-    pin "$2" "${3:-}"
-    ;;
-  *)
+main() {
+  if [ "$#" -lt 2 ]; then
     echo "usage: $0 fetch <list> <dir> | pin <list> [<commit>]" >&2
     exit 2
-    ;;
-esac
+  fi
+  work=$(mktemp -d)
+  trap 'rm -rf "$work"' EXIT
+  case "$1" in
+    fetch)
+      [ "$#" -eq 3 ] || fail "usage: $0 fetch <list> <dir>"
+      fetch "$2" "$3"
+      ;;
+    pin)
+      [ "$#" -le 3 ] || fail "usage: $0 pin <list> [<commit>]"
+      pin "$2" "${3:-}"
+      ;;
+    *)
+      echo "usage: $0 fetch <list> <dir> | pin <list> [<commit>]" >&2
+      exit 2
+      ;;
+  esac
+}
+
+# Sourced by desktop_test_extensions_test.sh (which stubs curl): define the functions only
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  main "$@"
+fi

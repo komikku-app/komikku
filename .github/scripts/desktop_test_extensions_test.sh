@@ -1,0 +1,140 @@
+#!/usr/bin/env bash
+# KMK: tests of desktop_test_extensions.sh without a network (ANSWER 019): `curl` is replaced by a function that answers
+# from the variables below, so the script's messages and exit codes are checked as they are:
+#   exit 3 "PINNED FILE GONE" (404, or the file is not in the index): maintenance
+#   exit 4 "HASH MISMATCH": an alarm
+#   exit 1: anything else (HTTP 503 here), neither of the two messages
+# Run: bash .github/scripts/desktop_test_extensions_test.sh
+set -uo pipefail
+
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+
+package=eu.kanade.tachiyomi.extension.en.sample
+commit=0123456789abcdef0123456789abcdef01234567
+apk=tachiyomi-en.sample-v1.2.3.apk
+content='the pinned apk'
+other='another apk'
+sha() { if command -v sha256sum > /dev/null; then printf '%s' "$1" | sha256sum; else printf '%s' "$1" | shasum -a 256; fi | cut -d ' ' -f 1; }
+good_hash=$(sha "$content")
+
+list="$scratch/list.txt"
+printf '%s %s %s %s\n' "$package" "$commit" "$good_hash" "$apk" > "$list"
+
+test_apk_url="https://github.com/keiyoushi/extensions/releases/download/v1.2.3/$apk"
+index_with_apk() { printf 'x %s y\n' "$test_apk_url" | gzip -c; }
+index_without_apk() { printf 'x https://github.com/keiyoushi/extensions/releases/download/v1/tachiyomi-en.other-v1.0.apk y\n' | gzip -c; }
+
+# What the stub answers: INDEX_STATUS (with INDEX_KIND), APK_STATUS (with APK_BODY)
+INDEX_STATUS=200
+INDEX_KIND=with
+APK_STATUS=200
+APK_BODY=$content
+
+curl() {
+  local out='' write='' url='' arg
+  while [ "$#" -gt 0 ]; do
+    arg=$1
+    case "$arg" in
+      -o) out=$2; shift ;;
+      -w) write=$2; shift ;;
+      --retry) shift ;;
+      -*) ;;
+      *) url=$arg ;;
+    esac
+    shift
+  done
+  local status body
+  case "$url" in
+    *index.pb) status=$INDEX_STATUS ;;
+    *.apk) status=$APK_STATUS ;;
+    *) echo "unexpected URL $url" >&2; return 22 ;;
+  esac
+  case "$url" in
+    *index.pb) if [ "$INDEX_KIND" = with ]; then index_with_apk > "$out"; else index_without_apk > "$out"; fi ;;
+    *.apk) printf '%s' "$APK_BODY" > "$out" ;;
+  esac
+  [ "$write" = '%{http_code}' ] && printf '%s' "$status"
+  return 0
+}
+
+failures=0
+# check <name> <expected exit code> <expected text or ''> <forbidden text or ''> <command...>
+check() {
+  local name=$1 code=$2 text=$3 forbidden=$4 status output
+  shift 4
+  output=$("$@" 2>&1)
+  status=$?
+  if [ "$status" -ne "$code" ]; then
+    echo "FAIL $name: exit code $status, expected $code"
+    echo "$output" | sed 's/^/    /'
+    failures=$((failures + 1))
+  elif [ -n "$text" ] && [[ $output != *"$text"* ]]; then
+    echo "FAIL $name: no '$text' in the output"
+    echo "$output" | sed 's/^/    /'
+    failures=$((failures + 1))
+  elif [ -n "$forbidden" ] && [[ $output == *"$forbidden"* ]]; then
+    echo "FAIL $name: '$forbidden' in the output"
+    echo "$output" | sed 's/^/    /'
+    failures=$((failures + 1))
+  else
+    echo "ok   $name"
+  fi
+}
+
+# Each case runs in a subshell with the script's functions and a fresh work folder
+run() {
+  (
+    # shellcheck source=desktop_test_extensions.sh
+    source "$here/desktop_test_extensions.sh"
+    work=$(mktemp -d)
+    trap 'rm -rf "$work"' EXIT
+    "$@"
+  )
+}
+
+dir="$scratch/out"
+rm -rf "$dir"
+check "fetch: the pinned file is downloaded and verified" 0 "1 extension(s) downloaded and verified" "" run fetch "$list" "$dir"
+[ -f "$dir/$apk" ] || { echo "FAIL fetch: $apk is not in $dir"; failures=$((failures + 1)); }
+
+INDEX_STATUS=404
+rm -rf "$dir"
+check "fetch: the pinned commit is gone (index 404)" 3 "PINNED FILE GONE" "HASH MISMATCH" run fetch "$list" "$dir"
+INDEX_STATUS=200
+
+INDEX_KIND=without
+check "fetch: the file is not in the index of the pinned commit" 3 "PINNED FILE GONE" "HASH MISMATCH" run fetch "$list" "$dir"
+INDEX_KIND=with
+
+APK_STATUS=404
+check "fetch: the APK itself is gone (404)" 3 "PINNED FILE GONE" "HASH MISMATCH" run fetch "$list" "$dir"
+APK_STATUS=200
+
+APK_BODY=$other
+rm -rf "$dir"
+check "fetch: another file than the pinned one" 4 "HASH MISMATCH" "PINNED FILE GONE" run fetch "$list" "$dir"
+[ ! -e "$dir/$apk" ] || { echo "FAIL fetch: the mismatching file was kept"; failures=$((failures + 1)); }
+APK_BODY=$content
+
+APK_STATUS=503
+check "fetch: a server error is neither of the two" 1 "download failed (HTTP 503)" "PINNED FILE GONE" run fetch "$list" "$dir"
+APK_STATUS=200
+INDEX_STATUS=503
+check "fetch: an index server error is neither of the two" 1 "HTTP 503" "HASH MISMATCH" run fetch "$list" "$dir"
+INDEX_STATUS=200
+
+check "pin: prints the list's line" 0 "$package $commit $good_hash $apk" "" run pin "$list" "$commit"
+INDEX_KIND=without
+check "pin: an extension removed upstream is a gone pin" 3 "PINNED FILE GONE" "HASH MISMATCH" run pin "$list" "$commit"
+INDEX_KIND=with
+INDEX_STATUS=404
+check "pin: a commit that does not exist is a gone pin" 3 "PINNED FILE GONE" "HASH MISMATCH" run pin "$list" "$commit"
+INDEX_STATUS=200
+
+if [ "$failures" -ne 0 ]; then
+  echo "$failures check(s) failed"
+  exit 1
+fi
+echo "all checks passed"

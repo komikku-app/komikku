@@ -109,6 +109,12 @@ jobs:
       - name: Set up gradle
         uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6
 
+      # KMK -->
+      # The pinned-extension script's two failures (a pin that vanished upstream vs a hash mismatch), without a network
+      - name: Test the pinned-extension script
+        run: bash .github/scripts/desktop_test_extensions_test.sh
+      # KMK <--
+
       - name: Compile desktop app
         run: ./gradlew :desktopApp:compileKotlin --max-workers=2
 
