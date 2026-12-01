@@ -25,6 +25,7 @@ import eu.kanade.tachiyomi.data.track.myanimelist.MyAnimeListApi
 import eu.kanade.tachiyomi.data.track.myanimelist.dto.MALOAuth
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
@@ -46,6 +47,8 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.TestMethodOrder
 import tachiyomi.core.common.i18n.stringResource
+import tachiyomi.core.common.preference.Preference
+import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.domain.chapter.model.ChapterUpdate
 import tachiyomi.domain.chapter.repository.ChapterRepository
 import tachiyomi.domain.manga.model.Manga
@@ -81,6 +84,9 @@ class TrackingTest {
     private lateinit var dir: File
     private val tracker = FakeTracker()
     private val enhanced = FakeEnhancedTracker()
+
+    /** An OAuth-like tracker without PKCE that the borrowed interactors find (ANSWER 020's held sync, order 26). */
+    private val unconfirmed = OAuthFakeTracker(id = 970L)
     private lateinit var manga: Manga
 
     @BeforeAll
@@ -88,7 +94,7 @@ class TrackingTest {
         dir = File(System.getProperty("komikku.dataDir"), "tracking").apply { mkdirs() }
         app = DesktopInjekt.init(dir)
         Injekt.addSingletonFactory<SourceManager> { FixedSourceManager(listOf(FakeHttpSource("http://localhost:1"))) }
-        Injekt.addSingletonFactory { TrackerManager(extraTrackers = listOf(tracker, enhanced)) }
+        Injekt.addSingletonFactory { TrackerManager(extraTrackers = listOf(tracker, enhanced, unconfirmed)) }
         manga = TestLibrary.insertManga(FakeHttpSource.ID, "/manga/tracked", "Tracked manga")
         val chapters = TestLibrary.insertChapters(manga, "/chapter/1" to "Chapter 1", "/chapter/2" to "Chapter 2")
         // Chapter 1 (number 2.0 in TestLibrary's numbering: first inserted = highest) — mark the lowest read
@@ -816,6 +822,67 @@ class TrackingTest {
             server.close()
         }
     }
+
+    @Test
+    @Order(26)
+    fun `nothing is synced to an account before it is confirmed`() = runBlocking<Unit> {
+        val trackers = Injekt.get<TrackerManager>()
+        val hook = Injekt.get<ReaderTrackerHook>()
+        // A track of this tracker exists from an earlier login (or a restored backup)
+        unconfirmed.login("", FakeTracker.PASSWORD)
+        unconfirmed.register(unconfirmed.search("Tracked manga").first(), manga.id)
+        val remoteId = Injekt.get<GetTracks>().await(manga.id).single { it.trackerId == unconfirmed.id }.remoteId
+        val before = unconfirmed.remote[remoteId]!!.lastChapterRead
+        unconfirmed.logout()
+
+        val model = TrackingSettingsScreenModel(openBrowser = {}, showMessage = {})
+        val method = TrackerLoginMethod.OAuthPaste({ "https://tracker.invalid/authorize" }, "fake-auth", "code")
+        try {
+            model.startOAuthLogin(unconfirmed, method)
+            model.loginWithRedirect(unconfirmed, method, FakeTracker.PASSWORD, invalidMessage = "invalid")
+            awaitCondition("pasted login finished") { model.state.value.dialog is TrackingSettingsScreenModel.Dialog.ConfirmAccount }
+            unconfirmed.isLoggedIn shouldBe true
+            // ANSWER 020: held until the user confirms the account: the interactors do not find it
+            trackers.loggedInTrackers().map { it.id } shouldNotContain unconfirmed.id
+            trackers.get(unconfirmed.id) shouldBe null
+            (unconfirmed.id in model.state.value.loggedIn) shouldBe false
+            hook.onChapterRead(manga, 7.0)
+            delay(500)
+            unconfirmed.remote[remoteId]!!.lastChapterRead shouldBe before
+            Injekt.get<DelayedTrackingStore>().getItems().none { it.trackId == trackIdOf(unconfirmed) } shouldBe true
+
+            model.confirmAccount()
+            trackers.get(unconfirmed.id) shouldBe unconfirmed
+            awaitCondition("shown as logged in") { unconfirmed.id in model.state.value.loggedIn }
+            hook.onChapterRead(manga, 8.0)
+            awaitCondition("remote at chapter 8") { unconfirmed.remote[remoteId]?.lastChapterRead == 8.0 }
+        } finally {
+            model.dismiss()
+        }
+    }
+
+    @Test
+    @Order(27)
+    fun `a tracker still held when the app starts was never confirmed and is logged out`() {
+        val store = Injekt.get<PreferenceStore>().getStringSet(Preference.appStateKey("test_trackers_held"), emptySet())
+        val first = TrackerManager(heldStore = store)
+        first.holdUntilConfirmed(first.aniList.id)
+        store.get() shouldBe setOf(first.aniList.id.toString())
+        first.aniList.saveCredentials("5893522", "anilist-token")
+        first.aniList.isLoggedIn shouldBe true
+
+        // The app quit before the account was confirmed: the next start logs it out and forgets the hold
+        val next = TrackerManager(heldStore = store)
+        next.aniList.isLoggedIn shouldBe false
+        store.isSet() shouldBe false
+        next.get(next.aniList.id) shouldBe next.aniList
+
+        first.release(first.aniList.id)
+        store.get() shouldBe emptySet()
+    }
+
+    private suspend fun trackIdOf(tracker: Tracker) =
+        Injekt.get<GetTracks>().await(manga.id).single { it.trackerId == tracker.id }.id
 
     /** Counts its logins; each takes a moment, so a second redirect arrives while the first is running. */
     private class CountingOAuthTracker(id: Long) : OAuthFakeTracker(id) {

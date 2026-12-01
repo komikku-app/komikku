@@ -292,7 +292,11 @@ class TrackingSettingsScreenModel(
         block: suspend () -> Boolean,
     ) {
         mutableState.update { it.copy(busy = true, error = null) }
-        if (needsConfirmation) awaitingConfirmation = tracker
+        if (needsConfirmation) {
+            awaitingConfirmation = tracker
+            // Before the login stores anything: nothing syncs to this account until the user confirms it
+            trackerManager.holdUntilConfirmed(tracker.id)
+        }
         loginJob = screenModelScope.launch {
             val error = try {
                 // A login that ends without an exception but still logged out
@@ -305,7 +309,10 @@ class TrackingSettingsScreenModel(
                 e.message?.takeIf { it.isNotBlank() } ?: app.contextString(MR.strings.unknown_error)
             }
             if (error != null) {
-                if (needsConfirmation) awaitingConfirmation = null
+                if (needsConfirmation) {
+                    awaitingConfirmation = null
+                    trackerManager.release(tracker.id)
+                }
                 mutableState.update { it.copy(busy = false, error = error) }
                 return@launch
             }
@@ -338,6 +345,7 @@ class TrackingSettingsScreenModel(
         val dialog = state.value.dialog as? Dialog.ConfirmAccount ?: return
         synchronized(redirectLock) {
             if (awaitingConfirmation === dialog.tracker) awaitingConfirmation = null
+            trackerManager.release(dialog.tracker.id)
             mutableState.update { it.copy(dialog = null, error = null) }
         }
     }
@@ -354,6 +362,7 @@ class TrackingSettingsScreenModel(
         awaitingConfirmation = null
         xLogW("Tracker login: ${tracker.name}'s account was not confirmed, logging out")
         tracker.logout()
+        trackerManager.release(tracker.id)
     }
 
     fun askLogout(tracker: Tracker) = mutableState.update { it.copy(dialog = Dialog.Logout(tracker)) }
@@ -364,7 +373,10 @@ class TrackingSettingsScreenModel(
             try {
                 withIOContext { DesktopTrackerLogin.logout(tracker, sourceManager, sourcePreferences) }
             } finally {
-                if (awaitingConfirmation === tracker) awaitingConfirmation = null
+                if (awaitingConfirmation === tracker) {
+                    awaitingConfirmation = null
+                    trackerManager.release(tracker.id)
+                }
                 dismiss()
             }
         }

@@ -105,6 +105,7 @@ import nl.adaptivity.xmlutil.XmlDeclMode
 import nl.adaptivity.xmlutil.core.XmlVersion
 import nl.adaptivity.xmlutil.serialization.XML
 import tachiyomi.core.common.preference.DesktopPreferenceStore
+import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.storage.DesktopStorageFolderProvider
 import tachiyomi.data.Database
@@ -435,8 +436,11 @@ class DesktopDomainModule(
             )
         }
 
-        // Trackers (8.3): borrowed Android trackers and interactors, desktop TrackerManager counterpart
-        addSingletonFactory { TrackerManager() }
+        // Trackers (8.3): borrowed Android trackers and interactors, desktop TrackerManager counterpart. Held trackers
+        // (an account still to be confirmed, ANSWER 020) are app state: never in a backup or restored
+        addSingletonFactory {
+            TrackerManager(heldStore = get<PreferenceStore>().getStringSet(Preference.appStateKey("desktop_trackers_held"), emptySet()))
+        }
         addSingletonFactory { DelayedTrackingStore(app) }
         addFactory { TrackChapter(get(), get(), get(), get()) }
         addFactory { AddTracks(get(), get(), get(), get()) }

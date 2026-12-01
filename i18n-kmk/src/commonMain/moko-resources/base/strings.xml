@@ -275,7 +275,7 @@
     <!-- %1$s is the tracker name, %2$s the account name the tracker reported after the login -->
     <string name="desktop_tracker_logged_in_as">Logged in to %1$s as %2$s</string>
     <string name="desktop_tracker_logged_in_no_name">Logged in to %1$s, but Komikku could not read the account name</string>
-    <string name="desktop_tracker_confirm_account">This login was finished with an address or code that Komikku cannot tie to the %1$s login page it opened. Check that this is your own account.</string>
+    <string name="desktop_tracker_confirm_account">This login was finished with an address or code that Komikku cannot tie to the %1$s login page it opened. Check that this is your own account: nothing is synced to it until you confirm.</string>
     <string name="desktop_tracker_confirm_yes">This is my account</string>
     <string name="desktop_tracker_not_you_logout">Not you? Log out</string>
     <string name="desktop_tracker_not_available">Not available on desktop</string>
