@@ -24,8 +24,16 @@
 /** The flag that makes the fallback an error for every Windows package task (the release tasks always do). */
 val requireUrlProtocolFlag = "komikku.requireUrlProtocol"
 
-/** Whether the task [taskName] must fail instead of keeping an installer without the handler. */
-fun handlerRequired(taskName: String, flag: String?) = taskName.startsWith("packageRelease") || flag == "true"
+/**
+ * Whether the task [taskName] must fail instead of keeping an installer without the handler. [flag] is the property's
+ * value: `true` / `false` in any case, anything else is an error (a typo must not turn the check off silently).
+ */
+fun handlerRequired(taskName: String, flag: String?): Boolean {
+    val requested = flag?.let {
+        it.lowercase().toBooleanStrictOrNull() ?: throw GradleException("-P$requireUrlProtocolFlag must be true or false, not '$it'")
+    } ?: false
+    return taskName.startsWith("packageRelease") || requested
+}
 
 /** Scheme to the GUID of its component; fixed: a component's GUID must not change while its key path stays the same. */
 val urlProtocolComponents = mapOf(
@@ -80,6 +88,8 @@ tasks.named { it in setOf("packageMsi", "packageExe", "packageReleaseMsi", "pack
     val composeArgs = layout.buildDirectory.file("compose/tmp/$name.args.txt")
     val extension = name.takeLast(3).lowercase()
     val failWithoutHandler = handlerRequired(name, providers.gradleProperty(requireUrlProtocolFlag).orNull)
+    // So that adding the flag re-runs a task that already ran (an up-to-date one would keep an installer without the handler)
+    inputs.property(requireUrlProtocolFlag, failWithoutHandler)
     @Suppress("UNCHECKED_CAST")
     (property("freeArgs") as ListProperty<String>).addAll("--temp", jpackageTemp.path)
     // jpackage refuses a folder that is not empty
