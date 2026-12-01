@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import app.komikku.desktop.KomikkuApp
 import app.komikku.desktop.di.DesktopInjekt
+import app.komikku.desktop.platform.DesktopBrowser
 import app.komikku.desktop.reader.FakeHttpSource
 import app.komikku.desktop.reader.TestLibrary
 import app.komikku.desktop.ui.browse.FixedSourceManager
@@ -33,6 +34,8 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.addSingletonFactory
 import uy.kohesive.injekt.api.get
 import java.io.File
+import java.net.URI
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * 8.3 UI, headless, with the in-test tracker: More → Tracking → credentials login (wrong password shows
@@ -78,7 +81,13 @@ class TrackingUiTest {
         onNodeWithTag("more-tracking").performClick()
         waitForTag("tracker-login-${FakeTracker.ID}")
 
-        // OAuth tracker: a redirect of another tracker is rejected (browser opening is a no-op headless)
+        // OAuth tracker: a redirect of another tracker is rejected. The login page goes to a fake browser: the test JVM
+        // is not headless, and the real one opened MyAnimeList tabs in the user's browser
+        val opened = CopyOnWriteArrayList<URI>()
+        DesktopBrowser.systemBrowser = {
+            opened += it
+            true
+        }
         val mal = Injekt.get<TrackerManager>().myAnimeList
         onNodeWithTag("tracker-login-${mal.id}").performClick()
         waitForTag("tracker-oauth")
@@ -90,6 +99,9 @@ class TrackingUiTest {
         onNodeWithTag("tracker-open-login").performClick()
         waitForIdle()
         verifier.get() shouldBe pending
+        // Log in and "Open login page" each opened this login's page, in the fake browser
+        opened.map { it.host } shouldBe listOf("myanimelist.net", "myanimelist.net")
+        opened.distinct().size shouldBe 1
         onNodeWithTag("tracker-redirect").performTextInput("komikku://anilist-auth#access_token=x")
         onNodeWithTag("tracker-login-confirm").performClick()
         waitForText("This is not a login result for")
