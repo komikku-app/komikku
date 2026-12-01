@@ -160,8 +160,10 @@ hands the link to the running app (`DesktopSingleInstance`, `OPEN` request) and 
   the second run's `--input` is a copy taken from the app image the first run left in its `--temp` folder (the
   input's files without jpackage's `Komikku.cfg` and `.jpackage.xml`), and every other path in the arguments is
   checked before it runs. The build fails when jpackage's `main.wxs` changes shape; when the second run cannot start,
-  fails or does not use our `main.wxs`, the installer without the handlers is kept with a warning ("Package" job)
-  and the Windows smoke test fails on "komikku:// handler registered".
+  fails or does not use our `main.wxs`, a branch build (`packageMsi` / `packageExe`) keeps the installer without the
+  handlers with a warning ("Package" job) and the Windows smoke test fails on "komikku:// handler registered"; a
+  release build (`packageReleaseMsi` / `packageReleaseExe`, or any of them with `-Pkomikku.requireUrlProtocol=true`,
+  which the workflow sets when its release mode is not `none`) fails instead and deletes that installer.
 - **Linux `.deb` / `.rpm`:** the menu entry gets `MimeType=x-scheme-handler/komikku;x-scheme-handler/tachiyomisy;`
   and `%u` in `Exec`
   (`desktopApp/packaging/linux/deb-maintainer-scripts.gradle.kts`, in the built packages), and the install / removal
