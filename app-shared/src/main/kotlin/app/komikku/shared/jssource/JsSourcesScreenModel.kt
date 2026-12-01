@@ -126,7 +126,8 @@ class JsSourcesScreenModel(
         /** [this] as a store failure for the UI ([JsSourceStoreException.Reason.UNEXPECTED] unless it is one; logged). */
         internal fun Exception.asStoreException(): JsSourceStoreException = this as? JsSourceStoreException
             ?: JsSourceStoreException(JsSourceStoreException.Reason.UNEXPECTED, message ?: toString(), this).also {
-                xLogE("JavaScript source store operation failed", this)
+                // Logged on the companion: the extension receiver would tag the line with the exception's class name
+                JsSourcesScreenModel.xLogE("JavaScript source store operation failed", this)
             }
 
         /** Whether [status] is worth showing next to the version. */
