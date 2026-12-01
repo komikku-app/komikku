@@ -42,6 +42,66 @@ Re-pinning (a reviewed commit, nothing is loaded while doing it):
 Pins on 2026-12-02: Kagane, MangaDex, Weeb Central, Shonen Jump+ and Sleepy Translations (the Madara-theme source,
 replacing Hiperdex), all at `5240c257`.
 
+## Ten consecutive green smoke runs (ATLAS_INSTRUCTIONS.md ANSWER 005 item 1 and ANSWER 019 item 3)
+
+The rule: the smoke jobs stay non-blocking and `release` depends only on `package` until the smoke test has been green
+on ten consecutive runs (also written at `smoke` in `build_desktop.yml`). Counted here as: a completed run of
+`build_desktop.yml` on `multiplatform` in which every `Smoke test (...)` job (ubuntu-24.04, windows-2022, macos-15)
+succeeded; a run cancelled by a newer one has no verdict (it neither counts nor breaks the streak); the first run that
+completed with a smoke failure ends the streak. Read from `gh run list --workflow build_desktop.yml --branch
+multiplatform` and the jobs of each run on 2026-12-02 (nothing was started for this).
+
+**Current streak: 1.** Run 46474679952 (`84ccc7600e`, 2026-11-30): all three smoke jobs passed. The run before it with a
+verdict, 46469503188 (`5ddbb6aae6`), failed on Windows and ended the previous streak.
+
+| Run | Commit | ubuntu | windows | macos | Verdict / why |
+|---|---|---|---|---|---|
+| 46704832481 | `616f9dd3cd` | pending | pending | pending | in progress when read (the commit adds only the pin-script messages) |
+| **46474679952** | `84ccc7600e` | pass | pass | pass | **green** (streak 1) |
+| 46469503188 | `5ddbb6aae6` | pass | **fail** | pass | Windows: "No second instance after the redirect start" (the row counted a process the start had not added; fixed by `84ccc7600e`). The four real-extension jobs failed too (Hiperdex 404), not a smoke job |
+| 46466142453 | `e3157dbe99` | | | | cancelled |
+| 46150990197 | `82fec15fcf` | pass | fail | pass | Windows: `komikku://` handler not registered (the second jpackage run's input was gone, fixed in `1b9d0d4983`) |
+| 46149598387 | `77901f0b62` | fail | fail | pass | Linux and Windows: no package artifact (the package job failed) |
+| 46147854767 | `6578e66e5f` | fail | fail | pass | same: no package artifact |
+| 46143782567 | `dbfa6d680f` | fail | fail | fail | the UI smoke failed on all three (`UI-SMOKE FAILED`) |
+| 46142224781 | `34f86286b3` | pass | pass | fail | macOS UI smoke failed |
+| 46139150350 | `48055a2d71` | fail | pass | fail | Linux: `rpm -i` failed (the RPM step); macOS UI smoke |
+| 46135595865 | `f9024b3392` | fail | pass | | Linux: no package artifact; no macOS smoke job yet |
+| 46132077598 | `a997a4421c` | pass | pass | | green before the macOS smoke job existed; ended by the next run |
+| 46129485116 | `ea25e0b649` | fail | pass | | Linux: no package artifact |
+| 46120905511 | `2ee84bfca1` | fail | pass | | Linux: `apt-get` install failed (menu folder, fixed) |
+
+(Runs 46147186423, 46146829905, 46146534941, 46142158390, 46139091583, 46138371261, 46136980683 and 46134950153 were
+cancelled; 46117892032 and 46099469363 predate the smoke job's first verdict.) Run 46132077598 was green on the two
+jobs it had, but the macOS smoke job joined afterwards and is part of the rule here, so it does not count towards the
+streak.
+
+**What is needed for ten:** nine more completed runs, each with the three smoke jobs green, on this branch's commits
+as they are, and no run in between with a smoke failure (else the count restarts at zero). In practice:
+1. Run 46704832481 completing green makes it 2. It is on `616f9dd3cd`, which does not contain the Sleepy Translations pin,
+   the release flag for the Windows installer or this note: the next run after those commits is the first to run them.
+2. A run is started by a push that changes `.github/desktop-build-trigger` (or a manual dispatch), and a newer push
+   cancels an older run's packaging: start the next only after the previous one finished, and do not push while one
+   is running if it is to count. At the pace of one run per few commits that is about a week of work, not a matter of
+   running the same commit nine times: the streak is meant to show that the commits that land stay green.
+3. Anything that fails once is investigated before the next run (the table's reasons above were all product or script
+   bugs, none a hosted-runner flake), so a failure resets the count by itself, it is never re-run until green.
+4. After ten: `release` gets `smoke` in its `needs` and `continue-on-error` is removed from the job (a change in
+   `build_desktop.yml`, owned here; an Architect decision to flip it is not needed, ANSWER 005 item 1 says so).
+
+## Release builds need the Windows URL handler (REVIEW_REDIRECT.md 4.2, `171bd64687`)
+
+`desktopApp/packaging/windows/url-protocol.gradle.kts` runs jpackage a second time to add the `komikku://` and
+`tachiyomisy://` registry keys. If that run fails: a branch build keeps the first installer with a warning (the
+Windows smoke row "komikku:// handler registered" then fails); a release build fails and leaves no installer. "Release
+build" is `packageReleaseMsi` / `packageReleaseExe`, or any Windows package task with
+`-Pkomikku.requireUrlProtocol=true`. The workflow runs `packageDistributionForCurrentOS`, which uses the non-release
+tasks, so its Package step passes that property whenever the plan job's release mode is not `none`. Checked on the Mac
+with a scratch Gradle project that applies the real script to fake package tasks and a jpackage that exits 1 (all four
+combinations behaved as above); not run on a Windows runner (a release-mode run is the first to take the new branch,
+and on a working second run it changes nothing). BUILDING.md's description of the fallback (the "komikku:// handler"
+paragraph under Windows) still says "kept with a warning" without the release exception: for its owner.
+
 ## Run 46132077598 (`a997a4421c`: the Windows test fixes, before `0517ff5675`)
 
 | Job | Result |
