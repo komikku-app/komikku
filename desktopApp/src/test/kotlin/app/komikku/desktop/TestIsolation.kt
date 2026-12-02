@@ -1,0 +1,52 @@
+package app.komikku.desktop
+
+import app.komikku.desktop.platform.DesktopBrowser
+import java.util.concurrent.CopyOnWriteArrayList
+
+/**
+ * No desktop test may reach anything outside its temporary folder and loopback (ANSWER 022): [install] replaces every
+ * hook through which the app reaches the user's system with a guard. A guard records the attempt and throws an
+ * `AssertionError` naming it: the test fails at once when the attempt is made on its own thread, and
+ * [DesktopDataDirTeardown] fails the class after its last test in any case, so an attempt made on another thread (a
+ * screen model's coroutine, the AWT event thread), whose error only reaches the uncaught-exception handler, fails it
+ * too (REVIEW_STEP_ACCOUNT_CONFIRM.md F10). A test that means to reach one replaces that hook with a fake for itself.
+ *
+ * Guarded: the system browser, the file manager and the Linux opener command ([DesktopBrowser]).
+ */
+object TestIsolation {
+
+    private val attempts = CopyOnWriteArrayList<String>()
+
+    @Volatile
+    private var installed = false
+
+    /** Records [what] a test tried and fails it. */
+    fun blocked(what: String): Nothing {
+        attempts += what
+        throw AssertionError("A test tried to $what")
+    }
+
+    /**
+     * Installs the guards, once per test JVM (each test class runs in its own): before the test instance is constructed
+     * or the class's `@BeforeAll` runs, so a `PER_CLASS` constructor and a companion object's `init` are guarded too.
+     */
+    @Synchronized
+    fun install() {
+        if (installed) return
+        installed = true
+        DesktopBrowser.systemBrowser = { uri -> blocked("open $uri in the system browser") }
+        DesktopBrowser.systemFileManager = { folder -> blocked("open $folder in the file manager") }
+        DesktopBrowser.systemCommand = { command -> blocked("run ${command.first()} to open ${command.drop(1).joinToString(" ")}") }
+    }
+
+    /** The attempts recorded so far, forgotten: for the tests of the guards themselves, which make attempts on purpose. */
+    fun takeAttempts(): List<String> = synchronized(attempts) { attempts.toList().also { attempts.clear() } }
+
+    /** Fails when a test of [owner] tried to reach the system, on any thread. */
+    fun check(owner: String) {
+        val made = takeAttempts()
+        if (made.isNotEmpty()) {
+            throw AssertionError("A test of $owner tried to reach the system outside its folder: ${made.joinToString("; ")}")
+        }
+    }
+}

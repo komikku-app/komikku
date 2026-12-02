@@ -1,11 +1,12 @@
 package app.komikku.desktop
 
 import app.komikku.desktop.di.DesktopInjekt
-import app.komikku.desktop.platform.DesktopBrowser
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.extension.AfterAllCallback
 import org.junit.jupiter.api.extension.BeforeAllCallback
 import org.junit.jupiter.api.extension.ExtensionContext
+import org.junit.jupiter.api.extension.TestInstanceFactoryContext
+import org.junit.jupiter.api.extension.TestInstancePreConstructCallback
 
 /**
  * Registered for every test class (`junit-platform.properties`, `META-INF/services`): after a class's `@AfterAll`
@@ -20,17 +21,19 @@ import org.junit.jupiter.api.extension.ExtensionContext
  * the folder getters no longer create folders, but such a writer can still write a file into a folder that exists, so
  * the clean-up (or the next class's data) is not safe.
  *
- * Before a class, it also makes the system browser and file manager unreachable ([DesktopBrowser]): the test JVM is
- * not headless on a desktop, so the system browser would open (MyAnimeList login tabs opened in the default browser
- * while the tests ran). A test that does fails with an `AssertionError` naming the address; a
- * test that means to open one replaces the hook with a fake for itself.
+ * Before a class (before its test instance is constructed, too), it also installs [TestIsolation]'s guards: the test
+ * JVM is not headless on a desktop, so the system browser would open (MyAnimeList login tabs opened in the default
+ * browser while the tests ran). A test that reaches one fails with an `AssertionError` naming it, and after the class
+ * any attempt made on any thread fails it; a test that means to open one replaces the hook with a fake for itself.
  */
-class DesktopDataDirTeardown : BeforeAllCallback, AfterAllCallback {
+class DesktopDataDirTeardown : TestInstancePreConstructCallback, BeforeAllCallback, AfterAllCallback {
+
+    override fun preConstructTestInstance(factoryContext: TestInstanceFactoryContext, context: ExtensionContext) {
+        TestIsolation.install()
+    }
 
     override fun beforeAll(context: ExtensionContext) {
-        DesktopBrowser.systemBrowser = { uri -> throw AssertionError("A test tried to open $uri in the system browser") }
-        DesktopBrowser.systemFileManager = { folder -> throw AssertionError("A test tried to open $folder in the file manager") }
-        DesktopBrowser.systemCommand = { command -> throw AssertionError("A test tried to run ${command.first()} to open ${command.drop(1)}") }
+        TestIsolation.install()
     }
 
     override fun afterAll(context: ExtensionContext) {
@@ -40,5 +43,6 @@ class DesktopDataDirTeardown : BeforeAllCallback, AfterAllCallback {
             "DesktopDataDirTeardown: the data folder writer(s) ${unfinished.joinToString()} of ${context.displayName} " +
                 "did not stop within ${DesktopInjekt.STOP_TIMEOUT} and may still write into its data folder"
         }
+        TestIsolation.check(context.displayName)
     }
 }
