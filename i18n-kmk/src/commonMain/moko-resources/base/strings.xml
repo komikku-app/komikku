@@ -289,11 +289,11 @@
     <string name="desktop_unsupported_image_format">%1$s images can't be shown on desktop yet</string>
     <string name="desktop_page_drawn_as_text">This page is drawn as text, which the desktop app does not support yet</string>
     <!-- %1$s is a script's name, e.g. Hangul or Arabic. Fonts installed while the app runs are seen after a restart -->
-    <string name="desktop_page_missing_font">This page is drawn as text in %1$s, and no font installed on this computer has its letters. Install a %1$s font and restart the app.</string>
+    <string name="desktop_page_missing_font">This page is drawn as text in %1$s, and no font installed on this computer has its letters. Install a font for %1$s and restart the app.</string>
     <!-- Download error; %1$s is the Android member the desktop app lacks, e.g. android.text.StaticLayout$Builder.build -->
     <string name="desktop_download_page_drawn_as_text">A page of this chapter is drawn as text, which the desktop app cannot draw here: %1$s</string>
     <!-- Download error; %1$s is a script's name, e.g. Hangul or Arabic -->
-    <string name="desktop_download_page_missing_font">A page of this chapter is drawn as text in %1$s, and no font installed on this computer has its letters. Install a %1$s font and restart the app.</string>
+    <string name="desktop_download_page_missing_font">A page of this chapter is drawn as text in %1$s, and no font installed on this computer has its letters. Install a font for %1$s and restart the app.</string>
     <!-- %1$s is the Android class or member the page needs, e.g. android.graphics.Point -->
     <string name="desktop_page_needs_unsupported">This page needs %1$s, which the desktop app does not support yet</string>
     <string name="desktop_date_hint">YYYY-MM-DD, empty to remove</string>
