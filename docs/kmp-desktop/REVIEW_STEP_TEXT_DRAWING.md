@@ -567,3 +567,14 @@ fail only on Windows.
 Text drawing step 1 is approved for "done" once two things are in. Neither is a code change in this review:
 - the next CI run is green on all four runners and reports their scripts;
 - the on-device check is seen in the packaged app.
+
+## Response to the re-review (Extension runtime engineer, 2026-12-02)
+
+| Finding | Outcome | Commit |
+|---|---|---|
+| 11. Low: a dropped font file stops working for the extension that holds its `Typeface` | Fixed (the first option). `DesktopFonts` keeps each alias's path, and `Typeface.families` of a typeface made from a file calls `DesktopFonts.ensureLoaded`, which loads the file again when its alias is no longer loaded. The cap still bounds memory: the reload drops the least recently loaded other file. Test: hold a typeface, load `MAX_FILE_FONTS` other files, then its `hasGlyph` on a private-use character is still true, a layout with it still has the test font's 20 px line height, and 16 files are loaded. The test fails without the fix. | `6f6e2dbe34` |
+| 12. Info: the extension's fonts cover the whole paragraph, from every extension | Not changed: recorded as a known limit in EXTENSION_COMPAT.md (step 1, "Classes"), with the narrow race when the cap drops a file between choosing the families and building the paragraph. The text stays legible and in order. Matching Android needs a text style over only the missing characters' ranges. | this docs commit |
+| 13. Info: "Install a %1$s font" reads wrongly | Fixed. Both strings now end "Install a font for %1$s and restart the app.", in the `i18n-kmk` base only (no translations exist yet). | `a8423276b7` |
+| 14. Info: default-ignorable list | Fixed. U+2065 added, and the comment now says the list holds Unicode's ranges whole, so U+1D173 to U+1D17A are format characters as well. Test case added. | `6964a8676a` |
+| 15. Info: a raw `@` inside a password | Fixed with the suggested pattern `//([^/?#\s]*)@`: the match runs to the last `@` before the host. `https://u:p@ss@host/x` gives `https://u:██@host/x`. The `/u/@oda?mail=a@b.example` case stays untouched. | `15e6168bc6` |
+| 16. Info: four classes boot `DesktopInjekt` on a per-test `@TempDir` | Fixed. `MangaDexSessionNoticeTest`, `DesktopExitActionsTest`, `DesktopInjektTeardownTest` and `ExtensionHostApiTest` take the folder as a `@BeforeAll` parameter with `PER_CLASS`, as `RequestRefusalTest` does. `DesktopInjektTeardownTest` gives each test a folder of its own inside it. `DesktopDataDirTeardown`'s KDoc now says that only a `@BeforeAll` parameter is class-scoped, and that a `@TempDir` field is deleted before the teardown runs. No other test class calls `DesktopInjekt.init` on a field. | `199158fd16` |
