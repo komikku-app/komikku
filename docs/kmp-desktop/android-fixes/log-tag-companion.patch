@@ -1,4 +1,4 @@
-From ae21c4a77e9bffcafa574a64868a2e70ca1bdca7 Mon Sep 17 00:00:00 2001
+From 448a84fdae8320ec7af00f49d0fde5973d750054 Mon Sep 17 00:00:00 2001
 From: Cuong-Tran <16017808+cuong-tran@users.noreply.github.com>
 Date: Wed, 2 Dec 2026 04:56:17 +0700
 Subject: [PATCH] fix(log): Tag a log line from a companion object with its
@@ -15,16 +15,16 @@ Test: LoggingTagTest in core/common (a class, its companion and an error from
 its companion are tagged with the class; a named companion keeps its own name).
 It fails before the fix with "Companion" and passes after.
 ---
- .../common/src/main/kotlin/exh/log/Logging.kt | 20 ++++--
+ .../common/src/main/kotlin/exh/log/Logging.kt | 21 ++++--
  .../src/test/kotlin/exh/log/LoggingTagTest.kt | 68 +++++++++++++++++++
- 2 files changed, 84 insertions(+), 4 deletions(-)
+ 2 files changed, 85 insertions(+), 4 deletions(-)
  create mode 100644 core/common/src/test/kotlin/exh/log/LoggingTagTest.kt
 
 diff --git a/core/common/src/main/kotlin/exh/log/Logging.kt b/core/common/src/main/kotlin/exh/log/Logging.kt
-index fa4631b6ce..42762821e2 100644
+index fa4631b6ce..6544e590b2 100644
 --- a/core/common/src/main/kotlin/exh/log/Logging.kt
 +++ b/core/common/src/main/kotlin/exh/log/Logging.kt
-@@ -5,9 +5,21 @@ import com.elvishew.xlog.Logger
+@@ -5,9 +5,22 @@ import com.elvishew.xlog.Logger
  import com.elvishew.xlog.XLog
  import com.elvishew.xlog.LogLevel as XLogLevel
  
@@ -37,7 +37,8 @@ index fa4631b6ce..42762821e2 100644
 +private val Any.logTag: String
 +    get() {
 +        val type = this::class.java
-+        return type.enclosingClass?.takeIf { type.simpleName == "Companion" }?.simpleName ?: type.simpleName
++        val name = type.simpleName
++        return if (name == "Companion") type.enclosingClass?.simpleName ?: name else name
 +    }
 +
 +private fun Any.xLog(): Logger = XLog.tag(logTag).build()
@@ -48,7 +49,7 @@ index fa4631b6ce..42762821e2 100644
  
  // KMK -->
  /**
-@@ -21,7 +33,7 @@ private inline fun Any.safeXLog(androidLevel: Int, log: Any?, block: () -> Unit)
+@@ -21,7 +34,7 @@ private inline fun Any.safeXLog(androidLevel: Int, log: Any?, block: () -> Unit)
      try {
          block()
      } catch (_: IllegalStateException) {
@@ -57,7 +58,7 @@ index fa4631b6ce..42762821e2 100644
      }
  }
  
-@@ -29,7 +41,7 @@ private inline fun Any.safeXLog(androidLevel: Int, log: Any?, e: Throwable, bloc
+@@ -29,7 +42,7 @@ private inline fun Any.safeXLog(androidLevel: Int, log: Any?, e: Throwable, bloc
      try {
          block()
      } catch (_: IllegalStateException) {

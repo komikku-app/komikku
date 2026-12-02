@@ -131,7 +131,8 @@ temporary worktree, since removed).
   desktop app (`SingleInstance` logged as `Companion`, macOS on-device pass).
 - **Fix:** a class named `Companion` is tagged with its enclosing class, in the XLog path and in the
   `android.util.Log` fallback; a named companion (`companion object Registry`) keeps its own name. On `multiplatform`
-  the same block is already in `core/common/.../exh/log/Logging.kt` (`5a055cba6e`), byte-identical, so the merge of
+  the same block is already in `core/common/.../exh/log/Logging.kt` (`5a055cba6e` and `be9ef50240`, which checks the
+  simple name before asking for the enclosing class), byte-identical, so the merge of
   `master` that brings this fix back needs no resolution.
 - **Test:** new `core/common/src/test/kotlin/exh/log/LoggingTagTest.kt` (a capturing XLog `Printer`): a class, its
   companion, an error logged from its companion, a named companion. Before the fix the companion case failed with
