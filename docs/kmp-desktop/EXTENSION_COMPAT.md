@@ -1,4 +1,4 @@
-Status: Extension runtime engineer — done: path traversal, converter, image formats (REVIEW_M3 findings 3, 2, 4); compat layer policy (registry, `UnsupportedOnDesktop`, per-extension data folders, the Extensions tab's unsupported state); catalogue measurement (1,725 Keiyoushi extensions, three levels); `Collator`, `Spannable`, `SpannableString`; the `android.graphics` group, `ColorMatrix` and `RuleBasedCollator` (ANSWER 016, REVIEW_GRAPHICS fixes); the text classes (INSTRUCTION 021, F2); HTTP logging with credential redaction and the Magazine Pocket diagnosis (F3, ANSWER 023, REVIEW_STEP_TEXT_CLASSES fixes); real text drawing step 1, the text pages (ANSWER 023; seen headless) — left: the on-device check of the graphics group, of Webtoons.com and of step 1 in the packaged app (an author's note on Webtoons.com, an xkcd alt text); step 2 (speech-bubble overlays and captions) once step 1 is seen
+Status: Extension runtime engineer — done: path traversal, converter, image formats (REVIEW_M3 findings 3, 2, 4); compat layer policy (registry, `UnsupportedOnDesktop`, per-extension data folders, the Extensions tab's unsupported state); catalogue measurement (1,725 Keiyoushi extensions, three levels); `Collator`, `Spannable`, `SpannableString`; the `android.graphics` group, `ColorMatrix` and `RuleBasedCollator` (ANSWER 016, REVIEW_GRAPHICS fixes); the text classes (INSTRUCTION 021, F2); HTTP logging with credential redaction and the Magazine Pocket diagnosis (F3, ANSWER 023, REVIEW_STEP_TEXT_CLASSES fixes); real text drawing step 1, the text pages (ANSWER 023; seen headless), with the fixes of REVIEW_STEP_TEXT_DRAWING.md (findings 1 to 10, CI run 46802077128's Linux and Windows failures) — left: the on-device check of the graphics group, of Webtoons.com and of step 1 in the packaged app (an author's note on Webtoons.com, an xkcd alt text); step 2 (speech-bubble overlays and captions) once step 1 is seen
 
 # Desktop extension compatibility
 
@@ -140,13 +140,15 @@ comicfury, booklive, cmoa, …) now get a drawn page.
 - **Classes** moved from *type only* to *real behaviour* (`COMPAT_REGISTRY.md`): `android.text.StaticLayout` (the
   7-argument constructor the library uses), `android.text.Layout` (`getHeight`, `draw(Canvas)`),
   `android.text.TextPaint`, `android.graphics.Typeface` (resolved through the system's fonts; `createFromFile` reads
-  the font, once per file and modification time, so an extension that loads it for every page does not add it again),
-  and in `Paint` (already *real behaviour*) the text style and `hasGlyph`; `Canvas` paints the laid-out
+  the font into memory, once per file), and in `Paint` (already *real behaviour*) the text style and `hasGlyph`; `Canvas` paints the laid-out
   paragraph. Every member only step 2 needs keeps throwing `UnsupportedOnDesktop`: `StaticLayout.Builder.build`,
   `Layout.getLineCount` / `getLineTop` / `getLineBottom` / `getLineWidth`, `Paint.measureText` / `getFontMetrics` /
   `getFontMetricsInt` / `getFontSpacing` / `getTextBounds`, `Canvas.drawText`. Spans stay dropped (desktop text
-  carries none): the library's fallback-font span is not needed, since `hasGlyph` already counts the installed fonts
-  (as Android's does), so the span is only set for characters no system font has.
+  carries none). The library's fallback-font span is set for exactly the characters neither the paint's font nor any
+  installed font has (`hasGlyph` counts the installed fonts, as Android's does) but the extension's downloaded font
+  has; `StaticLayout` stands in for it: when the text has such a character, the font files extensions loaded join the
+  families it is laid out with, after the paint's (`DesktopFonts.familiesFor`; REVIEW_STEP_TEXT_DRAWING.md finding 2).
+  Text the system's fonts cover is laid out with them, as on Android.
 - **Layout** (`StaticLayout.kt`): Skia's paragraph API (`org.jetbrains.skia.paragraph`, in Skiko) at the width the
   extension asks for; the paint's typeface, size, colour, anti-aliasing and letter spacing; Android's alignment
   (normal is the paragraph's start, so right-aligned for right-to-left text); Android's line spacing (each line
@@ -157,33 +159,42 @@ comicfury, booklive, cmoa, …) now get a drawn page.
   platform's families for Android's name (`sans-serif`: Helvetica Neue / Helvetica / Arial on macOS, Segoe UI /
   Arial on Windows, Noto Sans / DejaVu Sans / Liberation Sans on Linux; serif and monospace lists likewise), then the
   system default, then per character any installed font that has the glyph (Skia's font fallback). A font file an
-  extension loads is added under an alias. **No installed font has the glyphs** of some of the text (a last-resort
-  font such as macOS's `LastResort`, which draws a box naming the block, does not count): the constructor throws
+  extension loads (`createFromFile`) is read into memory, so no file stays open or mapped (Windows would not delete
+  it), and added under an alias: one entry per canonical path, replaced under the same alias when the file changed,
+  at most 16 files, the least recently loaded dropped first and brought back under its alias when loaded again
+  (finding 4). Default-ignorable characters (variation selectors, tags, Hangul fillers) need no glyph (finding 6).
+  **No font has the glyphs** of some of the text (a last-resort font, macOS's `LastResort` or the Unicode
+  Consortium's "Last Resort" fonts, which draw a box naming the block, does not count): the constructor throws
   `NoFontForScript`, an `UnsupportedOnDesktop` carrying the script's name in the user's locale, and the reader shows
-  "This page is drawn as text, …" plus "No font installed on this computer has the letters of its Hangul text."
+  "This page is drawn as text in Hangul, and no font installed on this computer has its letters. Install a Hangul font
+  and restart the app." (finding 5; fonts are looked up once per run).
 - **Threads and memory**: fonts are shared read-only; the font collection is shared, and since Skia's collection
   caches typefaces without a lock, building and laying out a paragraph holds its lock (a text page lays out in
-  milliseconds; painting does not take it). A paragraph belongs to its layout and is freed by Skia's cleaner with it;
+  milliseconds; painting does not take it). The typefaces a family list resolves to are cached, so `hasGlyph`, called
+  per character, takes the lock only on a miss (finding 8). A paragraph belongs to its layout and is freed by Skia's cleaner with it;
   builders, styles and Skia paints are closed after each call.
-- **Tests** (`:desktop:android-compat`, `TextDrawingTest`, 9): known answers on layout properties with a font the
-  tests generate (`TestFont`: a monospaced box font, 0.5 em per character, 1 em per line; this repository's own code,
-  no font file committed): height grows by one line height per line, line count, Android's spacing, width respected
+- **Tests** (`:desktop:android-compat`, `TextDrawingTest`, 13): known answers on layout properties with a font the
+  tests generate (`TestFont`, a test fixture shared with the desktop app's tests: a monospaced box font, 0.5 em per
+  character, 1 em per line, with 16 private-use characters no stock system font maps; this repository's own code, no
+  font file committed): height grows by one line height per line, line count, Android's spacing, width respected
   and a too-long word broken with every character kept, CJK breaking between ideographs, Hebrew right to left (alone
   and inside a left-to-right line), alignment and include-pad, the inked area of a drawn layout, `NoFontForScript`
-  with the script's name, `hasGlyph`, a font file loaded for every page added once (and a file that is not a
-  font refused), and 8 threads drawing 200 pages at once, each identical to the page drawn
-  alone. `TextLayoutTest` keeps the step-2 members throwing. `TextInterceptorShapeTest` (desktopApp, the library's
+  with the script's name, `hasGlyph`, a font file read once per path, replaced when changed and deleted while in use,
+  the cap of 16, a character only the extension's font has drawn with it, variation selectors, last-resort names, and
+  8 threads drawing 200 pages at once while a font file is loaded, each identical to the page drawn alone. `TextLayoutTest` keeps the step-2 members throwing. `TextInterceptorShapeTest` (desktopApp, the library's
   interceptor restated, one case through the app's own client chain): a text page comes back as a PNG 1,000 pixels wide
-  (the library's width) with ink on it, without and with the fallback font, with CJK and Hebrew text; a longer text
-  gives a taller page; a script no font has reaches the drawn-as-text state naming it.
-- **`--self-test`** gains "text drawing (Skia paragraph)": Latin and CJK text lays out at a narrow width (line breaking
-  and shaping need Skia's ICU data, which a runtime image could lack), Latin text (and CJK when a font has it) is drawn
+  (the library's width) with ink on it, without and with the fallback font (the tests' font, so the CJK and Hebrew page
+  is drawn whatever fonts the machine has: a Linux runner has no CJK font, finding 1); a longer text gives a taller
+  page; a script no font has reaches the drawn-as-text state naming it.
+- **`--self-test`** gains "text drawing (Skia paragraph)": Latin and CJK text lays out at a narrow width, and Latin
+  text one pixel narrower than its line breaks at its space (line breaking needs Skia's ICU data, which a runtime image
+  could lack; finding 7), Latin text (and CJK when a font has it) is drawn
   through `StaticLayout` on a `Canvas` and inks the bitmap, and the detail lists the scripts the machine's fonts can
   draw (Latin, Han, Kana, Hangul, Cyrillic, Arabic, Hebrew, Thai, Devanagari) and those they cannot: the smoke runners'
   reports answer ANSWER 023's "which scripts they can draw". A machine with no font for Latin fails the check.
 - **Downloads**: a chapter with a page that still cannot be drawn (a script no font has, a step-2 member) ends in a
-  named download error ("A page of this chapter is drawn as text, which the desktop app cannot draw here: …") instead
-  of the exception's text (REVIEW_STEP_TEXT_CLASSES.md finding 6). The borrowed downloader still retries the page
+  named download error ("A page of this chapter is drawn as text in Hangul, and no font …", or "… which the desktop
+  app cannot draw here: <member>") instead of the exception's text (REVIEW_STEP_TEXT_CLASSES.md finding 6). The borrowed downloader still retries the page
   three times first (`master`'s code, unchanged).
 - **Step 2 left** (approved to follow once step 1 is seen in the packaged app): `StaticLayout.Builder.build` with its
   setters' values (centre alignment, max lines, break strategy), `Layout.getLineCount` / line metrics,
@@ -210,7 +221,7 @@ same one Compose for Desktop draws all its text with. Text drawing would move `T
 
 | Group | Extensions | What it needs on top of today | Size |
 |---|---:|---|---|
-| Text pages through the text-interceptor library | 23 (Webtoons.com, Tapas, xkcd, SMBC, comicfury, booklive, cmoa, …) | `StaticLayout`'s 7-argument constructor as a paragraph laid out at a width (alignment, line spacing multiplier and add, include-pad), `Layout.getHeight` and `draw(Canvas)` (paint the paragraph on the bitmap's Skia canvas), `TextPaint` colour / size / typeface / anti-alias to a `TextStyle`, `Typeface.DEFAULT` / `DEFAULT_BOLD` / `createFromFile` (5 load a downloaded fallback font) to Skia typefaces, `Paint.hasGlyph` (glyph lookup); the fallback-font span can be left to the font collection's own fallback | 2 to 3 days with tests |
+| Text pages through the text-interceptor library | 23 (Webtoons.com, Tapas, xkcd, SMBC, comicfury, booklive, cmoa, …) | `StaticLayout`'s 7-argument constructor as a paragraph laid out at a width (alignment, line spacing multiplier and add, include-pad), `Layout.getHeight` and `draw(Canvas)` (paint the paragraph on the bitmap's Skia canvas), `TextPaint` colour / size / typeface / anti-alias to a `TextStyle`, `Typeface.DEFAULT` / `DEFAULT_BOLD` / `createFromFile` (5 load a downloaded fallback font) to Skia typefaces, `Paint.hasGlyph` (glyph lookup); the fallback-font span can be left to the font collection's own fallback (it could not: step 1 adds the extension's fonts for the characters no system font has, REVIEW_STEP_TEXT_DRAWING.md finding 2) | 2 to 3 days with tests |
 | Speech-bubble overlays | 4 (`manhuarm`, `mangamtl`, `mangatek`, `rawkumame`) | `StaticLayout.Builder` (centre alignment, line spacing, include-pad, break strategy, hyphenation, `build`), `getLineCount`, `Paint.measureText`, `getFontMetrics`, stroked text (`Paint.Style.STROKE` as the paragraph's foreground paint), `Canvas.drawText`, plus `RectF` and `drawRoundRect` for `rawkumame`; they shrink the text until it fits the bubble, so they run many layouts per page | 2 to 3 days more |
 | Captions and comment pages | about 6 (`zaimanhua`, `dm5`, `jisumanhua`, `thefarside`, `dragonballmultiverse`, `webtoonlib`) | mostly covered by the two groups above (`drawText`, `measureText`, `Builder`); `Color` (`webtoonlib`) and each one checked | 1 day more |
 
@@ -258,7 +269,14 @@ name containing `token`, `secret`, `password`, `apikey`, `authoriz`, `cookie`, �
 `#access_token`, Kitsu's `X-Algolia-API-Key` are hidden; `X-Manga-Platform`, `X-Api-Version`, search terms and ids
 stay readable. Settings → Advanced → Log level says that Extra and Extreme write the address and headers of every
 request to the log file. From Extra on the log files rotate at 8 MiB instead of 2, and each new file starts with the
-run's start line again (finding 3).
+run's start line again (finding 3). Since REVIEW_STEP_TEXT_DRAWING.md (findings 3 and 9): the password of a URL's user
+info (`https://me:██@komga.home`; user info without a password, often a token, as a whole); `jwt`, `bearer`,
+`ticket`, `sign`, `vkey` and names containing `sessionid`; a whole-name secret behind a hash route
+(`#/callback?code=…`) or in an unencoded nested URL (`?next=/cb?code=…`); `;`-separated pairs and path parameters
+(`;jsessionid=…`). **Known limits** (not redacted): a nested URL that is percent-encoded
+(`redirect_uri=https%3A%2F%2Fx%2Fcb%3Fcode%3Dabc`), a `Link` header's URLs (pagination tokens), a URL after a `#` in
+an exception's text (the URL is read as the fragment), and credential names outside the lists. None appears in the
+borrowed trackers' URLs; extension URLs vary.
 
 **Diagnosis** (one read-only run of the real extension 1.6.3 through the desktop client, headless, 2 December 2026):
 Latest (`/web/title/weekly`), a title's details (`/title/list`, `/genre/list`) all answer 200; only the chapter list,
