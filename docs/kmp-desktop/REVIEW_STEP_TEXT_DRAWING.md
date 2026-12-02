@@ -1,0 +1,355 @@
+# Review: text drawing step 1, and the network log review fixes
+
+**Status:** reviewed 2026-12-02 by the Reviewer. Text drawing step 1 is **approved with changes**: one High finding
+(a test that needs a CJK font, which the blocking Linux test job most likely lacks) and two Medium findings (the
+extension's own fallback font is never used; credentials in a URL's userinfo reach the log file). Fix those three
+before the step is reported done. The network log fixes close findings 1 to 11 of `REVIEW_STEP_TEXT_CLASSES.md`,
+except for the userinfo gap (finding 3 here). The Low and Info findings can be fixed or recorded in `ISSUES.md`.
+The ANSWER 023 table and the verdicts are at the end.
+
+Commits reviewed:
+- Text drawing step 1: `6dadd6ed70` (paragraph layout), `17efe2ac10` (`--self-test`), `9e23c1691e` (download
+  error); docs `dc2a943909`, `f066b7ede0`.
+- Network log review fixes (the Response table of `REVIEW_STEP_TEXT_CLASSES.md`): `d382c32708`, `c27c86f8a4`,
+  `ee92ca2524`, `28908d44c1`, `4e48e7d36a`, `0e68e2d2ec`, `f1fdb730e5`, `bbe6dca2b8`.
+
+Tests run (JDK 21, lock wrapper, on `f066b7ede0` plus other roles' uncommitted build files):
+- `:desktop:android-compat:test --tests '*TextDrawing*' --tests '*TextLayout*' --tests '*CompatRegistry*'`:
+  15 tests, no failure (`TextDrawingTest` 9, `TextLayoutTest` 4, `CompatRegistryTest` 2).
+- `:desktopApp:test` for `TextInterceptorShapeTest` (3), `DesktopSelfTestTest` (8), `ReaderUnsupportedPageTest` (7),
+  `LogRedactionTest` (5), `DesktopHttpLogTest` (5), `DesktopNotificationsTest` (9): 37 tests, no failure.
+
+  These ran on a Mac, which has every script's fonts (see finding 1).
+
+Probes run by the Reviewer (a scratch Java program against the compiled classes, nothing committed; macOS, Apple
+silicon): `StaticLayout` with emoji (with and without U+FE0F, ZWJ sequences, skin tones, flags, keycaps, a tag
+sequence), decomposed accents, Arabic and Persian with ZWNJ, a soft hyphen, NBSP, an ideographic space, U+FFFD: all lay
+out. An ideographic variation selector (U+E0100 after a Han character) and a private-use character (U+E000) throw
+`NoFontForScript`. A font file truncated after `createFromFile` did not crash a later layout on macOS.
+`LogRedaction` against the inputs in finding 3 and the redaction section below.
+
+## What was checked and holds
+
+- **No font is bundled or committed.** `git ls-files` has no `.ttf`, `.otf`, `.ttc`, `.woff` or `.woff2`. `TestFont`
+  (`desktop/android-compat/src/test/.../text/TestFont.kt`) builds a TrueType font in code (box glyphs, 0.5 em
+  advance, ascent 0.8 em, descent 0.2 em; ASCII, U+4E00 to U+4E0F, Hebrew) and writes it into the test's temporary
+  folder. It is test code only. That is stricter than ANSWER 023's "a fixed font shipped in test resources only", and
+  it is legitimate.
+- **System fonts through a fallback chain.** `DesktopFonts.families` maps `sans-serif` to the platform's sans list
+  (Helvetica Neue, Helvetica, Arial on macOS; Segoe UI, Arial, Tahoma on Windows; Noto Sans, DejaVu Sans, Liberation
+  Sans, Cantarell on Linux). Skia's paragraph tries every family in the list, then the collection's default font
+  manager with fallback on (`setEnableFallback(true)`), character by character.
+- **Missing glyphs never draw as boxes**, by two checks. Skia's own `unresolvedCodepoints` covers characters for
+  which no font was found. `firstMissing` covers fonts that draw a box for everything: macOS's `LastResort` is
+  excluded by name. On Linux and Windows the check is `getUTF32Glyph(codePoint) != 0`, i.e. glyph 0, `.notdef`, on
+  the font the system's fallback returns (`DesktopFonts.kt:152-158`). Fontconfig returns only fonts whose charset has
+  the character. DirectWrite's fallback can return a font without it, and the glyph-0 test catches that. Blank,
+  control and format characters (ZWJ, ZWNJ, direction marks) are skipped. See finding 6 for variation selectors.
+- **Width respected, nothing cut off.** The paragraph is laid out at the extension's width. There is no `maxLines`
+  and no ellipsis. A word wider than the line is broken by grapheme (tested with every character's box kept).
+  `getHeight` is `ceil(paragraph.height + top pad + bottom pad)`, the same height the drawing uses, so a bitmap sized
+  from it holds the whole text. Line height is Android's `(descent - ascent) * spacingMult + spacingAdd` of the
+  primary font. It is applied through Skia's height override, so a CJK or emoji fallback run gets the same line
+  height. The emoji probe gave a line 2 px taller, still included in `getHeight`.
+- **Right-to-left and CJK order.** Direction is the first strong character's, as Android's `FIRSTSTRONG_LTR`.
+  `ALIGN_NORMAL` maps to the paragraph's start, so RTL text is right-aligned, as on Android. The tests check a Hebrew
+  paragraph (first letter at the right edge), Hebrew inside an LTR line, and CJK breaking between ideographs.
+- **Android semantics the library depends on.** The 7-argument constructor is the one `TextInterceptor` calls.
+  `includePad` adds `ascent - top` above and `bottom - descent` below, as Android's top and bottom padding.
+  `draw(Canvas)` paints at the canvas origin through its matrix and clip, so the library's
+  `save(); translate(x, y); draw(); restore()` works: the draw test translates by (10, 5) and finds the ink there.
+  Letter spacing converts ems to pixels. Underline and strike-through flags become Skia decorations. Fake bold
+  becomes bold. `setTextSize(0)` is kept and negative sizes are ignored, as on Android.
+- **Threads.** Building and laying out a paragraph holds one global lock (`DesktopFonts.withCollection`); painting
+  does not take it. **No deadlock:**
+  - code under the font lock never takes another Kotlin lock (`manager`'s `lazy` lock is taken for one read and
+    never waits on the font lock);
+  - painting takes the bitmap's lock (`target.change`) but never the font lock;
+  - Skia's own font-manager mutexes are leaves.
+  A font registration replaces the collection under the lock, and a built paragraph keeps its own native reference
+  to the old collection, so the collection is never changed while it is in use. The test runs 8 threads drawing 200
+  pages, each byte-equal to the page drawn alone.
+- **Native memory.** `TextStyle`, `ParagraphStyle`, `ParagraphBuilder`, the foreground `SkPaint` and the metrics
+  `Font` are closed per call. A paragraph whose glyphs are missing is closed before the throw. The paragraph a layout
+  keeps is freed by Skia's cleaner with the layout, the same contract as `Bitmap` in the graphics group (ANSWER 016).
+  `probeLayout` closes its paragraph.
+- **Registry.** `StaticLayout`, `Layout`, `TextPaint` and `Typeface` moved from *type only* to *real behaviour*,
+  with what is real and what still throws. `Paint` and `Canvas` rows were updated. This is ANSWER 023's "the text
+  classes it needs move to real behaviour".
+- **Step-2 members still throw.** `Builder.build`, `getLineCount`, `getLineTop`, `getLineBottom`, `getLineWidth`,
+  `measureText`, `getFontMetrics(Int)`, `getFontSpacing`, `getTextBounds` and `Canvas.drawText` throw
+  `UnsupportedOnDesktop`, so overlays and captions reach the honest state. Nothing returns an unmeasured number.
+- **The changed assertions are legitimate.**
+  - `TextLayoutTest` and `ReaderUnsupportedPageTest` no longer expect the `StaticLayout` constructor and `hasGlyph`
+    to throw. ANSWER 023 makes them real, and the throwing example moved to `getFontSpacing`, a step-2 member that
+    still throws: same exception, same classification.
+  - The old `TextInterceptorShapeTest` expectation ("drawn as text") is replaced by stronger checks: a PNG 1,000
+    pixels wide, with ink, taller for longer text, and the missing-script state for U+0378.
+  - `createFromFile` of a file that is not a font now throws. Finding 10 of the previous review asked for that.
+  - `AdvancedSettingsUiTest` selects the Extreme entry by its full label. The new description also contains
+    "Extreme", so this is a more precise selector, not a weaker check.
+
+  None of these loosens a test.
+- **Files owned by `master`.** Across all 13 commits, only `i18n-kmk/src/commonMain/moko-resources/base/strings.xml`.
+  It gains three Komikku strings (`desktop_page_missing_script`, `desktop_download_page_drawn_as_text`,
+  `desktop_log_level_summary`). No other locale was touched.
+- **Download errors (finding 6).** `UnsupportedPage.fromMessage` parses the compat layer's two message shapes. The
+  `NoFontForScript` regex accepts 4- and 5-digit code points and any script name. A downloader message that wraps
+  the exception still matches, because the regex uses `find`.
+- **The `--self-test` check behaves well on a runner with no CJK font.** The Latin and CJK paragraph is laid out
+  without the glyph check (`probeLayout`), so shaping and line breaking are exercised whatever fonts exist. Latin
+  must draw. CJK is drawn only when a font has it. The detail lists the scripts drawn and not drawn, and the
+  workflow prints the report (`build_desktop.yml:453`). This is right: ANSWER 023 asks the runners to *report*
+  which scripts they can draw, and the check is there to catch missing ICU data. Failing on a runner without CJK
+  fonts would turn a runtime check into a font inventory. See finding 7 for how much the check proves.
+
+## Network log fixes: findings 1 to 11 of REVIEW_STEP_TEXT_CLASSES.md
+
+| Finding | Closed? | Evidence |
+|---|---|---|
+| 1. High, credentials in URLs | **Mostly: userinfo still leaks (finding 3 below)** | `LogRedaction.redactUrl` on the request, response and failure lines, and on `Location`, `Content-Location`, `Refresh`, `Referer`. Kavita's exact URL and a 302 with `code` and `state` are tested. |
+| 2. Medium, custom credential headers | Yes | One name rule for headers and parameters. `X-Algolia-API-Key`, `X-Auth-Token`, `X-CSRF-Token`, `x-amz-security-token`, `Api-Key`, `X-Session-Id` are hidden. `X-Api-Version`, `X-Manga-Platform`, `Keep-Alive` are kept. |
+| 3. Low, rotation | Yes | The start line is repeated in each new file. Files rotate at 8 MiB from Extra on, so at most 16 MiB are kept. |
+| 4. Low, seam test | Yes | `DesktopNetworkHelperSeamTest`; UPSTREAM_AUDIT.md 7.4. |
+| 5. Low, link check network | Yes | `RequestRefusal` is the first application interceptor and refuses non-loopback hosts without DNS. Hung checks are bounded. The timeout line uses the class name. Limit (Info): a loopback server's redirect to an outside host is followed after the application interceptors. It does not matter for the catalogue. |
+| 6. Low, downloads | Yes | `9e23c1691e`, named error. |
+| 7. Low, client chain | Yes | One case builds from `network.client.newBuilder()`. |
+| 8. Low, over-claims | Yes | Both sentences now say what was measured. |
+| 9, 10, 11 Info | Yes | Comment kept; `setTextSize(0)` and `createFromFile` settled; script wording and escaping. |
+
+**Redaction against tricky inputs** (probe and reading):
+- Handled:
+  - encoded names (`api%5Fkey`, `tok%65n`), a `+` in a name, upper and mixed case (`TOKEN`, `Access-Token`, `SIG`,
+    `X-API-KEY`, `SessionID`, `PHPSESSID`);
+  - repeated parameters (`code=a&code=b`), bracketed names (`auth[key]`);
+  - a fragment of `&`-separated pairs (`#access_token=…&token_type=…`);
+  - a `?` after the `#`, and a `Refresh` value (`0; url=…?sig=…`);
+  - `Set-Cookie`, `Cookie` and `Authorization` hidden whole.
+- Not handled:
+  - userinfo (finding 3);
+  - a parameter whose name is a whole-name-only secret behind a hash route or a nested URL
+    (`#/callback?code=…`, an unencoded `?next=…?code=…`): the first pair's "name" is `/callback?code`, and `code`
+    counts only as a whole name (finding 9);
+  - `;`-separated pairs and path parameters (`;jsessionid=…`);
+  - names outside the lists such as `jwt`, `vkey`, `sign`.
+
+  All are Low or Info (finding 9).
+
+## Findings
+
+### 1. High: a test needs a system CJK font, which the blocking Linux test job most likely lacks
+
+`desktopApp/src/test/kotlin/app/komikku/desktop/reader/TextInterceptorShapeTest.kt:186-189`
+
+**Problem.** The "xkcd build" case lays out `作者` and `漫画` with the system's fonts. On a machine without a CJK
+font, the new `NoFontForScript` path throws, `fetch` fails with `IOException`, and the test fails. The `package`
+job runs `:desktopApp:test` on `ubuntu-24.04` (`build_desktop.yml:362-364`), and `release` depends on that job. The
+job installs only `rpm`. The team's own Linux plan says a CJK font must be installed there (`fonts-noto-cjk`,
+`WINDOWS_LINUX_TEST_PLAN.md:72`, `:253`, `:274`). CI has not run on these commits yet (the last desktop run is at
+`616f9dd`), so this is not yet seen. The other tests are deterministic: `TextDrawingTest` uses `TestFont` for its CJK
+and Hebrew text, and the self-test test asserts only Latin.
+
+**Scenario.** The next push to `multiplatform` runs the `package` job. Its Linux test step fails on this case, so
+there is no Linux package and no release. The step's "CI green" condition fails for a reason that has nothing to do
+with the code.
+
+**Fix.** Pass the generated font as the fallback, which is exactly the xkcd shape (a downloaded font): use
+`client { Typeface.createFromFile(TestFont.writeTo(File(dir, "fallback.ttf"))) }`. Keep the text to the characters
+`TestFont` covers (U+4E00 to U+4E0F, Hebrew). That needs finding 2's fix, or a paint typeface set to the test font,
+for the layout to use it. Alternatively, guard only the CJK part with
+`assumeTrue(DesktopFonts.canDraw("漫画"))`. Do not install fonts in the job: the smoke runners' script report should
+describe the stock image.
+
+### 2. Medium: the extension's own fallback font is never used, so the pages it exists for fail
+
+`desktop/android-compat/src/main/kotlin/android/text/StaticLayout.kt:93-117`; the sentence in
+`EXTENSION_COMPAT.md` "the library's fallback-font span is not needed"
+
+**Problem.** The library sets its `FallbackSpan` for a character only when the paint's font lacks it
+(`!paint.hasGlyph(glyph)`) and the fallback font has it. On desktop, `hasGlyph` already counts every installed font.
+So the span is set exactly for the characters **no installed font has but the extension's downloaded font has**.
+`SpannableString` drops spans on desktop, and `StaticLayout` lays the text out with the paint's families only. The
+fonts loaded with `createFromFile` are registered under aliases nobody asks for, and `firstMissing` ignores them. So
+the result is `NoFontForScript`, for text the extension supplied a font for. On Android the span draws it. The docs
+reason "not needed, since `hasGlyph` counts the installed fonts" is right for every character except the ones the
+span is for.
+
+**Scenario.** One of the 5 extensions that download a fallback font (xkcd's build in the restated test) shows a page
+whose script the machine has no font for. A stock Linux desktop without `fonts-noto-cjk` and a CJK note is the common
+case. The extension downloaded a font that covers it, yet the user gets "No font installed on this computer has the
+letters of its Han text."
+
+**Fix.** Pick one of these, smallest first:
+- Append the aliases of every font registered through `createFromFile` to the family list each text style resolves
+  through: after the requested families and the platform sans, before Skia's system fallback. Have `firstMissing`
+  also accept a character that a registered typeface has. Skia tries every family in the list per character, so the
+  downloaded font then fills exactly the gaps, as the span does on Android.
+- Or honour `MetricAffectingSpan`: keep spans in `SpannableString`, and in `StaticLayout` push a text style for each
+  span range from a `TextPaint` copy passed through `updateMeasureState`.
+
+Add a test: the paint uses the system sans, the fallback is `TestFont`, and a character that only `TestFont` has (a
+private-use code point added to the generated font) lays out without throwing.
+
+### 3. Medium: credentials in a URL's userinfo are written to the log file
+
+`desktopApp/src/main/kotlin/app/komikku/desktop/network/DesktopHttpLog.kt:54`;
+`desktopApp/src/main/kotlin/app/komikku/desktop/network/LogRedaction.kt:59-72`
+
+**Problem.** `HttpUrl.toString()` includes `username:password@`. `redactUrl` looks only at the query and the
+fragment. The probe confirms it:
+- `https://user:pa55w0rd@komga.example/api/v1/series?page=0` is logged unchanged.
+- A `Location: https://user:pw@h.example/next` header is logged unchanged.
+
+OkHttp does not send userinfo on the wire, but it keeps it in `request.url`. Self-hosted sources (Komga, Kavita,
+Suwayomi, LANraragi-style extensions) build their base URL from an address the user types, and
+`https://user:pass@host` is a common way to type one. The log level description (`ee92ca2524`) now promises
+"passwords, keys and cookies are hidden".
+
+**Scenario.** A user enters their Komga server as `https://me:secret@komga.home`. To diagnose a failure they set
+Extra, as the setting invites, and attach `komikku.log` to an issue. Their server password is public.
+
+**Fix.**
+- In `HttpUrl.logged()`, mask the password (and arguably the username):
+  `newBuilder().password(MASK)` when `password` is not empty, before `toString()`.
+- In `redactUrl` (used for headers and exception text), mask userinfo with a regex such as
+  `(//[^/?#@\s:]*:)[^/?#@\s]*@` → `$1██@`.
+- Add both cases to `LogRedactionTest` and one through the client to `DesktopHttpLogTest`.
+
+### 4. Low: fonts loaded with `createFromFile` are never released, and a replaced file keeps the old one
+
+`desktop/android-compat/src/main/kotlin/app/komikku/desktop/compat/text/DesktopFonts.kt:76-93`
+
+**Problem.** `registered` and `files` only grow. The key is `path:mtime`. So:
+- an extension that writes its font to a new temporary name each time, or rewrites the same file (new mtime), adds a
+  typeface each time, and the native font data is never freed. A CJK fallback font is 10 to 20 MB;
+- each registration also throws away the collection, and with it Skia's typeface and shaping caches;
+- an uninstalled or updated extension's fonts stay registered for the rest of the session;
+- a file replaced within the file system's mtime granularity keeps the stale typeface;
+- `makeFromFile` maps the file. On Windows, a mapped file cannot be deleted. If the uninstall deletes
+  `extensions-data/<package>/` while the app runs, it may fail, the same class of problem as ANSWER 017's jar lock.
+  On macOS a truncated, still-mapped font did not crash a later layout (probe). Linux and Windows were not tried.
+
+The restated library loads its font once per source instance (`by lazy`), so growth is bounded in practice. A
+multi-language extension creates several instances.
+
+**Fix.**
+- Read the file into memory (`Data.makeFromBytes(file.readBytes())`, then `makeFromData`), so no mapping is kept.
+- Key by canonical path. When the mtime changes, replace the entry for that path instead of adding one: a paragraph
+  that uses the old typeface keeps its own native reference.
+- Drop an extension's entries when it is unloaded, or cap the number of entries.
+
+Add a test: register the same path twice with different contents and assert one entry.
+
+### 5. Low: the first sentence of the missing-script message is no longer true
+
+`desktopApp/src/main/kotlin/app/komikku/desktop/ui/reader/ReaderPageContent.kt:203-205`; `strings.xml`
+`desktop_page_missing_script`
+
+**Problem.** With a missing script, the reader shows "This page is drawn as text, which the desktop app does not
+support yet" and then "No font installed on this computer has the letters of its Hangul text." The app does support
+the page now; what is missing is a font, and installing one fixes it. The first sentence sends the user to wait for
+an update instead. ANSWER 023 asks for "the drawn as text state with one more sentence", which this meets to the
+letter. The script name comes from `Locale.getDefault()`, which may differ from the app's language setting (Info).
+
+**Fix.** For `missingScript != null`, use one sentence of its own, for example "This page is drawn as text in
+%1$s, and no font installed on this computer has its letters. Install a %1$s font and reopen the chapter." Keep
+the current sentence for step-2 members. Also note that a font installed while the app runs is not seen until the
+next start (the `fallbacks` cache and the non-retryable state), and say so if the text promises a reopen.
+
+### 6. Low: variation selectors and other default-ignorable characters count as missing glyphs
+
+`DesktopFonts.kt:187-189` (`isBlank`)
+
+**Problem.** `isBlank` skips whitespace, controls and `FORMAT` (Cf) characters. Variation selectors are `Mn`, not
+`Cf`: U+FE00 to U+FE0F, and U+E0100 to U+E01EF, the ideographic variation sequences used in Japanese names. Neither
+needs a glyph of its own. The probe shows `辻` + U+E0100 throwing `NoFontForScript("Inherited")` on macOS, so a whole
+legible page goes to the unsupported state for one invisible selector. U+FE0F after an emoji passed on macOS (Apple
+Color Emoji maps it), but on Linux or Windows a font may not map it.
+
+**Fix.** Treat Unicode's default-ignorable code points as blank: variation selectors (both ranges), tag characters
+U+E0000 to U+E007F, U+180B to U+180F, U+115F/U+1160/U+3164/U+FFA0 (Hangul fillers), U+034F. Use the
+`Default_Ignorable_Code_Point` list rather than a general category. Filter `unresolvedCodepoints` the same way.
+Add test cases for U+FE0F and U+E0100 after a covered character.
+
+### 7. Low: the self-test's line count would pass without ICU line breaking
+
+`desktopApp/src/main/kotlin/app/komikku/desktop/selftest/DesktopSelfTest.kt:234-235`
+
+**Problem.** The check is `lines >= 2` for "Komikku" plus 40 ideographs at 120 px. Skia breaks a run that does not
+fit by grapheme, as an emergency, so the text wraps into several lines even when word and line-break data are
+broken. The check proves that a paragraph was built, laid out and drawn. That catches a missing native library, and
+it is the main point. It does not prove that line breaking works, which is what the KDoc claims.
+
+**Fix.** Add a font-independent assertion. For example, lay out "Komikku Komikku" at
+`maxIntrinsicWidth - 1` and assert 2 lines, with line 2 starting at index 8 (`lineMetrics[1].startIndex`, a break at
+the space). Optionally assert `minIntrinsicWidth < maxIntrinsicWidth` for the CJK run, which needs ideograph break
+opportunities.
+
+### 8. Low: per-character glyph lookups resolve the primary font every time, under the global lock
+
+`DesktopFonts.kt:107-109`, `:137-147`; called per character by the library through `Paint.hasGlyph`
+
+**Problem.** `firstMissing` calls `withCollection { primary(...) }` once per call. The library's xkcd build calls
+`hasGlyph` twice per character (paint and fallback paint), and `primary` runs `findTypefaces` each time, which goes
+through JNI and allocates an array of Skia typefaces. A 2,000-character note means about 4,000 lock acquisitions and
+4,000 allocations, serialised against every other interceptor thread's layout.
+
+**Fix.** Cache the primary typeface per `(families, style)` in a `ConcurrentHashMap`, and invalidate the cache when
+the collection is rebuilt. Then `hasGlyph` needs the lock only on a cache miss.
+
+### 9. Low: redaction gaps beyond userinfo
+
+`LogRedaction.kt:25-40`, `:85-88`
+
+- A whole-name-only secret (`code`, `state`, `sig`) behind a hash route or inside an unencoded nested URL is not
+  matched: `…#/callback?code=XYZ&state=S` hides `state` but logs `code`. Split each pair's name at its last `?` or
+  `/` before matching.
+- `;`-separated pairs (`?a=1;token=x`) and path parameters (`/p;jsessionid=…`) are not parsed.
+- `jwt`, `bearer`, `ticket`, `vkey` and `sign` are not in the lists. A `?jwt=` is a full credential. `sign` is
+  usually a per-request signature.
+- A nested, encoded URL is not decoded (`redirect_uri=https%3A%2F%2Fx%2Fcb%3Fcode%3Dabc` is logged as is). Neither is
+  a `Link` header's URL (pagination `page_token`).
+- In exception text, a `#` before the URL makes the URL part of the "fragment", so the `code` is not found
+  (`error #5 at https://h.example/p?code=abc` is logged as is). A plain exception message with a URL is redacted.
+
+None of these appear in the borrowed trackers' URLs. Extension URLs vary. Add what is cheap (`jwt`, `bearer`,
+`ticket`, path `;jsessionid`), and record the rest in `ISSUES.md`.
+
+### 10. Info: smaller points
+
+- `LAST_RESORT` matches three exact names. The open Unicode Last Resort font that some Linux distributions package
+  is named "Last Resort High-Efficiency". Match names that start with "lastresort" once spaces and dots are removed.
+- The concurrency test does not register a font file while other threads lay out, which is the one path that
+  replaces the collection. One `createFromFile` in the middle of the pool would cover it.
+- ANSWER 023 asks for the Linux and Windows runners' script lists. The check produces them. The report is still to
+  come from the next CI run, and the on-device "done means seen" (a Webtoons author's note, an xkcd alt text) is
+  open, as the docs say.
+- `Layout` has no explicit release. A layout's paragraph waits for the GC and Skia's cleaner. That is acceptable for
+  a page-sized paragraph and matches `Bitmap`'s forgotten-recycle path.
+
+## ANSWER 023, condition by condition (step 1)
+
+| Condition | Status | Evidence |
+|---|---|---|
+| Text classes for step 1 move to *real behaviour* in the registry | Met | `COMPAT_REGISTRY.md`: `StaticLayout`, `Layout`, `TextPaint`, `Typeface` *real behaviour*. `Paint` and `Canvas` rows say what is real. |
+| Fonts from the system, through a fallback chain (platform default sans, then whatever the system offers per script) | Met | `DesktopFonts.families` platform lists, then the default font, then Skia's per-character fallback. Finding 2: the extension's own fallback font is not in the chain. |
+| No bundled CJK font | Met | No font file in the repository. `TestFont` is generated by test code into a temporary folder. |
+| No installed font has the glyphs → "drawn as text" + one sentence naming the script, never boxes | Met, with gaps | `NoFontForScript`, both checks, `LastResort` excluded, `.notdef` caught by glyph 0 elsewhere. Reader and download texts name the script. Finding 5 (wording), finding 6 (variation selectors count as missing). |
+| Report from the Linux and Windows smoke runners which scripts they can draw | Partly: built, not yet reported | The self-test detail lists the scripts drawn and not drawn, and the workflow prints the report. No CI run yet. |
+| Legible, not pixel-equal: fits the width, never cut off | Met | Width respected, long words broken with every glyph kept, no max lines, `getHeight` equals the drawn height plus padding. |
+| Right-to-left and CJK in the right order | Met | First strong direction, start alignment. Hebrew and CJK tests. |
+| Known-answer tests on layout properties (height grows, width respected, line count) with a fixed font in test resources only | Met | `TextDrawingTest` with `TestFont`: heights 20/40/60, spacing `2 * (30 + 2)`, line counts, `longestLine <= width`. Pixels are checked only as ink inside a box with a 2 px tolerance. Finding 1: `TextInterceptorShapeTest` depends on system CJK. |
+| `--self-test`: a Latin + CJK paragraph lays out and draws, on all four runners | Met (finding 7 weakens what "lays out" proves) | `textDrawing()`: layout always, Latin draw always, CJK draw when a font has it, scripts reported. It does not fail spuriously on a runner without CJK fonts, which is the right reading of "report which scripts". |
+| Threads and memory: fonts and collections shared read-only, paragraphs per call and freed, several interceptor threads, with a test | Met (findings 4, 8) | One lock around build and layout, no lock-order cycle, painting outside the lock. Styles, builders and paints closed per call. Paragraph freed by the cleaner with its layout. 8-thread byte-equality test. Font registry unbounded (4). Lookups hold the lock per character (8). |
+| Done means seen: a Webtoons author's note and an xkcd alt text in the packaged app on the Mac | Not met (expected at this stage) | "Seen headless, not in the packaged app" in EXTENSION_COMPAT.md, HANDOVER.md and PROGRESS.md. The checklist is ready. |
+
+## Verdicts
+
+| Commit(s) | Verdict |
+|---|---|
+| `6dadd6ed70` paragraph layout | **Approved with changes:** fix 1 (High, test determinism) and 2 (Medium, the fallback font) before the step is reported done. Low: 4, 5, 6, 8. The design is sound: no bundled font, honest missing-script state, one lock with no deadlock path, per-call native frees, legitimate assertion changes. |
+| `17efe2ac10` `--self-test` | **Approved.** The behaviour on a runner without CJK fonts is right. Low: 7. |
+| `9e23c1691e` download error | **Approved.** |
+| `dc2a943909`, `f066b7ede0` docs | **Approved**, except the "fallback-font span is not needed" sentence (finding 2). Correct it with the fix. |
+| `d382c32708`, `c27c86f8a4` redaction | **Approved with change:** 3 (Medium, userinfo). It also makes the new UI promise true. Low: 9. |
+| `ee92ca2524`, `28908d44c1`, `4e48e7d36a`, `0e68e2d2ec`, `f1fdb730e5`, `bbe6dca2b8` | **Approved.** Findings 3 to 11 of the previous review are closed. |
