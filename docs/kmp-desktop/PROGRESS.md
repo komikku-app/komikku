@@ -4912,3 +4912,17 @@ Pushed commits are not rewritten, so wrong messages are corrected here.
   runs, opening a link shows the "busy" dialog until the app is restarted.
 - **Android has the same login CSRF** (REVIEW_REDIRECT.md 1.4): `TrackLoginActivity` (master) accepts any redirect at
   any time. Candidate for an Android fix patch once the desktop `state` check is proven on real logins.
+
+## Reader: a page could stay on its loading placeholder after a turn (2026-12-02)
+
+- **User-visible bug, fixed** (`d091fc9108`; follow-ups `2d3dad9dd9`, `1fbe2a5cee`, `2d9a54d92a`;
+  `REVIEW_STEP_READER_SLOT.md`, approved). In the paged reader, after a page turn the next page could stay on its
+  loading placeholder for good, although its image had downloaded: the slot kept the previous page's `Ready` status
+  for one frame, and a page that became ready in that frame never started its decode. Under load (a slow machine,
+  many pages loading) the window is wider. It also showed the previous page's image for one frame and could keep an
+  animated page playing on the next one. CI_TEST_RELEASE.md R.2 has the analysis; under load with a delayed page it
+  failed 10 of 150 runs before the fix and 0 of 300 after.
+- Also: Retry now works after a page fails to decode (it did nothing), and each paged-viewer slot is keyed per page.
+- Open (ANSWER 025): Retry decodes the same cached bytes again, on Android as on desktop; an `android-fixes/` patch
+  (evict the page's `ChapterCache` entry and download again) after text drawing step 2 and the on-device pass.
+

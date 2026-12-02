@@ -491,14 +491,17 @@ mark the residual path in both modules.
     Next on this track: step 2 (overlays, captions), which ANSWER 023 approves once step 1 is seen on device.
   - **Reader flake R.2 second cause fixed** (`d091fc9108`, follow-ups up to `2d9a54d92a`, `REVIEW_STEP_READER_SLOT.md`
     approved). Open: Retry on cached bytes that do not decode (finding 6, same on Android, needs a `ChapterCache`
-    eviction in `master`): put to the Architect.
+    eviction in `master`): ANSWER 025 makes it an `android-fixes/` patch, low priority.
   - **The maintainer's real login test** can use run 18's or run 19's macOS package (account confirmation, held sync,
-    log redaction). Not done yet.
-  - **Still uncommitted in the main checkout:** the Desktop engineer's three docs (see the 15:45 entry below); waiting
-    for the maintainer.
-  - **Next, in order:** the maintainer's logins; on-device pass leftovers (narrow window, range selection, filter
-    panel, Cloudflare source, global/settings search, JS sources, M2/M3 re-tests; F6 extension row text); text
-    drawing step 2; the next `master` merge when #2023 is merged or at the two-week mark.
+    log redaction); it is the maintainer's to start, not the team's.
+  - The Desktop engineer's three docs files were pushed in `8fb165ce2d` (the local permission check had refused the
+    engineer's own commit; the maintainer approved committing them).
+  - **Resume in this order (ANSWER 025):** the rest of the on-device pass (narrow window, range selection, filter
+    panel, a Cloudflare-protected source, the searches, JavaScript sources, the areas the `master` merge touched);
+    text drawing step 2 (ANSWER 023's conditions; with it F6: show the extension row's language as Android does and
+    drop the raw repository tag); the smoke streak to ten; then the `android-fixes/` patch for Retry on bad cached
+    bytes. Nothing waiting on the maintainer (iOS, JavaScript sources on Android, virtual machines, RPM signing, real
+    logins) is to be started.
 
 - **2026-12-02 ~15:45 (UTC+7): state.** Run 46839313061 (`139037ff7b`, "run 18") is green on every job: packages,
   smoke and self-test with real extensions on all four runners, Windows tests, the catalogue link check. It is the
