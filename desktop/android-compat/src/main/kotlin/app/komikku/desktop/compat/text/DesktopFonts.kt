@@ -213,11 +213,16 @@ object DesktopFonts {
         val key = (codePoint.toLong() shl 8) or ((if (style.weight >= 600) 1L else 0L) or (if (style.slant != org.jetbrains.skia.FontSlant.UPRIGHT) 2L else 0L))
         return fallbacks.getOrPut(key) {
             val typeface = manager.matchFamilyStyleCharacter(null, style, null, codePoint)
-            typeface != null && typeface.familyName !in LAST_RESORT && typeface.has(codePoint)
+            typeface != null && !isLastResort(typeface.familyName) && typeface.has(codePoint)
         }
     }
 
-    private val LAST_RESORT = setOf("LastResort", ".LastResort", "Last Resort")
+    /**
+     * A last-resort font, which draws a box naming the block for any character: macOS's `LastResort`, the Unicode
+     * Consortium's "Last Resort" and "Last Resort High-Efficiency" that some Linux distributions package.
+     */
+    internal fun isLastResort(family: String): Boolean =
+        family.lowercase().filter { it.isLetterOrDigit() }.startsWith("lastresort")
 
     /** Whether the system's fonts can draw every character of [text] (the self-test's report of scripts). */
     fun canDraw(text: String): Boolean = hasGlyphs(text, families("sans-serif"), FontStyle.NORMAL)

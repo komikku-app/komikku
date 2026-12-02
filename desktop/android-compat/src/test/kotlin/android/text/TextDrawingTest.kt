@@ -228,6 +228,14 @@ class TextDrawingTest {
     }
 
     @Test
+    fun `last-resort fonts are known by every name they are packaged under`() {
+        listOf("LastResort", ".LastResort", "Last Resort", "Last Resort High-Efficiency").forEach {
+            DesktopFonts.isLastResort(it).shouldBeTrue()
+        }
+        DesktopFonts.isLastResort("Noto Sans").shouldBeFalse()
+    }
+
+    @Test
     fun `hasGlyph looks in the paint's font, then in the installed fonts`() {
         paint().hasGlyph("a").shouldBeTrue()
         paint().hasGlyph("͸").shouldBeFalse()
