@@ -3,6 +3,8 @@ package app.komikku.desktop.ui.migration
 import android.app.Application
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.ClipboardManager
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -21,6 +23,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runDesktopComposeUiTest
+import app.komikku.desktop.MemoryClipboardManager
 import app.komikku.desktop.di.DesktopInjekt
 import app.komikku.desktop.reader.TestLibrary
 import app.komikku.desktop.ui.DesktopTheme
@@ -111,8 +114,8 @@ class BrowseMigrateUiTest {
     private fun ComposeUiTest.waitForTag(tag: String, present: Boolean = true) =
         waitUntil(timeoutMillis = 15_000) { onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() == present }
 
-    private fun ComposeUiTest.show() = setContent {
-        CompositionLocalProvider(LocalContext provides app) {
+    private fun ComposeUiTest.show(clipboard: ClipboardManager = MemoryClipboardManager()) = setContent {
+        CompositionLocalProvider(LocalContext provides app, LocalClipboardManager provides clipboard) {
             DesktopTheme {
                 DesktopToastHost {
                     Navigator(MigrateHost) {
@@ -160,6 +163,18 @@ class BrowseMigrateUiTest {
             waitUntil(timeoutMillis = 15_000) { order(*sourceRows) == listOf("migrate-source-$BETA") }
             onNodeWithTag("migrate-sources-search").performTextReplacement("$ALPHA")
             waitUntil(timeoutMillis = 15_000) { order(*sourceRows) == listOf("migrate-source-$ALPHA") }
+        }
+
+    @Test
+    fun `a long press on a source copies its id to the clipboard`() =
+        runDesktopComposeUiTest(width = 1280, height = 900) {
+            val clipboard = MemoryClipboardManager()
+            show(clipboard)
+            waitForTag("migrate-source-$ALPHA")
+            clipboard.getText() shouldBe null
+            onNodeWithTag("migrate-source-$ALPHA").performTouchInput { longClick() }
+            waitUntil(timeoutMillis = 15_000) { clipboard.getText() != null }
+            clipboard.getText()?.text shouldBe "$ALPHA"
         }
 
     @Test

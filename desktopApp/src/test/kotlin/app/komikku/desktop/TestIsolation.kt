@@ -6,6 +6,7 @@ import app.komikku.desktop.notification.TrayBackend
 import app.komikku.desktop.notification.TrayMenu
 import app.komikku.desktop.platform.AwtFileDialogs
 import app.komikku.desktop.platform.DesktopBrowser
+import java.awt.GraphicsEnvironment
 import java.awt.Image
 import java.io.IOException
 import java.net.InetAddress
@@ -28,6 +29,11 @@ import java.util.concurrent.CopyOnWriteArrayList
  * - system notifications: `osascript`, `notify-send` and `gdbus` ([NotificationCommands]);
  * - the system tray ([SystemTrayHook]: adding an icon, which also carries the tray's notifications);
  * - native file dialogs ([AwtFileDialogs.beforeOpen]);
+ * - the system clipboard: the test JVM must be headless ([requireHeadless]). AWT has no system clipboard then
+ *   (`Toolkit.getSystemClipboard` throws `HeadlessException`), and Compose's own `LocalClipboardManager` /
+ *   `LocalClipboard` fall back to an in-memory clipboard on that exception, so no test reads or writes the user's
+ *   clipboard; a test that needs to see what the app copies provides [MemoryClipboardManager] for itself
+ *   (`ClipboardGuardTest`);
  * - the network outside loopback: the JVM's default [ProxySelector], which OkHttp (every client built without its own
  *   proxy settings), `HttpURLConnection` and the JDK's HTTP client ask before connecting, so it fails before any DNS
  *   lookup or connection.
@@ -55,6 +61,7 @@ object TestIsolation {
     fun install() {
         if (installed) return
         installed = true
+        requireHeadless()
         DesktopBrowser.systemBrowser = { uri -> blocked("open $uri in the system browser") }
         DesktopBrowser.systemFileManager = { folder -> blocked("open $folder in the file manager") }
         DesktopBrowser.systemCommand = { command -> blocked("run ${command.first()} to open ${command.drop(1).joinToString(" ")}") }
@@ -62,6 +69,19 @@ object TestIsolation {
         SystemTrayHook.backend = ::GuardedTray
         AwtFileDialogs.beforeOpen = { title -> blocked("open the native file dialog \"$title\"") }
         ProxySelector.setDefault(LoopbackOnly)
+    }
+
+    /**
+     * Makes the test JVM headless (Gradle's test tasks already pass `-Djava.awt.headless=true`; a runner that does not,
+     * an IDE's, gets it here, before anything has started AWT) and fails when it is not: a toolkit would give the tests
+     * the user's system clipboard, Dock icon and focus.
+     */
+    private fun requireHeadless() {
+        if (System.getProperty("java.awt.headless") == null) System.setProperty("java.awt.headless", "true")
+        check(GraphicsEnvironment.isHeadless()) {
+            "The test JVM is not headless (java.awt.headless=${System.getProperty("java.awt.headless")}): a test could reach " +
+                "the user's system clipboard; run the tests with -Djava.awt.headless=true (the Gradle test tasks do)"
+        }
     }
 
     /** Whether [host] is loopback, without a DNS lookup: `localhost` or a loopback IP literal. */
