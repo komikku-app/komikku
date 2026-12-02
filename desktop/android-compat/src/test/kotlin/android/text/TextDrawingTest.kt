@@ -40,7 +40,11 @@ class TextDrawingTest {
     @TempDir
     lateinit var dir: File
 
-    private val font by lazy { Typeface.createFromFile(TestFont.writeTo(File(dir, "boxes.ttf"))) }
+    /** In the current test's folder (JUnit gives each test its own), written once per folder. */
+    private val fontFile: File get() = File(dir, "boxes.ttf").also { if (!it.exists()) TestFont.writeTo(it) }
+
+    /** Loaded for every paint, as an extension's source instances do (and so loaded again after the cap dropped it). */
+    private val font: Typeface get() = Typeface.createFromFile(fontFile)
 
     private fun paint(size: Float = 20f) = TextPaint().apply {
         setTypeface(font)
@@ -153,15 +157,41 @@ class TextDrawingTest {
     }
 
     @Test
-    fun `a font file loaded for every page is added to the fonts once`() {
-        val file = File(dir, "boxes.ttf").also { if (!it.exists()) TestFont.writeTo(it) }
+    fun `a font file is read once per path, replaced when it changes, and never kept open`() {
+        val file = TestFont.writeTo(File(dir, "replaced.ttf"))
         val first = Typeface.createFromFile(file)
+        val count = DesktopFonts.fileFontCount
         Typeface.createFromFile(file).families.first() shouldBe first.families.first()
-        Typeface.createFromFile(file.absolutePath).families.first() shouldBe first.families.first()
+        Typeface.createFromFile(File(dir, "./replaced.ttf").path).families.first() shouldBe first.families.first()
+        DesktopFonts.fileFontCount shouldBe count
+        // Read into memory: the file can be replaced and deleted while its font is in use (Windows does not delete a
+        // mapped file), and the changed file replaces the typeface under the same alias
+        file.writeBytes(TestFont.bytes() + ByteArray(4))
+        Typeface.createFromFile(file).families.first() shouldBe first.families.first()
+        DesktopFonts.fileFontCount shouldBe count
+        StaticLayout("aaaa", TextPaint().apply { setTypeface(first); setTextSize(20f) }, 100, Layout.Alignment.ALIGN_NORMAL, 1f, 0f, false)
+            .getHeight() shouldBe 20
+        file.delete().shouldBeTrue()
         // A file that is not a font throws, as on Android
         val notAFont = File(dir, "notes.ttf").apply { writeText("not a font") }
         shouldThrow<RuntimeException> { Typeface.createFromFile(notAFont) }.message shouldBe
             "native typeface cannot be made"
+        notAFont.delete().shouldBeTrue()
+    }
+
+    @Test
+    fun `at most a bounded number of font files are kept, the least recently loaded dropped first`() {
+        val fonts = (0..DesktopFonts.MAX_FILE_FONTS).map { TestFont.writeTo(File(dir, "font-$it.ttf")) }
+        fonts.forEach { Typeface.createFromFile(it) }
+        DesktopFonts.fileFontCount shouldBe DesktopFonts.MAX_FILE_FONTS
+        // The last one loaded is kept and lays out; the first one, dropped, keeps its alias when it is loaded again
+        val last = Typeface.createFromFile(fonts.last())
+        StaticLayout("aaaa", TextPaint().apply { setTypeface(last); setTextSize(20f) }, 100, Layout.Alignment.ALIGN_NORMAL, 1f, 0f, false)
+            .getHeight() shouldBe 20
+        val dropped = Typeface.createFromFile(fonts.first())
+        Typeface.createFromFile(fonts.first()).families.first() shouldBe dropped.families.first()
+        DesktopFonts.fileFontCount shouldBe DesktopFonts.MAX_FILE_FONTS
+        fonts.forEach { it.delete().shouldBeTrue() }
     }
 
     @Test
@@ -187,9 +217,12 @@ class TextDrawingTest {
         val expected = texts.associateWith { page(it).contentHashCode() }
         val errors = Collections.synchronizedList(mutableListOf<Throwable>())
         val pool = Executors.newFixedThreadPool(8)
+        val other = TestFont.writeTo(File(dir, "other.ttf"))
         repeat(8 * 25) { i ->
             pool.execute {
                 runCatching {
+                    // A font file loaded in the middle replaces the shared font collection while the others lay out
+                    if (i == 100) Typeface.createFromFile(other)
                     val text = texts[i % texts.size]
                     page(text).contentHashCode() shouldBe expected.getValue(text)
                 }.onFailure(errors::add)

@@ -1,5 +1,6 @@
 package app.komikku.desktop.compat.text
 
+import org.jetbrains.skia.Data
 import org.jetbrains.skia.Font
 import org.jetbrains.skia.FontMgr
 import org.jetbrains.skia.FontStyle
@@ -26,9 +27,6 @@ import org.jetbrains.skia.Typeface as SkTypeface
 object DesktopFonts {
 
     private val lock = Any()
-
-    /** Font files an extension loaded, by alias (guarded by [lock]). */
-    private val registered = LinkedHashMap<String, SkTypeface>()
 
     /** Guarded by [lock]; rebuilt after [register]. */
     private var collection: FontCollection? = null
@@ -73,30 +71,53 @@ object DesktopFonts {
         else -> FontStyle.NORMAL
     }
 
-    /** Aliases of the font files already added, by path and modification time (guarded by [lock]). */
-    private val files = HashMap<String, String>()
+    /** A font file an extension loaded: the alias text styles know it by, its typeface, and the file's state. */
+    private class FileFont(val alias: String, val typeface: SkTypeface, val modified: Long, val length: Long)
+
+    /** Font files an extension loaded, by canonical path, least recently used first (guarded by [lock]). */
+    private val files = LinkedHashMap<String, FileFont>(16, 0.75f, true)
+
+    /** The alias of every path ever loaded, so a file loaded again after it was dropped keeps it (guarded by [lock]). */
+    private val aliases = HashMap<String, String>()
 
     /**
-     * Adds the font in [file] (read once per path and modification time, so an extension that loads its font for
-     * every page does not grow the collection); returns the alias its family is known by in text styles, or `null`
-     * when the file is not a font.
+     * Adds the font in [file]; returns the alias its family is known by in text styles, or `null` when the file cannot
+     * be read or is not a font. The file is read into memory, so no file stays open or mapped (Windows does not delete a
+     * mapped file: an extension's data folder could not be removed). One entry per canonical path: loading the same
+     * file again returns its alias, and a file changed since (modification time or length) replaces its typeface under
+     * the same alias (a paragraph laid out with the old one keeps its own reference). At most [MAX_FILE_FONTS] files
+     * are kept; the least recently loaded one is dropped first, text styles that name it fall back to the rest, and
+     * loading it again brings it back under its alias.
      */
-    fun register(file: java.io.File): String? = synchronized(lock) {
-        val key = "${file.absolutePath}:${file.lastModified()}"
-        files[key]?.let { return it }
-        val typeface = manager.makeFromFile(file.absolutePath, 0) ?: return null
-        "komikku-file-font-${registered.size + 1}".also {
-            registered[it] = typeface
-            files[key] = it
+    fun register(file: java.io.File): String? {
+        val path = runCatching { file.canonicalPath }.getOrElse { file.absolutePath }
+        val modified = file.lastModified()
+        val length = file.length()
+        synchronized(lock) {
+            files[path]?.let { if (it.modified == modified && it.length == length) return it.alias }
+        }
+        val bytes = runCatching { file.readBytes() }.getOrNull() ?: return null
+        val typeface = Data.makeFromBytes(bytes).use { manager.makeFromData(it, 0) } ?: return null
+        return synchronized(lock) {
+            val alias = aliases.getOrPut(path) { "komikku-file-font-${aliases.size + 1}" }
+            files[path] = FileFont(alias, typeface, modified, length)
+            while (files.size > MAX_FILE_FONTS) files.remove(files.keys.first())
             collection = null
+            alias
         }
     }
+
+    /** How many font files are kept at most (a CJK font is 10 to 20 MB in memory). */
+    const val MAX_FILE_FONTS = 16
+
+    /** The number of font files kept (tests). */
+    internal val fileFontCount: Int get() = synchronized(lock) { files.size }
 
     /** Runs [block] with the shared font collection, holding its lock (see the class comment). */
     fun <T> withCollection(block: (FontCollection) -> T): T = synchronized(lock) {
         val current = collection ?: FontCollection().apply {
             val provider = TypefaceFontProvider()
-            registered.forEach { (alias, typeface) -> provider.registerTypeface(typeface, alias) }
+            files.values.forEach { provider.registerTypeface(it.typeface, it.alias) }
             setAssetFontManager(provider)
             setDefaultFontManager(manager)
             setEnableFallback(true)
