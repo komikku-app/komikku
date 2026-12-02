@@ -153,10 +153,16 @@ class AdvancedSettingsUiTest {
         // SY's log level
         val level = Injekt.get<ExhPreferences>().logLevel(false)
         level.set(EHLogLevel.MINIMAL.ordinal)
+        // ANSWER 023: its description says that Extra and Extreme log every request's address and headers
+        val minimal = "${SYMR.strings.log_minimal.localized()} (${SYMR.strings.log_minimal_desc.localized()})"
+        val description = KMR.strings.desktop_log_level_summary.localized().replace("%1\$s", minimal)
+        onNodeWithTag("settings-Advanced").performScrollToNode(hasText(description))
+        onNodeWithText(description).assertExists()
         clickInAdvanced(SYMR.strings.log_level.localized())
-        val extreme = SYMR.strings.log_extreme.localized()
-        waitUntil(timeoutMillis = 5_000) { onAllNodesWithText(extreme, substring = true).fetchSemanticsNodes().isNotEmpty() }
-        onAllNodesWithText(extreme, substring = true)[0].performClick()
+        // The dialog's entry (the description above also names "Extreme")
+        val extreme = "${SYMR.strings.log_extreme.localized()} (${SYMR.strings.log_extreme_desc.localized()})"
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithText(extreme).fetchSemanticsNodes().isNotEmpty() }
+        onAllNodesWithText(extreme)[0].performClick()
         waitUntil(timeoutMillis = 5_000) { level.get() == EHLogLevel.EXTREME.ordinal }
         level.set(EHLogLevel.MINIMAL.ordinal)
     }

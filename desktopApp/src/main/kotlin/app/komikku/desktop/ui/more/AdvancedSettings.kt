@@ -79,6 +79,8 @@ internal fun advancedPreferences(navigator: Navigator): List<Preference> {
                 index to "${context.localized(level.nameRes)} (${context.localized(level.description)})"
             }.toMap().toImmutableMap(),
             title = stringResource(SYMR.strings.log_level),
+            // ANSWER 023: say that Extra and Extreme log every request's address and headers
+            subtitle = stringResource(KMR.strings.desktop_log_level_summary),
             onValueChanged = {
                 DesktopLogFile.applyLevel(it)
                 true

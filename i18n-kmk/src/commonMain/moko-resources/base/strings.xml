@@ -326,6 +326,8 @@
     <!-- Desktop Settings → Advanced (P12) -->
     <string name="desktop_open_log_folder">Open the log folder</string>
     <string name="desktop_open_log_folder_summary">The app\'s log and crash reports are kept in %1$s</string>
+    <!-- Subtitle of the desktop log level setting; %1$s is the current level with its description -->
+    <string name="desktop_log_level_summary">%1$s. Extra and Extreme write the address and headers of every request the app sends to the log file (passwords, keys and cookies are hidden): check the file before you attach it to a bug report.</string>
     <string name="desktop_folder_not_opened">Couldn\'t open the folder: %1$s</string>
     <string name="desktop_site_user_agents">User agents of sites</string>
     <string name="desktop_site_user_agents_info">Kept for a site while the Cloudflare cookie it was saved with (by the solver or \"Open in WebView\") is in the cookies. Removing one makes the site\'s requests use the source\'s user agent again.</string>
