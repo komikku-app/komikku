@@ -215,6 +215,19 @@ class TextDrawingTest {
     }
 
     @Test
+    fun `variation selectors and other invisible characters need no glyph of their own`() {
+        // An ideographic variation selector after a Han character (Japanese names), an emoji presentation selector,
+        // a tag character, a Mongolian free variation selector
+        listOf("一\uDB40\uDD00", "a\uFE0F", "a\uFE00", "a\uDB40\uDC41", "a\u180B", "a\u034F").forEach { text ->
+            layout(text).lines shouldBe 1
+        }
+        DesktopFonts.isBlank(0xE0100).shouldBeTrue()
+        DesktopFonts.isBlank(0xFE0F).shouldBeTrue()
+        DesktopFonts.isBlank(0x3164).shouldBeTrue()
+        DesktopFonts.isBlank(0x4E00).shouldBeFalse()
+    }
+
+    @Test
     fun `hasGlyph looks in the paint's font, then in the installed fonts`() {
         paint().hasGlyph("a").shouldBeTrue()
         paint().hasGlyph("͸").shouldBeFalse()

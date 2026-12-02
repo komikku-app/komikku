@@ -244,9 +244,28 @@ object DesktopFonts {
         return paragraph.use { it.lineNumber to it.height }
     }
 
-    /** Whitespace, controls and format characters (joiners, marks of direction): never drawn as a glyph. */
+    /**
+     * Whitespace, controls, format characters (joiners, marks of direction) and Unicode's other default-ignorable code
+     * points (variation selectors, tags, Hangul fillers, …): none needs a glyph of its own, so a font without one does
+     * not make the text undrawable.
+     */
     fun isBlank(codePoint: Int): Boolean = Character.isWhitespace(codePoint) || Character.isISOControl(codePoint) ||
-        Character.getType(codePoint) == Character.FORMAT.toInt() || codePoint == 0xFFFC
+        Character.getType(codePoint) == Character.FORMAT.toInt() || codePoint == 0xFFFC ||
+        DEFAULT_IGNORABLE.any { codePoint in it }
+
+    /** Unicode's `Default_Ignorable_Code_Point` ranges that are not format characters (DerivedCoreProperties.txt). */
+    private val DEFAULT_IGNORABLE = listOf(
+        0x034F..0x034F, // combining grapheme joiner
+        0x115F..0x1160, // Hangul fillers
+        0x17B4..0x17B5, // Khmer inherent vowels
+        0x180B..0x180F, // Mongolian free variation selectors
+        0x3164..0x3164, // Hangul filler
+        0xFE00..0xFE0F, // variation selectors
+        0xFFA0..0xFFA0, // halfwidth Hangul filler
+        0xFFF0..0xFFF8, // reserved
+        0x1D173..0x1D17A, // musical formatting
+        0xE0000..0xE0FFF, // tags and variation selectors supplement
+    )
 
     /**
      * The name of [codePoint]'s script in [locale] ("Hangul", "Han", "Arabic"; "Emoji" or "Symbols" for the common
