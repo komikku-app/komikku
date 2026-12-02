@@ -3,6 +3,8 @@ package app.komikku.desktop.settings
 import app.komikku.desktop.compat.DesktopLog
 import app.komikku.desktop.log.DesktopLogFile
 import exh.log.EHLogLevel
+import io.kotest.matchers.longs.shouldBeGreaterThan
+import io.kotest.matchers.longs.shouldBeLessThan
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import org.junit.jupiter.api.Test
@@ -66,6 +68,35 @@ class DesktopLogFileTest {
             DesktopLog.minPriority shouldBe DesktopLog.VERBOSE
         } finally {
             DesktopLog.minPriority = before
+        }
+    }
+
+    /**
+     * REVIEW_STEP_TEXT_CLASSES.md finding 3: at Extra and Extreme the HTTP log fills the files quickly; each new file
+     * starts with the start line again (version, system, data folder), and the files are larger while the level
+     * logs the traffic, so a failure stays in them longer.
+     */
+    @Test
+    fun `every file starts with the start line, and the files are larger from the extra level on`() {
+        val dir = Files.createTempDirectory("komikku-rotate").toFile()
+        val before = DesktopLog.minPriority
+        try {
+            val log = DesktopLogFile(File(dir, "logs"), maxBytes = 300, verboseMaxBytes = 3_000)
+            log.header = "Komikku 1.2.3 on Test OS"
+            DesktopLog.minPriority = DesktopLog.INFO
+            repeat(20) { log.append(DesktopLog.INFO, "Tag", "line $it of some length") }
+            log.previousFile.exists() shouldBe true
+            log.file.readLines().first() shouldContain "I/${DesktopLogFile.START_TAG}: Komikku 1.2.3 on Test OS (continued"
+            log.file.length() shouldBeLessThan 400L
+
+            DesktopLog.minPriority = DesktopLog.DEBUG
+            repeat(40) { log.append(DesktopLog.DEBUG, "HttpLog", "request $it of some length") }
+            (log.file.length() + log.previousFile.length()) shouldBeGreaterThan 1_000L
+            log.previousFile.readLines().first() shouldContain "Komikku 1.2.3 on Test OS"
+            log.close()
+        } finally {
+            DesktopLog.minPriority = before
+            dir.deleteRecursively()
         }
     }
 }

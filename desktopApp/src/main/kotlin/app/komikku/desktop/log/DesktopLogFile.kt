@@ -13,8 +13,21 @@ import java.time.format.DateTimeFormatter
  * and Settings → Advanced opens its folder). Every message the desktop log prints ([DesktopLog]) is also appended to
  * [file]; once it is larger than [maxBytes] it becomes [previousFile] (the older one is dropped), so at most two
  * files of about that size are kept. Write failures never reach the caller.
+ *
+ * From the "Extra" level on ([DesktopLog.DEBUG] or more verbose) the HTTP log writes two entries per request, which
+ * would rotate a failure and the start line out of both files within minutes (REVIEW_STEP_TEXT_CLASSES.md finding
+ * 3). So the files rotate at [verboseMaxBytes] while that level is on (two files of 8 MiB hold several thousand
+ * requests and stay bounded), and every new file starts with [header] again, the start line of this run.
  */
-class DesktopLogFile(val directory: File, private val maxBytes: Long = 2L * 1024 * 1024) {
+class DesktopLogFile(
+    val directory: File,
+    private val maxBytes: Long = 2L * 1024 * 1024,
+    private val verboseMaxBytes: Long = 8L * 1024 * 1024,
+) {
+
+    /** The start line of this run ([start]), written again at the top of each new file after a rotation. */
+    @Volatile
+    var header: String? = null
 
     val file: File get() = File(directory, "komikku.log")
     val previousFile: File get() = File(directory, "komikku.1.log")
@@ -30,7 +43,7 @@ class DesktopLogFile(val directory: File, private val maxBytes: Long = 2L * 1024
             out.write(line)
             out.flush()
             size += line.toByteArray().size
-            if (size > maxBytes) rotate()
+            if (size > if (DesktopLog.isLoggable(DesktopLog.DEBUG)) verboseMaxBytes else maxBytes) rotate()
         } catch (_: Exception) {
             // A log that cannot be written must not break the caller (nor log about itself)
             closeWriter()
@@ -51,6 +64,15 @@ class DesktopLogFile(val directory: File, private val maxBytes: Long = 2L * 1024
         previousFile.delete()
         file.renameTo(previousFile)
         size = 0
+        header?.let { header ->
+            val line = "${LocalDateTime.now().format(timeFormat)} ${DesktopLog.priorityLetter(DesktopLog.INFO)}/$START_TAG: " +
+                "$header (continued from ${previousFile.name})\n"
+            open().apply {
+                write(line)
+                flush()
+            }
+            size = line.toByteArray().size.toLong()
+        }
     }
 
     private fun closeWriter() {
@@ -99,7 +121,9 @@ class DesktopLogFile(val directory: File, private val maxBytes: Long = 2L * 1024
          */
         fun start(dataDir: File, version: String): DesktopLogFile {
             val logFile = install(directoryFor(dataDir))
-            DesktopLog.log(DesktopLog.INFO, START_TAG, startLine(version, dataDir))
+            val line = startLine(version, dataDir)
+            logFile.header = line
+            DesktopLog.log(DesktopLog.INFO, START_TAG, line)
             return logFile
         }
 
