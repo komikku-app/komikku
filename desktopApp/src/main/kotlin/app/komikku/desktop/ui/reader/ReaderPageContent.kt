@@ -20,6 +20,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -53,6 +54,19 @@ object ReaderImages {
     val cache = DecodedPageCache()
     val animations = AnimationFrameCache()
 
+    /**
+     * How many times Retry was pressed on a page whose image failed to decode (per [pageKey]). A decode failure leaves
+     * the page `Ready`, so the loader has nothing to reset and the status flow emits nothing: the counter is what
+     * restarts the page's decode in [rememberPageImage].
+     */
+    val decodeRetries = mutableStateMapOf<String, Int>()
+
+    /** Decodes [page] again after its decode failed. */
+    fun retryDecode(page: ReaderPage) {
+        val key = pageKey(page)
+        decodeRetries[key] = (decodeRetries[key] ?: 0) + 1
+    }
+
     fun key(page: ReaderPage, maxWidth: Int) =
         DecodedPageCache.Key("${page.chapter.chapter.id}-${page.index}", maxWidth)
 }
@@ -83,7 +97,10 @@ fun rememberPageImage(page: ReaderPage, maxWidth: Int): PageImageState {
     }
     val bucket = decodeBucket(maxWidth)
     val image = remember(page) { mutableStateOf(cachedImage(page, bucket) ?: PageImageState.Loading) }
-    LaunchedEffect(page, bucket) {
+    // Retry after a decode failure (the page stays Ready, so nothing else restarts the decode below)
+    val decodeRetries = ReaderImages.decodeRetries[pageKey(page)] ?: 0
+    LaunchedEffect(page, bucket, decodeRetries) {
+        if (image.value is PageImageState.Failed && page.status == Page.State.Ready) image.value = PageImageState.Loading
         page.statusFlow.collectLatest { status ->
             imageFor(page, status, bucket)?.let { image.value = it }
         }
@@ -225,7 +242,11 @@ fun PagePlaceholder(page: ReaderPage, state: PageImageState, onRetry: () -> Unit
                 )
                 // Retrying cannot help a page desktop cannot show
                 if (state.error !is UnsupportedPageFormatException && unsupported == null) {
-                    OutlinedButton(onClick = onRetry, modifier = Modifier.testTag("page-retry")) {
+                    // A page that is Ready failed to decode: the loader has nothing to retry, decode it again
+                    OutlinedButton(
+                        onClick = { if (page.status == Page.State.Ready) ReaderImages.retryDecode(page) else onRetry() },
+                        modifier = Modifier.testTag("page-retry"),
+                    ) {
                         Text(stringResource(MR.strings.action_retry))
                     }
                 }

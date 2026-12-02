@@ -8,6 +8,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import app.komikku.desktop.ui.reader.ReaderImages
 import app.komikku.desktop.ui.reader.ReaderPageSlot
@@ -24,6 +26,7 @@ import org.junit.jupiter.api.Test
 import tachiyomi.domain.chapter.model.Chapter
 import java.awt.Color
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * R.2 (`ReaderWidePagesUiTest` "rotate wide pages to fit"): one page slot of the paged viewer shows the next page after
@@ -115,5 +118,32 @@ class ReaderPageSlotTest {
         waitForIdle()
         seen.last() shouldBe (1 to 0)
         seen shouldNotContain (1 to 3)
+    }
+
+    @Test
+    fun `retry after a decode failure decodes the page again`() = runDesktopComposeUiTest {
+        val good = TestImages.encode(120, 90)
+        val bytes = AtomicReference(good.copyOf(30)) // a cut-off file: the page is Ready, its decode fails
+        val page = page(0, Page.State.DownloadImage).apply {
+            stream = { bytes.get().inputStream() }
+            status = Page.State.Ready
+        }
+        var loaderRetries = 0
+        setContent {
+            ReaderPageSlot(page, maxWidth = 800, colorFilter = null, onRetry = { loaderRetries++ }) { decoded ->
+                Box(Modifier.testTag("image-${decoded.source.width}x${decoded.source.height}"))
+            }
+        }
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("page-error").fetchSemanticsNodes().isNotEmpty() }
+        page.status shouldBe Page.State.Ready
+
+        // The file is fine on the next read (a re-downloaded or repaired cache entry): Retry decodes it again
+        bytes.set(good)
+        onNodeWithTag("page-retry").performClick()
+
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("image-120x90").fetchSemanticsNodes().isNotEmpty() }
+        onAllNodesWithTag("page-error").fetchSemanticsNodes().size shouldBe 0
+        // The loader had nothing to retry for a page that is Ready
+        loaderRetries shouldBe 0
     }
 }
