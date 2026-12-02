@@ -855,3 +855,112 @@ scripts, and the on-device check in the packaged app.
 | 23. Info: a file replaced with the same time and length | Accepted (near impossible). | none |
 | 24. Info: a font touched through a stale snapshot dropped at the same instant | Accepted: the race recorded under finding 12, narrower now. | none |
 | 25. Info: "a font in use is never dropped"; row 18 out of date | Fixed: the test name and EXTENSION_COMPAT.md say "while 16 or fewer fonts are in use"; row 18 corrected. | this docs commit |
+
+## Follow-up check 3 (2026-12-02)
+
+**Status:** checked by the Reviewer. Finding 22 is **closed** by `dbfa412abf`. The Response tables of `7d9389b05a`
+(this file and REVIEW_STEP_READER_SLOT.md) say true things. Five Info points (26 to 30), none blocking.
+**Verdict: approved.**
+
+Commits checked (all on `multiplatform`):
+- `dbfa412abf` fix: `FailedLoad(modified, length, at)`, `RETRY_FAILED_NANOS` (30 s), the replaceable `nanoTime`
+  clock; `ensureLoaded` skips while the state matches and (the file is gone or the failure is under 30 s old); test
+  `a dropped font whose file cannot be read is tried again after a while`;
+- `7d9389b05a` docs and a test rename: the Response tables to follow-up check 2 here and to the reader slot
+  follow-up check, EXTENSION_COMPAT.md, HANDOVER.md.
+
+Tests run (JDK 21, lock wrapper, worktree at `3b002ea95c`, macOS Apple silicon):
+- `:desktop:android-compat:test --tests android.text.TextDrawingTest`: 18, no failure.
+- A throwaway probe test (deleted afterwards, nothing committed) with the replaced clock:
+  - an existing file in one state, used 10 times in each of 5 windows 31 s apart: 5 failed loads, **1 warning**;
+  - the same file deleted, used over 3 windows: 1 failed load (not retried while gone), 1 more warning (a new state);
+  - a failed explicit `createFromFile` 20 s into a window restarts it: a use 20 s later is skipped.
+- Mutation run (the worktree was restored afterwards): `ensureLoaded`'s new clause
+  `(!file.exists() || nanoTime() - failedState.at < RETRY_FAILED_NANOS)` replaced by `true` (the behaviour before
+  the fix). Only the new test fails, so it detects the regression it targets, as the Response says.
+
+### What was checked
+
+| Point | Result |
+|---|---|
+| One warning per state of the file | **Holds.** `register` (`DesktopFonts.kt:163-172`) logs when there was no entry or its (modified, length) differs; `at` is not compared. A file that keeps failing every 30 s in one state logs once (probe above). A success removes the entry, so a later failure logs again. |
+| Explicit loads through `register` | Unchanged: `register` never reads `failed`, so `createFromFile` always tries. A failed explicit load records a new `at`, which restarts the 30 s window for `ensureLoaded` (probe above). That is consistent: the file was just tried. |
+| A gone file | `lastModified` and `length` are both 0 for a missing file, which is what `register` recorded, and `!file.exists()` keeps it skipped with no time limit. A file that was there when it failed and is then deleted has a new state (0, 0), so it is tried once more, fails and logs once. |
+| The `exists()` race | Benign. The three stats are not atomic, but every interleaving ends in one extra skip or one extra attempt, and the next call sees the new state. A file in a folder without search permission stats as gone; when the permission returns its mtime is non-zero, so it is retried. |
+| `nanoTime` | `System.nanoTime` is monotonic within the JVM, and the comparison is a difference, so it is safe across wrap-around and needs no wall clock. |
+| The test clock | `@Volatile`, saved before and restored in `finally`. `:desktop:android-compat` sets no `forkEvery` or `maxParallelForks` and has no `junit-platform.properties`, so all its test classes share one JVM and run one at a time; the restore is what keeps the clock from leaking, and it is there. The test's `failed` entry (with a fake `at`) is removed when the file loads at the end, so no state is left either. |
+| Response, finding 22 | True: the behaviour and the test are as described, and the test fails without the fix (mutation run). |
+| Response, finding 25 | True: the test name says "while 16 or fewer are in use", EXTENSION_COMPAT.md:199 says the same, and row 18 now cites `74f8acf1e5`, which changed only this file. The test count (18) matches the 18 test cases. |
+| Reader slot Response, 6 to 9 | True. `ChapterCache.removeFileFromCache` is private (`ChapterCache.kt:211`) and `ChapterCache` is on `master`; HANDOVER.md "Open" has the entry. `decodeRetries` is cleared with the image caches in `ReaderPageSlotTest`'s `@BeforeEach` (`:45-49`). Row 8 states finding 8 correctly. Where finding 6 is recorded: see 30. |
+
+### New findings
+
+#### 26. Info: a third stat per character for a failed font
+
+`DesktopFonts.kt:211-217`
+
+`ensureLoaded` runs on every use of a `Typeface` whose font is dropped, which is per character through `hasGlyph`.
+With a failure memo it now calls `lastModified`, `length` and `exists`: three stats where finding 19 settled on two.
+`exists()` is evaluated first, so it runs even inside the 30 s window, where it changes nothing. A stat is a few
+microseconds, so this is not a problem today.
+
+**Fix (optional).** Put the time test first (`nanoTime() - at < RETRY_FAILED_NANOS || !file.exists()`), or read
+"gone" from the recorded state (`failedState.modified == 0L`, which is what a missing file stats as) and drop the
+`exists()` call.
+
+#### 27. Info: the KDoc of `ensureLoaded` and the warning text lag the code
+
+`DesktopFonts.kt:197-203`, `:169`
+
+The KDoc says nothing happens for an alias "whose file is gone and has not changed since the last failed attempt".
+It now also skips a file that is there and failed less than 30 s ago, and it does try a gone file again once it
+changes. The warning text spells "30 s" next to the constant `RETRY_FAILED_NANOS`, so a change of the constant would
+leave the log wrong.
+
+**Fix.** One sentence in the KDoc ("…or whose file is there and failed less than [RETRY_FAILED_NANOS] ago"), and the
+seconds in the message derived from the constant.
+
+#### 28. Info: EXTENSION_COMPAT.md still says a failed file is tried again only when it changes
+
+`docs/kmp-desktop/EXTENSION_COMPAT.md:176-177`
+
+The "Fonts" paragraph says a file that fails to load "is remembered with its modification time and length, tried
+again only when they change". The test list two lines below has "an unreadable file tried again after 30 s", so the
+two disagree.
+
+**Fix.** "…tried again when they change, or after 30 s while the file is there (finding 22)".
+
+#### 29. Info: a file that is there but is no longer a font is read in full every 30 s
+
+`DesktopFonts.kt:211-218`
+
+The retry cannot tell a transient read error from a permanent parse failure, for example an extension's font file
+overwritten by an HTML error page from a failed download. Such a file is read and parsed once per 30 s for as long
+as the extension's `Typeface` is used, quietly after the first warning. Only files that loaded once can get there
+(only they have an alias), and the cost is one read per file per 30 s, so this is the price of 22's fix and is
+acceptable. Recorded so that nobody reads it as a bug later.
+
+**Fix.** None needed.
+
+#### 30. Info: reader slot finding 6 is recorded only in HANDOVER.md, with no owner for the `master` fix
+
+`docs/kmp-desktop/HANDOVER.md:497-499`; `docs/kmp-desktop/REVIEW_STEP_READER_SLOT.md` Response, row 6
+
+The review asked to fix 6 or record it in `ISSUES.md`. The Response records it under HANDOVER.md "Open" and says it
+"goes to `master` as an Android fix with the parity work". HANDOVER.md is a running status that is rewritten as work
+moves on. COORDINATION.md's rule for Android bugs is a patch under `docs/kmp-desktop/android-fixes/` prepared by the
+Upstream integrator, and no one is named for it. The statement itself is true; the risk is that the entry is dropped
+before the fix is made.
+
+**Fix.** Give it an owner in the HANDOVER.md entry (the Upstream integrator, as an `android-fixes/` patch), or add an
+`ISSUES.md` entry when the next `master` fix batch is prepared.
+
+### Verdict
+
+| Commit | Verdict |
+|---|---|
+| `dbfa412abf` retry an existing failed font file after 30 s | **Approved.** It closes 22: a gone file still waits for a change, an existing one is retried every 30 s, with one warning per state. The test detects the regression. 26, 27 and 29 are Info. |
+| `7d9389b05a` Responses, test rename, docs | **Approved.** Every row checked is true (28 and 30 are Info). |
+
+The conditions for "done" on text drawing step 1 are unchanged: a green CI run on all four runners that reports their
+scripts, and the on-device check in the packaged app.
