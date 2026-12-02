@@ -170,7 +170,18 @@ class TextDrawingTest {
         file.writeBytes(TestFont.bytes() + ByteArray(4))
         Typeface.createFromFile(file).families.first() shouldBe first.families.first()
         DesktopFonts.fileFontCount shouldBe count
-        StaticLayout("aaaa", TextPaint().apply { setTypeface(first); setTextSize(20f) }, 100, Layout.Alignment.ALIGN_NORMAL, 1f, 0f, false)
+        StaticLayout(
+            "aaaa",
+            TextPaint().apply {
+                setTypeface(first)
+                setTextSize(20f)
+            },
+            100,
+            Layout.Alignment.ALIGN_NORMAL,
+            1f,
+            0f,
+            false,
+        )
             .getHeight() shouldBe 20
         file.delete().shouldBeTrue()
         // A file that is not a font throws, as on Android
@@ -187,7 +198,18 @@ class TextDrawingTest {
         DesktopFonts.fileFontCount shouldBe DesktopFonts.MAX_FILE_FONTS
         // The last one loaded is kept and lays out; the first one, dropped, keeps its alias when it is loaded again
         val last = Typeface.createFromFile(fonts.last())
-        StaticLayout("aaaa", TextPaint().apply { setTypeface(last); setTextSize(20f) }, 100, Layout.Alignment.ALIGN_NORMAL, 1f, 0f, false)
+        StaticLayout(
+            "aaaa",
+            TextPaint().apply {
+                setTypeface(last)
+                setTextSize(20f)
+            },
+            100,
+            Layout.Alignment.ALIGN_NORMAL,
+            1f,
+            0f,
+            false,
+        )
             .getHeight() shouldBe 20
         val dropped = Typeface.createFromFile(fonts.first())
         Typeface.createFromFile(fonts.first()).families.first() shouldBe dropped.families.first()

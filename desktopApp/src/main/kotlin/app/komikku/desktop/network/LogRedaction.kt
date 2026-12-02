@@ -60,11 +60,13 @@ internal object LogRedaction {
      * a URL (`?next=/cb?code=…`), and path parameters (`;jsessionid=…`); a fragment without `=` (an anchor) is kept as
      * it is.
      */
-    fun redactUrl(url: String): String = redactQuery(USER_INFO.replace(url) { match ->
-        val userInfo = match.groupValues[1]
-        val user = userInfo.substringBefore(':', missingDelimiterValue = "")
-        if (':' in userInfo) "//$user:$MASK@" else "//$MASK@"
-    })
+    fun redactUrl(url: String): String = redactQuery(
+        USER_INFO.replace(url) { match ->
+            val userInfo = match.groupValues[1]
+            val user = userInfo.substringBefore(':', missingDelimiterValue = "")
+            if (':' in userInfo) "//$user:$MASK@" else "//$MASK@"
+        },
+    )
 
     private fun redactQuery(url: String): String {
         val query = url.indexOf('?')
