@@ -265,6 +265,8 @@ class TextDrawingTest {
         DesktopFonts.isBlank(0xE0100).shouldBeTrue()
         DesktopFonts.isBlank(0xFE0F).shouldBeTrue()
         DesktopFonts.isBlank(0x3164).shouldBeTrue()
+        // Reserved, but default-ignorable (REVIEW_STEP_TEXT_DRAWING.md finding 14)
+        DesktopFonts.isBlank(0x2065).shouldBeTrue()
         DesktopFonts.isBlank(0x4E00).shouldBeFalse()
     }
 

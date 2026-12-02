@@ -283,12 +283,17 @@ object DesktopFonts {
         Character.getType(codePoint) == Character.FORMAT.toInt() || codePoint == 0xFFFC ||
         DEFAULT_IGNORABLE.any { codePoint in it }
 
-    /** Unicode's `Default_Ignorable_Code_Point` ranges that are not format characters (DerivedCoreProperties.txt). */
+    /**
+     * Unicode's `Default_Ignorable_Code_Point` ranges (DerivedCoreProperties.txt) the checks above can miss: characters
+     * that are not format characters, and reserved code points. Ranges are listed whole, so a few format characters are
+     * in it too (U+1D173 to U+1D17A).
+     */
     private val DEFAULT_IGNORABLE = listOf(
         0x034F..0x034F, // combining grapheme joiner
         0x115F..0x1160, // Hangul fillers
         0x17B4..0x17B5, // Khmer inherent vowels
         0x180B..0x180F, // Mongolian free variation selectors
+        0x2065..0x2065, // reserved among the invisible operators
         0x3164..0x3164, // Hangul filler
         0xFE00..0xFE0F, // variation selectors
         0xFFA0..0xFFA0, // halfwidth Hangul filler
