@@ -484,3 +484,10 @@ byte-identical. Beyond the list in 7.2:
 - Section 2.2 item 11 still applies, except for the WebView header rules (ported in `CloudflareChallenge`) and range
   selection (ported in `LibraryActions`): history resume rules, the WebView renderer fixes, the cover fetcher and the
   reader's split pages reach Android only.
+- **Every merge of `master`: the desktop network seam.** `DesktopNetworkHelper` (desktop log, link-check refusal)
+  overrides SY's `open val client` of `master`'s `NetworkHelper`; removing the `open` breaks the build. Check by hand,
+  and `DesktopNetworkHelperSeamTest` pins: (a) `master` must not read `client` during construction (the override's
+  `lazy` would still be null); (b) a new client built from `clientBuilder()` past `client` bypasses the desktop log
+  (today only `clientWithTimeOut`, which desktop does not call; the test lists the members); (c) `EHLogLevel.init`
+  stays uncalled on desktop, so `master`'s `HttpLoggingInterceptor` is not added (REVIEW_STEP_TEXT_CLASSES.md
+  finding 4).
