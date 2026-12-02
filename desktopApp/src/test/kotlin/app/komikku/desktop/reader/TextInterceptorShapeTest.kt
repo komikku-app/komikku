@@ -13,6 +13,7 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.style.MetricAffectingSpan
 import app.komikku.desktop.DesktopServices
+import app.komikku.desktop.compat.text.TestFont
 import app.komikku.desktop.ui.reader.UnsupportedPage
 import eu.kanade.tachiyomi.network.await
 import io.kotest.assertions.throwables.shouldThrow
@@ -184,9 +185,12 @@ class TextInterceptorShapeTest {
         width shouldBe 1000
         height shouldBeGreaterThan 50
         inked shouldBeGreaterThan 0
-        // xkcd's build (a fallback font, looked up glyph by glyph), with CJK and right-to-left text
-        val mixed = "http://${TextInterceptor.HOST}/%E4%BD%9C%E8%80%85/Notes%20%E6%BC%AB%E7%94%BB%20%D7%A9%D7%9C%D7%95%D7%9D"
-        val fallback = fetch(client { Typeface.create(Typeface.SERIF, Typeface.NORMAL) }, mixed).use(::decoded)
+        // xkcd's build (a downloaded fallback font, looked up glyph by glyph), with CJK and right-to-left text. The
+        // fallback is the tests' own font and the text is in its glyphs, so the page is drawn whatever fonts the machine
+        // has: from the system's fonts where they have the characters, else from the extension's font (Linux runners
+        // have no CJK font)
+        val mixed = "http://${TextInterceptor.HOST}/%E4%B8%80%E4%B8%81%E4%B8%83/Notes%20%E4%B8%87%E4%B8%88%E4%B8%89%20%D7%A9%D7%9C%D7%95%D7%9D"
+        val fallback = fetch(client { Typeface.createFromFile(TestFont.writeTo(File(dir, "fallback.ttf"))) }, mixed).use(::decoded)
         fallback.first shouldBe 1000
         fallback.third shouldBeGreaterThan 0
         // A longer text needs a taller page
