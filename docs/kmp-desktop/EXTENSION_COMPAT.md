@@ -174,7 +174,8 @@ comicfury, booklive, cmoa, …) now get a drawn page.
   keep the `Typeface`, so a `Typeface` whose file the cap dropped loads it again when it is used; that drops the least
   recently used other file (finding 11). A font in use is therefore not reloaded unless more than 16 fonts are in
   active use. A file that fails to load (deleted while the app runs, or not a font) is remembered with its
-  modification time and length, tried again only when they change, and logged once (finding 19); two threads loading
+  modification time and length, tried again when they change (or after 30 s while the file is there, finding 22),
+  and logged once per state (finding 19); two threads loading
   the same file at once keep the first one's font, though both read the file (finding 20). Default-ignorable characters (variation selectors, tags, Hangul fillers) need no glyph (finding 6).
   **No font has the glyphs** of some of the text (a last-resort font, macOS's `LastResort` or the Unicode
   Consortium's "Last Resort" fonts, which draw a box naming the block, does not count): the constructor throws

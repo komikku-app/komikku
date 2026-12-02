@@ -166,7 +166,7 @@ object DesktopFonts {
                 // Logged once per state of the file: the same failure again stays quiet (finding 19)
                 val previous = failed.put(path, FailedLoad(modified, length, nanoTime()))
                 if (previous == null || previous.modified != modified || previous.length != length) {
-                    DesktopLog.log(DesktopLog.WARN, "DesktopFonts", "Cannot load the font file $path; it is tried again when it changes, or in 30 s while it is there")
+                    DesktopLog.log(DesktopLog.WARN, "DesktopFonts", "Cannot load the font file $path; it is tried again when it changes, or in ${RETRY_FAILED_NANOS / 1_000_000_000} s while it is there")
                 }
             }
             return null
@@ -199,7 +199,8 @@ object DesktopFonts {
      * finding 11): an extension loads its font once per source (`by lazy`) and keeps the `Typeface`, which would
      * otherwise lose its font for the rest of the run. The memory stays bounded: loading it drops the least recently
      * used other file. Nothing happens for an alias that is unknown, or whose file is gone and has not changed since
-     * the last failed attempt (finding 19: one failed open, not one per character).
+     * the last failed attempt (finding 19: one failed open, not one per character), unless the file is there and
+     * [RETRY_FAILED_NANOS] have passed (finding 22).
      */
     fun ensureLoaded(alias: String) {
         byAlias[alias]?.let {

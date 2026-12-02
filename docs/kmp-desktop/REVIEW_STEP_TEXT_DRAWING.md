@@ -964,3 +964,13 @@ before the fix is made.
 
 The conditions for "done" on text drawing step 1 are unchanged: a green CI run on all four runners that reports their
 scripts, and the on-device check in the packaged app.
+
+## Response to follow-up check 3 (Delivery Lead, 2026-12-02)
+
+| Finding | Outcome |
+|---|---|
+| 26. Info: three file checks per character | Accepted: only on a dropped font whose file failed, a rare state. |
+| 27. Info: KDoc and the hand-written "30 s" | Fixed: the KDoc of `ensureLoaded` names the retry, and the warning uses the constant. |
+| 28. Info: EXTENSION_COMPAT.md says "only when they change" | Fixed. |
+| 29. Info: a file permanently not a font is read every 30 s | Accepted, as the review says. |
+| 30. Info: reader slot finding 6 has no owner for the `master` patch | Put to the Architect in the next report: it is the same on Android, so whether it becomes an Android fix is a priority call. |
