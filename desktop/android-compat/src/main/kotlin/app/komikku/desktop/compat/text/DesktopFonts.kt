@@ -5,6 +5,7 @@ import org.jetbrains.skia.Font
 import org.jetbrains.skia.FontMgr
 import org.jetbrains.skia.FontStyle
 import org.jetbrains.skia.paragraph.FontCollection
+import org.jetbrains.skia.paragraph.Paragraph
 import org.jetbrains.skia.paragraph.ParagraphBuilder
 import org.jetbrains.skia.paragraph.ParagraphStyle
 import org.jetbrains.skia.paragraph.TextStyle
@@ -232,21 +233,29 @@ object DesktopFonts {
      * count and height. For the self-test, where it shows that text shaping and line breaking (Skia's ICU data) work in
      * the packaged runtime whatever fonts the machine has.
      */
-    fun probeLayout(text: String, width: Float, size: Float = 20f): Pair<Int, Float> {
-        val paragraph = TextStyle().use { textStyle ->
-            textStyle.fontFamilies = families("sans-serif")
-            textStyle.fontSize = size
-            ParagraphStyle().use { style ->
-                style.textStyle = textStyle
-                withCollection { collection ->
-                    ParagraphBuilder(style, collection).use { builder ->
-                        builder.pushStyle(textStyle).addText(text).popStyle()
-                        builder.build().also { it.layout(width) }
-                    }
+    fun probeLayout(text: String, width: Float, size: Float = 20f): Pair<Int, Float> =
+        probe(text, size) { paragraph ->
+            paragraph.layout(width)
+            paragraph.lineNumber to paragraph.height
+        }
+
+    /**
+     * Builds a paragraph of [text] in the default sans at [size], without the glyph check `StaticLayout` makes, and runs
+     * [block] on it under the font lock (laying a paragraph out uses the collection's caches); the paragraph is closed
+     * afterwards. For the self-test's checks of line breaking.
+     */
+    fun <T> probe(text: String, size: Float = 20f, block: (Paragraph) -> T): T = TextStyle().use { textStyle ->
+        textStyle.fontFamilies = families("sans-serif")
+        textStyle.fontSize = size
+        ParagraphStyle().use { style ->
+            style.textStyle = textStyle
+            withCollection { collection ->
+                ParagraphBuilder(style, collection).use { builder ->
+                    builder.pushStyle(textStyle).addText(text).popStyle()
+                    builder.build().use(block)
                 }
             }
         }
-        return paragraph.use { it.lineNumber to it.height }
     }
 
     /**

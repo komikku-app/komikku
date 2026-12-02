@@ -225,14 +225,22 @@ object DesktopSelfTest {
     )
 
     /**
-     * A paragraph with Latin and CJK text lays out (line breaking and shaping need Skia's ICU data, which is where a
-     * runtime image missing it would fail), Latin text is drawn through the extension's own path (`StaticLayout` on a
-     * `Canvas`) and inks the bitmap, CJK text too when a font has it; the detail lists the scripts the machine's fonts
-     * can draw and those they cannot (ANSWER 023: reported by the smoke runners).
+     * A paragraph with Latin and CJK text lays out; Latin text one pixel narrower than its one line breaks at the space
+     * (a run that does not fit is broken by grapheme without ICU's line-break data, so only this shows the data works);
+     * Latin text is drawn through the extension's own path (`StaticLayout` on a `Canvas`) and inks the bitmap, CJK text
+     * too when a font has it. The detail lists the scripts the machine's fonts can draw and those they cannot (ANSWER
+     * 023: reported by the smoke runners).
      */
     internal fun textDrawing(): String {
         val (lines, height) = DesktopFonts.probeLayout("Komikku " + "漫画".repeat(20), width = 120f)
         check(lines >= 2 && height > 0f) { "Latin and CJK text laid out in $lines lines, $height px high at 120 px" }
+        // REVIEW_STEP_TEXT_DRAWING.md finding 7: line breaking itself
+        val secondLine = DesktopFonts.probe("Komikku Komikku") { paragraph ->
+            paragraph.layout(10_000f)
+            paragraph.layout(paragraph.maxIntrinsicWidth - 1f)
+            paragraph.lineMetrics.getOrNull(1)?.startIndex
+        }
+        check(secondLine == 8) { "Latin text did not break at its space (second line at $secondLine, expected 8)" }
         fun inked(text: String): Int {
             val paint = TextPaint().apply {
                 setColor(-0x1000000)
@@ -255,7 +263,7 @@ object DesktopSelfTest {
         val drawable = TEXT_SAMPLES.filterValues(DesktopFonts::canDraw).keys
         if ("Han" in drawable) check(inked("Komikku 漫画") > 0) { "Latin and CJK text drew nothing" }
         val missing = TEXT_SAMPLES.keys - drawable
-        return "Latin and CJK laid out in $lines lines; fonts for ${drawable.joinToString()}" +
+        return "Latin and CJK laid out in $lines lines, Latin broken at its space; fonts for ${drawable.joinToString()}" +
             if (missing.isEmpty()) "" else "; no font for ${missing.joinToString()}"
     }
 

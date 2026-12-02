@@ -63,6 +63,7 @@ class DesktopSelfTestTest {
     fun `the text drawing check lays out Latin and CJK and lists the scripts the fonts cover`() {
         val detail = DesktopSelfTest.textDrawing()
         detail shouldStartWith "Latin and CJK laid out in "
+        detail shouldContain "Latin broken at its space"
         detail shouldContain "fonts for Latin"
         DesktopSelfTest.checks.map { it.name } shouldContain "text drawing (Skia paragraph)"
     }
