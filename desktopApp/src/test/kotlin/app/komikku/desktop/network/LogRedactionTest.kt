@@ -58,4 +58,19 @@ class LogRedactionTest {
         LogRedaction.headerValue("Content-Location", "/a?key=k") shouldBe "/a?key=$mask"
         LogRedaction.headerValue("X-Api-Version", "2") shouldBe "2"
     }
+
+    @Test
+    fun `secret headers are redacted by name, URL headers by their parameters`() {
+        LogRedaction.headerValue("X-Algolia-API-Key", "algolia") shouldBe mask
+        LogRedaction.headerValue("Authorization", "Bearer a") shouldBe mask
+        LogRedaction.headerValue("Proxy-Authorization", "Basic a") shouldBe mask
+        LogRedaction.headerValue("set-cookie", "a=b") shouldBe mask
+        LogRedaction.headerValue("X-CSRF-Token", "t") shouldBe mask
+        LogRedaction.headerValue("x-amz-security-token", "t") shouldBe mask
+        LogRedaction.headerValue("X-Api-Version", "2") shouldBe "2"
+        LogRedaction.headerValue("X-Manga-Platform", "3") shouldBe "3"
+        LogRedaction.headerValue("Location", "/done?code=c&state=s") shouldBe "/done?code=$mask&state=$mask"
+        LogRedaction.headerValue("Referer", "https://x.example/r?token=t") shouldBe "https://x.example/r?token=$mask"
+        LogRedaction.headerValue("Content-Location", "/a?key=k") shouldBe "/a?key=$mask"
+    }
 }

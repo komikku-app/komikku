@@ -42,9 +42,6 @@ internal object LogRedaction {
     /** Headers whose value is (or contains) a URL, whose parameters are redacted ([redactUrl]). */
     private val URL_HEADERS = setOf("location", "content-location", "refresh", "referer")
 
-    /** Headers redacted by exact name, before the name rule applies to headers too. */
-    private val SECRET_HEADERS = setOf("authorization", "proxy-authorization", "cookie", "set-cookie")
-
     private val WORD_BOUNDARY = Regex("[^A-Za-z0-9]+|(?<=[a-z0-9])(?=[A-Z])")
 
     fun isSecretName(name: String): Boolean {
@@ -74,14 +71,15 @@ internal object LogRedaction {
         }
     }
 
-    /** The value to log for the header [name]: [MASK] for a secret header, [value] with [redactUrl] for a URL one. */
-    fun headerValue(name: String, value: String): String {
-        val lower = name.lowercase()
-        return when {
-            lower in SECRET_HEADERS -> MASK
-            lower in URL_HEADERS -> redactUrl(value)
-            else -> value
-        }
+    /**
+     * The value to log for the header [name]: [MASK] when its name is secret by the same rule as parameters
+     * ([isSecretName]: `Authorization`, `Cookie`, `Set-Cookie`, `X-Algolia-API-Key`, `X-Auth-Token`, `X-CSRF-Token`,
+     * `x-amz-security-token`, …), [value] with [redactUrl] for a header that carries a URL, else [value].
+     */
+    fun headerValue(name: String, value: String): String = when {
+        isSecretName(name) -> MASK
+        name.lowercase() in URL_HEADERS -> redactUrl(value)
+        else -> value
     }
 
     private fun redactParameters(parameters: String): String = parameters.split('&').joinToString("&") { part ->

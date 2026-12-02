@@ -71,7 +71,11 @@ class DesktopHttpLogTest {
                 .body("""{"error":"bad request"}""").build(),
         )
         CookieManager.getInstance().setCookie(server.url("/").toString(), "token=cookie-secret")
-        val headers = Headers.headersOf("Authorization", "Bearer auth-secret", "X-Api-Version", "2")
+        val headers = Headers.headersOf(
+            "Authorization", "Bearer auth-secret", "X-Api-Version", "2",
+            // Kitsu's search key (KitsuApi) and a common extension header
+            "X-Algolia-API-Key", "algolia-secret", "X-Auth-Token", "token-secret", "X-Manga-Platform", "3",
+        )
         runBlocking { services.network.client.newCall(GET(server.url("/api/title?id=1").toString(), headers)).await() }
             .close()
     }
@@ -95,6 +99,10 @@ class DesktopHttpLogTest {
         log shouldNotContain "auth-secret"
         log shouldNotContain "cookie-secret"
         log shouldNotContain "server-secret"
+        log shouldNotContain "algolia-secret"
+        log shouldNotContain "token-secret"
+        log shouldContain "X-Algolia-API-Key: ██"
+        log shouldContain "X-Manga-Platform: 3"
         // The extension's request as sent, then the response: one line each, at debug priority
         lines.size shouldBe 2
         lines.map { it.first }.distinct() shouldBe listOf(DesktopLog.DEBUG)
