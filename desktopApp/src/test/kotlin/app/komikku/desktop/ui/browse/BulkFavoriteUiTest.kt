@@ -226,7 +226,6 @@ class BulkFavoriteUiTest {
     }
 }
 
-/** An online source without network: popular "Bulk A/B/C", a search for q "q A/B/C". */
 /**
  * MAC_ON_DEVICE_PASS.md F5: Cmd-click (macOS) or Ctrl-click (Windows, Linux) on a browse result selects it, as in the
  * library. Its own class (and JVM): its covers would create Coil's singleton image loader before a test that renders
@@ -282,6 +281,7 @@ class CatalogueModifierClickUiTest {
     }
 }
 
+/** An online source without network: popular "Bulk A/B/C", a search for q "q A/B/C". */
 private class BulkSource : HttpSource() {
     override val id: Long = ID
     override val name: String = NAME
