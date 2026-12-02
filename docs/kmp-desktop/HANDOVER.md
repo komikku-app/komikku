@@ -481,6 +481,25 @@ mark the residual path in both modules.
 
 ## Next session (start here)
 
+- **2026-12-02 ~23:45 (UTC+7): pause** (the maintainer's weekly usage limit). Everything is committed and pushed; no
+  team member is running. Resume from this entry.
+  - **Run 46922660260** (`30cd0edf36`, "run 19") is green on every job: packages, smoke and self-test with real
+    extensions on all four runners, Windows tests, the catalogue link check. Smoke streak **2 of 10** (runs 18, 19).
+  - **Text drawing step 1 is done** (COORDINATION rule 3): reviewed and re-reviewed to approval
+    (`REVIEW_STEP_TEXT_DRAWING.md`, findings 1–30 answered), on device in the packaged app on the Mac
+    (`MAC_ON_DEVICE_PASS.md` run 3: Webtoons author's note and xkcd alt text drawn as wrapped text, F2 fixed), CI green.
+    Next on this track: step 2 (overlays, captions), which ANSWER 023 approves once step 1 is seen on device.
+  - **Reader flake R.2 second cause fixed** (`d091fc9108`, follow-ups up to `2d9a54d92a`, `REVIEW_STEP_READER_SLOT.md`
+    approved). Open: Retry on cached bytes that do not decode (finding 6, same on Android, needs a `ChapterCache`
+    eviction in `master`): put to the Architect.
+  - **The maintainer's real login test** can use run 18's or run 19's macOS package (account confirmation, held sync,
+    log redaction). Not done yet.
+  - **Still uncommitted in the main checkout:** the Desktop engineer's three docs (see the 15:45 entry below); waiting
+    for the maintainer.
+  - **Next, in order:** the maintainer's logins; on-device pass leftovers (narrow window, range selection, filter
+    panel, Cloudflare source, global/settings search, JS sources, M2/M3 re-tests; F6 extension row text); text
+    drawing step 2; the next `master` merge when #2023 is merged or at the two-week mark.
+
 - **2026-12-02 ~15:45 (UTC+7): state.** Run 46839313061 (`139037ff7b`, "run 18") is green on every job: packages,
   smoke and self-test with real extensions on all four runners, Windows tests, the catalogue link check. It is the
   build for the maintainer's real login test (account confirmation, held sync, network-log redaction). Run 17 failed
