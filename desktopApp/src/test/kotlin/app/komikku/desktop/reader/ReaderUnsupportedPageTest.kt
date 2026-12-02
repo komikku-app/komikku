@@ -6,6 +6,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.runDesktopComposeUiTest
+import app.komikku.desktop.compat.NoFontForScript
 import app.komikku.desktop.compat.UnsupportedOnDesktop
 import app.komikku.desktop.extension.testing.FixtureClasses
 import app.komikku.desktop.ui.reader.ReaderPageSlot
@@ -81,9 +82,10 @@ class ReaderUnsupportedPageTest {
             UnsupportedPage.Missing("android.graphics.Canvas.drawBitmap(Bitmap, Matrix, Paint)")
         UnsupportedPage.of(fetchError { throw NoClassDefFoundError("android/graphics/RectF") }) shouldBe
             UnsupportedPage.Missing("android.graphics.RectF")
-        // Text settings are stored (INSTRUCTION 021, F2); measuring text is what fails
-        UnsupportedPage.of(fetchError { Paint().apply { setTextSize(1f) }.hasGlyph("a").let { error("glyph $it") } }) shouldBe
-            UnsupportedPage.TextDrawing("android.graphics.Paint.hasGlyph")
+        // Text settings are stored (INSTRUCTION 021, F2); `hasGlyph` is real since ANSWER 023 step 1, so a member only
+        // overlays and captions need (step 2) is what fails
+        UnsupportedPage.of(fetchError { Paint().apply { setTextSize(1f) }.getFontSpacing().let { error("spacing $it") } }) shouldBe
+            UnsupportedPage.TextDrawing("android.graphics.Paint.getFontSpacing")
 
         UnsupportedPage.of(fetchError { throw NoSuchMethodError("'void com.example.Helper.run()'") }) shouldBe null
     }
@@ -101,6 +103,10 @@ class ReaderUnsupportedPageTest {
             UnsupportedPage.Missing("android.graphics.Point")
         UnsupportedPage.of(fetchError { throw UnsupportedOnDesktop("android.os.Looper", "loop()") }) shouldBe
             UnsupportedPage.Missing("android.os.Looper.loop()")
+
+        // ANSWER 023: no installed font has the glyphs; the script is named
+        UnsupportedPage.of(fetchError { throw NoFontForScript("android.text.StaticLayout", "<init>", "Hangul", 0xAC00) }) shouldBe
+            UnsupportedPage.TextDrawing("android.text.StaticLayout.<init>", missingScript = "Hangul")
 
         UnsupportedPage.of(fetchError { throw IOException("connection reset") }) shouldBe null
         UnsupportedPage.of(fetchError { throw NoClassDefFoundError("com/example/Missing") }) shouldBe null
@@ -125,6 +131,17 @@ class ReaderUnsupportedPageTest {
         chapter.pageLoader = loader
         page.status = Page.State.Error(error)
         return page to loader
+    }
+
+    @Test
+    fun `a page whose script no installed font has names the script`() = runDesktopComposeUiTest {
+        val (page, _) = failedPage(fetchError { throw NoFontForScript("android.text.StaticLayout", "<init>", "Hangul", 0xAC00) })
+        setContent { ReaderPageSlot(page, maxWidth = 800, colorFilter = null, onRetry = {}) { Text("image") } }
+
+        val expected = stringResource(KMR.strings.desktop_page_drawn_as_text) + "\n" +
+            stringResource(KMR.strings.desktop_page_missing_script, "Hangul")
+        onNodeWithText(expected).assertExists()
+        onNodeWithTag("page-retry").assertDoesNotExist()
     }
 
     @Test

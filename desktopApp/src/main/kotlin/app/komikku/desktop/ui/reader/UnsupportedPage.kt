@@ -1,5 +1,6 @@
 package app.komikku.desktop.ui.reader
 
+import app.komikku.desktop.compat.NoFontForScript
 import app.komikku.desktop.compat.UnsupportedOnDesktop
 
 /**
@@ -12,10 +13,11 @@ sealed interface UnsupportedPage {
     val needs: String
 
     /**
-     * The extension draws the page from text (Keiyoushi's text-interceptor library, captions, speech-bubble overlays):
-     * text layout and fonts (`StaticLayout`, `TextPaint`, `Typeface`, `Paint`'s text members) are not on desktop yet.
+     * The extension draws the page from text and something it needs is not on desktop: a member only speech-bubble
+     * overlays and captions use (ANSWER 023, step 2), or, with [missingScript], the glyphs of a script no installed
+     * font has (the script's name, e.g. "Hangul"). Text pages themselves are drawn since step 1.
      */
-    data class TextDrawing(override val needs: String) : UnsupportedPage
+    data class TextDrawing(override val needs: String, val missingScript: String? = null) : UnsupportedPage
 
     /**
      * Another class or member of Android's that desktop does not have, e.g. `android.graphics.Matrix` or
@@ -24,7 +26,11 @@ sealed interface UnsupportedPage {
     data class Missing(override val needs: String) : UnsupportedPage
 
     companion object {
-        /** Paint / Canvas members that draw or measure text. */
+        /**
+         * Paint / Canvas members that draw or measure text. `hasGlyph`, `setLetterSpacing`, `setTypeface` and
+         * `getTypeface` exist now and do not throw; they stay listed so a linkage error naming them (an extension
+         * built against another signature) is still told as text drawing (REVIEW_STEP_TEXT_CLASSES.md finding 9).
+         */
         private val TEXT_MEMBERS = setOf(
             "getFontSpacing",
             "getFontMetrics",
@@ -56,6 +62,7 @@ sealed interface UnsupportedPage {
         }
 
         private fun classify(e: Throwable): UnsupportedPage? = when (e) {
+            is NoFontForScript -> TextDrawing(e.needs, e.script)
             is UnsupportedOnDesktop -> {
                 val member = e.member.substringBefore('(')
                 if (isTextClass(e.className) || (e.className in TEXT_CLASSES && isTextMember(member))) {

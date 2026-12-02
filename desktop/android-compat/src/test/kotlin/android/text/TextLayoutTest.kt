@@ -7,6 +7,7 @@ import android.graphics.Rect
 import android.graphics.Typeface
 import android.text.style.MetricAffectingSpan
 import app.komikku.desktop.compat.UnsupportedOnDesktop
+import app.komikku.desktop.compat.text.TestFont
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
@@ -18,8 +19,9 @@ import java.io.File
 
 /**
  * INSTRUCTION 021, F2: the text classes Keiyoushi's text-interceptor library (and the speech-bubble and caption
- * extensions) link against exist as *type only*: constructors and setters store their values, so an extension's
- * HTTP client with the interceptor can be built and its other pages work; whatever measures or draws text throws
+ * extensions) link against exist: constructors and setters store their values, so an extension's HTTP client with the
+ * interceptor can be built and its other pages work. ANSWER 023, step 1 makes what text pages need real
+ * (`TextDrawingTest`); whatever only the speech-bubble overlays and captions need (step 2) still throws
  * [UnsupportedOnDesktop] naming the class and member, which the reader shows as "drawn as text".
  */
 class TextLayoutTest {
@@ -63,6 +65,9 @@ class TextLayoutTest {
             it.density shouldBe 2f
             it.isAntiAlias().shouldBeTrue()
         }
+        // As Android (Skia): a negative size is ignored, 0 is kept
+        TextPaint().apply { setTextSize(-1f) }.getTextSize() shouldBe 12f
+        TextPaint().apply { setTextSize(0f) }.getTextSize() shouldBe 0f
         // Android's defaults
         Paint().getTextSize() shouldBe 12f
         Paint().getTextAlign() shouldBe Paint.Align.LEFT
@@ -83,17 +88,19 @@ class TextLayoutTest {
         Typeface.create(null as Typeface?, Typeface.NORMAL) shouldBeSameInstanceAs Typeface.DEFAULT
         listOf(Typeface.SANS_SERIF, Typeface.MONOSPACE).forEach { it.getStyle() shouldBe Typeface.NORMAL }
 
-        // A downloaded font file (xkcd's fallback font): kept, not read; a missing file fails as on Android
-        val font = File(dir, "font.ttf").apply { writeBytes(byteArrayOf(0, 1, 0, 0)) }
+        // A downloaded font file (xkcd's fallback font) is read; a missing file, or one that is not a font, fails as on
+        // Android (ANSWER 023 settles REVIEW_STEP_TEXT_CLASSES.md finding 10)
+        val font = TestFont.writeTo(File(dir, "font.ttf"))
         Typeface.createFromFile(font).getStyle() shouldBe Typeface.NORMAL
         Typeface.createFromFile(font.path).getStyle() shouldBe Typeface.NORMAL
         shouldThrow<RuntimeException> { Typeface.createFromFile(File(dir, "missing.ttf")) }
+        val notAFont = File(dir, "not-a-font.ttf").apply { writeBytes(byteArrayOf(0, 1, 0, 0)) }
+        shouldThrow<RuntimeException> { Typeface.createFromFile(notAFont) }.message shouldBe "native typeface cannot be made"
     }
 
     @Test
-    fun `measuring or drawing text names what is missing`() {
+    fun `what only overlays and captions need names what is missing`() {
         val paint = TextPaint().apply { setTextSize(30f) }
-        shouldThrow<UnsupportedOnDesktop> { paint.hasGlyph("a") }.needs shouldBe "android.graphics.Paint.hasGlyph"
         shouldThrow<UnsupportedOnDesktop> { paint.measureText("a") }.needs shouldBe "android.graphics.Paint.measureText"
         shouldThrow<UnsupportedOnDesktop> { paint.getFontMetrics() }.needs shouldBe "android.graphics.Paint.getFontMetrics"
         shouldThrow<UnsupportedOnDesktop> { paint.getFontMetrics(Paint.FontMetrics()) }
@@ -101,10 +108,11 @@ class TextLayoutTest {
         shouldThrow<UnsupportedOnDesktop> { paint.getTextBounds("a", 0, 1, Rect()) }.needs shouldBe
             "android.graphics.Paint.getTextBounds"
 
-        val layout = shouldThrow<UnsupportedOnDesktop> {
-            StaticLayout("text", paint, 900, Layout.Alignment.ALIGN_NORMAL, 1.1f, 2f, true)
-        }
-        layout.className shouldBe "android.text.StaticLayout"
+        val layout = StaticLayout("text", paint, 900, Layout.Alignment.ALIGN_NORMAL, 1.1f, 2f, true)
+        shouldThrow<UnsupportedOnDesktop> { layout.getLineCount() }.needs shouldBe "android.text.Layout.getLineCount"
+        shouldThrow<UnsupportedOnDesktop> { layout.getLineTop(0) }
+        shouldThrow<UnsupportedOnDesktop> { layout.getLineBottom(0) }
+        shouldThrow<UnsupportedOnDesktop> { layout.getLineWidth(0) }
 
         val builder = StaticLayout.Builder.obtain("text", 0, 4, paint, 900)
         builder.setAlignment(Layout.Alignment.ALIGN_CENTER) shouldBeSameInstanceAs builder

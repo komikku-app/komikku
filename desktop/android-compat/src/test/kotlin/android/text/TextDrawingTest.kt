@@ -1,0 +1,212 @@
+package android.text
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Typeface
+import app.komikku.desktop.compat.NoFontForScript
+import app.komikku.desktop.compat.text.DesktopFonts
+import app.komikku.desktop.compat.text.TestFont
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.booleans.shouldBeFalse
+import io.kotest.matchers.booleans.shouldBeTrue
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.floats.shouldBeLessThanOrEqual
+import io.kotest.matchers.ints.shouldBeGreaterThan
+import io.kotest.matchers.ints.shouldBeInRange
+import io.kotest.matchers.shouldBe
+import org.jetbrains.skia.paragraph.RectHeightMode
+import org.jetbrains.skia.paragraph.RectWidthMode
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.TestInstance
+import org.junit.jupiter.api.io.TempDir
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.Collections
+import java.util.Locale
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+/**
+ * ANSWER 023, step 1: `StaticLayout` lays text out with Skia's paragraph API and `Layout.draw` paints it. Legible, not
+ * pixel-equal: known answers on layout properties with the tests' own monospaced font ([TestFont]: at size 20 each
+ * character is 10 pixels wide and each line 20 high), not on pixels. The text fits the width it asked for and is
+ * never cut off, right-to-left and CJK text come out in their order, missing glyphs name their script, and several
+ * interceptor threads lay out and draw at once.
+ */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class TextDrawingTest {
+
+    @TempDir
+    lateinit var dir: File
+
+    private val font by lazy { Typeface.createFromFile(TestFont.writeTo(File(dir, "boxes.ttf"))) }
+
+    private fun paint(size: Float = 20f) = TextPaint().apply {
+        setTypeface(font)
+        setTextSize(size)
+        setColor(BLACK)
+        setAntiAlias(true)
+    }
+
+    private fun layout(
+        text: String,
+        width: Int = 100,
+        multiplier: Float = 1f,
+        add: Float = 0f,
+        align: Layout.Alignment = Layout.Alignment.ALIGN_NORMAL,
+    ) = StaticLayout(text, paint(), width, align, multiplier, add, false)
+
+    private val StaticLayout.lines: Int get() = laidOut!!.lineCount
+
+    @Test
+    fun `the height grows with the text, one line height per line`() {
+        layout("aaaa").let {
+            it.lines shouldBe 1
+            it.getHeight() shouldBe 20
+        }
+        // "aaaa bbbb" fills 90 of 100 pixels; the next word wraps
+        layout("aaaa bbbb cccc").let {
+            it.lines shouldBe 2
+            it.getHeight() shouldBe 40
+        }
+        layout("aaaa bbbb cccc dddd eeee").lines shouldBe 3
+        layout("aaaa bbbb cccc dddd eeee").getHeight() shouldBe 60
+        // A hard line break
+        layout("a\nb\nc").lines shouldBe 3
+        // Android's spacing: (descent - ascent) * multiplier + add per line
+        layout("aaaa bbbb cccc", multiplier = 1.5f, add = 2f).getHeight() shouldBe 2 * (20 * 15 / 10 + 2)
+    }
+
+    @Test
+    fun `the text fits the width and a word longer than the width is broken, not cut off`() {
+        val long = "a".repeat(25)
+        val layout = layout(long)
+        layout.lines shouldBe 3
+        layout.laidOut!!.paragraph.longestLine shouldBeLessThanOrEqual 100f
+        // Every character has a box on the paragraph, so none was dropped
+        layout.laidOut!!.paragraph.getRectsForRange(0, 25, RectHeightMode.TIGHT, RectWidthMode.TIGHT)
+            .sumOf { (it.rect.right - it.rect.left).toDouble() } shouldBe 250.0
+        layout("aaaa bbbb cccc dddd", width = 40).laidOut!!.paragraph.longestLine shouldBeLessThanOrEqual 40f
+    }
+
+    @Test
+    fun `CJK breaks between ideographs and right-to-left text runs from the right`() {
+        val cjk = (0x4E00..0x4E0F).joinToString("") { String(Character.toChars(it)) } + "一丁七"
+        layout(cjk).lines shouldBe 2
+
+        // Hebrew alone: a right-to-left paragraph, its first letter at the right edge, the next one left of it
+        val hebrew = layout("אבג", width = 100)
+        val paragraph = hebrew.laidOut!!.paragraph
+        val first = paragraph.getRectsForRange(0, 1, RectHeightMode.TIGHT, RectWidthMode.TIGHT).single().rect
+        val second = paragraph.getRectsForRange(1, 2, RectHeightMode.TIGHT, RectWidthMode.TIGHT).single().rect
+        first.right shouldBe 100f
+        (second.right <= first.left).shouldBeTrue()
+        // Mixed, left-to-right paragraph: the Hebrew word keeps its own order inside it
+        val mixed = layout("ab אבג", width = 100).laidOut!!.paragraph
+        val aleph = mixed.getRectsForRange(3, 4, RectHeightMode.TIGHT, RectWidthMode.TIGHT).single().rect
+        val gimel = mixed.getRectsForRange(5, 6, RectHeightMode.TIGHT, RectWidthMode.TIGHT).single().rect
+        (aleph.left > gimel.left).shouldBeTrue()
+    }
+
+    @Test
+    fun `alignment and include-pad follow Android`() {
+        val centred = layout("aa", align = Layout.Alignment.ALIGN_CENTER).laidOut!!.paragraph
+        centred.getRectsForRange(0, 1, RectHeightMode.TIGHT, RectWidthMode.TIGHT).single().rect.left shouldBe 40f
+        val opposite = layout("aa", align = Layout.Alignment.ALIGN_OPPOSITE).laidOut!!.paragraph
+        opposite.getRectsForRange(1, 2, RectHeightMode.TIGHT, RectWidthMode.TIGHT).single().rect.right shouldBe 100f
+        // The test font's top and bottom are its ascent and descent: no padding
+        StaticLayout("aa", paint(), 100, Layout.Alignment.ALIGN_NORMAL, 1f, 0f, true).getHeight() shouldBe 20
+        shouldThrow<IllegalArgumentException> { layout("a", width = -1) }
+    }
+
+    @Test
+    fun `draw paints the text inside its layout's box`() {
+        val bitmap = Bitmap.createBitmap(120, 60, Bitmap.Config.ARGB_8888)
+        Canvas(bitmap).apply {
+            drawColor(WHITE)
+            translate(10f, 5f)
+            layout("aaaa bbbb cccc").draw(this)
+        }
+        val inked = (0 until 60).flatMap { y -> (0 until 120).filter { x -> bitmap.getPixel(x, y) != WHITE }.map { x -> x to y } }
+        inked.size shouldBeGreaterThan 0
+        // Two lines from (10, 5): 90 and 40 pixels wide, 20 high each; boxes are 0.4 em wide in a 0.5 em cell (pixels
+        // 1 to 89 of the line). Anti-aliasing and the platform's glyph smoothing may widen an edge by 2 pixels.
+        inked.minOf { it.first } shouldBeInRange (10 + 1 - 2)..(10 + 1)
+        inked.maxOf { it.first } shouldBeInRange (10 + 88)..(10 + 88 + 2)
+        inked.maxOf { it.second } shouldBeInRange (5 + 20)..(5 + 40 + 2)
+        inked.minOf { it.second } shouldBeInRange (5 - 2)..(5 + 10)
+        bitmap.recycle()
+    }
+
+    @Test
+    fun `glyphs no installed font has name their script instead of drawing boxes`() {
+        // U+0378 is unassigned: no font has it
+        val error = shouldThrow<NoFontForScript> { layout("abc ͸") }
+        error.codePoint shouldBe 0x378
+        error.needs shouldBe "android.text.StaticLayout.<init>"
+        DesktopFonts.scriptName(0xAC00, Locale.ENGLISH) shouldBe "Hangul"
+        DesktopFonts.scriptName(0x3042, Locale.ENGLISH) shouldBe "Hiragana"
+        DesktopFonts.scriptName(0x0627, Locale.ENGLISH) shouldBe "Arabic"
+        DesktopFonts.scriptName(0x1F600, Locale.ENGLISH) shouldBe "Emoji"
+        DesktopFonts.scriptName(0x0378, Locale.ENGLISH) shouldBe "Unknown"
+    }
+
+    @Test
+    fun `a font file loaded for every page is added to the fonts once`() {
+        val file = File(dir, "boxes.ttf").also { if (!it.exists()) TestFont.writeTo(it) }
+        val first = Typeface.createFromFile(file)
+        Typeface.createFromFile(file).families.first() shouldBe first.families.first()
+        Typeface.createFromFile(file.absolutePath).families.first() shouldBe first.families.first()
+        // A file that is not a font throws, as on Android
+        val notAFont = File(dir, "notes.ttf").apply { writeText("not a font") }
+        shouldThrow<RuntimeException> { Typeface.createFromFile(notAFont) }.message shouldBe
+            "native typeface cannot be made"
+    }
+
+    @Test
+    fun `hasGlyph looks in the paint's font, then in the installed fonts`() {
+        paint().hasGlyph("a").shouldBeTrue()
+        paint().hasGlyph("͸").shouldBeFalse()
+        paint().hasGlyph("").shouldBeFalse()
+    }
+
+    @Test
+    fun `several interceptor threads lay out and draw at once, each page the same as alone`() {
+        val texts = listOf("aaaa bbbb cccc", "一丁七万丈三上下", "אבג דהו", "a".repeat(40))
+        fun page(text: String): ByteArray {
+            val layout = layout(text)
+            val bitmap = Bitmap.createBitmap(100, layout.getHeight(), Bitmap.Config.ARGB_8888)
+            Canvas(bitmap).apply {
+                drawColor(WHITE)
+                layout.draw(this)
+            }
+            return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 0, it) }.toByteArray()
+                .also { bitmap.recycle() }
+        }
+        val expected = texts.associateWith { page(it).contentHashCode() }
+        val errors = Collections.synchronizedList(mutableListOf<Throwable>())
+        val pool = Executors.newFixedThreadPool(8)
+        repeat(8 * 25) { i ->
+            pool.execute {
+                runCatching {
+                    val text = texts[i % texts.size]
+                    page(text).contentHashCode() shouldBe expected.getValue(text)
+                }.onFailure(errors::add)
+            }
+        }
+        pool.shutdown()
+        pool.awaitTermination(2, TimeUnit.MINUTES).shouldBeTrue()
+        errors.shouldBeEmpty()
+        // And the decoded page is the size the layout asked for
+        BitmapFactory.decodeByteArray(page("aaaa bbbb cccc"), 0, page("aaaa bbbb cccc").size)!!.let {
+            it.getWidth() shouldBe 100
+            it.getHeight() shouldBe 40
+        }
+    }
+
+    private companion object {
+        const val BLACK = -0x1000000
+        const val WHITE = -1
+    }
+}

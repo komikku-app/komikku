@@ -1,17 +1,23 @@
 package android.graphics
 
+import app.komikku.desktop.compat.text.DesktopFonts
 import app.komikku.desktop.compat.unsupported
+import org.jetbrains.skia.FontStyle
 import org.jetbrains.skia.PaintMode
 import org.jetbrains.skia.PaintStrokeCap
 import org.jetbrains.skia.PaintStrokeJoin
+import org.jetbrains.skia.paragraph.DecorationLineStyle
+import org.jetbrains.skia.paragraph.DecorationStyle
+import org.jetbrains.skia.paragraph.TextStyle
 import org.jetbrains.skia.Paint as SkPaint
 
 /**
  * android-compat: `android.graphics.Paint`, what bitmap and shape drawing use: colour and alpha, flags (anti-alias,
  * bitmap filtering; a new paint filters bitmaps, as on Android 9 and later), style, stroke and a colour filter
- * ([ColorMatrixColorFilter]). Text settings (size, alignment, scale, letter spacing, [Typeface]) are stored, so text
- * paints can be built (INSTRUCTION 021, F2); members that measure text throw `UnsupportedOnDesktop` (text drawing is
- * not part of the desktop layer yet).
+ * ([ColorMatrixColorFilter]). Text settings (size, alignment, scale, letter spacing, [Typeface]) are stored and
+ * become the text style `StaticLayout` lays text out with (ANSWER 023, step 1; [textStyle]); [hasGlyph] looks the
+ * glyphs up in the system's fonts. The members only speech-bubble overlays and captions need (step 2: [measureText],
+ * [getFontMetrics], [getFontSpacing], [getTextBounds]) still throw `UnsupportedOnDesktop`.
  */
 open class Paint(flags: Int) {
 
@@ -166,8 +172,8 @@ open class Paint(flags: Int) {
     open fun getTextSize(): Float = textSize
 
     open fun setTextSize(textSize: Float) {
-        // As Android: a size that is not positive is ignored
-        if (textSize > 0f) this.textSize = textSize
+        // As Android (Skia): a negative size is ignored, 0 is kept (nothing is drawn)
+        if (textSize >= 0f) this.textSize = textSize
     }
 
     open fun getTextAlign(): Align = textAlign
@@ -200,7 +206,50 @@ open class Paint(flags: Int) {
 
     open fun getTextBounds(text: String, start: Int, end: Int, bounds: Rect): Unit = unsupported(CLASS, "getTextBounds")
 
-    open fun hasGlyph(string: String): Boolean = unsupported(CLASS, "hasGlyph")
+    /**
+     * Whether this paint's typeface, or an installed font as Android's system fallback, has glyphs for [string]
+     * ([DesktopFonts.hasGlyphs]).
+     */
+    open fun hasGlyph(string: String): Boolean =
+        DesktopFonts.hasGlyphs(string, (typeface ?: Typeface.DEFAULT).families, textFontStyle())
+
+    /** The typeface's style, bold also when the fake-bold flag is set. */
+    private fun textFontStyle(): FontStyle {
+        val style = (typeface ?: Typeface.DEFAULT).getStyle() or (if (flags and FAKE_BOLD_TEXT_FLAG != 0) Typeface.BOLD else 0)
+        return DesktopFonts.fontStyle(style)
+    }
+
+    /**
+     * This paint's text settings as a Skia text style (the caller closes it): typeface families and style, size,
+     * colour, anti-aliasing and paint style as the [foreground] (this paint's [toSkia], which the caller closes too),
+     * letter spacing (Android's is in ems), underline and strike-through flags. [lineHeight] (pixels, Android's line
+     * spacing applied) sets each line's height. Text scale X has no Skia counterpart and is ignored.
+     */
+    internal fun textStyle(lineHeight: Float?, foreground: SkPaint): TextStyle = TextStyle().also { style ->
+        style.fontFamilies = (typeface ?: Typeface.DEFAULT).families
+        style.fontStyle = textFontStyle()
+        style.fontSize = textSize
+        style.foreground = foreground
+        style.letterSpacing = letterSpacing * textSize
+        if (lineHeight != null && textSize > 0f) style.height = lineHeight / textSize
+        val decorations = (if (flags and UNDERLINE_TEXT_FLAG != 0) 1 else 0) or (if (flags and STRIKE_THRU_TEXT_FLAG != 0) 4 else 0)
+        if (decorations != 0) {
+            style.decorationStyle = DecorationStyle(
+                decorations and 1 != 0,
+                false,
+                decorations and 4 != 0,
+                false,
+                color,
+                DecorationLineStyle.SOLID,
+                1f,
+            )
+        }
+    }
+
+    /** The families and style of this paint's text, for line metrics. */
+    internal fun textFamilies(): Array<String> = (typeface ?: Typeface.DEFAULT).families
+
+    internal fun textFontStyleForLayout(): FontStyle = textFontStyle()
 
     private fun setFlag(flag: Int, on: Boolean) {
         flags = if (on) flags or flag else flags and flag.inv()

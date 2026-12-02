@@ -7,6 +7,7 @@ import org.jetbrains.skia.FilterMipmap
 import org.jetbrains.skia.FilterMode
 import org.jetbrains.skia.MipmapMode
 import org.jetbrains.skia.SamplingMode
+import org.jetbrains.skia.paragraph.Paragraph
 import org.jetbrains.skia.Canvas as SkCanvas
 import org.jetbrains.skia.Paint as SkPaint
 import org.jetbrains.skia.Rect as SkRect
@@ -15,7 +16,8 @@ import org.jetbrains.skia.Rect as SkRect
  * android-compat: `android.graphics.Canvas` drawing into a mutable [Bitmap] with Skia: bitmaps (with source and
  * destination rectangles), colours, lines and circles, and the matrix and clip stack. A bitmap is sampled like
  * Android: nearest pixel without a paint, filtered when the paint filters bitmaps (a new `Paint` does), so a
- * same-size copy of a rectangle is exact either way. Text drawing throws `UnsupportedOnDesktop`.
+ * same-size copy of a rectangle is exact either way. Text is drawn by `Layout.draw` ([drawParagraph], ANSWER 023
+ * step 1); [drawText] (speech-bubble overlays and captions, step 2) throws `UnsupportedOnDesktop`.
  */
 open class Canvas(bitmap: Bitmap) {
 
@@ -94,6 +96,10 @@ open class Canvas(bitmap: Bitmap) {
         it.clipRect(SkRect.makeLTRB(left, top, right, bottom), ClipMode.INTERSECT, false)
         right > left && bottom > top
     }
+
+    /** Paints a laid-out Skia [paragraph] with its top left at ([x], [y]), through this canvas's matrix and clip. */
+    internal fun drawParagraph(paragraph: Paragraph, x: Float, y: Float): Unit =
+        draw("Layout.draw", null) { canvas, _ -> paragraph.paint(canvas, x, y) }
 
     private fun drawImage(bitmap: Bitmap, src: SkRect, dst: SkRect, paint: Paint?) {
         if (bitmap.isRecycled()) throw RuntimeException("Canvas: trying to use a recycled bitmap $bitmap")

@@ -1,11 +1,14 @@
 package android.graphics
 
+import app.komikku.desktop.compat.text.DesktopFonts
+import org.jetbrains.skia.FontStyle
 import java.io.File
 
 /**
- * android-compat: `android.graphics.Typeface`, type only (INSTRUCTION 021, F2). A typeface keeps its family name, its
- * style and, for [createFromFile], its file; nothing reads a font, because text is neither measured nor drawn on
- * desktop yet ([Paint]'s measuring members and `StaticLayout` throw `UnsupportedOnDesktop`).
+ * android-compat: `android.graphics.Typeface`, real behaviour (ANSWER 023, step 1). A typeface is a family name and a
+ * style; text layout resolves it through the system's fonts ([DesktopFonts.families]: `sans-serif` is the platform's
+ * default sans, then any installed font that has a character). [createFromFile] reads the font file with Skia and
+ * adds it to the fonts text is laid out with; a file that is not a font throws, as on Android.
  */
 open class Typeface private constructor(
     private val familyName: String,
@@ -18,6 +21,12 @@ open class Typeface private constructor(
     fun isBold(): Boolean = style and BOLD != 0
 
     fun isItalic(): Boolean = style and ITALIC != 0
+
+    /** The families text layout tries for this typeface, first found wins. */
+    internal val families: Array<String> get() = DesktopFonts.families(familyName)
+
+    /** Skia's style for this typeface. */
+    internal val fontStyle: FontStyle get() = DesktopFonts.fontStyle(style)
 
     override fun toString(): String = "Typeface(${file?.name ?: familyName}, style=$style)"
 
@@ -58,11 +67,15 @@ open class Typeface private constructor(
         @JvmStatic
         fun defaultFromStyle(style: Int): Typeface = create(DEFAULT, style)
 
-        /** A font file, kept but not read; a missing file throws as on Android. */
+        /**
+         * The font in [file], added to the fonts text is laid out with. A missing file, or one that is not a font,
+         * throws as on Android.
+         */
         @JvmStatic
         fun createFromFile(file: File): Typeface {
             if (!file.exists()) throw RuntimeException("Font asset not found ${file.absolutePath}")
-            return Typeface(file.nameWithoutExtension, NORMAL, file)
+            val alias = DesktopFonts.register(file) ?: throw RuntimeException("native typeface cannot be made")
+            return Typeface(alias, NORMAL, file)
         }
 
         @JvmStatic

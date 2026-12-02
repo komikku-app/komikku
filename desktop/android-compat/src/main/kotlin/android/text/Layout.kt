@@ -2,11 +2,13 @@ package android.text
 
 import android.graphics.Canvas
 import app.komikku.desktop.compat.unsupported
+import org.jetbrains.skia.paragraph.Paragraph
 
 /**
- * android-compat: `android.text.Layout`, type only (INSTRUCTION 021, F2). On desktop no layout is ever made (text is
- * not measured: [StaticLayout]'s constructor and `StaticLayout.Builder.build()` throw `UnsupportedOnDesktop`), so the
- * members that report on laid-out text or draw it throw it too.
+ * android-compat: `android.text.Layout`, real behaviour for what drawing a text page needs (ANSWER 023, step 1): a
+ * layout made by [StaticLayout] holds its text laid out by Skia at its width ([getHeight], [draw]). The members only
+ * speech-bubble overlays and captions need (step 2: [getLineCount], [getLineTop], [getLineBottom], [getLineWidth])
+ * still throw `UnsupportedOnDesktop`.
  */
 abstract class Layout protected constructor(
     private val text: CharSequence,
@@ -18,6 +20,9 @@ abstract class Layout protected constructor(
 ) {
 
     enum class Alignment { ALIGN_NORMAL, ALIGN_OPPOSITE, ALIGN_CENTER }
+
+    /** The laid-out text, set by [StaticLayout]; `null` for a subclass the compat layer does not lay out. */
+    internal var laidOut: LaidOutText? = null
 
     fun getText(): CharSequence = text
 
@@ -31,7 +36,8 @@ abstract class Layout protected constructor(
 
     fun getSpacingAdd(): Float = spacingAdd
 
-    open fun getHeight(): Int = unsupported(CLASS, "getHeight")
+    /** The laid-out text's height in pixels, the padding of `includePad` included. */
+    open fun getHeight(): Int = laidOut?.height ?: unsupported(CLASS, "getHeight")
 
     open fun getLineCount(): Int = unsupported(CLASS, "getLineCount")
 
@@ -41,7 +47,17 @@ abstract class Layout protected constructor(
 
     open fun getLineWidth(line: Int): Float = unsupported(CLASS, "getLineWidth")
 
-    open fun draw(canvas: Canvas): Unit = unsupported(CLASS, "draw")
+    /** Draws the text on [canvas] with its top left at the canvas's origin (its matrix and clip apply). */
+    open fun draw(canvas: Canvas) {
+        val laidOut = laidOut ?: unsupported(CLASS, "draw")
+        canvas.drawParagraph(laidOut.paragraph, 0f, laidOut.top)
+    }
+
+    /**
+     * Skia's [paragraph], freed by Skia's cleaner with this layout; [top] is where its first line starts ([height] and
+     * [top] include `includePad`'s padding); [lineCount] for tests (step 2 makes [getLineCount] real).
+     */
+    internal class LaidOutText(val paragraph: Paragraph, val height: Int, val top: Float, val lineCount: Int)
 
     private companion object {
         const val CLASS = "android.text.Layout"

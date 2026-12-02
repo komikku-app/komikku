@@ -1,8 +1,9 @@
 package app.komikku.desktop.reader
 
+import android.app.Application
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
-import android.graphics.Paint
 import android.graphics.Typeface
 import android.text.Html
 import android.text.Layout
@@ -11,10 +12,14 @@ import android.text.Spanned
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.style.MetricAffectingSpan
+import app.komikku.desktop.DesktopServices
 import app.komikku.desktop.ui.reader.UnsupportedPage
 import eu.kanade.tachiyomi.network.await
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.ints.shouldBeGreaterThan
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeInstanceOf
 import kotlinx.coroutines.runBlocking
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
@@ -23,15 +28,22 @@ import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import tachiyomi.core.common.preference.DesktopPreferenceStore
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
 
 /**
  * INSTRUCTION 021, F2: a source using Keiyoushi's text-interceptor library builds its HTTP client and loads every page
- * that is not drawn as text; a page drawn as text fails with the reader's "drawn as text" state. Before the text
- * classes were in the compat layer, building the client failed (`NoClassDefFoundError: android/text/TextPaint`), so
- * the whole source failed (Webtoons.com on the Mac pass).
+ * that is not drawn as text. Before the text classes were in the compat layer, building the client failed
+ * (`NoClassDefFoundError: android/text/TextPaint`), so the whole source failed (Webtoons.com on the Mac pass).
+ * ANSWER 023, step 1: a page drawn as text is now drawn, a PNG of the width the library asks for with the text inked on
+ * it (the headless proof; seeing it in the packaged app is the on-device step); a page whose script no installed font
+ * has reaches the "drawn as text" state naming the script. One case goes through the app's own client chain
+ * (`network.client.newBuilder()`, as the catalogue's sources build theirs: master's interceptors, the desktop log).
  */
 class TextInterceptorShapeTest {
 
@@ -120,9 +132,40 @@ class TextInterceptorShapeTest {
             .body(request.url.toString().toResponseBody("image/jpeg".toMediaType())).build()
     }
 
-    /** The source's client, built the way the catalogue's sources build theirs (`network.client.newBuilder()`). */
-    private fun client(fallbackFont: () -> Typeface?): OkHttpClient =
-        OkHttpClient.Builder().addInterceptor(TextInterceptor(fallbackFont)).addInterceptor(server).build()
+    @TempDir
+    lateinit var dir: File
+
+    private val services by lazy {
+        DesktopServices(
+            application = Application(dir.resolve("data")),
+            preferenceStore = DesktopPreferenceStore(dir.resolve("preferences.json")),
+        )
+    }
+
+    @AfterEach
+    fun closeCache() {
+        if (appClient) services.network.client.cache?.close()
+    }
+
+    private var appClient = false
+
+    /**
+     * The source's client: from the app's `network.client.newBuilder()` (as the catalogue's sources build theirs) when
+     * [fromApp], else a bare builder; [server] stands in for the network either way.
+     */
+    private fun client(fromApp: Boolean = false, fallbackFont: () -> Typeface?): OkHttpClient {
+        val builder = if (fromApp) services.network.client.newBuilder().also { appClient = true } else OkHttpClient.Builder()
+        return builder.addInterceptor(TextInterceptor(fallbackFont)).addInterceptor(server).build()
+    }
+
+    /** The PNG page [response] carries, decoded: its width, height and how many of its pixels are not white. */
+    private fun decoded(response: Response): Triple<Int, Int, Int> {
+        response.body.contentType().toString() shouldBe "image/png"
+        val bytes = response.body.bytes()
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)!!
+        val inked = (0 until bitmap.getHeight()).sumOf { y -> (0 until bitmap.getWidth()).count { x -> bitmap.getPixel(x, y) != -1 } }
+        return Triple(bitmap.getWidth(), bitmap.getHeight(), inked).also { bitmap.recycle() }
+    }
 
     private fun fetch(client: OkHttpClient, url: String): Response =
         runBlocking { client.newCall(Request.Builder().url(url).build()).await() }
@@ -134,15 +177,31 @@ class TextInterceptorShapeTest {
     }
 
     @Test
-    fun `a page drawn as text reaches the drawn-as-text state`() {
-        val url = "http://${TextInterceptor.HOST}/Author's%20note/Thanks%20for%20reading!"
-        // Without a fallback font (Webtoons.com's build): laying out the text is what fails
-        val layout = shouldThrow<IOException> { fetch(client { null }, url) }
-        UnsupportedPage.of(layout) shouldBe UnsupportedPage.TextDrawing("android.text.StaticLayout.<init>")
-        // With one (xkcd downloads a font): looking up glyphs fails first
-        val glyphs = shouldThrow<IOException> { fetch(client { Typeface.create(Typeface.SERIF, Typeface.NORMAL) }, url) }
-        UnsupportedPage.of(glyphs) shouldBe UnsupportedPage.TextDrawing("android.graphics.Paint.hasGlyph")
-        // The paint the page was going to be drawn with was built (its settings are stored)
-        TextPaint(Paint()).apply { setTextSize(36f) }.getTextSize() shouldBe 36f
+    fun `a page drawn as text is drawn, a PNG of the width the library asks for`() {
+        val url = "http://${TextInterceptor.HOST}/Author's%20note/Thanks%20for%20reading!%20See%20you%20next%20week."
+        // Webtoons.com's build (no fallback font), through the app's client chain
+        val (width, height, inked) = fetch(client(fromApp = true) { null }, url).use(::decoded)
+        width shouldBe 1000
+        height shouldBeGreaterThan 50
+        inked shouldBeGreaterThan 0
+        // xkcd's build (a fallback font, looked up glyph by glyph), with CJK and right-to-left text
+        val mixed = "http://${TextInterceptor.HOST}/%E4%BD%9C%E8%80%85/Notes%20%E6%BC%AB%E7%94%BB%20%D7%A9%D7%9C%D7%95%D7%9D"
+        val fallback = fetch(client { Typeface.create(Typeface.SERIF, Typeface.NORMAL) }, mixed).use(::decoded)
+        fallback.first shouldBe 1000
+        fallback.third shouldBeGreaterThan 0
+        // A longer text needs a taller page
+        val longer = fetch(client { null }, url + "%20More%20text.".repeat(40)).use(::decoded)
+        longer.second shouldBeGreaterThan height
+    }
+
+    @Test
+    fun `a page whose script no installed font has reaches the drawn-as-text state naming it`() {
+        // U+0378 is unassigned: no font has it
+        val url = "http://${TextInterceptor.HOST}/Note/Text%20%CD%B8"
+        val error = shouldThrow<IOException> { fetch(client(fromApp = true) { null }, url) }
+        val unsupported = UnsupportedPage.of(error)
+        unsupported.shouldBeInstanceOf<UnsupportedPage.TextDrawing>()
+        unsupported.needs shouldBe "android.text.StaticLayout.<init>"
+        unsupported.missingScript.shouldNotBeNull()
     }
 }
