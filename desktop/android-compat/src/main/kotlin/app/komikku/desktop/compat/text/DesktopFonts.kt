@@ -80,6 +80,9 @@ object DesktopFonts {
     /** The alias of every path ever loaded, so a file loaded again after it was dropped keeps it (guarded by [lock]). */
     private val aliases = HashMap<String, String>()
 
+    /** The typefaces families in a style resolve to, by [key] (cleared when the collection is rebuilt). */
+    private val resolved = java.util.concurrent.ConcurrentHashMap<String, Array<SkTypeface>>()
+
     /**
      * Adds the font in [file]; returns the alias its family is known by in text styles, or `null` when the file cannot
      * be read or is not a font. The file is read into memory, so no file stays open or mapped (Windows does not delete a
@@ -103,6 +106,7 @@ object DesktopFonts {
             files[path] = FileFont(alias, typeface, modified, length)
             while (files.size > MAX_FILE_FONTS) files.remove(files.keys.first())
             collection = null
+            resolved.clear()
             alias
         }
     }
@@ -125,16 +129,28 @@ object DesktopFonts {
         block(current)
     }
 
+    /**
+     * The typefaces [families] in [style] resolve to, in order (Skia's paragraph tries each of them for every character
+     * before the system's fallback). Cached, so a lookup per character (`Paint.hasGlyph`) takes the lock only once per
+     * family list and style.
+     */
+    private fun typefaces(families: Array<String>, style: FontStyle): Array<SkTypeface> =
+        resolved[key(families, style)] ?: withCollection { collection ->
+            collection.findTypefaces(families, style).filterNotNull().toTypedArray().also { resolved[key(families, style)] = it }
+        }
+
+    private fun key(families: Array<String>, style: FontStyle) = families.joinToString("\n") + "\n" + style.weight + "/" + style.slant
+
     /** The font [families] in [style] resolve to first: the one a line's height comes from. */
-    fun primary(collection: FontCollection, families: Array<String>, style: FontStyle): SkTypeface? =
-        collection.findTypefaces(families, style).firstOrNull() ?: collection.defaultFallback()
+    private fun primary(families: Array<String>, style: FontStyle): SkTypeface? =
+        typefaces(families, style).firstOrNull() ?: withCollection { it.defaultFallback() }
 
     /** Ascent (negative), descent and the top and bottom of the font [families] in [style] at [size]. */
-    fun metrics(families: Array<String>, style: FontStyle, size: Float): LineMetrics = withCollection { collection ->
-        val font = Font(primary(collection, families, style), size)
+    fun metrics(families: Array<String>, style: FontStyle, size: Float): LineMetrics {
+        val font = Font(primary(families, style), size)
         try {
             val metrics = font.metrics
-            LineMetrics(top = metrics.top, ascent = metrics.ascent, descent = metrics.descent, bottom = metrics.bottom)
+            return LineMetrics(top = metrics.top, ascent = metrics.ascent, descent = metrics.descent, bottom = metrics.bottom)
         } finally {
             font.close()
         }
@@ -143,7 +159,7 @@ object DesktopFonts {
     data class LineMetrics(val top: Float, val ascent: Float, val descent: Float, val bottom: Float)
 
     /**
-     * Whether every character of [text] has a glyph in the font [families] in [style] resolve to, or else in an
+     * Whether every character of [text] has a glyph in the fonts [families] in [style] resolve to, or else in an
      * installed font (Android's `Paint.hasGlyph` looks through the system's fallback fonts too). Whitespace counts as
      * drawable.
      */
@@ -151,21 +167,23 @@ object DesktopFonts {
         text.isNotEmpty() && firstMissing(text, families, style) == null
 
     /**
-     * The first character of [text] that neither the font [families] in [style] resolve to nor any installed font
+     * The first character of [text] that neither the fonts [families] in [style] resolve to nor any installed font
      * draws, or `null`. A last-resort font (macOS's `LastResort`, which draws a box naming the block for any character)
      * does not count: its glyphs are the boxes the "drawn as text" state replaces.
      */
     fun firstMissing(text: String, families: Array<String>, style: FontStyle): Int? {
-        val primary = withCollection { primary(it, families, style) }
+        val typefaces = typefaces(families, style)
         var index = 0
         while (index < text.length) {
             val codePoint = text.codePointAt(index)
             index += Character.charCount(codePoint)
-            if (isBlank(codePoint) || (primary != null && primary.getUTF32Glyph(codePoint) != 0.toShort())) continue
+            if (isBlank(codePoint) || typefaces.any { it.has(codePoint) }) continue
             if (!installedFontHas(codePoint, style)) return codePoint
         }
         return null
     }
+
+    private fun SkTypeface.has(codePoint: Int) = getUTF32Glyph(codePoint) != 0.toShort()
 
     /** Fallback lookups by code point and style (bold and italic bits), which the system answers slowly. */
     private val fallbacks = java.util.concurrent.ConcurrentHashMap<Long, Boolean>()
