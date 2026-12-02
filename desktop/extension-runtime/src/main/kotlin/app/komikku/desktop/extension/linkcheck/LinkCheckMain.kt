@@ -12,8 +12,8 @@ private const val USAGE = """Usage: linkCheck [<extension.apk | converted.jar | 
   --work=<dir>         folder for downloads, converted jars and the run's data (default: a temporary folder)
   --verify             also load and link every class (the JVM's verifier)
   --create-sources     also instantiate the sources (needs the desktop app's class path: :desktopApp:extensionLinkCheck)
-  --build-clients      also build each HTTP source's client once its sources are created (no request is made;
-                       implies --create-sources)
+  --build-clients      also build each HTTP source's client once its sources are created (implies --create-sources;
+                       the check makes no request, and requests made by extension code are refused and reported)
   --compat-usage       also list the compat layer's classes each extension references
   --all-checks         --verify --create-sources --build-clients --compat-usage
   --output=<file>      also write the report there (written as it goes)

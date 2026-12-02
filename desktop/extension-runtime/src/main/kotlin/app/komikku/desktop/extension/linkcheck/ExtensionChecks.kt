@@ -22,8 +22,15 @@ import java.util.concurrent.TimeoutException
  * app's class path only (`:desktopApp:extensionLinkCheck`, or the packaged app's `lib/app` jars).
  */
 interface ExtensionHostEnvironment {
-    /** Called once, before the first source is created, with an empty data folder for the run. */
+    /**
+     * Called once, before the first source is created, with an empty data folder for the run. The host's network
+     * refuses every request that does not go to loopback from then on (REVIEW_STEP_TEXT_CLASSES.md finding 5): the
+     * check makes no request, and requests made by extension code are refused and reported ([refusedRequests]).
+     */
     fun prepare(dataDir: File)
+
+    /** The requests refused since the last call (method and host), for the extension checked in between. */
+    fun refusedRequests(): List<String> = emptyList()
 }
 
 /**
@@ -37,8 +44,11 @@ interface ExtensionHostEnvironment {
  *   `Sources: not an extension: <reason>`: the sources instantiated like the extension manager does;
  * - `Clients: <n> of <n> built` / `Clients: unsupported on desktop: needs <class.member> (<source>)` /
  *   `Clients: failed: <cause> (<source>)`: after the sources were created, the HTTP client of every `HttpSource`
- *   built (its `client`; no request is made). INSTRUCTION 021: an extension whose sources are created can still be
- *   unusable as a whole when building its client fails;
+ *   built (its `client`). INSTRUCTION 021: an extension whose sources are created can still be unusable as a whole
+ *   when building its client fails;
+ * - `Network: <n> requests refused (<method host>, …)`: the check makes no request, and the host refuses every request
+ *   extension code makes while its sources or clients are created ([ExtensionHostEnvironment.prepare]); this line
+ *   shows an extension that needs the network at creation;
  * - `Compat classes used: <classes>`: the compat layer's classes the extension references (`COMPAT_REGISTRY.md`).
  */
 class ExtensionChecks(
@@ -50,11 +60,19 @@ class ExtensionChecks(
     private val sourceTimeoutSeconds: Long = 60,
     /** Also build each HTTP source's client after creating the sources (implies [createSources]). */
     private val buildClients: Boolean = false,
+    /** How long a timed-out check's thread is given to stop after it was interrupted. */
+    private val stopWaitSeconds: Long = 5,
 ) {
 
     private val instantiate = createSources || buildClients
 
-    private var environmentReady = false
+    private var environment: ExtensionHostEnvironment? = null
+
+    /**
+     * Checks whose thread did not stop after their timeout (a thread cannot be killed). Their requests are refused like
+     * every other; past [MAX_STUCK] of them the remaining extensions are not instantiated, so they cannot pile up.
+     */
+    private var stuckThreads = 0
 
     /** The compat layer's classes: those the host loads from the jar (or folder) of `:desktop:android-compat`. */
     private val compatLocation: String = UnsupportedOnDesktop::class.java.protectionDomain.codeSource.location.toString()
@@ -94,19 +112,23 @@ class ExtensionChecks(
             is ExtensionPackageResult.Rejected -> return listOf("Sources: not an extension: ${result.reason.firstLine()}")
             is ExtensionPackageResult.Valid -> result.extension
         }
-        if (!environmentReady) {
-            val environment = java.util.ServiceLoader.load(ExtensionHostEnvironment::class.java, hostClassLoader).firstOrNull()
-                ?: error("--create-sources needs the desktop app's class path (:desktopApp:extensionLinkCheck)")
-            environment.prepare(File(dataDir, "app").apply { mkdirs() })
-            environmentReady = true
-        }
+        if (stuckThreads >= MAX_STUCK) return listOf("Sources: skipped: $stuckThreads earlier checks did not stop after their timeout")
+        val environment = environment
+            ?: (
+                java.util.ServiceLoader.load(ExtensionHostEnvironment::class.java, hostClassLoader).firstOrNull()
+                    ?: error("--create-sources needs the desktop app's class path (:desktopApp:extensionLinkCheck)")
+                ).also {
+                it.prepare(File(dataDir, "app").apply { mkdirs() })
+                this.environment = it
+            }
+        environment.refusedRequests()
         val loader = ExtensionClassLoader(
             jar,
             hostClassLoader,
             extensionDataDir = ExtensionPaths.packageFile(File(dataDir, ExtensionRuntime.DATA_FOLDER), extension.pkgName),
         )
         val executor = Executors.newSingleThreadExecutor { Thread(it, "linkcheck-sources").apply { isDaemon = true } }
-        return try {
+        val lines = try {
             val sources = executor.submit<List<Source>> {
                 ExtensionRuntime.instantiateSources(extension.sourceClassNames, loader)
             }.get(sourceTimeoutSeconds, TimeUnit.SECONDS)
@@ -114,13 +136,19 @@ class ExtensionChecks(
             if (buildClients && sources.isNotEmpty()) lines += "Clients: ${clients(sources, executor)}"
             lines
         } catch (e: ExecutionException) {
-            listOf("Sources: ${failure(e)}")
+            mutableListOf("Sources: ${failure(e)}")
         } catch (_: TimeoutException) {
-            listOf("Sources: failed: no result after $sourceTimeoutSeconds s")
+            mutableListOf("Sources: failed: no result after $sourceTimeoutSeconds s")
         } finally {
             executor.shutdownNow()
+            if (!executor.awaitTermination(stopWaitSeconds, TimeUnit.SECONDS)) stuckThreads++
             loader.close()
         }
+        val refused = environment.refusedRequests()
+        if (refused.isNotEmpty()) {
+            lines += "Network: ${refused.size} requests refused (${refused.distinct().take(LISTED).joinToString()})"
+        }
+        return lines
     }
 
     /** Gets every HTTP source's `client` on [executor] (the thread the sources were created on), stopping at the first failure. */
@@ -132,7 +160,8 @@ class ExtensionChecks(
             } catch (e: ExecutionException) {
                 return "${failure(e)} (${runCatching { source.name }.getOrDefault(source.javaClass.name)})"
             } catch (_: TimeoutException) {
-                return "failed: no result after $sourceTimeoutSeconds s (${source.name})"
+                // Not `source.name`: extension code, on this thread, while the source's own thread is still busy
+                return "failed: no result after $sourceTimeoutSeconds s (${source.javaClass.name})"
             }
         }
         return "${http.size} of ${http.size} built"
@@ -149,5 +178,6 @@ class ExtensionChecks(
 
     private companion object {
         const val LISTED = 3
+        const val MAX_STUCK = 8
     }
 }

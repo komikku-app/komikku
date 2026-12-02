@@ -20,8 +20,37 @@ class TestHostEnvironment : ExtensionHostEnvironment {
         prepared = dataDir
     }
 
+    override fun refusedRequests(): List<String> = synchronized(refused) { refused.toList().also { refused.clear() } }
+
     companion object {
         var prepared: File? = null
+
+        /** What the host's network refused, as `DesktopExtensionHostEnvironment` records it. */
+        val refused = mutableListOf<String>()
+    }
+}
+
+/** Static calls the fixtures' `client` getters make (`FixtureClasses.httpSource`'s `clientCall`). */
+object ClientCalls {
+    /** Released by the test that hangs a check, so its thread ends after the test. */
+    val release = java.util.concurrent.CountDownLatch(1)
+
+    /** A request the host refuses (the extension catches the failure and goes on, as a remote config fallback does). */
+    @JvmStatic
+    fun request() {
+        synchronized(TestHostEnvironment.refused) { TestHostEnvironment.refused += "GET config.example.invalid" }
+    }
+
+    /** A client getter that ignores interrupts until [release]. */
+    @JvmStatic
+    fun hang() {
+        while (true) {
+            try {
+                release.await()
+                return
+            } catch (_: InterruptedException) {
+            }
+        }
     }
 }
 
@@ -99,9 +128,9 @@ class CatalogueCheckTest {
         }
     }
 
-    private fun report(apk: File, buildClients: Boolean = false): String {
+    private fun report(apk: File, buildClients: Boolean = false, checks: ExtensionChecks? = null): String {
         val loader = javaClass.classLoader
-        val checks = ExtensionChecks(
+        val checks = checks ?: ExtensionChecks(
             verify = true,
             createSources = true,
             compatUsage = true,
@@ -137,6 +166,36 @@ class CatalogueCheckTest {
         summary shouldContain "| `android.hardware.Camera` | 2 | 1 | eu.kanade.tachiyomi.extension.en.looping.apk, " +
             "eu.kanade.tachiyomi.extension.en.plain.apk |"
         summary shouldContain "| `android.os.Looper` | 1 |"
+    }
+
+    /** REVIEW_STEP_TEXT_CLASSES.md finding 5: requests of extension code are refused and reported; a hung check is bounded. */
+    @Test
+    fun `reports the requests the host refused and stops instantiating after checks that do not stop`() {
+        val calls = ClientCalls::class.java.name.replace('.', '/')
+        val online = report(httpApk("eu.kanade.tachiyomi.extension.en.online", calls to "request"), buildClients = true)
+        online shouldContain "Clients: 1 of 1 built"
+        online shouldContain "Network: 1 requests refused (GET config.example.invalid)"
+        report(httpApk("eu.kanade.tachiyomi.extension.en.offline"), buildClients = true) shouldNotContain "Network:"
+
+        val checks = ExtensionChecks(
+            verify = false,
+            createSources = true,
+            compatUsage = false,
+            javaClass.classLoader,
+            File(dir, "data"),
+            sourceTimeoutSeconds = 1,
+            buildClients = true,
+            stopWaitSeconds = 0,
+        )
+        try {
+            val hung = (1..9).map { report(httpApk("eu.kanade.tachiyomi.extension.en.hung$it", calls to "hang"), checks = checks) }
+            // The source's class name, not its `name` (extension code on the checking thread)
+            hung[0] shouldContain "Clients: failed: no result after 1 s (eu.kanade.tachiyomi.extension.en.hung1.FixtureSource)"
+            hung[7] shouldContain "Clients: failed: no result after 1 s"
+            hung[8] shouldContain "Sources: skipped: 8 earlier checks did not stop after their timeout"
+        } finally {
+            ClientCalls.release.countDown()
+        }
     }
 
     @Test

@@ -493,7 +493,7 @@ The packaged app runs it too: `java -cp 'Komikku/lib/app/*' app.komikku.desktop.
 | `--work=<dir>` | downloads, converted jars and the run's data folder (default: a temporary folder, deleted) |
 | `--verify` | load and link every class (the JVM verifier): `Verification: <n> verified, <n> rejected, <n> unresolved` |
 | `--create-sources` | instantiate the sources like the extension manager: `Sources: <n> created`, `Sources: unsupported on desktop: needs <member>`, `Sources: failed: <cause>` |
-| `--build-clients` | after creating the sources, build each HTTP source's client (`client`, no request made): `Clients: <n> of <n> built`, `Clients: unsupported on desktop: needs <member> (<source>)`, `Clients: failed: <cause> (<source>)`; implies `--create-sources` (INSTRUCTION 021) |
+| `--build-clients` | after creating the sources, build each HTTP source's client (`client`): `Clients: <n> of <n> built`, `Clients: unsupported on desktop: needs <member> (<source>)`, `Clients: failed: <cause> (<source>)`; implies `--create-sources` (INSTRUCTION 021). The check makes no request; requests made by extension code while sources are created or clients built are refused and reported as `Network: <n> requests refused (<method host>, …)`. A check whose thread does not stop after its timeout is counted; after 8 the remaining extensions are not instantiated (`Sources: skipped: …`) |
 | `--compat-usage` | `Compat classes used: …` (the counts in `desktop/android-compat/COMPAT_REGISTRY.md`) |
 | `--all-checks` | the four above |
 | `--output=<file>` | the report, written as it goes |
