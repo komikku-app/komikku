@@ -86,4 +86,19 @@ class LogRedactionTest {
             "java.io.IOException: unexpected end of stream on https://me:$mask@komga.home/..."
         LogRedaction.redactUrl("https://x.example/u/@oda?mail=a@b.example") shouldBe "https://x.example/u/@oda?mail=a@b.example"
     }
+
+    /** REVIEW_STEP_TEXT_DRAWING.md finding 9, the cheap part. */
+    @Test
+    fun `more credential names, hash routes, semicolon pairs and path parameters are redacted`() {
+        listOf("jwt", "bearer", "ticket", "sign", "vkey", "X-JWT", "jwtToken").forEach { LogRedaction.isSecretName(it) shouldBe true }
+        // A whole-name secret behind a hash route or an unencoded nested URL
+        LogRedaction.redactUrl("https://x.example/app#/callback?code=XYZ&state=S") shouldBe
+            "https://x.example/app#/callback?code=$mask&state=$mask"
+        LogRedaction.redactUrl("https://x.example/login?next=/cb?code=abc&x=1") shouldBe
+            "https://x.example/login?next=/cb?code=$mask&x=1"
+        // `;`-separated pairs and a path parameter
+        LogRedaction.redactUrl("https://x.example/a?page=1;token=t;q=b") shouldBe "https://x.example/a?page=1;token=$mask;q=b"
+        LogRedaction.redactUrl("https://x.example/p;jsessionid=ABC123/view?id=2") shouldBe "https://x.example/p;jsessionid=$mask/view?id=2"
+        LogRedaction.redactUrl("https://x.example/p;v=2/view") shouldBe "https://x.example/p;v=2/view"
+    }
 }

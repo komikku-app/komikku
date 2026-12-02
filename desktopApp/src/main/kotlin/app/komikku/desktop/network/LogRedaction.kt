@@ -25,19 +25,19 @@ internal object LogRedaction {
     /** Whole names that are secrets (ANSWER 023's list and close relatives). */
     private val SECRET_NAMES = setOf(
         "code", "token", "access_token", "refresh_token", "id_token", "key", "apikey", "api_key", "password", "secret",
-        "sig", "signature", "state", "sid", "pass", "pwd", "otp",
+        "sig", "signature", "state", "sid", "pass", "pwd", "otp", "jwt", "bearer", "ticket", "sign", "vkey",
     )
 
     /** Words of a name that make it a secret. */
     private val SECRET_WORDS = setOf(
         "key", "auth", "token", "secret", "password", "passwd", "pwd", "signature", "session", "sessionid", "credential",
-        "credentials", "cookie", "csrf", "xsrf", "verifier", "otp", "authorization", "apikey",
+        "credentials", "cookie", "csrf", "xsrf", "verifier", "otp", "authorization", "apikey", "jwt", "bearer", "ticket",
     )
 
     /** Fragments that make a name a secret wherever they appear in it. */
     private val SECRET_FRAGMENTS = listOf(
         "token", "secret", "password", "passwd", "apikey", "api_key", "accesskey", "privatekey", "authoriz",
-        "credential", "cookie", "csrf", "xsrf", "sessid",
+        "credential", "cookie", "csrf", "xsrf", "sessid", "sessionid",
     )
 
     /** Headers whose value is (or contains) a URL, whose parameters are redacted ([redactUrl]). */
@@ -55,8 +55,10 @@ internal object LogRedaction {
     /**
      * [url] (absolute, relative, or a text holding one such as a `Refresh` header's value or an exception's message)
      * with the password of its user info (`https://user:password@host`; the whole user info when it has no password,
-     * often a token) and the values of its secret query and fragment parameters replaced by [MASK]. Parameters are
-     * `&`-separated `name=value` pairs; a fragment without `=` (an anchor) is kept as it is.
+     * often a token) and the values of its secret parameters replaced by [MASK]. Parameters are `&`- or `;`-separated
+     * `name=value` pairs in the query, the fragment (a hash route's `#/callback?code=…` too) and a value that is itself
+     * a URL (`?next=/cb?code=…`), and path parameters (`;jsessionid=…`); a fragment without `=` (an anchor) is kept as
+     * it is.
      */
     fun redactUrl(url: String): String = redactQuery(USER_INFO.replace(url) { match ->
         val userInfo = match.groupValues[1]
@@ -67,11 +69,11 @@ internal object LogRedaction {
     private fun redactQuery(url: String): String {
         val query = url.indexOf('?')
         val fragment = url.indexOf('#')
-        if (query < 0 && fragment < 0) return url
+        if (query < 0 && fragment < 0) return redactPath(url)
         val queryStart = query.takeIf { it >= 0 && (fragment < 0 || it < fragment) }
         val head = queryStart ?: fragment
         return buildString {
-            append(url, 0, head)
+            append(redactPath(url.substring(0, head)))
             if (queryStart != null) {
                 append('?').append(redactParameters(url.substring(queryStart + 1, if (fragment >= 0) fragment else url.length)))
             }
@@ -93,9 +95,29 @@ internal object LogRedaction {
     /** A URL's user info: from `//` to `@`, with no `/`, `?`, `#` or space between (an `@` in a path is not one). */
     private val USER_INFO = Regex("""//([^/?#@\s]*)@""")
 
-    private fun redactParameters(parameters: String): String = parameters.split('&').joinToString("&") { part ->
-        val equals = part.indexOf('=')
-        if (equals < 0 || !isSecretName(decode(part.substring(0, equals)))) part else part.substring(0, equals + 1) + MASK
+    /** A path parameter, `;name=value`. */
+    private val PATH_PARAMETER = Regex(""";([^;/?#=\s]+)=([^;/?#\s]*)""")
+
+    private val PAIR_SEPARATOR = Regex("[&;]")
+
+    private fun redactPath(path: String): String = PATH_PARAMETER.replace(path) { match ->
+        if (isSecretName(decode(match.groupValues[1]))) ";${match.groupValues[1]}=$MASK" else match.value
+    }
+
+    private fun redactParameters(parameters: String): String {
+        val separators = PAIR_SEPARATOR.findAll(parameters).map { it.value }.toList()
+        return parameters.split(PAIR_SEPARATOR).mapIndexed { index, part ->
+            val equals = part.indexOf('=')
+            val redacted = when {
+                equals < 0 -> part
+                // A hash route's or a nested URL's last name: `/callback?code` is `code`
+                isSecretName(decode(part.substring(0, equals)).substringAfterLast('?').substringAfterLast('/')) ->
+                    part.substring(0, equals + 1) + MASK
+                '?' in part.substring(equals + 1) -> part.substring(0, equals + 1) + redactQuery(part.substring(equals + 1))
+                else -> part
+            }
+            redacted + separators.getOrElse(index) { "" }
+        }.joinToString("")
     }
 
     private fun decode(name: String): String = try {
