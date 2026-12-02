@@ -156,6 +156,9 @@ class TextDrawingTest {
         DesktopFonts.scriptName(0x0627, Locale.ENGLISH) shouldBe "Arabic"
         DesktopFonts.scriptName(0x1F600, Locale.ENGLISH) shouldBe "Emoji"
         DesktopFonts.scriptName(0x0378, Locale.ENGLISH) shouldBe "Unknown"
+        // Finding 21: no script name to install a font for
+        listOf(0xE000, 0x0378, 0x0300).forEach { DesktopFonts.hasScriptName(it).shouldBeFalse() }
+        listOf(0xAC00, 0x0627, 0x1F600, 0x0041).forEach { DesktopFonts.hasScriptName(it).shouldBeTrue() }
     }
 
     @Test

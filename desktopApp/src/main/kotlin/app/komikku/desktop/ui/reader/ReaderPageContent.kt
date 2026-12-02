@@ -228,6 +228,8 @@ fun PagePlaceholder(page: ReaderPage, state: PageImageState, onRetry: () -> Unit
                     state.error is UnsupportedPageFormatException ->
                         stringResource(KMR.strings.desktop_unsupported_image_format, state.error.format)
                     // ANSWER 023: the script no installed font has; the app draws the page once a font has it
+                    unsupported is UnsupportedPage.TextDrawing && unsupported.unnamedCharacter != null ->
+                        stringResource(KMR.strings.desktop_page_missing_glyph, unsupported.unnamedCharacter!!)
                     unsupported is UnsupportedPage.TextDrawing && unsupported.missingScript != null ->
                         stringResource(KMR.strings.desktop_page_missing_font, unsupported.missingScript)
                     unsupported is UnsupportedPage.TextDrawing -> stringResource(KMR.strings.desktop_page_drawn_as_text)

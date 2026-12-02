@@ -391,6 +391,15 @@ object DesktopFonts {
             ?: script.name.lowercase().split('_').joinToString(" ") { word -> word.replaceFirstChar(Char::titlecase) }
     }
 
+    /**
+     * Whether [codePoint]'s script has a name worth showing ("Hangul", "Arabic"): not for private-use and unassigned
+     * code points ("Unknown") nor for combining marks that take their script from the base letter ("Inherited"),
+     * which no font can be installed for by name. The sentence for those names the code point instead.
+     */
+    fun hasScriptName(codePoint: Int): Boolean = Character.UnicodeScript.of(codePoint).let {
+        it != Character.UnicodeScript.UNKNOWN && it != Character.UnicodeScript.INHERITED
+    }
+
     private val ISO_15924 = mapOf(
         Character.UnicodeScript.LATIN to "Latn",
         Character.UnicodeScript.GREEK to "Grek",

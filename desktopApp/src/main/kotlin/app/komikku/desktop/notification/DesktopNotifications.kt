@@ -131,8 +131,9 @@ class DesktopNotifications(
      */
     internal fun downloadErrorText(message: String?): String = when (val unsupported = UnsupportedPage.fromMessage(message)) {
         is UnsupportedPage.TextDrawing ->
-            unsupported.missingScript
-                ?.let { context.stringResource(KMR.strings.desktop_download_page_missing_font, it) }
+            unsupported.unnamedCharacter?.let { context.stringResource(KMR.strings.desktop_download_page_missing_glyph, it) }
+                ?: unsupported.missingScript
+                    ?.let { context.stringResource(KMR.strings.desktop_download_page_missing_font, it) }
                 ?: context.stringResource(KMR.strings.desktop_download_page_drawn_as_text, unsupported.needs)
         is UnsupportedPage.Missing -> context.stringResource(KMR.strings.desktop_page_needs_unsupported, unsupported.needs)
         null -> message ?: context.stringResource(MR.strings.download_notifier_unknown_error)

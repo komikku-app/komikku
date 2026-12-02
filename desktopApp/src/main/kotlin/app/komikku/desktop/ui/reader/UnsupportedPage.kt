@@ -2,6 +2,7 @@ package app.komikku.desktop.ui.reader
 
 import app.komikku.desktop.compat.NoFontForScript
 import app.komikku.desktop.compat.UnsupportedOnDesktop
+import app.komikku.desktop.compat.text.DesktopFonts
 
 /**
  * Why a page cannot be shown on desktop however often it is retried: its extension's code needs something the
@@ -15,9 +16,22 @@ sealed interface UnsupportedPage {
     /**
      * The extension draws the page from text and something it needs is not on desktop: a member only speech-bubble
      * overlays and captions use (ANSWER 023, step 2), or, with [missingScript], the glyphs of a script no installed
-     * font has (the script's name, e.g. "Hangul"). Text pages themselves are drawn since step 1.
+     * font has (the script's name, e.g. "Hangul") and [missingCodePoint], the first character none has. Text pages
+     * themselves are drawn since step 1.
      */
-    data class TextDrawing(override val needs: String, val missingScript: String? = null) : UnsupportedPage
+    data class TextDrawing(
+        override val needs: String,
+        val missingScript: String? = null,
+        val missingCodePoint: Int? = null,
+    ) : UnsupportedPage {
+
+        /**
+         * The missing character as "U+E000" when its script has no name to install a font for (a private-use or
+         * unassigned character, a combining mark; REVIEW_STEP_TEXT_DRAWING.md finding 21), else null.
+         */
+        val unnamedCharacter: String?
+            get() = missingCodePoint?.takeIf { !DesktopFonts.hasScriptName(it) }?.let { "U+%04X".format(it) }
+    }
 
     /**
      * Another class or member of Android's that desktop does not have, e.g. `android.graphics.Matrix` or
@@ -67,8 +81,8 @@ sealed interface UnsupportedPage {
          */
         fun fromMessage(message: String?): UnsupportedPage? {
             if (message == null) return null
-            NO_FONT_MESSAGE.find(message)?.destructured?.let { (script, className, member) ->
-                return TextDrawing("$className.$member", script)
+            NO_FONT_MESSAGE.find(message)?.destructured?.let { (script, codePoint, className, member) ->
+                return TextDrawing("$className.$member", script, codePoint.toIntOrNull(16))
             }
             return UNSUPPORTED_MESSAGE.find(message)?.destructured?.let { (className, member) ->
                 val needs = "$className.$member"
@@ -81,11 +95,11 @@ sealed interface UnsupportedPage {
         }
 
         private val NO_FONT_MESSAGE =
-            Regex("""android-compat: no installed font has the glyphs of (.+?) text \(U\+[0-9A-F]+\) in ($ANDROID_CLASS)\.([\w$<>]+)""")
+            Regex("""android-compat: no installed font has the glyphs of (.+?) text \(U\+([0-9A-F]+)\) in ($ANDROID_CLASS)\.([\w$<>]+)""")
         private val UNSUPPORTED_MESSAGE = Regex("""android-compat: ($ANDROID_CLASS)\.([^.\s]+) is not supported on desktop""")
 
         private fun classify(e: Throwable): UnsupportedPage? = when (e) {
-            is NoFontForScript -> TextDrawing(e.needs, e.script)
+            is NoFontForScript -> TextDrawing(e.needs, e.script, e.codePoint)
             is UnsupportedOnDesktop -> {
                 val member = e.member.substringBefore('(')
                 if (isTextClass(e.className) || (e.className in TEXT_CLASSES && isTextMember(member))) {

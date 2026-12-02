@@ -106,7 +106,10 @@ class ReaderUnsupportedPageTest {
 
         // ANSWER 023: no installed font has the glyphs; the script is named
         UnsupportedPage.of(fetchError { throw NoFontForScript("android.text.StaticLayout", "<init>", "Hangul", 0xAC00) }) shouldBe
-            UnsupportedPage.TextDrawing("android.text.StaticLayout.<init>", missingScript = "Hangul")
+            UnsupportedPage.TextDrawing("android.text.StaticLayout.<init>", missingScript = "Hangul", missingCodePoint = 0xAC00)
+        // The downloader hands over only the message: the code point comes back out of it
+        UnsupportedPage.fromMessage(NoFontForScript("android.text.StaticLayout", "<init>", "Hangul", 0xAC00).message) shouldBe
+            UnsupportedPage.TextDrawing("android.text.StaticLayout.<init>", missingScript = "Hangul", missingCodePoint = 0xAC00)
 
         UnsupportedPage.of(fetchError { throw IOException("connection reset") }) shouldBe null
         UnsupportedPage.of(fetchError { throw NoClassDefFoundError("com/example/Missing") }) shouldBe null
@@ -141,6 +144,17 @@ class ReaderUnsupportedPageTest {
         // REVIEW_STEP_TEXT_DRAWING.md finding 5: a font is what is missing, not support: one sentence of its own
         onNodeWithText(stringResource(KMR.strings.desktop_page_missing_font, "Hangul")).assertExists()
         onNodeWithText(stringResource(KMR.strings.desktop_page_drawn_as_text), substring = true).assertDoesNotExist()
+        onNodeWithTag("page-retry").assertDoesNotExist()
+    }
+
+    /** REVIEW_STEP_TEXT_DRAWING.md finding 21: no font can be installed for "Unknown" or "Inherited". */
+    @Test
+    fun `a page with a character that has no script name gives the code point, not install advice`() = runDesktopComposeUiTest {
+        val (page, _) = failedPage(fetchError { throw NoFontForScript("android.text.StaticLayout", "<init>", "Unknown", 0xE000) })
+        setContent { ReaderPageSlot(page, maxWidth = 800, colorFilter = null, onRetry = {}) { Text("image") } }
+
+        onNodeWithText(stringResource(KMR.strings.desktop_page_missing_glyph, "U+E000")).assertExists()
+        onNodeWithText(stringResource(KMR.strings.desktop_page_missing_font, "Unknown")).assertDoesNotExist()
         onNodeWithTag("page-retry").assertDoesNotExist()
     }
 

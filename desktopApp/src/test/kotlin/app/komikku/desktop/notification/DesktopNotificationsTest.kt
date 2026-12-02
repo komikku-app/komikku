@@ -272,16 +272,22 @@ class DesktopNotificationsTest {
         awaitShown(1)
         notifier.shown[0].text shouldBe KMR.strings.desktop_download_page_missing_font.localized().replace("%1\$s", "Hangul")
 
+        // A private-use character (script "Unknown"): the code point, no install advice (finding 21)
+        val unnamed = java.io.IOException(NoFontForScript("android.text.StaticLayout", "<init>", "Unknown", 0xE000)).message
+        downloads.tryEmit(DownloadEvent.Error(unnamed, chapter = "Chapter 3", mangaTitle = "Beta", mangaId = 2))
+        awaitShown(2)
+        notifier.shown[1].text shouldBe KMR.strings.desktop_download_page_missing_glyph.localized().replace("%1\$s", "U+E000")
+
         val overlay = java.io.IOException(UnsupportedOnDesktop("android.text.StaticLayout\$Builder", "build")).message
         downloads.tryEmit(DownloadEvent.Error(overlay, chapter = "Chapter 4", mangaTitle = "Beta", mangaId = 2))
-        awaitShown(2)
-        notifier.shown[1].text shouldBe KMR.strings.desktop_download_page_drawn_as_text.localized()
+        awaitShown(3)
+        notifier.shown[2].text shouldBe KMR.strings.desktop_download_page_drawn_as_text.localized()
             .replace("%1\$s", "android.text.StaticLayout\$Builder.build")
 
         val looper = UnsupportedOnDesktop("android.os.Looper", "loop()").toString()
         downloads.tryEmit(DownloadEvent.Error(looper, chapter = "Chapter 5", mangaTitle = "Beta", mangaId = 2))
-        awaitShown(3)
-        notifier.shown[2].text shouldBe KMR.strings.desktop_page_needs_unsupported.localized().replace("%1\$s", "android.os.Looper.loop()")
+        awaitShown(4)
+        notifier.shown[3].text shouldBe KMR.strings.desktop_page_needs_unsupported.localized().replace("%1\$s", "android.os.Looper.loop()")
     }
 
     @Test

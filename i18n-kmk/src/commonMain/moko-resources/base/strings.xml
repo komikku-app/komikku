@@ -290,10 +290,14 @@
     <string name="desktop_page_drawn_as_text">This page is drawn as text, which the desktop app does not support yet</string>
     <!-- %1$s is a script's name, e.g. Hangul or Arabic. Fonts installed while the app runs are seen after a restart -->
     <string name="desktop_page_missing_font">This page is drawn as text in %1$s, and no font installed on this computer has its letters. Install a font for %1$s and restart the app.</string>
+    <!-- For a character whose script has no name: %1$s is its code point, e.g. U+E000 (a private-use character an extension's own font draws, or a combining mark). No font can be installed for it by name -->
+    <string name="desktop_page_missing_glyph">This page is drawn as text with the character %1$s, and no font installed on this computer has it.</string>
     <!-- Download error; %1$s is the Android member the desktop app lacks, e.g. android.text.StaticLayout$Builder.build -->
     <string name="desktop_download_page_drawn_as_text">A page of this chapter is drawn as text, which the desktop app cannot draw here: %1$s</string>
     <!-- Download error; %1$s is a script's name, e.g. Hangul or Arabic -->
     <string name="desktop_download_page_missing_font">A page of this chapter is drawn as text in %1$s, and no font installed on this computer has its letters. Install a font for %1$s and restart the app.</string>
+    <!-- Download error, like desktop_page_missing_glyph; %1$s is a code point, e.g. U+E000 -->
+    <string name="desktop_download_page_missing_glyph">A page of this chapter is drawn as text with the character %1$s, and no font installed on this computer has it.</string>
     <!-- %1$s is the Android class or member the page needs, e.g. android.graphics.Point -->
     <string name="desktop_page_needs_unsupported">This page needs %1$s, which the desktop app does not support yet</string>
     <string name="desktop_date_hint">YYYY-MM-DD, empty to remove</string>
