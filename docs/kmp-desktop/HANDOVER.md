@@ -529,10 +529,13 @@ mark the residual path in both modules.
   - Real test extensions re-pinned (`07c3f48d7f`): Keiyoushi removed Hiperdex and rewrote its repo branch, so the old
     pin returned 404 for every APK. Coverage is now Kagane, MangaDex, Weeb Central, Shonen Jump+; a replacement for
     Hiperdex (a Madara-theme source) is open.
-  - Flaky `ReaderWidePagesUiTest` rotate timeout: not reproduced in 500+ runs on this Mac; the test now names what the
-    reader showed when it times out (`6803bf2dbe`). Next: read that message on the next CI failure; ideas not tried:
-    log the silent return of `ChapterCache.putImageToCache` (master-owned: Android fix patch), repeat the full suite
-    on a 2-core Linux runner.
+  - Flaky `ReaderWidePagesUiTest` rotate timeout: **cause found and fixed** (`2ee5b83f09`, CI_TEST_RELEASE.md R.2
+    "Second cause"). The page slot of the paged viewer kept the previous page's `Ready` status for a frame after a
+    page turn; a next page that finished downloading within that frame stayed on its placeholder for good (the two
+    failures on this Mac today: downloaded, in the cache, placeholder after 15 s). `rememberPageImage` now remembers
+    its state per page and follows the page's status flow in one coroutine; `ReaderPageSlotTest` failed before and
+    passes after. Under 16 busy loops with page 3's download landing near the turn: 10 of 150 failed before, 0 of
+    300 after; full suite after the fix: 646 tests, 0 failures.
 
   Resume with:
   1. **Run 46474679952** (`84ccc7600e`) is green on every job, including the smoke tests and the self-test with real

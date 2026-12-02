@@ -143,7 +143,7 @@ must not turn the check off), and it is an input of the package tasks, so adding
   46117892032 (R.1) did not appear. That proves nothing: a fresh start writes no log file (F1, Shared-code engineer),
   so the "no error line" checks pass on a nearly empty log. Check the line count again once F1 is in.
 
-## R.2: `ReaderWidePagesUiTest` "rotate wide pages to fit" (fixed, `0a77c5bc21`)
+## R.2: `ReaderWidePagesUiTest` "rotate wide pages to fit" (two causes, fixed: `0a77c5bc21`, `2ee5b83f09`)
 
 - **Which wait:** the Linux test report of run 46117892032 (artifact `desktop-test-report-linux-X64-…`) has the full
   trace: line 207, the wait for the wide page (`page-2`) to be taller than wide. Everything before it took about 1.4 s,
@@ -176,6 +176,41 @@ must not turn the check off), and it is an input of the package tasks, so adding
   `docs/kmp-desktop/android-fixes/httppageloader-race.patch` (for #2023), with a new unit test
   (`HttpPageLoaderTest`, failed before the fix, 5 of 5 after); it stays on `multiplatform` meanwhile, listed as a
   temporary difference in UPSTREAM_AUDIT.md 7.2.
+
+### Second cause (2026-12-02): the page slot kept the previous page's status (`2ee5b83f09`)
+
+- **Seen:** twice in full `:desktopApp:test` runs on this Mac under load (never alone, 9 of 9 isolated reruns passed).
+  The message of `6803bf2dbe` said: page 3 downloaded (`3 · 100%`, image in the chapter cache and on disk) but its
+  slot still showed the placeholder after 15 s. So the loader had finished and the reader never decoded the page.
+- **Cause (desktop code, `ReaderPageContent.kt` `rememberPageImage`, `7c2e3e68f2` lines 77-79):** the paged viewer
+  shows the next page in the *same* slot after a page turn. `status by page.statusFlow.collectAsState()` and the
+  `produceState` that decoded the image both keep their state across a change of `page` (Compose's `produceState`
+  remembers its value without a key), so for a frame after the turn the slot's `status` still held the previous
+  page's `Ready`. The decode was keyed on that composed `status`, but its body read the live one. When the next page
+  was still downloading at the turn and finished before the following recomposition, the producer ran once, read
+  `DownloadImage` and set `Loading`; the page's `Ready` then equalled the stale `Ready` key, so no new producer
+  started and the page stayed on its placeholder for good. Under load the gap between frames is longer, which is why
+  it showed only in full runs. Two smaller effects of the same carry-over: for one frame the slot handed the previous
+  page's image to the new page (the paged viewer reports that size as the new page's, so a wide previous page could
+  mark the next one wide), and `rememberAnimationFrames` could keep playing the previous page's frames.
+- **Shown:** a scratch log of page status changes and decodes on a failing run: the slot changes to page 3 while it
+  downloads, one producer run reads `DownloadImage`, page 3 is `Ready` 1 ms later and no producer runs again.
+- **Fix (`2ee5b83f09`):** the image state is remembered per page (`remember(page)`, seeded from the decoded-page cache
+  when the page is ready), and one coroutine per page and decode width follows the page's status flow with
+  `collectLatest`, acting on each status as it arrives (no status read in composition decides a decode). The
+  animation frames are remembered per page and decoded image the same way. No timeout or test was changed.
+- **Test:** `ReaderPageSlotTest` (3 tests): a page that becomes ready between two frames after a page turn is shown
+  (frame-controlled, no timing); a turn never hands the previous page's image to the next page; a turn never plays the
+  previous page's animation. All three failed before the fix (the first by timing out on the placeholder, as on this
+  Mac) and pass after it.
+- **Under load** (16 busy loops on the 8-core Mac, the rotate scenario repeated in one JVM with cold caches each time,
+  page 3's response delayed so it lands near the turn; scratch test, not committed): delays 0-480 ms, 150 runs: 2
+  failures before, 0 after; delays 30-70 ms, 150 runs before: 10 failures, all on the placeholder; 300 runs after:
+  0 failures. The real classes (`ReaderWidePagesUiTest`, `ReaderPageSlotTest`, `ReaderAnimatedPagesTest`,
+  `ReaderUiTest`) under the same 16 busy loops, each run a fresh Gradle test JVM: 3 of 3 passed. Full
+  `:desktopApp:test` after the fix: 127 classes, 646 tests, 0 failures, 1 skipped. The scenario without a delay
+  passed 200 of 200 before the fix (the window is about a frame wide), which is why repeating the class never found it.
+- **Android (`master`):** not affected; this is the desktop reader's Compose code, Android's reader has no such slot.
 
 ## ANSWER 013 (signing and what CI downloads)
 
