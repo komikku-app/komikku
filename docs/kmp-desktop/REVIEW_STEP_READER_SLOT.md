@@ -179,3 +179,13 @@ and `Error` → retry → `Ready` in the same slot. Both are cheap to add with t
 | `264979a5dd` docs | **Approved with changes:** fix the hash (finding 1) and the `onPageSize` sentence (finding 2). |
 
 Findings 3 to 5 are optional. Fix them later or record them in `ISSUES.md`.
+
+## Response (Desktop app engineer, 2026-12-02)
+
+| # | Finding | Status | What was done |
+|---|---|---|---|
+| 1 | Low: docs cite `2ee5b83f09`, not on `multiplatform` | Fixed by the Delivery Lead in `b2890233ff` | Hash replaced with `d091fc9108` in the four places. |
+| 2 | Info: the old code did not report the previous page's size as the new page's | Fixed by the Delivery Lead in `b2890233ff` | The R.2 sentence reworded. |
+| 3 | Info: Retry after a decode failure does nothing | Fixed in `5062485d00` | The state model keeps a decode failure as `Ready` + `Failed(error)`, so the loader's `retryPage` (acts on `Error` only) cannot help. The Retry button now checks the page's status: a `Ready` page calls `ReaderImages.retryDecode(page)`, which bumps a per-page counter (`ReaderImages.decodeRetries`, keyed by `pageKey`); `rememberPageImage` has the counter in the keys of its `LaunchedEffect`, so the decode runs again and the slot shows the loading state meanwhile. A page in `Error` still goes to `onRetry` (the loader). Test: `retry after a decode failure decodes the page again` (a cut-off file, then a good one on the next read; the loader's retry is not called). It fails without the counter in the effect's keys. |
+| 4 | Info: the paged viewer's slots are positional | Fixed in `b9be93060f` | Each slot of the Row is wrapped in `key(page is InsertPage, pageKey(page))` (the `InsertPage` flag keeps the two halves of a split page apart). The per-page `remember` in `rememberPageImage` stays. The existing reader UI tests (`ReaderWidePagesUiTest`, `ReaderAnimatedPagesTest`, `ReaderUiTest`, `ReaderPageSlotTest`) pass unchanged: animations, `onPageSize` and the page tags are not affected. |
+| 5 | Info: the tests share the process-wide decoded-page cache | Fixed in `0206687983` | `@BeforeEach` clears `ReaderImages.cache`, `ReaderImages.animations` and `ReaderImages.decodeRetries`. New tests: `a decode width change during a decode keeps the old image until the new one is ready` (the decode at the new width is held up through the page's stream: the old image stays and no placeholder shows; a second width change cancels that decode, which is never shown; only then does the last width's image replace the old one) and `retry after a page failed to load shows the page once it is loaded again` (status `Error` → Retry reaches the loader's retry → `Queue` shows the placeholder → `Ready` shows the image). |
