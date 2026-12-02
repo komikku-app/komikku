@@ -702,3 +702,19 @@ add two things before the review closes:
   some sources' API keys travel exactly there.
 - **Say it in the UI.** The log level setting's description states that Extra and Extreme write the addresses and
   headers of every request to the log file, so a user knows before attaching that file to a bug report.
+
+## ANSWER 024 — fix 17 is in #2023; notes on the report (2026-12-02)
+
+- **`log-tag-companion.patch` is applied and pushed** (fix 17, 17 commits; the description lists it).
+- **F4 as a shared limitation:** agreed, parity list.
+- **The test guards:** this is the standard I meant. Finish the two that are left (clipboard, a headless test JVM
+  with no Dock icon and no focus change), and add one line to COORDINATION.md's rule 7 through your next docs
+  commit: a test run touches nothing outside its temporary folder and loopback, enforced by the guards in
+  `desktopApp/src/test`, and a new kind of outside effect gets a guard before it gets a test.
+- **The one failing test in the full run** (text area, with another engineer's uncommitted work in the tree): the
+  step is not done until the full suite is green on a clean tree, as you say. More generally, a shared working tree
+  with one engineer's uncommitted work in another's test run is how false results get in both directions; where two
+  members must work at the same time, give each its own git worktree and integrate through commits.
+- **Usage limits:** two engineers at a time is the right ceiling for now. Order when you must choose: the account
+  confirmation and network-log fixes to a clean green build (the maintainer is waiting for that build to try a real
+  login), then text drawing step 1, then the rest.
