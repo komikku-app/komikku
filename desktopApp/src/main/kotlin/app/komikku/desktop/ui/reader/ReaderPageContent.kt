@@ -20,7 +20,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -42,6 +42,7 @@ import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -68,36 +69,48 @@ sealed interface PageImageState {
  * suspends until cancelled, like on Android), and decodes it once ready at [maxWidth] (bucketed so
  * small window resizes reuse the cache). A page that failed with an [UnsupportedPage] is not loaded again: the
  * loader retries a failed page each time it is shown, which would fail again every time.
+ *
+ * The state is remembered per page: a slot that shows another page (the paged viewer's, after a page turn) starts from
+ * that page's state, never from the previous page's image. Each status the page passes through is acted on as it
+ * arrives, in one coroutine: a decode keyed on a status read in composition missed a page that became ready between
+ * two frames after a page turn (the slot's status still held the previous page's `Ready`, so the new page's `Ready`
+ * changed no key and it stayed on its placeholder; R.2).
  */
 @Composable
 fun rememberPageImage(page: ReaderPage, maxWidth: Int): PageImageState {
     LaunchedEffect(page) {
         if (!isUnsupported(page)) page.chapter.pageLoader?.loadPage(page)
     }
-    val status by page.statusFlow.collectAsState()
     val bucket = decodeBucket(maxWidth)
-    val decoded by produceState<PageImageState>(PageImageState.Loading, page, status, bucket) {
-        if (status != Page.State.Ready) {
-            value = if (status is Page.State.Error) PageImageState.Failed((status as Page.State.Error).error) else PageImageState.Loading
-            return@produceState
-        }
-        val key = ReaderImages.key(page, bucket)
-        ReaderImages.cache[key]?.let {
-            value = PageImageState.Ready(it)
-            return@produceState
-        }
-        val stream = page.stream ?: return@produceState
-        value = try {
-            val result = ReaderImages.decoder.decode(stream, DecodeRequest(maxWidth = bucket))
-            ReaderImages.cache.put(key, result)
-            PageImageState.Ready(result)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Throwable) {
-            PageImageState.Failed(e)
+    val image = remember(page) { mutableStateOf(cachedImage(page, bucket) ?: PageImageState.Loading) }
+    LaunchedEffect(page, bucket) {
+        page.statusFlow.collectLatest { status ->
+            imageFor(page, status, bucket)?.let { image.value = it }
         }
     }
-    return decoded
+    return image.value
+}
+
+/** [page]'s decoded image for [bucket] when the page is ready and the image is in [ReaderImages.cache]. */
+private fun cachedImage(page: ReaderPage, bucket: Int): PageImageState.Ready? =
+    if (page.status == Page.State.Ready) ReaderImages.cache[ReaderImages.key(page, bucket)]?.let { PageImageState.Ready(it) } else null
+
+/** The image state for [page] in [status], decoded when ready; `null` keeps the current one (ready without a stream). */
+private suspend fun imageFor(page: ReaderPage, status: Page.State, bucket: Int): PageImageState? {
+    if (status is Page.State.Error) return PageImageState.Failed(status.error)
+    if (status != Page.State.Ready) return PageImageState.Loading
+    val key = ReaderImages.key(page, bucket)
+    ReaderImages.cache[key]?.let { return PageImageState.Ready(it) }
+    val stream = page.stream ?: return null
+    return try {
+        val result = ReaderImages.decoder.decode(stream, DecodeRequest(maxWidth = bucket))
+        ReaderImages.cache.put(key, result)
+        PageImageState.Ready(result)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        PageImageState.Failed(e)
+    }
 }
 
 /** Whether [page] failed with something desktop does not support ([UnsupportedPage]), which a retry cannot fix. */
@@ -121,24 +134,21 @@ fun rememberAnimationFrames(
     shown: Boolean,
 ): List<AnimationFrame<ImageBitmap>> {
     val bucket = decodeBucket(maxWidth)
-    val frames by produceState(emptyList<AnimationFrame<ImageBitmap>>(), page, decoded, bucket, shown) {
-        if (!shown || !decoded.animated) {
-            value = emptyList()
-            return@produceState
-        }
-        val key = ReaderImages.key(page, bucket).pageKey
-        ReaderImages.animations[key, bucket]?.let {
-            value = it
-            return@produceState
-        }
-        val stream = page.stream ?: return@produceState
+    val key = ReaderImages.key(page, bucket).pageKey
+    // Remembered per page like the image (rememberPageImage): another page in the same slot never plays these frames
+    val frames = remember(page, decoded, bucket, shown) {
+        mutableStateOf(if (shown && decoded.animated) ReaderImages.animations[key, bucket].orEmpty() else emptyList())
+    }
+    LaunchedEffect(page, decoded, bucket, shown) {
+        if (!shown || !decoded.animated || frames.value.isNotEmpty()) return@LaunchedEffect
+        val stream = page.stream ?: return@LaunchedEffect
         val result = ReaderImages.decoder.decodeFrames(stream, decoded, DecodeRequest(maxWidth = bucket))
         if (result.size > 1) {
             ReaderImages.animations.put(key, bucket, result, decoded.decoded)
-            value = result
+            frames.value = result
         }
     }
-    return frames
+    return frames.value
 }
 
 /**
