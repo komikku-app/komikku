@@ -49,7 +49,7 @@ class AwtFileDialogs(
     private val guard: FileDialogGuard = FileDialogGuard(),
 ) : DesktopFileDialogs {
 
-    override fun saveFile(title: String, directory: File?, suggestedName: String): File? = onEdt {
+    override fun saveFile(title: String, directory: File?, suggestedName: String): File? = onEdt(title) {
         val dialog = FileDialog(null as Frame?, title, FileDialog.SAVE).apply {
             this.directory = directory?.absolutePath
             file = suggestedName
@@ -60,7 +60,7 @@ class AwtFileDialogs(
         }
     }
 
-    override fun openFile(title: String, directory: File?, extensions: Set<String>): File? = onEdt {
+    override fun openFile(title: String, directory: File?, extensions: Set<String>): File? = onEdt(title) {
         val dialog = FileDialog(null as Frame?, title, FileDialog.LOAD).apply {
             this.directory = directory?.absolutePath
             setFilenameFilter { _, name -> extensions.isEmpty() || extensions.any { name.endsWith(".$it", ignoreCase = true) } }
@@ -71,7 +71,7 @@ class AwtFileDialogs(
         }
     }
 
-    override fun chooseDirectory(title: String, directory: File?): File? = onEdt {
+    override fun chooseDirectory(title: String, directory: File?): File? = onEdt(title) {
         when (folderDialogKind(os)) {
             FolderDialogKind.MacFolderPanel -> chooseDirectoryWithMacPanel(title, directory)
             FolderDialogKind.SwingChooser -> chooseDirectoryWithSwing(title, directory)
@@ -100,12 +100,19 @@ class AwtFileDialogs(
     }
 
     /** Runs [block] (one dialog) on the event thread, unless another dialog is showing ([guard]: then `null`). */
-    private fun onEdt(block: () -> File?): File? {
+    private fun onEdt(title: String, block: () -> File?): File? {
+        beforeOpen(title)
         val guarded = { guard.exclusive(block) }
         if (SwingUtilities.isEventDispatchThread()) return guarded()
         var result: Result<File?>? = null
         SwingUtilities.invokeAndWait { result = runCatching(guarded) }
         return result!!.getOrThrow()
+    }
+
+    companion object {
+        /** Called with its title before a native dialog opens; tests make it fail (a test must never open one). */
+        @Volatile
+        var beforeOpen: (String) -> Unit = {}
     }
 }
 

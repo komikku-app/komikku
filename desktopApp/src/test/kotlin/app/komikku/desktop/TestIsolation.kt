@@ -4,6 +4,7 @@ import app.komikku.desktop.notification.NotificationCommands
 import app.komikku.desktop.notification.SystemTrayHook
 import app.komikku.desktop.notification.TrayBackend
 import app.komikku.desktop.notification.TrayMenu
+import app.komikku.desktop.platform.AwtFileDialogs
 import app.komikku.desktop.platform.DesktopBrowser
 import java.awt.Image
 import java.util.concurrent.CopyOnWriteArrayList
@@ -19,7 +20,8 @@ import java.util.concurrent.CopyOnWriteArrayList
  * Guarded:
  * - the system browser, the file manager and the Linux opener command ([DesktopBrowser]);
  * - system notifications: `osascript`, `notify-send` and `gdbus` ([NotificationCommands]);
- * - the system tray ([SystemTrayHook]: adding an icon, which also carries the tray's notifications).
+ * - the system tray ([SystemTrayHook]: adding an icon, which also carries the tray's notifications);
+ * - native file dialogs ([AwtFileDialogs.beforeOpen]).
  */
 object TestIsolation {
 
@@ -47,6 +49,7 @@ object TestIsolation {
         DesktopBrowser.systemCommand = { command -> blocked("run ${command.first()} to open ${command.drop(1).joinToString(" ")}") }
         NotificationCommands.runner = { command, _ -> blocked("post a system notification with ${command.first()}") }
         SystemTrayHook.backend = ::GuardedTray
+        AwtFileDialogs.beforeOpen = { title -> blocked("open the native file dialog \"$title\"") }
     }
 
     /** A tray that is there when the real one would be ([traySupported]), and refuses every icon. */

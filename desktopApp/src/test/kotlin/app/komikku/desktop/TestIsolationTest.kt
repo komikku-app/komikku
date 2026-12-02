@@ -4,6 +4,7 @@ import app.komikku.desktop.notification.DesktopNotification
 import app.komikku.desktop.notification.DesktopTray
 import app.komikku.desktop.notification.MacOsNotifier
 import app.komikku.desktop.notification.runNotificationCommand
+import app.komikku.desktop.platform.AwtFileDialogs
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
@@ -51,5 +52,13 @@ class TestIsolationTest {
         // Where the tray is not supported, nothing is tried
         DesktopTray(traySupported = { false }, macOs = false).install("Open", "Exit", onOpen = {}, onExit = {}) shouldBe false
         TestIsolation.takeAttempts().shouldBeEmpty()
+    }
+
+    @Test
+    fun `a native file dialog is refused`() {
+        shouldThrow<AssertionError> { AwtFileDialogs().openFile("Pick a backup", null, setOf("tachibk")) }
+            .message shouldContain "Pick a backup"
+        shouldThrow<AssertionError> { AwtFileDialogs().chooseDirectory("Pick a folder", null) }
+        TestIsolation.takeAttempts().size shouldBe 2
     }
 }
