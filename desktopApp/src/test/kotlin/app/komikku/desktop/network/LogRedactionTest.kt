@@ -73,4 +73,17 @@ class LogRedactionTest {
         LogRedaction.headerValue("Referer", "https://x.example/r?token=t") shouldBe "https://x.example/r?token=$mask"
         LogRedaction.headerValue("Content-Location", "/a?key=k") shouldBe "/a?key=$mask"
     }
+
+    /** REVIEW_STEP_TEXT_DRAWING.md finding 3: a self-hosted server typed as `https://user:password@host`. */
+    @Test
+    fun `the password in a URL's user info is replaced, and user info without one as a whole`() {
+        LogRedaction.redactUrl("https://user:pa55w0rd@komga.example/api/v1/series?page=0") shouldBe
+            "https://user:$mask@komga.example/api/v1/series?page=0"
+        LogRedaction.redactUrl("https://ghp_token123@git.example/repo") shouldBe "https://$mask@git.example/repo"
+        LogRedaction.headerValue("Location", "https://user:pw@h.example/next") shouldBe "https://user:$mask@h.example/next"
+        // In a failure's text, and an `@` in the path or query is not user info
+        LogRedaction.redactUrl("java.io.IOException: unexpected end of stream on https://me:secret@komga.home/...") shouldBe
+            "java.io.IOException: unexpected end of stream on https://me:$mask@komga.home/..."
+        LogRedaction.redactUrl("https://x.example/u/@oda?mail=a@b.example") shouldBe "https://x.example/u/@oda?mail=a@b.example"
+    }
 }

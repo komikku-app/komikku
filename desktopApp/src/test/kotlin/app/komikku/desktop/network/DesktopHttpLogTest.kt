@@ -143,6 +143,20 @@ class DesktopHttpLogTest {
         log shouldContain "--> GET ${server.url("/done")}?code=${LogRedaction.MASK}&state=${LogRedaction.MASK}&x=1"
     }
 
+    /** REVIEW_STEP_TEXT_DRAWING.md finding 3: OkHttp keeps the user info in the request's URL, though it never sends it. */
+    @Test
+    fun `the password in a URL's user info is not logged`() {
+        DesktopLog.minPriority = DesktopLog.DEBUG
+        server.enqueue(MockResponse.Builder().code(200).build())
+        val url = server.url("/api/v1/series?page=0").newBuilder().username("me").password("server-password").build()
+        runBlocking { services.network.client.newCall(GET(url.toString())).await() }.close()
+
+        val log = logged()
+        log shouldNotContain "server-password"
+        log shouldContain "--> GET http://me:${LogRedaction.MASK}@${server.hostName}:${server.port}/api/v1/series?page=0"
+        log shouldContain "<-- 200 "
+    }
+
     @Test
     fun `the minimal level logs no traffic`() {
         DesktopLog.minPriority = DesktopLog.INFO

@@ -5,7 +5,8 @@ import java.net.URLDecoder
 /**
  * What the HTTP log ([DesktopHttpLog]) hides before it writes to the log file, which users attach to bug reports
  * (REVIEW_STEP_TEXT_CLASSES.md findings 1 and 2, ANSWER 023): the values of query and fragment parameters whose names
- * look like a credential, in every logged URL and in the headers that carry a URL, and the values of secret headers.
+ * look like a credential and the password of a URL's user info (REVIEW_STEP_TEXT_DRAWING.md finding 3), in every logged
+ * URL and in the headers that carry a URL, and the values of secret headers.
  * A redacted value becomes [MASK]; the name stays, so the log still shows that the parameter or header was sent.
  *
  * The name rule ([isSecretName]), case-insensitive:
@@ -52,11 +53,18 @@ internal object LogRedaction {
     }
 
     /**
-     * [url] (absolute, relative, or a text holding one such as a `Refresh` header's value) with the values of its
-     * secret query and fragment parameters replaced by [MASK]. Parameters are `&`-separated `name=value` pairs; a
-     * fragment without `=` (an anchor) is kept as it is.
+     * [url] (absolute, relative, or a text holding one such as a `Refresh` header's value or an exception's message)
+     * with the password of its user info (`https://user:password@host`; the whole user info when it has no password,
+     * often a token) and the values of its secret query and fragment parameters replaced by [MASK]. Parameters are
+     * `&`-separated `name=value` pairs; a fragment without `=` (an anchor) is kept as it is.
      */
-    fun redactUrl(url: String): String {
+    fun redactUrl(url: String): String = redactQuery(USER_INFO.replace(url) { match ->
+        val userInfo = match.groupValues[1]
+        val user = userInfo.substringBefore(':', missingDelimiterValue = "")
+        if (':' in userInfo) "//$user:$MASK@" else "//$MASK@"
+    })
+
+    private fun redactQuery(url: String): String {
         val query = url.indexOf('?')
         val fragment = url.indexOf('#')
         if (query < 0 && fragment < 0) return url
@@ -81,6 +89,9 @@ internal object LogRedaction {
         name.lowercase() in URL_HEADERS -> redactUrl(value)
         else -> value
     }
+
+    /** A URL's user info: from `//` to `@`, with no `/`, `?`, `#` or space between (an `@` in a path is not one). */
+    private val USER_INFO = Regex("""//([^/?#@\s]*)@""")
 
     private fun redactParameters(parameters: String): String = parameters.split('&').joinToString("&") { part ->
         val equals = part.indexOf('=')
