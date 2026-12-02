@@ -22,12 +22,18 @@ SECTION = re.compile(r"^Missing (?P<kind>classes|methods|fields) \(\d+\):$")
 ENTRY = re.compile(r"^  (?P<ref>\S+)  <- ")
 SOURCES_CREATED = re.compile(r"^[1-9]\d* created$")
 CLIENTS_BUILT = re.compile(r"^(?P<built>\d+) of (?P<total>\d+) built$")
+MARKDOWN_SPECIAL = re.compile(r"([\\`*_\[\]<>|#])")
 UNTRANSLATED = re.compile(r"^\((?P<count>\d+) method\(s\) of (?P<name>.+?) could not be translated by dex2jar\)$")
+
+
+def md(text):
+    """[text] from extension code (exception messages, source names) as plain Markdown text."""
+    return MARKDOWN_SPECIAL.sub(r"\\\1", text)
 
 
 def parse(lines):
     """Per extension: {'classes': set, 'members': set, 'error': str or None, 'untranslated': int,
-    'sources': str or None, 'clients': str or None}."""
+    'sources': str or None, 'clients': str or None, 'network': str or None}."""
     extensions = {}
     untranslated = {}
     current = None
@@ -42,7 +48,7 @@ def parse(lines):
         if match:
             current = {
                 "classes": set(), "members": set(), "error": match["error"], "untranslated": 0,
-                "sources": None, "clients": None,
+                "sources": None, "clients": None, "network": None,
             }
             extensions[match["name"]] = current
             kind = None
@@ -53,6 +59,10 @@ def parse(lines):
             continue
         if current is not None and line.startswith("Clients: "):
             current["clients"] = line[len("Clients: "):]
+            kind = None
+            continue
+        if current is not None and line.startswith("Network: "):
+            current["network"] = line[len("Network: "):]
             kind = None
             continue
         match = SECTION.match(line)
@@ -138,12 +148,21 @@ def main():
             built = [name for name in created if builds_clients(checked[name])]
             levels.append("| Builds the HTTP client of every source | {} |".format(len(built)))
 
+    with_sources = any(ext["sources"] is not None for ext in checked.values())
+    with_clients = any(ext["clients"] is not None for ext in checked.values())
+    if with_sources:
+        what = "sources are created and their HTTP clients built" if with_clients else "sources are created"
+        instantiated = (
+            f"; each extension's {what} in a job without secrets. The check makes no request; requests made by "
+            "extension code are refused (`Network:` lines in the report)."
+        )
+    else:
+        instantiated = "."
     out = [
         "## Link check of the Keiyoushi catalogue",
         "",
         f"Index: `keiyoushi/extensions` repo branch at `{sys.argv[2]}`. Conversion (dex2jar) and reference resolution",
-        "against the packaged app's jars and the runner's JDK; with `--create-sources --build-clients`, each extension's",
-        "sources are created and their HTTP clients built in a job without secrets (no request is made).",
+        "against the packaged app's jars and the runner's JDK" + instantiated,
         "\"Resolves\" means every class, method and field the extension references exists on the desktop, not that",
         "its sources work.",
         "",
@@ -168,7 +187,7 @@ def main():
     not_created = sorted(name for name, ext in checked.items() if ext["sources"] is not None and not creates_sources(ext))
     if not_created:
         out += ["### Sources not created", ""]
-        out += [f"- `{name}`: {checked[name]['sources']}" for name in not_created[:LISTED]]
+        out += [f"- `{name}`: {md(checked[name]['sources'])}" for name in not_created[:LISTED]]
         if len(not_created) > LISTED:
             out.append(f"- … {len(not_created) - LISTED} more in the report")
         out.append("")
@@ -177,13 +196,20 @@ def main():
     )
     if not_built:
         out += ["### HTTP client not built", ""]
-        out += [f"- `{name}`: {checked[name]['clients']}" for name in not_built[:LISTED]]
+        out += [f"- `{name}`: {md(checked[name]['clients'])}" for name in not_built[:LISTED]]
         if len(not_built) > LISTED:
             out.append(f"- … {len(not_built) - LISTED} more in the report")
         out.append("")
+    online = sorted(name for name, ext in checked.items() if ext["network"] is not None)
+    if online:
+        out += [f"### Requests refused while sources were created or clients built ({len(online)})", ""]
+        out += [f"- `{name}`: {md(checked[name]['network'])}" for name in online[:LISTED]]
+        if len(online) > LISTED:
+            out.append(f"- … {len(online) - LISTED} more in the report")
+        out.append("")
     if failed:
         out += ["### Could not be checked", ""]
-        out += [f"- `{name}`: {extensions[name]['error']}" for name in failed[:LISTED]]
+        out += [f"- `{name}`: {md(extensions[name]['error'])}" for name in failed[:LISTED]]
         if len(failed) > LISTED:
             out.append(f"- … {len(failed) - LISTED} more in the report")
         out.append("")
