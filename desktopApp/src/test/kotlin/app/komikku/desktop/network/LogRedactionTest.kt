@@ -80,6 +80,8 @@ class LogRedactionTest {
         LogRedaction.redactUrl("https://user:pa55w0rd@komga.example/api/v1/series?page=0") shouldBe
             "https://user:$mask@komga.example/api/v1/series?page=0"
         LogRedaction.redactUrl("https://ghp_token123@git.example/repo") shouldBe "https://$mask@git.example/repo"
+        // An unencoded `@` in the password (REVIEW_STEP_TEXT_DRAWING.md finding 15)
+        LogRedaction.redactUrl("https://u:p@ss@host/x") shouldBe "https://u:$mask@host/x"
         LogRedaction.headerValue("Location", "https://user:pw@h.example/next") shouldBe "https://user:$mask@h.example/next"
         // In a failure's text, and an `@` in the path or query is not user info
         LogRedaction.redactUrl("java.io.IOException: unexpected end of stream on https://me:secret@komga.home/...") shouldBe

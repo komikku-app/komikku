@@ -94,8 +94,11 @@ internal object LogRedaction {
         else -> value
     }
 
-    /** A URL's user info: from `//` to `@`, with no `/`, `?`, `#` or space between (an `@` in a path is not one). */
-    private val USER_INFO = Regex("""//([^/?#@\s]*)@""")
+    /**
+     * A URL's user info: from `//` to the last `@` before the host, with no `/`, `?`, `#` or space between (an `@` in a
+     * path is not one). A password may hold an unencoded `@` (`u:p@ss@host`), so it is masked whole.
+     */
+    private val USER_INFO = Regex("""//([^/?#\s]*)@""")
 
     /** A path parameter, `;name=value`. */
     private val PATH_PARAMETER = Regex(""";([^;/?#=\s]+)=([^;/?#\s]*)""")
