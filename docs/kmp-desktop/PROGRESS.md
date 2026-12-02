@@ -4806,6 +4806,41 @@ Extension runtime engineer. Details, numbers and the proposal: EXTENSION_COMPAT.
   `:desktop:android-compat:test` 115 tests, `:desktop:extension-runtime:test` 38 (1 skipped), `:desktopApp:test` 601
   (1 skipped), no failure. No `master`-owned file touched.
 
+## Network log redaction, review fixes and real text drawing step 1 (ANSWER 023, 2026-12-02)
+
+Extension runtime engineer. Each finding of REVIEW_STEP_TEXT_CLASSES.md has its outcome and commit in that file's
+"Response" table; details in EXTENSION_COMPAT.md ("Magazine Pocket" → "Redaction", "Real text drawing, step 1",
+"Known upstream breakages").
+
+- **Network log (ANSWER 023, findings 1–3):** credential parameters in every logged URL and in `Location` /
+  `Content-Location` / `Refresh` / `Referer` are redacted (`d382c32708`), headers by the same name rule
+  (`c27c86f8a4`); the log level setting says that Extra and Extreme log every request's address and headers
+  (`ee92ca2524`, new `KMR.desktop_log_level_summary`; `AdvancedSettingsUiTest` now picks the Extreme entry by its full
+  label, since the description names Extreme too: a more precise selector, not a weaker check); every log file starts
+  with the start line and files rotate at 8 MiB from Extra on (`28908d44c1`).
+- **Link check (findings 5, 11):** requests of extension code are refused and reported on `Network:` lines, hung
+  checks are bounded (`4e48e7d36a`); the breadth summary is worded by what the report ran and escapes extension text
+  (`f1fdb730e5`).
+- **Network seam (finding 4):** `DesktopNetworkHelperSeamTest`, UPSTREAM_AUDIT.md 7.4 (`0e68e2d2ec`).
+- **Docs (finding 8, Magazine Pocket):** what was measured for the 33 text extensions; Magazine Pocket under "Known
+  upstream breakages" with keiyoushi/extensions-source#21608 (`bbe6dca2b8`).
+- **Text drawing, step 1 (ANSWER 023)** (`6dadd6ed70`): `StaticLayout` (7-argument constructor), `Layout`
+  (`getHeight`, `draw`), `TextPaint`, `Typeface` move to *real behaviour* over Skia's paragraph API with the system's
+  fonts through a fallback chain (`DesktopFonts`), no bundled font; `Paint.hasGlyph` real; a script no installed font
+  has throws `NoFontForScript` and the reader names it (new `KMR.desktop_page_missing_script`). Step-2 members keep
+  throwing. Tests: `TextDrawingTest` (9, with a test font the tests generate), `TextLayoutTest` and
+  `ReaderUnsupportedPageTest` updated: their assertions that the `StaticLayout` constructor and `hasGlyph` throw
+  follow ANSWER 023 (those members are real now); the measuring example is now `getFontSpacing`, a step-2 member that
+  still throws. `TextInterceptorShapeTest` now checks the drawn PNG (1,000 pixels wide, inked; one case through the
+  app's client chain, finding 7). `--self-test` gains "text drawing (Skia paragraph)" (`17efe2ac10`). A download
+  of a chapter with a page that still cannot be drawn ends in a named error (finding 6, `9e23c1691e`).
+- **Seen headless, not in the packaged app**: the on-device checks are in EXTENSION_COMPAT.md "Real text drawing,
+  step 1" and the report to Forge.
+- **Gates** after the last code change: (`9e23c1691e`, JDK 21; docs only after it): `spotlessCheck`,
+  `:app:verifyBorrowedSources`, `:app:compileDebugKotlin` pass; `:desktop:android-compat:test` 124 tests,
+  `:desktop:extension-runtime:test` 39 (1 skipped), full `:desktopApp:test` 125 classes, 636 tests (1 skipped), no
+  failure. Docs: `dc2a943909`. No `master`-owned file touched except the `i18n-kmk` base strings.
+
 ## Commit message corrections
 
 Pushed commits are not rewritten, so wrong messages are corrected here.
