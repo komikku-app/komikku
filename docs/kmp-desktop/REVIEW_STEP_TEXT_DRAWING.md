@@ -578,3 +578,129 @@ Text drawing step 1 is approved for "done" once two things are in. Neither is a 
 | 14. Info: default-ignorable list | Fixed. U+2065 added, and the comment now says the list holds Unicode's ranges whole, so U+1D173 to U+1D17A are format characters as well. Test case added. | `6964a8676a` |
 | 15. Info: a raw `@` inside a password | Fixed with the suggested pattern `//([^/?#\s]*)@`: the match runs to the last `@` before the host. `https://u:p@ss@host/x` gives `https://u:██@host/x`. The `/u/@oda?mail=a@b.example` case stays untouched. | `15e6168bc6` |
 | 16. Info: four classes boot `DesktopInjekt` on a per-test `@TempDir` | Fixed. `MangaDexSessionNoticeTest`, `DesktopExitActionsTest`, `DesktopInjektTeardownTest` and `ExtensionHostApiTest` take the folder as a `@BeforeAll` parameter with `PER_CLASS`, as `RequestRefusalTest` does. `DesktopInjektTeardownTest` gives each test a folder of its own inside it. `DesktopDataDirTeardown`'s KDoc now says that only a `@BeforeAll` parameter is class-scoped, and that a `@TempDir` field is deleted before the teardown runs. No other test class calls `DesktopInjekt.init` on a field. | `199158fd16` |
+
+## Follow-up check (2026-12-02)
+
+**Status:** checked by the Reviewer. Findings 11 to 16 are **closed**: 11, 13, 14, 15 and 16 by code, and 12 as a
+recorded known limit. Two new Low findings (17: a font in use is evicted first and reloads in a loop past 16 fonts;
+18: the Response table cites hashes from before the rebase) and three Info points (19 to 21). None blocks the step.
+**Verdict: approved.**
+
+Commits checked (`git log 139037ff7b..793fb28e5c`). The Response table cites pre-rebase hashes (finding 18). Here
+they are:
+- `4b518ad491`: reload a dropped font file on use (was `6f6e2dbe34`);
+- `670b4e1655`: U+2065 (was `6964a8676a`);
+- `d18d49afbb`: URL password with an unencoded `@` (was `15e6168bc6`);
+- `e2b03edee0`: missing-font wording (was `a8423276b7`);
+- `7948796929`: class-scoped folder for the classes that boot `DesktopInjekt` (was `199158fd16`);
+- `7c2e3e68f2`, `793fb28e5c`: docs.
+
+Tests run (JDK 21, lock wrapper, clean worktree at `264979a5dd`, macOS Apple silicon):
+- `:desktop:android-compat:test`: `TextDrawingTest` 14, no failure.
+- `:desktopApp:test`: `LogRedactionTest` 7, `MangaDexSessionNoticeTest` 3, `DesktopExitActionsTest` 1,
+  `DesktopInjektTeardownTest` 9, `ExtensionHostApiTest` 3, no failure.
+
+### Finding by finding
+
+| Finding | Closed? | Checked |
+|---|---|---|
+| 11. Low: dropped font file | **Closed** (cost caveat: 17, 19) | `Typeface.families` (`Typeface.kt:29-33`) calls `DesktopFonts.ensureLoaded(alias)` (`DesktopFonts.kt:130-134`) for a typeface made from a file. `ensureLoaded` re-registers the file when the alias is not in `fileAliases`. The file is read and parsed **outside** the lock: `register` takes it only to check the entry and to update the maps, so a reload never blocks other layouts during file I/O. `register` then clears `collection` and `resolved` under the lock (`:118-119`). So the `[alias, sans…]` list cached while the alias was gone (resolved to sans only) is dropped, and the next lookup finds the reloaded font. `StaticLayout.layOut` computes the families before `withCollection`, so `ensureLoaded` never runs inside the collection lock. Under concurrent layouts, the worst case is two threads reloading the same alias at once (finding 20). The race recorded under 12 (an alias evicted between choosing the families and building the paragraph) stays narrow: a reloaded alias is the newest entry, so 16 more registrations would have to land inside one layout. The test (`TextDrawingTest.kt:222`) holds a typeface, loads 16 others, and asserts the glyph, the 20 px line height and a count of 16. It fails without the fix. |
+| 12. Info: whole-paragraph fallback | **Closed** (recorded) | EXTENSION_COMPAT.md step 1 "Classes" now names the known limit, Android's behaviour, what matching it would take, and the narrow race. |
+| 13. Info: "Install a %1$s font" | **Closed** (residual: 21) | Both strings in the `i18n-kmk` base now read "Install a font for %1$s and restart the app." No non-base locale was touched. |
+| 14. Info: default-ignorable list | **Closed** | `0x2065..0x2065` was added. The KDoc now says the ranges are listed whole, U+1D173 to U+1D17A included. A test case was added (`isBlank(0x2065)`). |
+| 15. Info: raw `@` in a password | **Closed** | `USER_INFO = //([^/?#\s]*)@` (`LogRedaction.kt:101`) matches greedily and backtracks to the last `@` before `/`, `?`, `#` or a space. Traced: `https://u:p@ss@host/x` gives `u:██@host/x`, and an `@` in a path or query is still outside the match (the existing `/u/@oda?mail=a@b.example` assertion passes). The only new behaviour is over-masking in free text when an address follows a bare host with no delimiter (`https://h.example,me@x.org` masks `h.example,me`). That errs on the safe side, so no action is needed. |
+| 16. Info: per-test `@TempDir` | **Closed** | All four classes are now `PER_CLASS` with a `@BeforeAll @TempDir` parameter. `DesktopInjektTeardownTest` uses a `test-N` subfolder per test. The `DesktopDataDirTeardown` KDoc explains the rule. A grep of `desktopApp/src/test` confirms the claim "no other class calls `DesktopInjekt.init` on a field". The remaining `@TempDir` field classes (self-test, smoke, notifier, network) do not boot `DesktopInjekt` on that field. `DesktopSelfTest.ensureAppGraph` boots it on its own `Files.createTempDirectory`. |
+
+### New findings
+
+#### 17. Low: a font in use is the first one the cap drops, and past 16 fonts in use every switch reloads a file
+
+`desktop/android-compat/src/main/kotlin/app/komikku/desktop/compat/text/DesktopFonts.kt:79`, `:108`, `:116`,
+`:130-134`
+
+**Problem.** `files` is an access-order `LinkedHashMap`, but only `register` touches it. Its early-return `get` of an
+unchanged file counts as a use. The fast path of `ensureLoaded` (`alias in fileAliases`) does not touch it. So
+recency means "last registered", not "last drawn with". The libraries the fix is for load their font once per source
+(`by lazy`). Their font is therefore the oldest entry and the first one dropped as other files arrive, however often
+it is used. It then comes back on its next use, at the cost of a reload.
+
+That reload is cheap enough while at most 16 fonts are in use: one reload per 16 new registrations. Past 16 fonts in
+active use, it becomes the textbook LRU worst case:
+- using typeface *k* reloads its file and drops *k+1*;
+- using *k+1* reloads that one and drops *k+2*;
+- so every switch is a miss.
+
+Each miss costs a full file read and a Skia parse (10 to 20 MB for a CJK font). It also costs a collection rebuild
+and a clear of `resolved`, which makes every other thread's next lookup take the lock and resolve again. That cost is
+paid once per layout or `hasGlyph` sequence that switches typeface. Correctness holds: a reloaded alias is the newest
+entry and is not dropped within one layout (see 11 above). This needs more than 16 distinct font files drawn in
+interleaved fashion, which is unlikely today. That is why this is Low.
+
+**Fix.** Make recency mean use:
+- give `FileFont` a `@Volatile var lastUsed` (a counter) that `ensureLoaded`'s fast path bumps without the lock;
+- evict the entry with the smallest `lastUsed` instead of `files.keys.first()`;
+- optionally, never evict an alias used within the last few seconds, and let the cap be exceeded briefly instead.
+
+Correct the KDoc on `files` ("least recently used first") either way: today it is least recently *registered*.
+
+#### 18. Low: the Response table cites hashes that are not on `multiplatform`
+
+`docs/kmp-desktop/REVIEW_STEP_TEXT_DRAWING.md:575-580`
+
+**Problem.** All five hashes in the "Response to the re-review" table are pre-rebase objects:
+`6f6e2dbe34`, `a8423276b7`, `6964a8676a`, `15e6168bc6` and `199158fd16` (`git merge-base --is-ancestor` fails for
+each). The re-review already found the same problem in the first Response table. The reader-slot docs repeat it
+(`REVIEW_STEP_READER_SLOT.md` finding 1).
+
+**Scenario.** On a fresh clone or in CI, none of these hashes resolves.
+
+**Fix.** Use the hashes listed at the top of this section. Make it a habit: after a rebase, run
+`git merge-base --is-ancestor` over every hash cited in the docs touched by the rebased commits, before pushing.
+
+#### 19. Info: a dropped font whose file is gone is retried on every use
+
+`DesktopFonts.kt:103-110`, `:130-134`; `Paint.kt:213-214`
+
+**Problem.** When the extension's font file has been deleted (data folder cleared while the app runs), `ensureLoaded`
+calls `register` on every `families` read. Each call does a `canonicalPath`, `lastModified`, `length`, the lock, and
+a `readBytes` that throws. `Paint.hasGlyph` reads `families` once per call, and the text-interceptor library calls
+`hasGlyph` per character. A page therefore costs one failed file open per character. The KDoc ("Nothing happens …
+whose file is gone") is true about the result, but not about the cost. The page then fails as `NoFontForScript`
+naming a script, which is misleading when the font that went missing was the extension's own file.
+
+**Fix (optional).** Remember a failed reload per alias with the file's `modified`/`length`, and skip it until they
+change. Or drop the alias from `paths` when the file no longer exists.
+
+#### 20. Info: two threads can reload the same alias at once
+
+`DesktopFonts.kt:130-134`
+
+**Problem.** Both threads see the alias missing, both read and parse the file outside the lock, and the second
+`files[path] = …` replaces the first. The collection is rebuilt twice. The result is correct; only the work is
+doubled (one extra file read). Fold it into the fix for 17 if that one is done, for example with a per-alias
+"loading" marker. Otherwise no action is needed.
+
+#### 21. Info: the script name itself still reads oddly for three cases
+
+`DesktopFonts.kt:309-318`; `i18n-kmk/.../base/strings.xml:292`, `:296`
+
+**Problem.** The rewording fixes "a Arabic". But `scriptName` still gives "Unknown" for a private-use character and
+"Inherited" for a combining mark with no font. Those produce "drawn as text in Unknown … Install a font for Unknown",
+which no installed font can fix.
+
+**Fix (optional).** For `UNKNOWN`, `INHERITED` (and a `COMMON` symbol without a name), pass the code point instead,
+for example "U+E000". Or use a third string without the install advice.
+
+### Verdict
+
+| Commit | Verdict |
+|---|---|
+| `4b518ad491` reload a dropped font on use | **Approved.** It closes 11. Finding 17 (Low) is a cost limit past 16 fonts in use: fix it or record it in `ISSUES.md`. 19 and 20 are Info. |
+| `670b4e1655` U+2065 | **Approved.** |
+| `d18d49afbb` URL password with `@` | **Approved.** |
+| `e2b03edee0` missing-font wording | **Approved** (21 is Info). |
+| `7948796929` class-scoped folders | **Approved.** |
+| `7c2e3e68f2`, `793fb28e5c` docs | **Approved with changes:** fix the hashes (18). |
+
+Text drawing step 1 stays approved for "done" on the same two conditions as the re-review: a green CI run on all four
+runners that reports their scripts, and the on-device check in the packaged app.
