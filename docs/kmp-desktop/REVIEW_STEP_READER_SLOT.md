@@ -189,3 +189,114 @@ Findings 3 to 5 are optional. Fix them later or record them in `ISSUES.md`.
 | 3 | Info: Retry after a decode failure does nothing | Fixed in `2d3dad9dd9` | The state model keeps a decode failure as `Ready` + `Failed(error)`, so the loader's `retryPage` (acts on `Error` only) cannot help. The Retry button now checks the page's status: a `Ready` page calls `ReaderImages.retryDecode(page)`, which bumps a per-page counter (`ReaderImages.decodeRetries`, keyed by `pageKey`); `rememberPageImage` has the counter in the keys of its `LaunchedEffect`, so the decode runs again and the slot shows the loading state meanwhile. A page in `Error` still goes to `onRetry` (the loader). Test: `retry after a decode failure decodes the page again` (a cut-off file, then a good one on the next read; the loader's retry is not called). It fails without the counter in the effect's keys. |
 | 4 | Info: the paged viewer's slots are positional | Fixed in `1fbe2a5cee` | Each slot of the Row is wrapped in `key(page is InsertPage, pageKey(page))` (the `InsertPage` flag keeps the two halves of a split page apart). The per-page `remember` in `rememberPageImage` stays. The existing reader UI tests (`ReaderWidePagesUiTest`, `ReaderAnimatedPagesTest`, `ReaderUiTest`, `ReaderPageSlotTest`) pass unchanged: animations, `onPageSize` and the page tags are not affected. |
 | 5 | Info: the tests share the process-wide decoded-page cache | Fixed in `2d9a54d92a` | `@BeforeEach` clears `ReaderImages.cache`, `ReaderImages.animations` and `ReaderImages.decodeRetries`. New tests: `a decode width change during a decode keeps the old image until the new one is ready` (the decode at the new width is held up through the page's stream: the old image stays and no placeholder shows; a second width change cancels that decode, which is never shown; only then does the last width's image replace the old one) and `retry after a page failed to load shows the page once it is loaded again` (status `Error` → Retry reaches the loader's retry → `Queue` shows the placeholder → `Ready` shows the image). |
+
+## Follow-up check (2026-12-02)
+
+**Status:** checked by the Reviewer. Findings 3, 4 and 5 are **closed** by code. One new Low finding (6: Retry
+after a decode failure decodes the same bytes again, so a broken cache entry still never recovers) and three Info
+points (7 to 9). None blocks. **Verdict: approved.**
+
+Commits checked (all on `multiplatform`):
+- `2d3dad9dd9` fix: `ReaderImages.decodeRetries` / `retryDecode`, the counter in `rememberPageImage`'s effect keys,
+  the Retry button's choice between a decode retry and the loader's retry;
+- `1fbe2a5cee` fix: `key(page is InsertPage, pageKey(page))` around each paged-viewer slot;
+- `2d9a54d92a` tests: caches cleared in `@BeforeEach`, a width change during a decode, `Error` → Retry → `Ready`;
+- `5a5525a3b1`, `6af0cf7b41` docs: the Response table, with hashes that are on the branch.
+
+Tests run (JDK 21, lock wrapper, clean worktree at `74f8acf1e5`, macOS Apple silicon):
+- `:desktopApp:test`: `ReaderPageSlotTest` 6, `ReaderWidePagesUiTest` 6, `ReaderAnimatedPagesTest` 7, `ReaderUiTest` 3:
+  22 tests, no failure.
+- Mutation run (the worktree was restored afterwards): with `decodeRetries` removed from the effect keys,
+  `retry after a decode failure decodes the page again` times out on the image. It fails without the fix, as the
+  Response says.
+
+### Finding by finding
+
+| Finding | Closed? | Checked |
+|---|---|---|
+| 3. Retry after a decode failure does nothing | **Closed** (limit: 6) | The button (`ReaderPageContent.kt:248-251`) sends a `Ready` page to `retryDecode` and any other page to the loader. The counter is in the keys of the status effect (`:101-102`), so the effect restarts. It sets `Loading` only when the shown state is `Failed` on a `Ready` page (`:103`), then the status flow replays `Ready` and `imageFor` decodes again (no cache entry exists for a failed decode). Cases traced: **a decode in flight** cannot meet a Retry press. `Failed` is set only after `imageFor` returned, and the collector then waits for the next status. A width change on a failed page restarts the effect, which shows `Loading` and decodes at the new width; no Retry button is shown meanwhile. A double press bumps the counter twice; the second restart cancels the first decode, so one decode completes. **A press in the frame between `Error` → `Ready` and the collector** takes the decode path: harmless, one extra restart. **Corrupt bytes**: each press runs one decode, which fails again and shows `Failed`. Nothing restarts the effect on its own, so there is no loop. **A split page**: both halves pass `imagePage` (the parent), so they share the counter and both retry. |
+| 4. Positional slots | **Closed** (note: 8) | Each slot of the Row now has its own group (`ReaderViewers.kt:209`). A spread change that keeps a page ([1] → [1, 2] when double pages turn on, [2, 3] → [3, 4]) moves that page's group with its state: no reload, no flash. Before, the second position started over. **Animations**: `rememberAnimationFrames` is keyed per page anyway; a fresh group starts from `ReaderImages.animations`. **`onPageSize`**: `LaunchedEffect(decoded)` runs once when the page's group first shows an image and again only for a new decode, as before; a moved group does not report again, which is right because the size is already known. **Zoom and page changes**: `LaunchedEffect(item) { zoom.reset() }` and `contentSize` are outside the keyed groups, so they are unchanged. A chapter reloaded with new `ReaderPage` objects keeps the group (same `pageKey`); `remember(page)` in `rememberPageImage` still starts the new object from its own state. A duplicate key in one Row cannot happen: `pairable` (`ReaderModel.kt:143`) keeps `InsertPage`s and split pages out of spreads. |
+| 5. Shared cache in the tests | **Closed** (note: 9) | `@BeforeEach` (`ReaderPageSlotTest.kt:44-49`) clears the decoded-page cache, the frames and the counter. The width-change test holds the decodes on a latch in the page's stream, so its order is fixed. The 1024 decode is cancelled while it is blocked. It returns through `withContext`, which throws on a cancelled coroutine, so it is never cached or shown (`seen shouldNotContain 1024`). The `Error` → Retry test drives the status by hand. |
+
+The docs (`5a5525a3b1`, `6af0cf7b41`) describe the code accurately. Every hash in the Response table passes
+`git merge-base --is-ancestor`.
+
+### New findings
+
+#### 6. Low: Retry after a decode failure decodes the same bytes again, so a broken cache entry never recovers
+
+`desktopApp/src/main/kotlin/app/komikku/desktop/ui/reader/ReaderPageContent.kt:64-68`, `:249`;
+`app/src/main/java/eu/kanade/tachiyomi/ui/reader/loader/HttpPageLoader.kt:166-181`
+
+**Problem.** `retryDecode` runs the decode again on `page.stream`. For an online chapter, that stream is the chapter
+cache file (`HttpPageLoader.kt:246`). Nothing on the Retry path replaces that file. The case finding 3 named is a
+cut-off or wrong cache entry, for example an HTML error or challenge page that a source served with status 200.
+For that case, the new Retry shows the spinner and then the same error, on every press. The test's "the file is fine
+on the next read" (`ReaderPageSlotTest.kt:221`) does not happen in the app: nothing repairs the entry between two
+presses. Retry now helps only with transient failures (an I/O error while reading, running out of memory on a huge
+image). There is no loop, and Android does no better (its Retry sends a `Ready` page to `retryPage`, which does
+nothing for it), so this is not a regression.
+
+**Scenario.** A source returns a challenge page for one image. The page shows "could not decode". The user presses
+Retry five times and gets the same error each time, until the chapter cache is cleared in settings.
+
+**Fix.** For a page of an `HttpPageLoader`, make a decode Retry drop the cache entry, then hand the page to the
+loader. `ChapterCache.removeFileFromCache` is private, so this needs a KMK-marked public eviction by image URL. Then
+set the status to `Queue` and call `retryPage`; `loadPage` already re-queues a `Ready` page whose file is gone
+(`HttpPageLoader.kt:136-138`). Keep the plain decode retry for local and downloaded chapters, where the bytes cannot
+change. If this is not done now, record it in `ISSUES.md`.
+
+#### 7. Info: `decodeRetries` is never cleared, and every composed slot reads the whole map
+
+`ReaderPageContent.kt:62`, `:101`
+
+**Problem.** Outside the tests, entries are never removed. That means one `String` → `Int` entry per page on which
+Retry was pressed, kept for the life of the process, across chapters and manga. The memory is bounded by the user's
+presses (tens of bytes each), and a stale count changes nothing, because only a change of the value restarts an
+effect. Reading a `SnapshotStateMap` in composition subscribes the reader to the whole map. So each press
+recomposes every shown and preloaded slot, although none of their effects restarts. Both costs are negligible.
+
+**Fix (optional).** Clear the chapter's keys when its loader is recycled (or in `ReaderModel.close`). Or hold the
+counter in the slot (`remember(page) { mutableIntStateOf(0) }`) and pass it down to `PagePlaceholder`. The two halves
+of a split page would then retry separately, which is acceptable.
+
+#### 8. Info: the `InsertPage` flag in the key is not needed for uniqueness, and it restarts the page between halves
+
+`ReaderViewers.kt:209`
+
+**Problem.** The Response gives the reason for `page is InsertPage` in the key as keeping "the two halves of a split
+page apart". They are never in the same Row, though: `pairable` excludes both from spreads, so each half is shown
+alone. The effect of the flag is that turning from the first half to the second gives a new group for the same
+image page. `LaunchedEffect(page)` cancels and restarts `loadPage`: `HttpPageLoader` drops the queued preloads and
+queues them again. `rememberPageImage` starts again from the decoded-page cache, so there is no flash while the entry
+is in the LRU. The result is correct; it is only extra churn.
+
+**Fix.** None needed. If the churn matters, `key(pageKey(page))` alone keeps the page's state across its two halves.
+Either way, correct the rationale in the Response.
+
+#### 9. Info: one wait in the `Error` → Retry test waits for nothing, and the width test depends on two decode slots
+
+`desktopApp/src/test/kotlin/app/komikku/desktop/reader/ReaderPageSlotTest.kt:197`, `:170`
+
+**Problem.**
+- `page-placeholder-0` tags both the error and the loading placeholder (`ReaderPageContent.kt:222`). So the wait
+  after `page.status = Queue` is already true in the error state. The next assertion (`page-error` gone) still holds,
+  because each `fetchSemanticsNodes` waits for the UI to go idle first. But the test does not check what its comment
+  says ("`Queue` shows the placeholder").
+- In the width test, the cancelled 1024 decode stays blocked in `latch.await()`, which a cancellation does not
+  interrupt, and it holds one of `SkiaPageDecoder`'s two decode slots (`limitedParallelism(2)`). The 1536 decode
+  needs the other one. With one slot, the test would time out at `opens.get() == 3`.
+
+Both tests are deterministic today.
+
+**Fix (optional).** Wait for `page-error` to be gone, or assert the progress indicator. Add a one-line comment on the
+slot assumption, or release the gate for the cancelled decode before the next width change.
+
+### Verdict
+
+| Commit | Verdict |
+|---|---|
+| `2d3dad9dd9` retry decodes again | **Approved.** It closes 3. No loop, and no race with a decode in flight. Finding 6 (Low) is the case it does not cover: fix it or record it in `ISSUES.md`. |
+| `1fbe2a5cee` a slot subtree per page | **Approved.** It closes 4 and adds no regression for split pages, animations, `onPageSize` or page changes (8 is Info). |
+| `2d9a54d92a` tests | **Approved.** It closes 5 (9 is Info). |
+| `5a5525a3b1`, `6af0cf7b41` docs | **Approved** (correct the rationale for the flag, 8). |
