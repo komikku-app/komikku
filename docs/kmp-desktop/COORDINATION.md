@@ -131,7 +131,8 @@ The maintainer is above both. Only the maintainer can change these rules, approv
 6. No destructive or outward action without an instruction: no deleting branches or data, no releases, no comments
    outside the coordination thread, no new repositories, no changes to repository settings or secrets.
 7. Use a separate data folder for every app run (`-Dkomikku.dataDir=…`); never touch the maintainer's own library,
-   keychain or files outside the workspace.
+   keychain or files outside the workspace. A test run touches nothing outside its temporary folder and loopback,
+   enforced by the guards in `desktopApp/src/test`, and a new kind of outside effect gets a guard before it gets a test.
 8. Nothing of value lives only in a session: work in progress, unfinished analysis included, is committed and
    pushed at least every 30 minutes of work, and HANDOVER.md says per track where its state is (ATLAS_INSTRUCTIONS.md,
    INSTRUCTION 006).
