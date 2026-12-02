@@ -296,6 +296,51 @@ class TextDrawingTest {
         DesktopFonts.isLoaded(alias).shouldBeTrue()
     }
 
+    /**
+     * REVIEW_STEP_TEXT_DRAWING.md finding 22: a dropped font whose file is there but cannot be read just then (another
+     * program has it open, say) is not given up for the run: it is left alone for 30 s, then tried again.
+     */
+    @Test
+    fun `a dropped font whose file cannot be read is tried again after a while`() {
+        val file = TestFont.writeTo(File(dir, "unreadable.ttf"))
+        val held = Typeface.createFromFile(file)
+        val alias = held.families.first()
+        val codePoint = TestFont.PRIVATE_USE.first { !DesktopFonts.installedFontHas(it, FontStyle.NORMAL) }
+        val text = String(Character.toChars(codePoint))
+        val paint = TextPaint().apply {
+            setTypeface(held)
+            setTextSize(20f)
+        }
+        (1..DesktopFonts.MAX_FILE_FONTS).forEach { TestFont.writeTo(File(dir, "push-$it.ttf")).let(DesktopFonts::register) }
+        DesktopFonts.isLoaded(alias).shouldBeFalse()
+        // The file is there but is not a font right now
+        file.writeBytes(ByteArray(64) { 1 })
+
+        var now = 0L
+        val clock = DesktopFonts.nanoTime
+        DesktopFonts.nanoTime = { now }
+        try {
+            val before = DesktopFonts.loadFailures
+            (1..20).forEach { paint.hasGlyph(text).shouldBeFalse() }
+            (DesktopFonts.loadFailures - before) shouldBe 1
+
+            now += TimeUnit.SECONDS.toNanos(10)
+            paint.hasGlyph(text).shouldBeFalse()
+            (DesktopFonts.loadFailures - before) shouldBe 1
+
+            now += TimeUnit.SECONDS.toNanos(25)
+            paint.hasGlyph(text).shouldBeFalse()
+            (DesktopFonts.loadFailures - before) shouldBe 2
+        } finally {
+            DesktopFonts.nanoTime = clock
+        }
+
+        // Readable again: it loads under its alias
+        TestFont.writeTo(file)
+        paint.hasGlyph(text).shouldBeTrue()
+        DesktopFonts.isLoaded(alias).shouldBeTrue()
+    }
+
     /** REVIEW_STEP_TEXT_DRAWING.md finding 20: threads reloading the same dropped font end with one font loaded. */
     @Test
     fun `threads loading a dropped font at once keep one font for it`() {

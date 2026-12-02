@@ -100,11 +100,22 @@ object DesktopFonts {
     private val paths = HashMap<String, String>()
 
     /**
-     * The state (modification time, length) a font file was in when it last failed to load, by canonical path, so a
-     * file that is gone is not opened again for every `hasGlyph` call until it changes or reappears (guarded by
-     * [lock]).
+     * The state (modification time, length) a font file was in when it last failed to load, and when, by canonical
+     * path, so a file that is gone is not opened again for every `hasGlyph` call until it changes or reappears (guarded
+     * by [lock]). A file that is there but could not be read (another program had it open, say) is tried again after
+     * [RETRY_FAILED_NANOS]: an extension makes its typeface once, so giving up would lose its font for the whole run
+     * (REVIEW_STEP_TEXT_DRAWING.md finding 22).
      */
-    private val failed = HashMap<String, Pair<Long, Long>>()
+    private val failed = HashMap<String, FailedLoad>()
+
+    private data class FailedLoad(val modified: Long, val length: Long, val at: Long)
+
+    /** How long a font file that exists but failed to load is left alone before it is tried again. */
+    private const val RETRY_FAILED_NANOS = 30_000_000_000L
+
+    /** The clock for [failed] (tests replace it). */
+    @Volatile
+    internal var nanoTime: () -> Long = System::nanoTime
 
     /** The aliases of [files], in the order they were added (replaced as a whole under [lock]). */
     @Volatile
@@ -153,8 +164,9 @@ object DesktopFonts {
             synchronized(lock) {
                 loadFailures++
                 // Logged once per state of the file: the same failure again stays quiet (finding 19)
-                if (failed.put(path, modified to length) != modified to length) {
-                    DesktopLog.log(DesktopLog.WARN, "DesktopFonts", "Cannot load the font file $path; it is tried again when it changes")
+                val previous = failed.put(path, FailedLoad(modified, length, nanoTime()))
+                if (previous == null || previous.modified != modified || previous.length != length) {
+                    DesktopLog.log(DesktopLog.WARN, "DesktopFonts", "Cannot load the font file $path; it is tried again when it changes, or in 30 s while it is there")
                 }
             }
             return null
@@ -196,7 +208,13 @@ object DesktopFonts {
         }
         val (path, failedState) = synchronized(lock) { paths[alias]?.let { it to failed[it] } } ?: return
         val file = java.io.File(path)
-        if (failedState != null && failedState == (file.lastModified() to file.length())) return
+        if (failedState != null &&
+            failedState.modified == file.lastModified() &&
+            failedState.length == file.length() &&
+            (!file.exists() || nanoTime() - failedState.at < RETRY_FAILED_NANOS)
+        ) {
+            return
+        }
         register(file)
     }
 
