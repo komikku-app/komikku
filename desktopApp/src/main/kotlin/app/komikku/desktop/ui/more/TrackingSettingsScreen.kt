@@ -5,14 +5,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Done
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -26,7 +30,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -556,8 +562,10 @@ private fun TrackerLoginRow(
         TrackerLoginMethod.Unsupported -> false
         else -> loggedIn || hasSource
     }
+    // ANSWER 022: like Android's row (TrackingPreferenceWidget), a logged-in tracker shows its name and a check, no
+    // account subtitle (the stored user name is a numeric id for several trackers); the account is shown at login
     val subtitle = when {
-        loggedIn -> tracker.getUsername().takeIf { it.isNotBlank() && method != TrackerLoginMethod.Enhanced }
+        loggedIn -> null
         method == TrackerLoginMethod.Unsupported -> stringResource(KMR.strings.desktop_tracker_not_available)
         !available && tracker is MdList -> stringResource(KMR.strings.desktop_mdlist_needs_source)
         !available -> stringResource(KMR.strings.desktop_tracker_needs_source)
@@ -570,8 +578,16 @@ private fun TrackerLoginRow(
         supportingContent = subtitle?.let { { Text(it) } },
         trailingContent = {
             if (loggedIn) {
-                OutlinedButton(onClick = { model.askLogout(tracker) }, modifier = Modifier.testTag("tracker-logout-${tracker.id}")) {
-                    Text(stringResource(MR.strings.logout))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(
+                        imageVector = Icons.Outlined.Done,
+                        contentDescription = stringResource(MR.strings.login_success),
+                        tint = Color(0xFF4CAF50),
+                        modifier = Modifier.testTag("tracker-logged-in-${tracker.id}"),
+                    )
+                    OutlinedButton(onClick = { model.askLogout(tracker) }, modifier = Modifier.testTag("tracker-logout-${tracker.id}")) {
+                        Text(stringResource(MR.strings.logout))
+                    }
                 }
             } else {
                 OutlinedButton(onClick = { model.startLogin(tracker) }, enabled = available, modifier = Modifier.testTag("tracker-login-${tracker.id}")) {

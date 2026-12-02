@@ -118,6 +118,9 @@ class TrackingUiTest {
         onNodeWithTag("tracker-login-confirm").performClick()
         waitForTag("tracker-logout-${FakeTracker.ID}")
         tracker.isLoggedIn shouldBe true
+        // ANSWER 022: like Android, the row shows a check and no account subtitle (the stored user name)
+        onAllNodesWithTag("tracker-logged-in-${FakeTracker.ID}", useUnmergedTree = true).fetchSemanticsNodes().size shouldBe 1
+        onAllNodesWithText("user").fetchSemanticsNodes().size shouldBe 0
 
         // Library → details → Tracking
         onNodeWithText(MR.strings.label_library.localized()).performClick()
