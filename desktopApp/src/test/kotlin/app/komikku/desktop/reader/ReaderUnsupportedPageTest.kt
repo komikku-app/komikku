@@ -138,9 +138,9 @@ class ReaderUnsupportedPageTest {
         val (page, _) = failedPage(fetchError { throw NoFontForScript("android.text.StaticLayout", "<init>", "Hangul", 0xAC00) })
         setContent { ReaderPageSlot(page, maxWidth = 800, colorFilter = null, onRetry = {}) { Text("image") } }
 
-        val expected = stringResource(KMR.strings.desktop_page_drawn_as_text) + "\n" +
-            stringResource(KMR.strings.desktop_page_missing_script, "Hangul")
-        onNodeWithText(expected).assertExists()
+        // REVIEW_STEP_TEXT_DRAWING.md finding 5: a font is what is missing, not support: one sentence of its own
+        onNodeWithText(stringResource(KMR.strings.desktop_page_missing_font, "Hangul")).assertExists()
+        onNodeWithText(stringResource(KMR.strings.desktop_page_drawn_as_text), substring = true).assertDoesNotExist()
         onNodeWithTag("page-retry").assertDoesNotExist()
     }
 

@@ -270,8 +270,7 @@ class DesktopNotificationsTest {
         val noFont = java.io.IOException(NoFontForScript("android.text.StaticLayout", "<init>", "Hangul", 0xAC00)).message
         downloads.tryEmit(DownloadEvent.Error(noFont, chapter = "Chapter 3", mangaTitle = "Beta", mangaId = 2))
         awaitShown(1)
-        notifier.shown[0].text shouldBe KMR.strings.desktop_download_page_drawn_as_text.localized()
-            .replace("%1\$s", KMR.strings.desktop_page_missing_script.localized().replace("%1\$s", "Hangul"))
+        notifier.shown[0].text shouldBe KMR.strings.desktop_download_page_missing_font.localized().replace("%1\$s", "Hangul")
 
         val overlay = java.io.IOException(UnsupportedOnDesktop("android.text.StaticLayout\$Builder", "build")).message
         downloads.tryEmit(DownloadEvent.Error(overlay, chapter = "Chapter 4", mangaTitle = "Beta", mangaId = 2))
