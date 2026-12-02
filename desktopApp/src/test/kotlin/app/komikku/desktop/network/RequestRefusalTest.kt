@@ -12,6 +12,7 @@ import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.io.TempDir
@@ -28,8 +29,18 @@ import java.io.IOException
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class RequestRefusalTest {
 
-    @TempDir
-    lateinit var dir: File
+    /**
+     * The class's data folder: a `@BeforeAll` parameter, which JUnit deletes after the class (after
+     * DesktopDataDirTeardown closed the files the app keeps open there). A `@TempDir` field is a new folder for each
+     * test even in `PER_CLASS`, deleted after it while the HTTP cache of [services] still had its journal open, which
+     * Windows does not allow (CI run 46802077128, windows-2022).
+     */
+    private lateinit var dir: File
+
+    @BeforeAll
+    fun createDataFolder(@TempDir folder: File) {
+        dir = folder
+    }
 
     private var server = MockWebServer()
 
