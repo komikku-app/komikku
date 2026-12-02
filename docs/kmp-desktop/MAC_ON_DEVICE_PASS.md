@@ -260,3 +260,44 @@ yet committed in the shared tree; it is not part of this pass. (Run 2 does not r
 ## System prompts for the maintainer
 
 Run 1: none. Run 2: none (no permission prompt appeared; nothing was allowed).
+
+## Run 3 (2026-12-02): text drawing step 1
+
+Build: `Komikku.app` from `:desktopApp:createDistributable` on `6e8962ee64` (a clean checkout), copied and started
+from a shell with a fresh data folder (`JAVA_TOOL_OPTIONS=-Dkomikku.dataDir=<scratch>/pass3/data …/Contents/MacOS/Komikku`),
+never through `open`. Same Mac as run 2 (macOS 27.2.1, Apple silicon, 1920 × 1080 at 1x), screen unlocked, the app's
+dark default theme. Checks from ATLAS_INSTRUCTIONS.md ANSWER 023 ("done means seen"). Screenshots stay in the
+scratchpad (`pass3/shots/`), not committed. System prompts: none.
+
+| Check | Result | Notes |
+|-------|--------|-------|
+| `--self-test` (fresh data folder `pass3/data-selftest`) | **passed** | `OK   text drawing (Skia paragraph): Latin and CJK laid out in 9 lines, Latin broken at its space; fonts for Latin, Han, Kana, Hangul, Cyrillic, Arabic, Hebrew, Thai, Devanagari`; every other line OK; `SELF-TEST PASSED`, exit 0 |
+| Keiyoushi repository, install Webtoons.com (1.6.5) and xkcd (1.6.2) | **passed** | `index.min.json` address typed into Extension stores → "Keiyoushi"; both installed in a few seconds, no prompt; both listed under Browse → Sources (English) |
+| Webtoons.com: "Show author's notes" on | **passed** | Switch in the source settings; read back as on when reopened from the browse screen |
+| Webtoons.com: Browse (F2) | **passed — F2 fixed** | Latest and Browse rows load with covers; no "android/text/TextPaint"; search ("Cat Bird Dog") works |
+| Webtoons.com: author's-note page drawn as text | **passed** | Cat Bird Dog Ep. 126, page 18 / 18: white page, bold heading "Author's Notes from Eggbug Studio" and the one-line note (`webtoons-author-note.png`). Primoral Descent Ep. 14, last page: a 9-line note wrapped to the page width, nothing cut off, with a two-line heading; the Canadian syllabics of a kaomoji (ᕙ ᕗ), a colour emoji (❤️), a Greek ε and a long URL broken after `https://` all drawn, no boxes (`webtoons-author-note-long.png`). Daybreak Ep. 338 has no note on the site, and the reader shows none (correct) |
+| xkcd: alt-text page drawn as text | **passed** | 3331 "Home Advice", page 2 / 2: heading "Home Advice" and the alt text wrapped onto two lines within the width (`xkcd-alt-text.png`) |
+| CJK / right-to-left note (optional) | not tested | No CJK or RTL note found in the time; the self-test covers the CJK layout, and the Arabic / Hebrew fonts are found |
+| Tapas / SMBC (optional) | not tested | Skipped for time |
+| Settings → Advanced → Log level description | **passed** | Subtitle: "Minimal (Critical errors only). Extra and Extreme write the address and headers of every request the app sends to the log file (passwords, keys and cookies are hidden): check the file before you attach it to a bug report." The level dialog itself lists the three levels without descriptions. Not changed |
+| Cmd+Q and the log | **passed** | Gone within 2 s. `logs/komikku.log` (47 lines): no `NoFontForScript`, `UnsupportedOnDesktop`, `TextPaint` or any other exception except the known `ChildCancelledException` lines logged as `E/` on navigation (run 2 notes) |
+
+### F6 — an installed multi-language extension shows "all • KEI", the same entry under Available "English • Keiyoushi" — low
+
+- **Steps:** Browse → Extensions; compare the Installed rows of Webtoons.com / xkcd with their Available rows before
+  installing.
+- **Expected:** the same language and repository label in both sections.
+- **Seen:** Available: "1.6.5 • English • Keiyoushi"; Installed: "1.6.5 • all • KEI" (the language code `all` raw and the
+  repository's short name).
+- **Severity:** low (cosmetic). Owner proposal: show the installed row's language and repository the way the Available
+  row does (Android shows the language name, "Multi" for `all`).
+
+### Notes on run 3
+
+- The reader's default here is paged, right to left: Left arrow is the next page, Right the previous one, and End jumps
+  to the last spread (it stopped at 17 / 18 with two pages side by side in Cat Bird Dog). As on Android; noted because
+  run 2 describes the arrows without the direction.
+- In one screenshot taken 1 s after clicking the "Show author's notes" switch, the switch still drew as off; reopened
+  later it showed on and the notes came. Not reproduced; a redraw lag at most.
+- Run 3 typed nothing but the store address and a search; no login, no system setting changed. The other Komikku
+  running on the Mac was not touched.
