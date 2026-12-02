@@ -13,7 +13,8 @@ import com.elvishew.xlog.LogLevel as XLogLevel
 private val Any.logTag: String
     get() {
         val type = this::class.java
-        return type.enclosingClass?.takeIf { type.simpleName == "Companion" }?.simpleName ?: type.simpleName
+        val name = type.simpleName
+        return if (name == "Companion") type.enclosingClass?.simpleName ?: name else name
     }
 
 private fun Any.xLog(): Logger = XLog.tag(logTag).build()
