@@ -7,6 +7,12 @@ import app.komikku.desktop.notification.TrayMenu
 import app.komikku.desktop.platform.AwtFileDialogs
 import app.komikku.desktop.platform.DesktopBrowser
 import java.awt.Image
+import java.io.IOException
+import java.net.InetAddress
+import java.net.Proxy
+import java.net.ProxySelector
+import java.net.SocketAddress
+import java.net.URI
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -21,7 +27,12 @@ import java.util.concurrent.CopyOnWriteArrayList
  * - the system browser, the file manager and the Linux opener command ([DesktopBrowser]);
  * - system notifications: `osascript`, `notify-send` and `gdbus` ([NotificationCommands]);
  * - the system tray ([SystemTrayHook]: adding an icon, which also carries the tray's notifications);
- * - native file dialogs ([AwtFileDialogs.beforeOpen]).
+ * - native file dialogs ([AwtFileDialogs.beforeOpen]);
+ * - the network outside loopback: the JVM's default [ProxySelector], which OkHttp (every client built without its own
+ *   proxy settings), `HttpURLConnection` and the JDK's HTTP client ask before connecting, so it fails before any DNS
+ *   lookup or connection.
+ *
+ * The app keeps nothing in a keychain or credential store, so there is none to guard.
  */
 object TestIsolation {
 
@@ -50,6 +61,27 @@ object TestIsolation {
         NotificationCommands.runner = { command, _ -> blocked("post a system notification with ${command.first()}") }
         SystemTrayHook.backend = ::GuardedTray
         AwtFileDialogs.beforeOpen = { title -> blocked("open the native file dialog \"$title\"") }
+        ProxySelector.setDefault(LoopbackOnly)
+    }
+
+    /** Whether [host] is loopback, without a DNS lookup: `localhost` or a loopback IP literal. */
+    fun isLoopback(host: String?): Boolean {
+        val name = host?.removePrefix("[")?.removeSuffix("]")?.lowercase() ?: return false
+        if (name == "localhost" || name.endsWith(".localhost")) return true
+        val literal = IPV4.matches(name) || ':' in name
+        return literal && runCatching { InetAddress.getByName(name).isLoopbackAddress }.getOrDefault(false)
+    }
+
+    private val IPV4 = Regex("""\d{1,3}(\.\d{1,3}){3}""")
+
+    /** Connects loopback addresses directly and refuses everything else. */
+    private object LoopbackOnly : ProxySelector() {
+        override fun select(uri: URI): List<Proxy> {
+            if (!isLoopback(uri.host)) blocked("connect to ${uri.scheme}://${uri.host} outside loopback")
+            return listOf(Proxy.NO_PROXY)
+        }
+
+        override fun connectFailed(uri: URI?, address: SocketAddress?, failure: IOException?) = Unit
     }
 
     /** A tray that is there when the real one would be ([traySupported]), and refuses every icon. */

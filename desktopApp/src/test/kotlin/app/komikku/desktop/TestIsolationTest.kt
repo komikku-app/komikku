@@ -7,10 +7,16 @@ import app.komikku.desktop.notification.runNotificationCommand
 import app.komikku.desktop.platform.AwtFileDialogs
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import java.net.URI
 
 /**
  * ANSWER 022: no desktop test reaches anything outside its temporary folder and loopback. Each guard of
@@ -60,5 +66,32 @@ class TestIsolationTest {
             .message shouldContain "Pick a backup"
         shouldThrow<AssertionError> { AwtFileDialogs().chooseDirectory("Pick a folder", null) }
         TestIsolation.takeAttempts().size shouldBe 2
+    }
+
+    @Test
+    fun `the network outside loopback is refused before any lookup, loopback is not`() {
+        val client = OkHttpClient()
+        runCatching { client.newCall(Request.Builder().url("https://example.invalid/").build()).execute().close() }
+            .exceptionOrNull().shouldNotBeNull()
+        TestIsolation.takeAttempts().single() shouldContain "example.invalid"
+        runCatching { URI("http://192.0.2.1/").toURL().openConnection().connect() }
+        TestIsolation.takeAttempts().single() shouldContain "192.0.2.1"
+
+        MockWebServer().use { server ->
+            server.start()
+            server.enqueue(MockResponse.Builder().code(200).body("ok").build())
+            client.newCall(Request.Builder().url(server.url("/")).build()).execute().use { it.body.string() shouldBe "ok" }
+        }
+        TestIsolation.takeAttempts().shouldBeEmpty()
+    }
+
+    @Test
+    fun `loopback is told apart without a lookup`() {
+        listOf("localhost", "LOCALHOST", "app.localhost", "127.0.0.1", "127.8.9.10", "::1", "[::1]").forEach {
+            TestIsolation.isLoopback(it) shouldBe true
+        }
+        listOf("example.invalid", "localhost.example.com", "10.0.0.1", "192.0.2.1", "::2", null).forEach {
+            TestIsolation.isLoopback(it) shouldBe false
+        }
     }
 }
