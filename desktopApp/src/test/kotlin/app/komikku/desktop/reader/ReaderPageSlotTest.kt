@@ -2,6 +2,7 @@ package app.komikku.desktop.reader
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -22,10 +23,14 @@ import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.runBlocking
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.chapter.model.Chapter
 import java.awt.Color
+import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -34,6 +39,14 @@ import java.util.concurrent.atomic.AtomicReference
  */
 @OptIn(ExperimentalTestApi::class)
 class ReaderPageSlotTest {
+
+    // The decoded-page cache is shared by the whole process: every method starts from an empty one (page keys repeat)
+    @BeforeEach
+    fun clearImageCaches() {
+        ReaderImages.cache.clear()
+        ReaderImages.animations.clear()
+        ReaderImages.decodeRetries.clear()
+    }
 
     private val chapter = ReaderChapter(Chapter.create().copy(id = 4242, mangaId = 1, url = "/chapter/4242", name = "Chapter"))
 
@@ -118,6 +131,74 @@ class ReaderPageSlotTest {
         waitForIdle()
         seen.last() shouldBe (1 to 0)
         seen shouldNotContain (1 to 3)
+    }
+
+    @Test
+    fun `a decode width change during a decode keeps the old image until the new one is ready`() = runDesktopComposeUiTest {
+        val bytes = TestImages.encode(3000, 4000)
+        val gate = AtomicReference(CountDownLatch(0))
+        val opens = AtomicInteger()
+        val page = page(0, Page.State.DownloadImage).apply {
+            stream = {
+                opens.incrementAndGet()
+                gate.get().await()
+                bytes.inputStream()
+            }
+            status = Page.State.Ready
+        }
+        var maxWidth by mutableIntStateOf(200)
+        val seen = CopyOnWriteArrayList<Int>()
+        setContent {
+            ReaderPageSlot(page, maxWidth = maxWidth, colorFilter = null, onRetry = {}) { decoded ->
+                seen += decoded.decoded.width
+                Box(Modifier.testTag("image-${decoded.decoded.width}"))
+            }
+        }
+        // Decoded at the first width (bucket 256)
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("image-256").fetchSemanticsNodes().isNotEmpty() }
+
+        // A wider slot: its decode is held up, the first image stays on screen meanwhile
+        gate.set(CountDownLatch(1))
+        maxWidth = 800
+        waitUntil(timeoutMillis = 10_000) { opens.get() == 2 }
+        waitForIdle()
+        onAllNodesWithTag("image-256").fetchSemanticsNodes().size shouldBe 1
+        onAllNodesWithTag("page-placeholder-0").fetchSemanticsNodes().size shouldBe 0
+
+        // The width changes again during that decode: it is cancelled, never shown, and the first image still stays
+        maxWidth = 1500
+        waitUntil(timeoutMillis = 10_000) { opens.get() == 3 }
+        waitForIdle()
+        onAllNodesWithTag("image-256").fetchSemanticsNodes().size shouldBe 1
+        onAllNodesWithTag("page-placeholder-0").fetchSemanticsNodes().size shouldBe 0
+
+        gate.get().countDown()
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("image-1536").fetchSemanticsNodes().isNotEmpty() }
+        onAllNodesWithTag("image-256").fetchSemanticsNodes().size shouldBe 0
+        seen shouldNotContain 1024
+        seen.distinct() shouldBe listOf(256, 1536)
+    }
+
+    @Test
+    fun `retry after a page failed to load shows the page once it is loaded again`() = runDesktopComposeUiTest {
+        val page = page(0, Page.State.Error(IOException("Download failed")))
+        var retries = 0
+        setContent {
+            ReaderPageSlot(page, maxWidth = 800, colorFilter = null, onRetry = { retries++ }) { decoded ->
+                Box(Modifier.testTag("image-${decoded.source.width}x${decoded.source.height}"))
+            }
+        }
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("page-error").fetchSemanticsNodes().isNotEmpty() }
+
+        // What the loader does for the retry of a page in Error: reset it, then load it again
+        onNodeWithTag("page-retry").performClick()
+        retries shouldBe 1
+        page.status = Page.State.Queue
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("page-placeholder-0").fetchSemanticsNodes().isNotEmpty() }
+        onAllNodesWithTag("page-error").fetchSemanticsNodes().size shouldBe 0
+        page.ready(120, 90)
+
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("image-120x90").fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test
