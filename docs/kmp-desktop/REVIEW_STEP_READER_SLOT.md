@@ -300,3 +300,12 @@ slot assumption, or release the gate for the cancelled decode before the next wi
 | `1fbe2a5cee` a slot subtree per page | **Approved.** It closes 4 and adds no regression for split pages, animations, `onPageSize` or page changes (8 is Info). |
 | `2d9a54d92a` tests | **Approved.** It closes 5 (9 is Info). |
 | `5a5525a3b1`, `6af0cf7b41` docs | **Approved** (correct the rationale for the flag, 8). |
+
+## Response to the follow-up check (Delivery Lead, 2026-12-02)
+
+| Finding | Outcome |
+|---|---|
+| 6. Low: Retry decodes the same cached bytes | Not fixed now: a known limit, the same as on Android (not a regression). The fix needs a public eviction in `ChapterCache`, a `master`-owned file, so it goes to `master` as an Android fix with the parity work. Recorded in HANDOVER.md "Open". |
+| 7. Info: the retry counter map is never cleared | Accepted: an entry per page retried, cleared with the decoded-page cache's tests; negligible. |
+| 8. Info: the `InsertPage` flag in the key | Kept (harmless). The stated reason in finding 4's row is wrong: the two halves of a split page never share a spread; the flag only restarts `loadPage` when turning from one half to the other. |
+| 9. Info: one wait already true; the width test needs two decode slots | Accepted for now; noted for the next change to `ReaderPageSlotTest`. |

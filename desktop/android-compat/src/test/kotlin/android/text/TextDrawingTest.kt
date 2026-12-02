@@ -242,7 +242,7 @@ class TextDrawingTest {
 
     /** REVIEW_STEP_TEXT_DRAWING.md finding 17: the cap drops the least recently used font, not the oldest one. */
     @Test
-    fun `a font in use is never the one the cap drops`() {
+    fun `a font in use is not the one the cap drops while 16 or fewer are in use`() {
         fun write(name: String) = TestFont.writeTo(File(dir, "$name.ttf"))
         // The cap's worth of new files: every older font is gone, the oldest is `used`
         val used = write("used")

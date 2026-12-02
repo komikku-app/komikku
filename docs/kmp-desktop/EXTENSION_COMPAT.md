@@ -189,14 +189,14 @@ comicfury, booklive, cmoa, …) now get a drawn page.
   milliseconds; painting does not take it). The typefaces a family list resolves to are cached, so `hasGlyph`, called
   per character, takes the lock only on a miss (finding 8). A paragraph belongs to its layout and is freed by Skia's cleaner with it;
   builders, styles and Skia paints are closed after each call.
-- **Tests** (`:desktop:android-compat`, `TextDrawingTest`, 17): known answers on layout properties with a font the
+- **Tests** (`:desktop:android-compat`, `TextDrawingTest`, 18): known answers on layout properties with a font the
   tests generate (`TestFont`, a test fixture shared with the desktop app's tests: a monospaced box font, 0.5 em per
   character, 1 em per line, with 16 private-use characters no stock system font maps; this repository's own code, no
   font file committed): height grows by one line height per line, line count, Android's spacing, width respected
   and a too-long word broken with every character kept, CJK breaking between ideographs, Hebrew right to left (alone
   and inside a left-to-right line), alignment and include-pad, the inked area of a drawn layout, `NoFontForScript`
   with the script's name, `hasGlyph`, a font file read once per path, replaced when changed and deleted while in use,
-  the cap of 16 (a font in use is never dropped), a held typeface keeping its font after the cap dropped its file, a vanished file failing once and loading again when it returns, a character only the extension's font has drawn with it, variation selectors, last-resort names, and
+  the cap of 16 (a font in use is not dropped while 16 or fewer fonts are in use), a held typeface keeping its font after the cap dropped its file, a vanished file failing once and loading again when it returns, an unreadable file tried again after 30 s, a character only the extension's font has drawn with it, variation selectors, last-resort names, and
   8 threads drawing 200 pages at once while a font file is loaded, each identical to the page drawn alone. `TextLayoutTest` keeps the step-2 members throwing. `TextInterceptorShapeTest` (desktopApp, the library's
   interceptor restated, one case through the app's own client chain): a text page comes back as a PNG 1,000 pixels wide
   (the library's width) with ink on it, without and with the fallback font (the tests' font, so the CJK and Hebrew page

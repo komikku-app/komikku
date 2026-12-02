@@ -494,6 +494,9 @@ mark the residual path in both modules.
     (`785f7f6892`). Concurrent members work in their own git worktrees (ANSWER 024).
   - `ReaderWidePagesUiTest` rotate timeout reproduced twice today in loaded full runs (never alone): image in the
     chapter cache, placeholder still shown. The Desktop engineer is on it (reproduce under CPU load, fix the cause).
+  - Open (Android fix candidate): Retry on a page whose cached bytes do not decode decodes the same bytes again
+    (REVIEW_STEP_READER_SLOT.md finding 6, same on Android); the fix needs a public eviction in `ChapterCache`
+    (`master`-owned).
   - Uncommitted in the main checkout since the morning: the Desktop engineer's docs (`PROGRESS.md` section "Account
     confirmation review fixes, Cmd-click selection and test isolation", `REVIEW_STEP_ACCOUNT_CONFIRM.md` Response,
     `TESTING_LINUX.md` "Links and folders"); their commit was refused by the local permission check and waits for the
