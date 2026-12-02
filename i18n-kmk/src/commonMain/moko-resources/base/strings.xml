@@ -290,6 +290,8 @@
     <string name="desktop_page_drawn_as_text">This page is drawn as text, which the desktop app does not support yet</string>
     <!-- Second line under desktop_page_drawn_as_text; %1$s is a script's name, e.g. Hangul or Arabic -->
     <string name="desktop_page_missing_script">No font installed on this computer has the letters of its %1$s text.</string>
+    <!-- Download error; %1$s is what the desktop app lacks, e.g. a script with no installed font or an Android member -->
+    <string name="desktop_download_page_drawn_as_text">A page of this chapter is drawn as text, which the desktop app cannot draw here: %1$s</string>
     <!-- %1$s is the Android class or member the page needs, e.g. android.graphics.Point -->
     <string name="desktop_page_needs_unsupported">This page needs %1$s, which the desktop app does not support yet</string>
     <string name="desktop_date_hint">YYYY-MM-DD, empty to remove</string>

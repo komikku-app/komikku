@@ -61,6 +61,29 @@ sealed interface UnsupportedPage {
             return found.firstOrNull { it is TextDrawing } ?: found.firstOrNull()
         }
 
+        /**
+         * The unsupported part named in an error's [message] (the downloader hands only `e.message` to its notifier, and
+         * the compat layer's messages start with `android-compat:`), or null. REVIEW_STEP_TEXT_CLASSES.md finding 6.
+         */
+        fun fromMessage(message: String?): UnsupportedPage? {
+            if (message == null) return null
+            NO_FONT_MESSAGE.find(message)?.destructured?.let { (script, className, member) ->
+                return TextDrawing("$className.$member", script)
+            }
+            return UNSUPPORTED_MESSAGE.find(message)?.destructured?.let { (className, member) ->
+                val needs = "$className.$member"
+                if (isTextClass(className) || (className in TEXT_CLASSES && isTextMember(member.substringBefore('(')))) {
+                    TextDrawing(needs)
+                } else {
+                    Missing(needs)
+                }
+            }
+        }
+
+        private val NO_FONT_MESSAGE =
+            Regex("""android-compat: no installed font has the glyphs of (.+?) text \(U\+[0-9A-F]+\) in ($ANDROID_CLASS)\.([\w$<>]+)""")
+        private val UNSUPPORTED_MESSAGE = Regex("""android-compat: ($ANDROID_CLASS)\.([^.\s]+) is not supported on desktop""")
+
         private fun classify(e: Throwable): UnsupportedPage? = when (e) {
             is NoFontForScript -> TextDrawing(e.needs, e.script)
             is UnsupportedOnDesktop -> {

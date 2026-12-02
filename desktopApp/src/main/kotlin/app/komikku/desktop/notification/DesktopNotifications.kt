@@ -2,6 +2,7 @@ package app.komikku.desktop.notification
 
 import android.content.Context
 import app.komikku.desktop.backup.DesktopBackupJobs
+import app.komikku.desktop.ui.reader.UnsupportedPage
 import app.komikku.shared.download.DownloadEvent
 import app.komikku.shared.library.LibraryUpdateProgress
 import app.komikku.shared.library.LibraryUpdateRunner
@@ -124,6 +125,19 @@ class DesktopNotifications(
         }
     }
 
+    /**
+     * A download error's text: a page that needs what the desktop app lacks is named as such (a page drawn as text, with
+     * the script no installed font has; REVIEW_STEP_TEXT_CLASSES.md finding 6), any other error as the downloader said.
+     */
+    internal fun downloadErrorText(message: String?): String = when (val unsupported = UnsupportedPage.fromMessage(message)) {
+        is UnsupportedPage.TextDrawing -> context.stringResource(
+            KMR.strings.desktop_download_page_drawn_as_text,
+            unsupported.missingScript?.let { context.stringResource(KMR.strings.desktop_page_missing_script, it) } ?: unsupported.needs,
+        )
+        is UnsupportedPage.Missing -> context.stringResource(KMR.strings.desktop_page_needs_unsupported, unsupported.needs)
+        null -> message ?: context.stringResource(MR.strings.download_notifier_unknown_error)
+    }
+
     private fun onDownloadEvent(event: DownloadEvent) {
         val downloader = context.stringResource(MR.strings.download_notifier_downloader_title)
         when (event) {
@@ -134,7 +148,7 @@ class DesktopNotifications(
                     title = event.mangaTitle?.takeUnless { hideContent }
                         ?.let { title -> listOfNotNull(title, event.chapter).joinToString(": ") }
                         ?: downloader,
-                    text = event.message ?: context.stringResource(MR.strings.download_notifier_unknown_error),
+                    text = downloadErrorText(event.message),
                     level = DesktopNotification.Level.Error,
                 ),
             )

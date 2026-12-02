@@ -2,6 +2,8 @@ package app.komikku.desktop.notification
 
 import android.app.Application
 import app.komikku.desktop.backup.DesktopBackupJobs
+import app.komikku.desktop.compat.NoFontForScript
+import app.komikku.desktop.compat.UnsupportedOnDesktop
 import app.komikku.desktop.di.DesktopInjekt
 import app.komikku.shared.download.DownloadEvent
 import app.komikku.shared.library.CoroutineLibraryUpdateRunner
@@ -35,6 +37,7 @@ import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.release.model.Release
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.awt.HeadlessException
@@ -255,6 +258,31 @@ class DesktopNotificationsTest {
         downloads.tryEmit(DownloadEvent.Error("Timeout", chapter = null, mangaTitle = "Beta", mangaId = 2))
         awaitShown(1)
         notifier.shown[0].title shouldBe "Beta"
+    }
+
+    /**
+     * REVIEW_STEP_TEXT_CLASSES.md finding 6: the downloader passes only the failed page's `e.message`; a page that needs
+     * what the desktop app lacks is named, not shown as the exception's text.
+     */
+    @Test
+    fun `a download error from a page the desktop cannot draw names what it lacks`() {
+        // As the page's call fails through master's UncaughtExceptionInterceptor: IOException(cause).message
+        val noFont = java.io.IOException(NoFontForScript("android.text.StaticLayout", "<init>", "Hangul", 0xAC00)).message
+        downloads.tryEmit(DownloadEvent.Error(noFont, chapter = "Chapter 3", mangaTitle = "Beta", mangaId = 2))
+        awaitShown(1)
+        notifier.shown[0].text shouldBe KMR.strings.desktop_download_page_drawn_as_text.localized()
+            .replace("%1\$s", KMR.strings.desktop_page_missing_script.localized().replace("%1\$s", "Hangul"))
+
+        val overlay = java.io.IOException(UnsupportedOnDesktop("android.text.StaticLayout\$Builder", "build")).message
+        downloads.tryEmit(DownloadEvent.Error(overlay, chapter = "Chapter 4", mangaTitle = "Beta", mangaId = 2))
+        awaitShown(2)
+        notifier.shown[1].text shouldBe KMR.strings.desktop_download_page_drawn_as_text.localized()
+            .replace("%1\$s", "android.text.StaticLayout\$Builder.build")
+
+        val looper = UnsupportedOnDesktop("android.os.Looper", "loop()").toString()
+        downloads.tryEmit(DownloadEvent.Error(looper, chapter = "Chapter 5", mangaTitle = "Beta", mangaId = 2))
+        awaitShown(3)
+        notifier.shown[2].text shouldBe KMR.strings.desktop_page_needs_unsupported.localized().replace("%1\$s", "android.os.Looper.loop()")
     }
 
     @Test
