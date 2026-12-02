@@ -481,6 +481,24 @@ mark the residual path in both modules.
 
 ## Next session (start here)
 
+- **2026-12-02 ~15:45 (UTC+7): state.** Run 46839313061 (`139037ff7b`, "run 18") is green on every job: packages,
+  smoke and self-test with real extensions on all four runners, Windows tests, the catalogue link check. It is the
+  build for the maintainer's real login test (account confirmation, held sync, network-log redaction). Run 17 failed
+  on text drawing (no CJK font on Ubuntu; Windows kept font files mapped) and reset the smoke streak: **1 of 10**.
+  - Text drawing step 1 (Skia paragraph, `REVIEW_STEP_TEXT_DRAWING.md`): reviewed, fixed, re-reviewed (approved), its
+    follow-ups (findings 11–16) pushed up to `7c2e3e68f2`; the six follow-up commits are not yet re-reviewed. Runners'
+    scripts (self-test): macOS and Windows draw Latin, Han, Kana, Hangul, Cyrillic, Arabic, Hebrew, Thai, Devanagari;
+    Ubuntu has no font for Han, Kana, Hangul, Thai, Devanagari. **Not done until** the Webtoons author's note and the
+    xkcd alt text are seen in the packaged app on the Mac (screen locked since the morning).
+  - Tests: headless JVMs (`56f3c29df3`), clipboard guard (`42633665e5`), COORDINATION rule 7 test isolation
+    (`785f7f6892`). Concurrent members work in their own git worktrees (ANSWER 024).
+  - `ReaderWidePagesUiTest` rotate timeout reproduced twice today in loaded full runs (never alone): image in the
+    chapter cache, placeholder still shown. The Desktop engineer is on it (reproduce under CPU load, fix the cause).
+  - Uncommitted in the main checkout since the morning: the Desktop engineer's docs (`PROGRESS.md` section "Account
+    confirmation review fixes, Cmd-click selection and test isolation", `REVIEW_STEP_ACCOUNT_CONFIRM.md` Response,
+    `TESTING_LINUX.md` "Links and folders"); their commit was refused by the local permission check and waits for the
+    maintainer.
+
 - **2026-12-01 23:40 (UTC+7): new Forge session** after ANSWER 019 (ACK: thread comment 7318002196). `master` has
   nothing new to merge; #2023 still open. One engineer at a time on code, as 019 asks. Roster (members run only while
   they have work; they commit locally, only Forge pushes; Gradle runs one build at a time through a shared lock, JDK 21):
@@ -491,7 +509,7 @@ mark the residual path in both modules.
   | Desktop engineer (`desktopApp/`) | Opus 5.5, high | idle; done: no silent redirect refusal (`71892a24f1`…`ae1cdb738a`), ANSWER 020 account confirmation and held sync (`5858cff507`, `fed55228da`), `Companion` log tag (`5a055cba6e`), tests kept away from the real browser (`af1fdd7f3c`) | PROGRESS.md, REVIEW_REDIRECT.md |
   | Extension runtime engineer | Opus 5.5, high | INSTRUCTION 021: F2 text classes as type only (`fa474fea12`), third link-check level (`b8856fa916`), re-measurement, Skia paragraph estimate, F3 diagnosis and "Extreme" network logging (uncommitted `desktopApp/.../network/`) | EXTENSION_COMPAT.md, commits in `desktop/` |
   | Reviewer | Opus 5.5, high | ANSWER 020 step + `Companion` tag + browser guard + JDK toolchain | `REVIEW_STEP_ACCOUNT_CONFIRM.md`; done: REVIEW_REDIRECT.md re-review, `REVIEW_STEP_CI_PINS.md` |
-  | Test and release engineer | Sonnet 5.5, high | idle; done: pin "gone" vs "mismatch", Sleepy Translations pin, release builds fail without the URL handler, streak (2 of 10 after run 46704832481), review fixes, packaged runtime from the toolchain JDK (`680d65bd0f`) | CI_TEST_RELEASE.md |
+  | Test and release engineer | Sonnet 5.5, high | idle; done (12-02): headless test JVMs, clipboard guard; earlier: pin "gone" vs "mismatch", Sleepy Translations pin, release builds fail without the URL handler, streak (2 of 10 after run 46704832481), review fixes, packaged runtime from the toolchain JDK (`680d65bd0f`) | CI_TEST_RELEASE.md |
   | macOS on-device tester | Opus 5.5, medium | waiting for the screen; run 2 recorded (F2–F5), stopped when the screen locked | `MAC_ON_DEVICE_PASS.md` |
   | Upstream integrator | Sonnet 5.5, high (patches); Opus 5.5, high (merges) | `log-tag-companion.patch` for master | `android-fixes/` |
   | Windows / Linux, iOS engineers | — | parked | — |
