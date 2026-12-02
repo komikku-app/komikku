@@ -81,6 +81,12 @@ dependencies {
 
 tasks.withType<Test>().configureEach {
     useJUnitPlatform()
+    // KMK -->
+    // No AWT toolkit in the test JVM: on macOS a non-headless one shows a Dock icon and can take the focus. The UI tests
+    // (`runComposeUiTest`) render offscreen and need no window; the tray, the file dialogs and the browser are replaced
+    // or guarded in tests (TestIsolation), and the app code asks `GraphicsEnvironment.isHeadless()` for them.
+    systemProperty("java.awt.headless", "true")
+    // KMK <--
     // Injekt is process-global: every test class that boots `DesktopInjekt` gets its own JVM.
     forkEvery = 1
     // Keep tests out of the user's real data dir (preferences, cookies, caches).

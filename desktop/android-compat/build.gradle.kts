@@ -62,4 +62,6 @@ dependencies {
 
 tasks.withType<Test>().configureEach {
     useJUnitPlatform()
+    // KMK: no AWT toolkit in the test JVM (on macOS a non-headless one shows a Dock icon and can take the focus)
+    systemProperty("java.awt.headless", "true")
 }
