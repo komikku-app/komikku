@@ -123,8 +123,9 @@ setters return the builder. What measures or draws text throws `UnsupportedOnDes
 page is drawn as text, which the desktop app does not support yet" (ANSWER 017), and every other page of the source
 loads.
 
-**Re-measured** (same run as above): all 33 create their sources and build their clients; 33 of 33 can browse as far
-as a headless check can tell (no request made). Test: `TextInterceptorShapeTest` restates the library's interceptor
+**Re-measured** (same run as above): all 33 create their sources and build their clients (headless); browsing and
+pages were not measured. Expected: the text pages fail; the four speech-bubble overlays draw on every translated page,
+so like `thefarside` they probably fail on most pages, not only on a few text pages. Test: `TextInterceptorShapeTest` restates the library's interceptor
 (lazy fallback font, `StaticLayout` per heading and body, PNG response on the host `tachiyomi-lib-textinterceptor`),
 builds a client with it, loads a page that is not text through it, and fails a text page with the reader's
 drawn-as-text state, without and with a fallback font. Still to see in the packaged app: Webtoons.com browse, open a
@@ -186,6 +187,15 @@ so it is not a regional refusal. Upstream, Keiyoushi's issue keiyoushi/extension
 2026) reports the same HTTP 400 on Android (Mihon 0.21.3): the site added a mandatory `X-Manga-Client-Id` header on
 some endpoints, `/episode/list` among them. **Not a desktop defect**: the extension is broken for every app until
 Keiyoushi updates it. The unscrambling of its pages stays unchecked on device until then.
+
+## Known upstream breakages
+
+Extensions that fail on desktop and on Android alike, because the site changed and Keiyoushi has not shipped a fix
+yet. Not desktop defects; each is re-tested when Keiyoushi ships the fix.
+
+| Extension | Symptom | Diagnosis | Upstream |
+|---|---|---|---|
+| Magazine Pocket (`ja.magazinepocket`, 1.6.3) | HTTP 400 on every title's chapter list | Only `POST https://api.pocket.shonenmagazine.com/episode/list` fails, with `{"response_code":1001,"error_message":"request parameter is invalid."}`; latest, details and genres answer 200. The site now requires an `X-Manga-Client-Id` header on that endpoint, which the extension does not send; the same 400 on Android (Mihon 0.21.3). Details in "Magazine Pocket" above (ANSWER 023: closed as not ours). | [keiyoushi/extensions-source#21608](https://github.com/keiyoushi/extensions-source/issues/21608) |
 
 ## Catalogue measurement (ANSWER 010, design point 2)
 

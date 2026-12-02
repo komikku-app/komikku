@@ -774,8 +774,8 @@ mark the residual path in both modules.
    was not true: 22 of these 33 extensions (Webtoons.com among them) could not build their HTTP client, because it adds
    the interceptor and loading its class needed `TextPaint`, so they failed as a whole (MAC_ON_DEVICE_PASS.md F2). With
    the text classes as *type only*, all 33 create their sources and build their clients (headless, Keiyoushi index
-   `190002b2bc`); only the pages drawn as text fail, except `thefarside`, unusable as a whole (a caption on every page).
-   Seen headless; Webtoons.com in the packaged app is on the on-device list. Until then such a page
+   `190002b2bc`); browsing and pages were not measured. Expected: the pages drawn as text fail; `thefarside` (a caption
+   on every page) and the four overlays (lettering on every translated page) probably fail on most pages. Seen headless; Webtoons.com in the packaged app is on the on-device list. Until then such a page
    shows the reader's "unsupported" state ("This page is drawn as text, which the desktop app does not support yet";
    another missing Android class or member is named), with no retry. Plan: start with the text-interceptor library
    (one `StaticLayout` / `TextPaint` / `Typeface` over Skia's text layout serves its 23), then the overlays and
