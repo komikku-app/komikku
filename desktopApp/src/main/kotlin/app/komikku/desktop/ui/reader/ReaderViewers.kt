@@ -205,25 +205,28 @@ fun PagedViewer(
                         pages.forEach { page ->
                             val imagePage = imagePage(page)
                             val tag = if (page is InsertPage) "page-${page.index}-second-half" else "page-${page.index}"
-                            Box(Modifier.testTag(tag)) {
-                                ReaderPageSlot(imagePage, maxWidth = decodeWidth, display.colorFilter, onRetry = { onRetry(imagePage) }) { decoded ->
-                                    LaunchedEffect(decoded) { onPageSize(imagePage, decoded.source.width, decoded.source.height) }
-                                    val frames = rememberAnimationFrames(imagePage, decoded, decodeWidth, shown = true)
-                                    val half = when {
-                                        page is InsertPage -> splitSide(state.readingMode, display.invertSplit, first = false)
-                                        pageKey(page) in state.splitPages -> splitSide(state.readingMode, display.invertSplit, first = true)
-                                        else -> null
+                            // Own composition subtree per page: a page turn never reuses another page's slot state
+                            key(page is InsertPage, pageKey(page)) {
+                                Box(Modifier.testTag(tag)) {
+                                    ReaderPageSlot(imagePage, maxWidth = decodeWidth, display.colorFilter, onRetry = { onRetry(imagePage) }) { decoded ->
+                                        LaunchedEffect(decoded) { onPageSize(imagePage, decoded.source.width, decoded.source.height) }
+                                        val frames = rememberAnimationFrames(imagePage, decoded, decodeWidth, shown = true)
+                                        val half = when {
+                                            page is InsertPage -> splitSide(state.readingMode, display.invertSplit, first = false)
+                                            pageKey(page) in state.splitPages -> splitSide(state.readingMode, display.invertSplit, first = true)
+                                            else -> null
+                                        }
+                                        val wide = decoded.decoded.width > decoded.decoded.height
+                                        val rotation = when {
+                                            !display.rotateWidePages || pages.size > 1 || half != null || !wide -> 0f
+                                            display.invertRotation -> -90f
+                                            else -> 90f
+                                        }
+                                        val slot = PixelSize(slotWidth, viewport.height)
+                                        val (w, h) = PageScaling.displaySize(shownSize(decoded.decoded, half, rotation), slot, display.fit)
+                                        contentSize = (w * pages.size) to h
+                                        with(density) { WidePageTiles(decoded, frames, display.colorFilter, w.toDp(), h.toDp(), half, rotation) }
                                     }
-                                    val wide = decoded.decoded.width > decoded.decoded.height
-                                    val rotation = when {
-                                        !display.rotateWidePages || pages.size > 1 || half != null || !wide -> 0f
-                                        display.invertRotation -> -90f
-                                        else -> 90f
-                                    }
-                                    val slot = PixelSize(slotWidth, viewport.height)
-                                    val (w, h) = PageScaling.displaySize(shownSize(decoded.decoded, half, rotation), slot, display.fit)
-                                    contentSize = (w * pages.size) to h
-                                    with(density) { WidePageTiles(decoded, frames, display.colorFilter, w.toDp(), h.toDp(), half, rotation) }
                                 }
                             }
                         }
