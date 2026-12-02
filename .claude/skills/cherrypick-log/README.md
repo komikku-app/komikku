@@ -102,12 +102,15 @@ If it copies a mihon commit dropped by `exclude_only_paths` (and is not dropped 
 - Primary commits keep the primary branch order.
 - An SY copy goes **directly above** its mihon original. If one SY commit squashes several mihon commits, it goes above the newest of them that is not `O` / `X` (the newest of them if all are).
 - An SY copy that is **not** `O` / `X` while its mihon original is (every listed original, for a squash) is no longer kept next to it: it is placed like an SY-only commit (next rule). It keeps its `↳ tachiyomiSY` label, and Details still name its original (`pick of mihon …`). A copy that is `O` / `X` itself stays next to its original. The statuses counted are the ones the run writes, so a row marked with `mark` moves on the next `update`.
-- An SY-only commit goes directly above the group of the nearest **older** SY copy that is still shown above its original.
-  SY-only commits with no such older copy go at the bottom.
+- An SY-only commit goes directly below the group (the copies and their mihon original) of the nearest **newer** SY copy
+  that is still shown above its original. An SY-only commit with no such newer copy is placed by its date, like a mihon
+  commit: directly above the newest mihon commit (and the SY copies above it) that isn't newer than it, or at the
+  bottom if every mihon commit is newer. SY-only commits placed this way keep SY's order among themselves.
 
-Example: mihon `M1, M2` and SY `MS1, S2, S3, MS2` (MS1 copies M1, MS2 copies M2) produce
-`MS2, M2, S3, S2, MS1, M1`. Once M1 is `O` while MS1 is still empty or `?`, MS1 is placed like an SY-only commit: it has no older copy left to follow, so it
-goes to the bottom with the SY-only commits that followed it (`MS2, M2, M1, S3, S2, MS1`).
+Example: mihon `M1, Mx, M2` and SY `MS1, S2, S3, MS2` (MS1 copies M1, MS2 copies M2, Mx has no copy) produce
+`MS2, M2, S3, S2, Mx, MS1, M1`. Once M1 is `O` while MS1 is still empty or `?`, MS1 is placed like an SY-only commit: it follows the nearest newer copy, MS2,
+below the SY-only commits (`MS2, M2, S3, S2, MS1, Mx, M1`). Once M2 is `O` while MS2 isn't, MS2 has no newer copy left to follow, so it and the SY-only commits that follow it are
+placed by date: with dates M1 < MS1 < Mx < M2 < S2 < S3 < MS2 they all go above M2 (`MS2, S3, S2, M2, Mx, MS1, M1`).
 
 ### Status detection (shown as Details ``master `abc` [method]``)
 
@@ -273,8 +276,8 @@ The tests in `test_update_cherrypick_log.py` cover revert-chain flags (including
 the script's own flags (including notes with escaped characters and user text), manual `X` pins, the rerun status rules
 (`carry_over`: manual status kept, AI verdict kept unless `O` evidence appears, a `Partial`/`Folded` `?` always kept), the path
 filters (path matching, modules, config checks, and `Builder.build` dropping path-only commits, keeping repo-wide ones
-and keeping a copy of a dropped one), the order (copies above their originals, secondary-only commits above older
-copies or at the bottom), and partial picks (which files count, ignored paths, a package moved for this repo, a file
+and keeping a copy of a dropped one), the order (copies above their originals, secondary-only commits below newer
+copies' originals or else by date among the primary commits), and partial picks (which files count, ignored paths, a package moved for this repo, a file
 kept at the same path, a module the picks add, reading the files a root commit's parent doesn't have, a partial pick
 staying `?` even with a matching title until a later pick carries the rest, and rows already `O` skipping the check).
 They need no git repository.

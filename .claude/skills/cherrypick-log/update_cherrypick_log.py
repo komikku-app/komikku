@@ -25,8 +25,9 @@ How it works (full explanation in README.md next to this file):
   title, then the same title and author. A copy is shown directly above its original, unless
   its original is already ``O`` / ``X`` and the copy itself is not: then it is placed like a
   secondary-only commit (still labelled ``↳``).
-  A secondary-only commit is shown directly above the group of the nearest OLDER
-  secondary commit that copies a primary commit and is still shown above it (or at the bottom if there is none).
+  A secondary-only commit is shown directly below the group (the copies and their original) of the nearest
+  NEWER secondary commit that copies a primary commit and is still shown above it. If there is none, it is placed
+  by its date like a primary commit: above the newest primary commit (and its copies) that isn't newer than it.
 * Status column: ``O`` cherry-picked into the target branch, ``?`` maybe, empty = not
   found, ``X`` = will not pick (set by hand). Detection uses the target branch's history,
   ``cherry picked from commit`` markers, ``owner/repo#N`` PR references and titles.
@@ -801,14 +802,16 @@ class Builder:
 
         A copy goes directly above the newest of its listed originals that is not settled, or above the newest of them
         when the copy is settled too. A copy that is not settled while its listed originals all are is `detached`: like
-        a secondary-only commit, it goes directly above the group of the nearest older copy that is still attached (or
-        at the bottom), and anchors nothing.
+        a secondary-only commit, it goes directly below the group of the nearest newer copy that is still attached, and
+        anchors nothing. Without such a copy, it goes by its date among the primary commits: above the newest one (and
+        its copies) that isn't newer than it.
         """
         attached: dict[str, list[tuple[int, int, Entry]]] = defaultdict(list)
-        bottom: list[tuple[int, int, Entry]] = []
+        below: dict[str, list[tuple[int, int, Entry]]] = defaultdict(list)
+        top: list[tuple[int, int, Entry]] = []
         for placed in self.placements:
             anchor: str | None = None
-            for item in placed:
+            for item in reversed(placed):  # newest -> oldest
                 e = item[2]
                 open_originals = [h for h in e.in_range if h not in settled]
                 e.detached = bool(e.in_range) and not open_originals and e.commit.full not in settled
@@ -816,14 +819,22 @@ class Builder:
                     anchor = (open_originals or e.in_range)[0]
                     attached[anchor].append(item)
                 else:
-                    (attached[anchor] if anchor else bottom).append(item)
+                    (below[anchor] if anchor else top).append(item)
 
+        def entries(items: list[tuple[int, int, Entry]]) -> list[Entry]:
+            return [e for _, _, e in sorted(items, key=lambda t: (t[0], t[1]))]
+
+        # Secondary commits with no newer attached copy are dated like primary commits: each goes above the newest
+        # primary commit (with its copies) that is not newer than it, keeping their own branch order.
+        undated = entries(top)
         ordered: list[Entry] = []
         for p in self.prim_in_range:
-            ordered += [e for _, _, e in sorted(attached.get(p.full, []), key=lambda t: (t[0], t[1]))]
+            while undated and undated[0].commit.date >= p.date:
+                ordered.append(undated.pop(0))
+            ordered += entries(attached.get(p.full, []))
             ordered.append(self.primary_entries[p.full])
-        ordered += [e for _, _, e in sorted(bottom, key=lambda t: (t[0], t[1]))]
-        return ordered
+            ordered += entries(below.get(p.full, []))
+        return ordered + undated
 
     # -- detection in the target branch ----------------------------------------------
 

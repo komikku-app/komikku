@@ -256,8 +256,8 @@ class ExcludeOnlyPathsTest(unittest.TestCase):
         logs = {"prim": [p_lib, p_src], "sec": [s_src, s_pick]}
 
         entries = fake_builder(cfg, logs, changed).build()
-        self.assertEqual([e.commit.full for e in entries], [p_lib.full, s_pick.full])
-        pick = entries[1]
+        self.assertEqual([e.commit.full for e in entries], [s_pick.full, p_lib.full])
+        pick = entries[0]
         self.assertEqual(pick.kind, "own")
         self.assertTrue(pick.pre_pick)
         self.assertIn("(not listed: only changes under src)", pick.details[0])
@@ -414,7 +414,7 @@ class OrderTest(unittest.TestCase):
     def copy(self, ch, p, date):
         return mk(ch, f"{p.subject}\n\n(cherry picked from commit {p.full})", date, "sec")
 
-    def test_copies_above_originals_and_own_commits_above_older_copies(self):
+    def test_copies_above_originals_and_own_commits_below_newer_copies(self):
         ms1, ms2 = self.copy("3", self.m1, "2026-01-02"), self.copy("6", self.m2, "2026-01-06")
         s2, s3 = mk("4", "Own commit", "2026-01-04", "sec"), mk("5", "Another own commit", "2026-01-05", "sec")
         logs = {"prim": [self.m2, self.m1], "sec": [ms2, s3, s2, ms1]}
@@ -423,12 +423,29 @@ class OrderTest(unittest.TestCase):
         self.assertEqual([e.commit for e in entries], [ms2, self.m2, s3, s2, ms1, self.m1])
         self.assertEqual([e.kind for e in entries], ["copy", "primary", "own", "own", "copy", "primary"])
 
-    def test_own_commits_without_an_older_copy_go_last(self):
+    def test_own_commits_go_below_the_newer_copys_original(self):
         s_old = mk("4", "Own commit", "2026-01-02", "sec")
         ms2 = self.copy("6", self.m2, "2026-01-06")
         logs = {"prim": [self.m2, self.m1], "sec": [ms2, s_old]}
         entries = fake_builder(self.cfg, logs).build()
-        self.assertEqual([e.commit for e in entries], [ms2, self.m2, self.m1, s_old])
+        self.assertEqual([e.commit for e in entries], [ms2, self.m2, s_old, self.m1])
+
+    def test_own_commits_without_a_newer_copy_go_by_date(self):
+        s_mid, s_old = mk("4", "Own commit", "2026-01-02", "sec"), mk("5", "Older own commit", "2026-01-01", "sec")
+        logs = {"prim": [self.m2, self.m1], "sec": [s_mid, s_old]}
+        entries = fake_builder(self.cfg, logs).build()
+        # each goes above the newest main commit that isn't newer than it (the same date counts)
+        self.assertEqual([e.commit for e in entries], [self.m2, s_mid, s_old, self.m1])
+        # one older than every main commit goes last
+        builder = fake_builder(self.cfg, {"prim": [self.m2], "sec": [s_mid]})
+        self.assertEqual([e.commit for e in builder.build()], [self.m2, s_mid])
+
+    def test_own_commits_without_a_newer_copy_go_first(self):
+        ms1 = self.copy("3", self.m1, "2026-01-02")
+        s_new = mk("4", "Own commit", "2026-01-04", "sec")
+        logs = {"prim": [self.m2, self.m1], "sec": [s_new, ms1]}
+        entries = fake_builder(self.cfg, logs).build()
+        self.assertEqual([e.commit for e in entries], [s_new, self.m2, ms1, self.m1])
 
     def test_copy_of_settled_original_is_placed_like_an_own_commit(self):
         ms1, ms2 = self.copy("3", self.m1, "2026-01-02"), self.copy("6", self.m2, "2026-01-06")
@@ -437,21 +454,21 @@ class OrderTest(unittest.TestCase):
         builder = fake_builder(self.cfg, logs)
         builder.build()
 
-        # M1 settled: MS1 has no attached older copy to follow, so it goes last with the own commits after it
+        # M1 settled: MS1 follows the nearest newer attached copy (MS2), below M2 with the own commits
         entries = builder.arrange({self.m1.full})
-        self.assertEqual([e.commit for e in entries], [ms2, self.m2, self.m1, s3, s2, ms1])
-        self.assertEqual([e.detached for e in entries], [False, False, False, False, False, True])
-        self.assertEqual(entries[-1].cluster, self.m1.full)  # still shares M1's status
+        self.assertEqual([e.commit for e in entries], [ms2, self.m2, s3, s2, ms1, self.m1])
+        self.assertEqual([e.detached for e in entries], [False, False, False, False, True, False])
+        self.assertEqual(entries[4].cluster, self.m1.full)  # still shares M1's status
 
-        # M2 settled: MS2 follows the nearest older attached copy (MS1), above the own commits
+        # M2 settled: MS2 has no newer attached copy to follow, so it goes first with the own commits after it
         entries = builder.arrange({self.m2.full})
-        self.assertEqual([e.commit for e in entries], [self.m2, ms2, s3, s2, ms1, self.m1])
+        self.assertEqual([e.commit for e in entries], [ms2, s3, s2, self.m2, ms1, self.m1])
 
-        # both settled: every SY commit goes to the bottom
+        # both settled: no SY commit has a newer attached copy, so each goes by its date among the main commits
         entries = builder.arrange({self.m1.full, self.m2.full})
-        self.assertEqual([e.commit for e in entries], [self.m2, self.m1, ms2, s3, s2, ms1])
+        self.assertEqual([e.commit for e in entries], [ms2, s3, s2, self.m2, ms1, self.m1])
 
-        # M1 and its copy MS1 both settled: MS1 stays above M1 and still anchors the own commits
+        # M1 and its copy MS1 both settled: MS1 stays above M1
         entries = builder.arrange({self.m1.full, ms1.full})
         self.assertEqual([e.commit for e in entries], [ms2, self.m2, s3, s2, ms1, self.m1])
         self.assertFalse(any(e.detached for e in entries))
@@ -470,7 +487,7 @@ class OrderTest(unittest.TestCase):
         s2 = mk("4", "Own commit", "2026-01-04", "sec")
         logs = {"prim": [self.m2, self.m1], "sec": [s2, ms1]}
         entries = fake_builder(self.cfg, logs, {ms1.full: ["src/a/A.kt"]}).build()
-        self.assertEqual([e.commit for e in entries], [self.m2, self.m1, s2])
+        self.assertEqual([e.commit for e in entries], [s2, self.m2, self.m1])
 
 
 def unified(path, *lines, binary=False):
