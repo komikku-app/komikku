@@ -1,5 +1,6 @@
 package app.komikku.desktop
 
+import app.komikku.desktop.notification.NotificationCommands
 import app.komikku.desktop.platform.DesktopBrowser
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -11,7 +12,9 @@ import java.util.concurrent.CopyOnWriteArrayList
  * screen model's coroutine, the AWT event thread), whose error only reaches the uncaught-exception handler, fails it
  * too (REVIEW_STEP_ACCOUNT_CONFIRM.md F10). A test that means to reach one replaces that hook with a fake for itself.
  *
- * Guarded: the system browser, the file manager and the Linux opener command ([DesktopBrowser]).
+ * Guarded:
+ * - the system browser, the file manager and the Linux opener command ([DesktopBrowser]);
+ * - system notifications: `osascript`, `notify-send` and `gdbus` ([NotificationCommands]).
  */
 object TestIsolation {
 
@@ -37,6 +40,7 @@ object TestIsolation {
         DesktopBrowser.systemBrowser = { uri -> blocked("open $uri in the system browser") }
         DesktopBrowser.systemFileManager = { folder -> blocked("open $folder in the file manager") }
         DesktopBrowser.systemCommand = { command -> blocked("run ${command.first()} to open ${command.drop(1).joinToString(" ")}") }
+        NotificationCommands.runner = { command, _ -> blocked("post a system notification with ${command.first()}") }
     }
 
     /** The attempts recorded so far, forgotten: for the tests of the guards themselves, which make attempts on purpose. */

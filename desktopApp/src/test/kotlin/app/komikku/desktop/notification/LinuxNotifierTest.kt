@@ -296,18 +296,20 @@ class LinuxNotifierTest {
 
     @Test
     fun `a command that exits with 0 posted, any other exit code or a hang did not, and a hang is killed`() {
-        runNotificationCommand(javaCommand(LinuxNotifierTestExit::class.java, "0"), 10) shouldBe CommandResult.ACCEPTED
-        val refused = runNotificationCommand(javaCommand(LinuxNotifierTestExit::class.java, "1"), 10)
+        // The real process runner, which the test guard replaces behind runNotificationCommand, with child JVMs of this
+        // test: no notification service is reached
+        runNotificationProcess(javaCommand(LinuxNotifierTestExit::class.java, "0"), 10) shouldBe CommandResult.ACCEPTED
+        val refused = runNotificationProcess(javaCommand(LinuxNotifierTestExit::class.java, "1"), 10)
         refused shouldBe CommandResult(1)
         refused.accepted shouldBe false
         refused.toString() shouldBe "exited with 1"
-        val missing = runNotificationCommand(listOf(File(dir, "missing").path), 10)
+        val missing = runNotificationProcess(listOf(File(dir, "missing").path), 10)
         missing.accepted shouldBe false
         missing.toString() shouldStartWith "could not run ("
 
         val pidFile = File(dir, "pid")
         val begin = System.nanoTime()
-        val hang = runNotificationCommand(javaCommand(LinuxNotifierTestHang::class.java, pidFile.path), timeoutSeconds = 5)
+        val hang = runNotificationProcess(javaCommand(LinuxNotifierTestHang::class.java, pidFile.path), timeoutSeconds = 5)
         hang shouldBe CommandResult.TIMED_OUT
         hang.toString() shouldBe "timed out"
         (TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - begin) < 15) shouldBe true

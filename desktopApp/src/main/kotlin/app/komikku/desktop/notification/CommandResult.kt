@@ -24,8 +24,22 @@ data class CommandResult(
     }
 }
 
-/** Runs [command] with its output discarded; a command still running after [timeoutSeconds] is killed. */
-fun runNotificationCommand(command: List<String>, timeoutSeconds: Long): CommandResult {
+/**
+ * Runs [command] with its output discarded; a command still running after [timeoutSeconds] is killed. Every notifier's
+ * default runner goes through [NotificationCommands.runner], which tests replace: a test must never post a system
+ * notification (`DesktopDataDirTeardown`).
+ */
+fun runNotificationCommand(command: List<String>, timeoutSeconds: Long): CommandResult =
+    NotificationCommands.runner(command, timeoutSeconds)
+
+/** The process runner behind [runNotificationCommand]; replaced in tests. */
+object NotificationCommands {
+    @Volatile
+    var runner: (List<String>, Long) -> CommandResult = ::runNotificationProcess
+}
+
+/** The real runner of [runNotificationCommand]: starts the process. */
+internal fun runNotificationProcess(command: List<String>, timeoutSeconds: Long): CommandResult {
     val process = try {
         ProcessBuilder(command)
             .redirectErrorStream(true)

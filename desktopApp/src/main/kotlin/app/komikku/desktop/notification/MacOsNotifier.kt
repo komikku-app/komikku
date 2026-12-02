@@ -93,17 +93,10 @@ class MacOsNotifier(
         fun available(os: DesktopOs = DesktopOs.current(), osascript: File = File(OSASCRIPT)): Boolean =
             os == DesktopOs.MacOs && osascript.canExecute()
 
+        /** Through [runNotificationCommand], which tests replace. */
         private fun runCommand(command: List<String>) {
-            val process = ProcessBuilder(command)
-                .redirectErrorStream(true)
-                .redirectOutput(ProcessBuilder.Redirect.DISCARD)
-                .start()
-            if (!process.waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
-                process.destroyForcibly()
-                xLogW("macOS notification: osascript did not finish in $TIMEOUT_SECONDS s")
-            } else if (process.exitValue() != 0) {
-                xLogW("macOS notification: osascript exited with ${process.exitValue()}")
-            }
+            val result = runNotificationCommand(command, TIMEOUT_SECONDS)
+            if (!result.accepted) xLogW("macOS notification: osascript $result")
         }
 
         /** One daemon thread, at most 16 waiting notifications. */
