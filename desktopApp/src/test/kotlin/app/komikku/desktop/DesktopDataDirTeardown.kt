@@ -21,8 +21,8 @@ import org.junit.jupiter.api.extension.ExtensionContext
  * the clean-up (or the next class's data) is not safe.
  *
  * Before a class, it also makes the system browser and file manager unreachable ([DesktopBrowser]): the test JVM is
- * not headless on a desktop, so a test that opened a page would open a real tab in the user's browser (MyAnimeList
- * login tabs appeared in the maintainer's Safari). A test that does fails with an `AssertionError` naming the address; a
+ * not headless on a desktop, so the system browser would open (MyAnimeList login tabs opened in the default browser
+ * while the tests ran). A test that does fails with an `AssertionError` naming the address; a
  * test that means to open one replaces the hook with a fake for itself.
  */
 class DesktopDataDirTeardown : BeforeAllCallback, AfterAllCallback {
