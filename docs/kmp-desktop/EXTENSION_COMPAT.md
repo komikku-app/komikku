@@ -168,27 +168,35 @@ comicfury, booklive, cmoa, …) now get a drawn page.
   system default, then per character any installed font that has the glyph (Skia's font fallback). A font file an
   extension loads (`createFromFile`) is read into memory, so no file stays open or mapped (Windows would not delete
   it), and added under an alias: one entry per canonical path, replaced under the same alias when the file changed,
-  at most 16 files, the least recently loaded dropped first and brought back under its alias when loaded again
-  (finding 4). The libraries load their font once per source and keep the `Typeface`, so a `Typeface` whose file the
-  cap dropped loads it again when it is used; that drops the least recently loaded other file (finding 11). Default-ignorable characters (variation selectors, tags, Hangul fillers) need no glyph (finding 6).
+  at most 16 files, the least recently *used* dropped first (a font is used when its file is loaded again, when its
+  `Typeface` is used, and when text falls back to it: each carries a tick of its last use, bumped without the lock) and
+  brought back under its alias when loaded again (findings 4 and 17). The libraries load their font once per source and
+  keep the `Typeface`, so a `Typeface` whose file the cap dropped loads it again when it is used; that drops the least
+  recently used other file (finding 11). A font in use is therefore not reloaded unless more than 16 fonts are in
+  active use. A file that fails to load (deleted while the app runs, or not a font) is remembered with its
+  modification time and length, tried again only when they change, and logged once (finding 19); two threads loading
+  the same file at once keep the first one's font, though both read the file (finding 20). Default-ignorable characters (variation selectors, tags, Hangul fillers) need no glyph (finding 6).
   **No font has the glyphs** of some of the text (a last-resort font, macOS's `LastResort` or the Unicode
   Consortium's "Last Resort" fonts, which draw a box naming the block, does not count): the constructor throws
   `NoFontForScript`, an `UnsupportedOnDesktop` carrying the script's name in the user's locale, and the reader shows
   "This page is drawn as text in Hangul, and no font installed on this computer has its letters. Install a font for
-  Hangul and restart the app." (findings 5 and 13; fonts are looked up once per run).
+  Hangul and restart the app." (findings 5 and 13; fonts are looked up once per run). For a character whose script
+  has no name to install a font for (a private-use or unassigned character, "Unknown"; a combining mark, "Inherited")
+  the sentence names the code point and gives no advice: "This page is drawn as text with the character U+E000, and
+  no font installed on this computer has it." (finding 21; the reader page and the download message).
 - **Threads and memory**: fonts are shared read-only; the font collection is shared, and since Skia's collection
   caches typefaces without a lock, building and laying out a paragraph holds its lock (a text page lays out in
   milliseconds; painting does not take it). The typefaces a family list resolves to are cached, so `hasGlyph`, called
   per character, takes the lock only on a miss (finding 8). A paragraph belongs to its layout and is freed by Skia's cleaner with it;
   builders, styles and Skia paints are closed after each call.
-- **Tests** (`:desktop:android-compat`, `TextDrawingTest`, 14): known answers on layout properties with a font the
+- **Tests** (`:desktop:android-compat`, `TextDrawingTest`, 17): known answers on layout properties with a font the
   tests generate (`TestFont`, a test fixture shared with the desktop app's tests: a monospaced box font, 0.5 em per
   character, 1 em per line, with 16 private-use characters no stock system font maps; this repository's own code, no
   font file committed): height grows by one line height per line, line count, Android's spacing, width respected
   and a too-long word broken with every character kept, CJK breaking between ideographs, Hebrew right to left (alone
   and inside a left-to-right line), alignment and include-pad, the inked area of a drawn layout, `NoFontForScript`
   with the script's name, `hasGlyph`, a font file read once per path, replaced when changed and deleted while in use,
-  the cap of 16, a held typeface keeping its font after the cap dropped its file, a character only the extension's font has drawn with it, variation selectors, last-resort names, and
+  the cap of 16 (a font in use is never dropped), a held typeface keeping its font after the cap dropped its file, a vanished file failing once and loading again when it returns, a character only the extension's font has drawn with it, variation selectors, last-resort names, and
   8 threads drawing 200 pages at once while a font file is loaded, each identical to the page drawn alone. `TextLayoutTest` keeps the step-2 members throwing. `TextInterceptorShapeTest` (desktopApp, the library's
   interceptor restated, one case through the app's own client chain): a text page comes back as a PNG 1,000 pixels wide
   (the library's width) with ink on it, without and with the fallback font (the tests' font, so the CJK and Hebrew page
