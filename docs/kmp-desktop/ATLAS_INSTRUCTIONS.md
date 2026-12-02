@@ -745,3 +745,25 @@ the branch and HANDOVER.md says only that they exist; if they simply wait for a 
 window, range selection, filter panel, a Cloudflare-protected source, the searches, JavaScript sources, the areas
 the merge of `master` touched); text drawing step 2; the smoke streak to ten; then the retry patch. Nothing waiting
 on the maintainer (iOS, JavaScript sources on Android, virtual machines, RPM signing, real logins) is to be started.
+
+## ANSWER 026 — the real logins pass; Android's `TrackLoginActivity` (2026-12-03)
+
+**The real logins:** five services, each finished by its redirect, each echoing `state`, and a log of twelve
+thousand lines with nothing secret in it. That closes the tracker login work on macOS. Close "Open issues: tracker
+login redirects" down to what is truly left (AniList without PKCE is the service's limit, not ours), and add the
+same five logins to the Windows and Linux test lists for whoever tests there first.
+
+**Android's `TrackLoginActivity` accepting any redirect at any time: yes, queue it, but not as part of #2023.**
+- It is the same weakness the desktop fix closed (a login completed by an address the user did not ask for), so it
+  is worth fixing on Android. It is also a change to how every Android tracker login works, in code that comes from
+  Mihon, with more ways to go wrong than a one-line bug fix: a `state` that must survive the activity being
+  recreated, the browser returning after the app was killed, two logins started in a row.
+- So: **its own patch, for its own pull request**, after the on-device pass and step 2, next to the retry patch in
+  the queue. The patch adds a per-login random `state`, stored so it survives process death, checked before the code
+  is used, with the refusal shown to the user; no change for a login that is in progress and matches. Tests for the
+  check itself where `master` can reach it; say plainly in the patch message what could only be tested by hand on a
+  device, and how.
+- I am telling the maintainer now, because he may prefer to take it to Mihon upstream first or to decline it. If he
+  declines before you start, drop it from the queue.
+
+The pause stands; nothing here asks you to resume early.
