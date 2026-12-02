@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Typeface
+import app.komikku.desktop.compat.DesktopLog
 import app.komikku.desktop.compat.NoFontForScript
 import app.komikku.desktop.compat.text.DesktopFonts
 import app.komikku.desktop.compat.text.TestFont
@@ -192,7 +193,7 @@ class TextDrawingTest {
     }
 
     @Test
-    fun `at most a bounded number of font files are kept, the least recently loaded dropped first`() {
+    fun `at most a bounded number of font files are kept, the least recently used dropped first`() {
         val fonts = (0..DesktopFonts.MAX_FILE_FONTS).map { TestFont.writeTo(File(dir, "font-$it.ttf")) }
         fonts.forEach { Typeface.createFromFile(it) }
         DesktopFonts.fileFontCount shouldBe DesktopFonts.MAX_FILE_FONTS
@@ -233,6 +234,79 @@ class TextDrawingTest {
         // Used again, it loads its file again: its glyphs and its line height (the test font's 20 px) are back
         paint.hasGlyph(String(Character.toChars(codePoint))).shouldBeTrue()
         StaticLayout("aaaa", paint, 100, Layout.Alignment.ALIGN_NORMAL, 1f, 0f, false).getHeight() shouldBe 20
+        DesktopFonts.fileFontCount shouldBe DesktopFonts.MAX_FILE_FONTS
+    }
+
+    /** REVIEW_STEP_TEXT_DRAWING.md finding 17: the cap drops the least recently used font, not the oldest one. */
+    @Test
+    fun `a font in use is never the one the cap drops`() {
+        fun write(name: String) = TestFont.writeTo(File(dir, "$name.ttf"))
+        // The cap's worth of new files: every older font is gone, the oldest is `used`
+        val used = write("used")
+        val usedTypeface = Typeface.createFromFile(used)
+        val usedAlias = DesktopFonts.register(used)!!
+        val idle = (1 until DesktopFonts.MAX_FILE_FONTS).map { DesktopFonts.register(write("idle-$it"))!! }
+        DesktopFonts.isLoaded(usedAlias).shouldBeTrue()
+        // 17th font and more: the one used between registrations stays, the idle ones go in the order they were added
+        (0 until 12).forEach {
+            usedTypeface.families
+            DesktopFonts.register(write("late-$it"))!!
+            // Checked right after the registration, before a use could load it again
+            DesktopFonts.isLoaded(usedAlias).shouldBeTrue()
+        }
+        idle.take(12).forEach { DesktopFonts.isLoaded(it).shouldBeFalse() }
+        DesktopFonts.fileFontCount shouldBe DesktopFonts.MAX_FILE_FONTS
+    }
+
+    /** REVIEW_STEP_TEXT_DRAWING.md finding 19: a dropped font whose file is gone is not opened for every character. */
+    @Test
+    fun `a dropped font whose file is gone fails once, and loads again when the file comes back`() {
+        val file = TestFont.writeTo(File(dir, "vanishing.ttf"))
+        val held = Typeface.createFromFile(file)
+        val alias = held.families.first()
+        val codePoint = TestFont.PRIVATE_USE.first { !DesktopFonts.installedFontHas(it, FontStyle.NORMAL) }
+        val text = String(Character.toChars(codePoint))
+        val paint = TextPaint().apply {
+            setTypeface(held)
+            setTextSize(20f)
+        }
+        // Dropped by the cap, then the file is deleted
+        (1..DesktopFonts.MAX_FILE_FONTS).forEach { TestFont.writeTo(File(dir, "flush-$it.ttf")).let(DesktopFonts::register) }
+        DesktopFonts.isLoaded(alias).shouldBeFalse()
+        file.delete().shouldBeTrue()
+
+        val warnings = Collections.synchronizedList(mutableListOf<String>())
+        val sink = DesktopLog.sink
+        DesktopLog.sink = { priority, _, message -> if (priority >= DesktopLog.WARN) warnings += message }
+        try {
+            val before = DesktopFonts.loadFailures
+            (1..50).forEach { paint.hasGlyph(text).shouldBeFalse() }
+            (DesktopFonts.loadFailures - before) shouldBe 1
+            warnings.size shouldBe 1
+        } finally {
+            DesktopLog.sink = sink
+        }
+
+        // The file reappears: it is tried again, under its alias
+        TestFont.writeTo(file)
+        paint.hasGlyph(text).shouldBeTrue()
+        DesktopFonts.isLoaded(alias).shouldBeTrue()
+    }
+
+    /** REVIEW_STEP_TEXT_DRAWING.md finding 20: threads reloading the same dropped font end with one font loaded. */
+    @Test
+    fun `threads loading a dropped font at once keep one font for it`() {
+        val file = TestFont.writeTo(File(dir, "contended.ttf"))
+        val alias = DesktopFonts.register(file)!!
+        (1..DesktopFonts.MAX_FILE_FONTS).forEach { TestFont.writeTo(File(dir, "flush2-$it.ttf")).let(DesktopFonts::register) }
+        DesktopFonts.isLoaded(alias).shouldBeFalse()
+        val pool = Executors.newFixedThreadPool(8)
+        try {
+            (1..8).map { pool.submit { DesktopFonts.ensureLoaded(alias) } }.forEach { it.get(30, TimeUnit.SECONDS) }
+        } finally {
+            pool.shutdownNow()
+        }
+        DesktopFonts.isLoaded(alias).shouldBeTrue()
         DesktopFonts.fileFontCount shouldBe DesktopFonts.MAX_FILE_FONTS
     }
 

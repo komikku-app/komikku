@@ -1,5 +1,6 @@
 package app.komikku.desktop.compat.text
 
+import app.komikku.desktop.compat.DesktopLog
 import org.jetbrains.skia.Data
 import org.jetbrains.skia.Font
 import org.jetbrains.skia.FontMgr
@@ -11,6 +12,7 @@ import org.jetbrains.skia.paragraph.ParagraphStyle
 import org.jetbrains.skia.paragraph.TextStyle
 import org.jetbrains.skia.paragraph.TypefaceFontProvider
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicLong
 import org.jetbrains.skia.Typeface as SkTypeface
 
 /**
@@ -72,11 +74,24 @@ object DesktopFonts {
         else -> FontStyle.NORMAL
     }
 
-    /** A font file an extension loaded: the alias text styles know it by, its typeface, and the file's state. */
-    private class FileFont(val alias: String, val typeface: SkTypeface, val modified: Long, val length: Long)
+    /**
+     * A font file an extension loaded: the alias text styles know it by, its typeface, and the file's state. [lastUsed]
+     * is a tick of [clock], bumped by [touch] each time the font is used; it decides which file the cap drops.
+     */
+    private class FileFont(val alias: String, val typeface: SkTypeface, val modified: Long, val length: Long) {
+        @Volatile
+        var lastUsed: Long = clock.incrementAndGet()
 
-    /** Font files an extension loaded, by canonical path, least recently used first (guarded by [lock]). */
-    private val files = LinkedHashMap<String, FileFont>(16, 0.75f, true)
+        fun touch() {
+            lastUsed = clock.incrementAndGet()
+        }
+    }
+
+    /** Ticks for [FileFont.lastUsed]: one per use, so no two fonts share a value. */
+    private val clock = AtomicLong()
+
+    /** Font files an extension loaded, by canonical path (guarded by [lock]). The cap drops the least recently *used*. */
+    private val files = HashMap<String, FileFont>(16)
 
     /** The alias of every path ever loaded, so a file loaded again after it was dropped keeps it (guarded by [lock]). */
     private val aliases = HashMap<String, String>()
@@ -84,12 +99,31 @@ object DesktopFonts {
     /** The path of every alias, the reverse of [aliases] (guarded by [lock]). */
     private val paths = HashMap<String, String>()
 
+    /**
+     * The state (modification time, length) a font file was in when it last failed to load, by canonical path, so a
+     * file that is gone is not opened again for every `hasGlyph` call until it changes or reappears (guarded by
+     * [lock]).
+     */
+    private val failed = HashMap<String, Pair<Long, Long>>()
+
     /** The aliases of [files], in the order they were added (replaced as a whole under [lock]). */
     @Volatile
     private var fileAliases: Array<String> = emptyArray()
 
+    /**
+     * The fonts of [files] by alias: an immutable snapshot replaced as a whole under [lock], so the hot paths find a
+     * font to [FileFont.touch] without taking the lock.
+     */
+    @Volatile
+    private var byAlias: Map<String, FileFont> = emptyMap()
+
     /** The typefaces families in a style resolve to, by [key] (cleared when the collection is rebuilt). */
     private val resolved = java.util.concurrent.ConcurrentHashMap<String, Array<SkTypeface>>()
+
+    /** How many times a font file failed to load (tests). */
+    @Volatile
+    internal var loadFailures = 0
+        private set
 
     /**
      * Adds the font in [file]; returns the alias its family is known by in text styles, or `null` when the file cannot
@@ -97,24 +131,51 @@ object DesktopFonts {
      * mapped file: an extension's data folder could not be removed). One entry per canonical path: loading the same
      * file again returns its alias, and a file changed since (modification time or length) replaces its typeface under
      * the same alias (a paragraph laid out with the old one keeps its own reference). At most [MAX_FILE_FONTS] files
-     * are kept; the least recently loaded one is dropped first, and loading it again brings it back under its alias:
-     * a `Typeface` made from the file does that itself when it is used again ([ensureLoaded]).
+     * are kept; the least recently used one is dropped first (a font is used when it is loaded again, when its
+     * `Typeface` is used ([ensureLoaded]) and when text falls back to it ([familiesFor])), and loading it again brings
+     * it back under its alias: a `Typeface` made from the file does that itself when it is used again.
      */
     fun register(file: java.io.File): String? {
         val path = runCatching { file.canonicalPath }.getOrElse { file.absolutePath }
         val modified = file.lastModified()
         val length = file.length()
         synchronized(lock) {
-            files[path]?.let { if (it.modified == modified && it.length == length) return it.alias }
+            files[path]?.let {
+                if (it.modified == modified && it.length == length) {
+                    it.touch()
+                    return it.alias
+                }
+            }
         }
-        val bytes = runCatching { file.readBytes() }.getOrNull() ?: return null
-        val typeface = Data.makeFromBytes(bytes).use { manager.makeFromData(it, 0) } ?: return null
+        val typeface = runCatching { file.readBytes() }.getOrNull()
+            ?.let { bytes -> Data.makeFromBytes(bytes).use { manager.makeFromData(it, 0) } }
+        if (typeface == null) {
+            synchronized(lock) {
+                loadFailures++
+                // Logged once per state of the file: the same failure again stays quiet (finding 19)
+                if (failed.put(path, modified to length) != modified to length) {
+                    DesktopLog.log(DesktopLog.WARN, "DesktopFonts", "Cannot load the font file $path; it is tried again when it changes")
+                }
+            }
+            return null
+        }
         return synchronized(lock) {
+            failed.remove(path)
+            // Another thread loaded the same file while this one read it: keep its font (finding 20)
+            files[path]?.let {
+                if (it.modified == modified && it.length == length) {
+                    it.touch()
+                    return@synchronized it.alias
+                }
+            }
             val alias = aliases.getOrPut(path) { "komikku-file-font-${aliases.size + 1}" }
             paths[alias] = path
             files[path] = FileFont(alias, typeface, modified, length)
-            while (files.size > MAX_FILE_FONTS) files.remove(files.keys.first())
+            while (files.size > MAX_FILE_FONTS) {
+                files.remove(files.entries.minBy { it.value.lastUsed }.key)
+            }
             fileAliases = files.values.sortedBy { it.alias.substringAfterLast('-').toInt() }.map { it.alias }.toTypedArray()
+            byAlias = files.values.associateBy { it.alias }
             collection = null
             resolved.clear()
             alias
@@ -122,19 +183,28 @@ object DesktopFonts {
     }
 
     /**
-     * Loads the file of [alias] again if the cap dropped it (REVIEW_STEP_TEXT_DRAWING.md finding 11): an extension
-     * loads its font once per source (`by lazy`) and keeps the `Typeface`, which would otherwise lose its font for the
-     * rest of the run. The memory stays bounded: loading it drops the least recently loaded other file. Nothing happens
-     * for an alias that is loaded, unknown, or whose file is gone.
+     * Marks the font of [alias] as used, and loads its file again if the cap dropped it (REVIEW_STEP_TEXT_DRAWING.md
+     * finding 11): an extension loads its font once per source (`by lazy`) and keeps the `Typeface`, which would
+     * otherwise lose its font for the rest of the run. The memory stays bounded: loading it drops the least recently
+     * used other file. Nothing happens for an alias that is unknown, or whose file is gone and has not changed since
+     * the last failed attempt (finding 19: one failed open, not one per character).
      */
     fun ensureLoaded(alias: String) {
-        if (alias in fileAliases) return
-        val path = synchronized(lock) { paths[alias] } ?: return
-        register(java.io.File(path))
+        byAlias[alias]?.let {
+            it.touch()
+            return
+        }
+        val (path, failedState) = synchronized(lock) { paths[alias]?.let { it to failed[it] } } ?: return
+        val file = java.io.File(path)
+        if (failedState != null && failedState == (file.lastModified() to file.length())) return
+        register(file)
     }
 
     /** How many font files are kept at most (a CJK font is 10 to 20 MB in memory). */
     const val MAX_FILE_FONTS = 16
+
+    /** Whether the font of [alias] is loaded right now, without loading it (tests). */
+    internal fun isLoaded(alias: String): Boolean = alias in byAlias
 
     /** The number of font files kept (tests). */
     internal val fileFontCount: Int get() = synchronized(lock) { files.size }
@@ -217,7 +287,11 @@ object DesktopFonts {
         if (aliases.isEmpty()) return families
         val missing = firstMissing(text, families, style) ?: return families
         val withFiles = families + aliases
-        return if (typefaces(withFiles, style).any { it.has(missing) }) withFiles else families
+        if (typefaces(withFiles, style).none { it.has(missing) }) return families
+        // The files that have the character are in use (what the cap drops last)
+        val fonts = byAlias
+        aliases.forEach { alias -> fonts[alias]?.takeIf { it.typeface.has(missing) }?.touch() }
+        return withFiles
     }
 
     private fun SkTypeface.has(codePoint: Int) = getUTF32Glyph(codePoint) != 0.toShort()
