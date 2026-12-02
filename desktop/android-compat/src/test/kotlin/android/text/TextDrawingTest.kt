@@ -217,6 +217,25 @@ class TextDrawingTest {
         fonts.forEach { it.delete().shouldBeTrue() }
     }
 
+    /** REVIEW_STEP_TEXT_DRAWING.md finding 11: the library loads its font once per source (`by lazy`) and keeps it. */
+    @Test
+    fun `a typeface an extension holds keeps its font after the cap dropped the file`() {
+        val held = Typeface.createFromFile(TestFont.writeTo(File(dir, "held.ttf")))
+        val codePoint = TestFont.PRIVATE_USE.first { !DesktopFonts.installedFontHas(it, FontStyle.NORMAL) }
+        val paint = TextPaint().apply {
+            setTypeface(held)
+            setTextSize(20f)
+        }
+        paint.hasGlyph(String(Character.toChars(codePoint))).shouldBeTrue()
+        // As many other files as the cap keeps: the held one is dropped
+        val others = (1..DesktopFonts.MAX_FILE_FONTS).map { TestFont.writeTo(File(dir, "other-$it.ttf")) }
+        others.forEach { Typeface.createFromFile(it) }
+        // Used again, it loads its file again: its glyphs and its line height (the test font's 20 px) are back
+        paint.hasGlyph(String(Character.toChars(codePoint))).shouldBeTrue()
+        StaticLayout("aaaa", paint, 100, Layout.Alignment.ALIGN_NORMAL, 1f, 0f, false).getHeight() shouldBe 20
+        DesktopFonts.fileFontCount shouldBe DesktopFonts.MAX_FILE_FONTS
+    }
+
     @Test
     fun `characters no system font has are drawn with the font an extension loaded, as its fallback span does`() {
         // A private-use character only the extension's font has (the library's fallback span, which desktop drops)

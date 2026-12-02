@@ -22,8 +22,15 @@ open class Typeface private constructor(
 
     fun isItalic(): Boolean = style and ITALIC != 0
 
-    /** The families text layout tries for this typeface, first found wins. */
-    internal val families: Array<String> get() = DesktopFonts.families(familyName)
+    /**
+     * The families text layout tries for this typeface, first found wins. A typeface made from a font file loads it
+     * again first if the cap on loaded files dropped it ([DesktopFonts.ensureLoaded]).
+     */
+    internal val families: Array<String>
+        get() {
+            if (file != null) DesktopFonts.ensureLoaded(familyName)
+            return DesktopFonts.families(familyName)
+        }
 
     /** Skia's style for this typeface. */
     internal val fontStyle: FontStyle get() = DesktopFonts.fontStyle(style)

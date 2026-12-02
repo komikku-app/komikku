@@ -81,6 +81,9 @@ object DesktopFonts {
     /** The alias of every path ever loaded, so a file loaded again after it was dropped keeps it (guarded by [lock]). */
     private val aliases = HashMap<String, String>()
 
+    /** The path of every alias, the reverse of [aliases] (guarded by [lock]). */
+    private val paths = HashMap<String, String>()
+
     /** The aliases of [files], in the order they were added (replaced as a whole under [lock]). */
     @Volatile
     private var fileAliases: Array<String> = emptyArray()
@@ -94,8 +97,8 @@ object DesktopFonts {
      * mapped file: an extension's data folder could not be removed). One entry per canonical path: loading the same
      * file again returns its alias, and a file changed since (modification time or length) replaces its typeface under
      * the same alias (a paragraph laid out with the old one keeps its own reference). At most [MAX_FILE_FONTS] files
-     * are kept; the least recently loaded one is dropped first, text styles that name it fall back to the rest, and
-     * loading it again brings it back under its alias.
+     * are kept; the least recently loaded one is dropped first, and loading it again brings it back under its alias:
+     * a `Typeface` made from the file does that itself when it is used again ([ensureLoaded]).
      */
     fun register(file: java.io.File): String? {
         val path = runCatching { file.canonicalPath }.getOrElse { file.absolutePath }
@@ -108,6 +111,7 @@ object DesktopFonts {
         val typeface = Data.makeFromBytes(bytes).use { manager.makeFromData(it, 0) } ?: return null
         return synchronized(lock) {
             val alias = aliases.getOrPut(path) { "komikku-file-font-${aliases.size + 1}" }
+            paths[alias] = path
             files[path] = FileFont(alias, typeface, modified, length)
             while (files.size > MAX_FILE_FONTS) files.remove(files.keys.first())
             fileAliases = files.values.sortedBy { it.alias.substringAfterLast('-').toInt() }.map { it.alias }.toTypedArray()
@@ -115,6 +119,18 @@ object DesktopFonts {
             resolved.clear()
             alias
         }
+    }
+
+    /**
+     * Loads the file of [alias] again if the cap dropped it (REVIEW_STEP_TEXT_DRAWING.md finding 11): an extension
+     * loads its font once per source (`by lazy`) and keeps the `Typeface`, which would otherwise lose its font for the
+     * rest of the run. The memory stays bounded: loading it drops the least recently loaded other file. Nothing happens
+     * for an alias that is loaded, unknown, or whose file is gone.
+     */
+    fun ensureLoaded(alias: String) {
+        if (alias in fileAliases) return
+        val path = synchronized(lock) { paths[alias] } ?: return
+        register(java.io.File(path))
     }
 
     /** How many font files are kept at most (a CJK font is 10 to 20 MB in memory). */
