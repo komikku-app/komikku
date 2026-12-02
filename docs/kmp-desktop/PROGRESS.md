@@ -4806,6 +4806,46 @@ Extension runtime engineer. Details, numbers and the proposal: EXTENSION_COMPAT.
   `:desktop:android-compat:test` 115 tests, `:desktop:extension-runtime:test` 38 (1 skipped), `:desktopApp:test` 601
   (1 skipped), no failure. No `master`-owned file touched.
 
+## Account confirmation review fixes, Cmd-click selection and test isolation (ANSWER 022, 2026-12-02)
+
+- **REVIEW_STEP_ACCOUNT_CONFIRM.md F1–F11** (its "Response (Desktop engineer)" table has each outcome):
+  - Bangumi and MangaUpdates are asked for the account like AniList and Shikimori; a service that gives only a
+    number is shown as "account number 12345" in words; JSON `null` or a number is never a name; the confirmation
+    shows the user name and account number under the name (`40ee82d072`).
+  - Ordering: "Not you? Log out" logs out at once and "This is my account" after it does nothing; a cancelled login
+    stays held until its job ended, and a new login of the same tracker waits for the earlier one; a login that needs
+    no confirmation releases an earlier hold (`70d4ce27d7`). Held-tracker test gaps closed (`79de6fbece`).
+  - The tracker row's account subtitle is gone (ANSWER 022, like Android: name and a check) (`46d3b74a1d`).
+  - Links: `xdg-open` fallback on Linux desktops where AWT cannot browse (`5e220e3540`); `DesktopTheme` provides the
+    `LocalUriHandler`, so screens outside `KomikkuApp` open links through `DesktopBrowser` too.
+  - `Logging.kt` checks the simple name before `enclosingClass` (`be9ef50240`). **Change to a file `master` owns**
+    (`core/common/src/main/kotlin/exh/log/Logging.kt`, inside the existing KMK block); the `android-fixes` patch
+    `log-tag-companion.patch` has to be regenerated with it.
+- **MAC_ON_DEVICE_PASS.md F5:** Cmd-click (macOS) or Ctrl-click (Windows, Linux) on a browse result selects it
+  through the bulk selection, as in the library, in the catalogue, global search, a source's feed and the feed tab
+  (`9ead4d5a80`, `CatalogueModifierClickUiTest`).
+- **MAC_ON_DEVICE_PASS.md F4 (a downloads folder moved by hand):** not a desktop bug. The desktop uses `master`'s
+  `DownloadCache` unchanged. On both platforms a storage location change in the app invalidates the index, but a
+  folder moved by hand afterwards is only seen at the next scan: after a relaunch the saved index is trusted until the
+  renew interval passes (`download_cache_renew_interval`, 1 hour by default) or "Reindex downloads" runs. Goes on the
+  parity list as a shared limitation, not a desktop gap.
+- **Test isolation (ANSWER 022):** `TestIsolation` (installed by `DesktopDataDirTeardown` before each test class is
+  constructed) refuses and records every attempt to reach the browser, the file manager or `xdg-open`, a system
+  notification command, a tray icon, a native file dialog, or the network outside loopback (the JVM's default
+  `ProxySelector`); any attempt, on any thread, fails the class after its tests (`f9f3f19920`, `c4d9720aef`,
+  `7fbbfe7996`, `48f30fc709`, `1b492d119a`). New hooks: `DesktopBrowser.systemCommand`,
+  `NotificationCommands.runner`, `SystemTrayHook.backend`, `AwtFileDialogs.beforeOpen`. The full suite with every
+  guard found one more test that reached the system: `DesktopNotificationsTest` put a real icon in the tray on a
+  desktop; fixed. The app has no keychain or credential store use. Not guarded: the system clipboard (copy actions
+  in a UI test would write to it), AWT initialization itself (a non-headless test JVM shows a Dock icon on macOS and
+  can take focus for a moment), and `DesktopSingleInstance.requestForeground` (no test calls it).
+- Gates after the last code change (`902e79a395`, JDK 21): `spotlessCheck`, `:app:verifyBorrowedSources`,
+  `:app:compileDebugKotlin` pass; full `:desktopApp:test` 125 classes, 634 tests, 1 skipped, 1 failure
+  (`TextInterceptorShapeTest`, with another role's uncommitted reader-text changes in the tree; it passes alone).
+- **Later the same day:** the two gaps named above are closed: test JVMs run headless (`56f3c29df3`) and tests keep
+  away from the system clipboard (`42633665e5`). `log-tag-companion.patch` was re-issued with the `Logging.kt` change
+  (`4d20a79750`) and is applied as fix 17 in #2023. The full suite on a clean worktree is green (HANDOVER.md).
+
 ## Network log redaction, review fixes and real text drawing step 1 (ANSWER 023, 2026-12-02)
 
 Extension runtime engineer. Each finding of REVIEW_STEP_TEXT_CLASSES.md has its outcome and commit in that file's

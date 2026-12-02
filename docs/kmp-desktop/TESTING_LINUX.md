@@ -46,6 +46,14 @@ fresh start). Log: `<data folder>/logs/komikku.log`, also on stderr when started
 (`/opt/komikku/bin/Komikku`). Settings → Advanced → "Open the log folder" opens it. Details: BUILDING.md, "Data
 directory" and "Logs".
 
+## Links and folders
+
+Pages (tracker logins, the migration guide) and folders ("Open the log folder") open through
+Java's desktop support when the session offers it, else through `xdg-open` (common on KDE and on Wayland sessions
+without the GNOME libraries). Worth checking on such a desktop: a tracker's Log in opens the login page, and
+Settings → Advanced → "Open the log folder" opens the file manager. When nothing opens, `komikku.log` has a
+`Could not run xdg-open` or `xdg-open exited with …` line.
+
 ## What to send back on a failure
 
 The distribution and version (`cat /etc/os-release`), the desktop (GNOME, KDE, …, X11 or Wayland), which file and
