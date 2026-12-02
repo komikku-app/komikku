@@ -8,7 +8,9 @@ import exh.md.network.MangaDexSessionNotice
 import exh.md.network.MangaDexSessionNotifier
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
+import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.io.TempDir
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.kmk.KMR
@@ -20,10 +22,21 @@ import java.io.File
  * REVIEW_A4.md 3.1: a rejected MangaDex session posts Android's "MangaDex session expired" notification through the
  * desktop notifier (a recording fake here), and the borrowed `MdList`'s notifier stays best effort.
  */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class MangaDexSessionNoticeTest {
 
-    @TempDir
-    lateinit var dir: File
+    /**
+     * The class's data folder: a `@BeforeAll` parameter, which JUnit deletes after the class, after
+     * DesktopDataDirTeardown closed the files the app keeps open there. A `@TempDir` field would be a new folder for
+     * each test, deleted before that teardown runs, which Windows refuses while a file in it is open
+     * (REVIEW_STEP_TEXT_DRAWING.md finding 16).
+     */
+    private lateinit var dir: File
+
+    @BeforeAll
+    fun createDataFolder(@TempDir folder: File) {
+        dir = folder
+    }
 
     private class RecordingNotifier : DesktopNotifier {
         val shown = mutableListOf<DesktopNotification>()

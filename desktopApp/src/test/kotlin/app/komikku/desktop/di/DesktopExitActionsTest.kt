@@ -6,7 +6,9 @@ import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.io.TempDir
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -18,10 +20,21 @@ import kotlin.time.Duration.Companion.seconds
  * extension manager (which would load every extension), and a manager that was created deletes at exit the converted
  * jars still pending. Alone in its class: Injekt keeps a singleton created by an earlier test of the same JVM.
  */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class DesktopExitActionsTest {
 
-    @TempDir
-    lateinit var dir: File
+    /**
+     * The class's data folder: a `@BeforeAll` parameter, which JUnit deletes after the class, after
+     * DesktopDataDirTeardown closed the files the app keeps open there. A `@TempDir` field would be a new folder for
+     * each test, deleted before that teardown runs, which Windows refuses while a file in it is open
+     * (REVIEW_STEP_TEXT_DRAWING.md finding 16).
+     */
+    private lateinit var dir: File
+
+    @BeforeAll
+    fun createDataFolder(@TempDir folder: File) {
+        dir = folder
+    }
 
     @Test
     fun `the exit does not create the extension manager, and a created one deletes its pending jars`() {

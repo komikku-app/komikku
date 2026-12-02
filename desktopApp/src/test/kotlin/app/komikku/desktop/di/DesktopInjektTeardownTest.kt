@@ -9,7 +9,10 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.io.TempDir
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -24,10 +27,30 @@ import kotlin.time.Duration.Companion.milliseconds
  * singletons already created (the download cache) survive it, still stopped, so a process is not re-initialisable
  * after a stop except for objects not created yet.
  */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class DesktopInjektTeardownTest {
 
-    @TempDir
-    lateinit var dir: File
+    /**
+     * The class's data folder: a `@BeforeAll` parameter, which JUnit deletes after the class, after
+     * DesktopDataDirTeardown closed the files the app keeps open there. A `@TempDir` field would be a new folder for
+     * each test, deleted before that teardown runs, which Windows refuses while a file in it is open
+     * (REVIEW_STEP_TEXT_DRAWING.md finding 16). Each test still gets a folder of its own inside it ([dir]).
+     */
+    private lateinit var classDir: File
+
+    private var tests = 0
+
+    private lateinit var dir: File
+
+    @BeforeAll
+    fun createDataFolder(@TempDir folder: File) {
+        classDir = folder
+    }
+
+    @BeforeEach
+    fun createTestFolder() {
+        dir = classDir.resolve("test-${++tests}")
+    }
 
     @Test
     fun `stopping attempts every writer and rethrows the first failure at the end`() {

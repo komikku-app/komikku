@@ -8,7 +8,9 @@ import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldStartWith
+import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 
@@ -16,10 +18,21 @@ import java.io.File
  * What extensions take from the host app besides the source API: `eu.kanade.tachiyomi.AppInfo` (MangaDex's headers
  * call it) and the `http.agent` system property (MangaDex's user agent), both always there on Android.
  */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class ExtensionHostApiTest {
 
-    @TempDir
-    lateinit var dir: File
+    /**
+     * The class's data folder: a `@BeforeAll` parameter, which JUnit deletes after the class, after
+     * DesktopDataDirTeardown closed the files the app keeps open there. A `@TempDir` field would be a new folder for
+     * each test, deleted before that teardown runs, which Windows refuses while a file in it is open
+     * (REVIEW_STEP_TEXT_DRAWING.md finding 16).
+     */
+    private lateinit var dir: File
+
+    @BeforeAll
+    fun createDataFolder(@TempDir folder: File) {
+        dir = folder
+    }
 
     @Test
     fun `AppInfo answers like on Android`() {
