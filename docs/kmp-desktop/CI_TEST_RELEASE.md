@@ -143,7 +143,7 @@ must not turn the check off), and it is an input of the package tasks, so adding
   46117892032 (R.1) did not appear. That proves nothing: a fresh start writes no log file (F1, Shared-code engineer),
   so the "no error line" checks pass on a nearly empty log. Check the line count again once F1 is in.
 
-## R.2: `ReaderWidePagesUiTest` "rotate wide pages to fit" (two causes, fixed: `0a77c5bc21`, `2ee5b83f09`)
+## R.2: `ReaderWidePagesUiTest` "rotate wide pages to fit" (two causes, fixed: `0a77c5bc21`, `d091fc9108`)
 
 - **Which wait:** the Linux test report of run 46117892032 (artifact `desktop-test-report-linux-X64-…`) has the full
   trace: line 207, the wait for the wide page (`page-2`) to be taller than wide. Everything before it took about 1.4 s,
@@ -177,7 +177,7 @@ must not turn the check off), and it is an input of the package tasks, so adding
   (`HttpPageLoaderTest`, failed before the fix, 5 of 5 after); it stays on `multiplatform` meanwhile, listed as a
   temporary difference in UPSTREAM_AUDIT.md 7.2.
 
-### Second cause (2026-12-02): the page slot kept the previous page's status (`2ee5b83f09`)
+### Second cause (2026-12-02): the page slot kept the previous page's status (`d091fc9108`)
 
 - **Seen:** twice in full `:desktopApp:test` runs on this Mac under load (never alone, 9 of 9 isolated reruns passed).
   The message of `6803bf2dbe` said: page 3 downloaded (`3 · 100%`, image in the chapter cache and on disk) but its
@@ -191,11 +191,12 @@ must not turn the check off), and it is an input of the package tasks, so adding
   `DownloadImage` and set `Loading`; the page's `Ready` then equalled the stale `Ready` key, so no new producer
   started and the page stayed on its placeholder for good. Under load the gap between frames is longer, which is why
   it showed only in full runs. Two smaller effects of the same carry-over: for one frame the slot handed the previous
-  page's image to the new page (the paged viewer reports that size as the new page's, so a wide previous page could
-  mark the next one wide), and `rememberAnimationFrames` could keep playing the previous page's frames.
+  page's image to the new page (its size was not reported for the new page: `LaunchedEffect(decoded)` in
+  `ReaderViewers.kt` did not relaunch for the stale image), and `rememberAnimationFrames` could keep playing the
+  previous page's frames, possibly caching wrongly sized frames under the next page's key.
 - **Shown:** a scratch log of page status changes and decodes on a failing run: the slot changes to page 3 while it
   downloads, one producer run reads `DownloadImage`, page 3 is `Ready` 1 ms later and no producer runs again.
-- **Fix (`2ee5b83f09`):** the image state is remembered per page (`remember(page)`, seeded from the decoded-page cache
+- **Fix (`d091fc9108`):** the image state is remembered per page (`remember(page)`, seeded from the decoded-page cache
   when the page is ready), and one coroutine per page and decode width follows the page's status flow with
   `collectLatest`, acting on each status as it arrives (no status read in composition decides a decode). The
   animation frames are remembered per page and decoded image the same way. No timeout or test was changed.
@@ -384,7 +385,7 @@ Progress goes to `breadth/progress.log` in the artifact.
 
 ## ANSWER 018 (the unsigned RPM)
 
-- `a3a589a034`: the signing hook, off without the secret `RPM_SIGNING_KEY` (optional `RPM_SIGNING_KEY_PASSPHRASE`).
+- `4921032296`: the signing hook, off without the secret `RPM_SIGNING_KEY` (optional `RPM_SIGNING_KEY_PASSPHRASE`).
   The Linux `package` job's step `Sign RPM` runs `.github/scripts/desktop_rpm_sign.sh` after the packaged self-test:
   keyring in `$RUNNER_TEMP/komikku-rpm-gnupg` (deleted by the script and again by an `always()` step), `rpmsign
   --addsign`, then `rpm -K` against a temporary rpm database holding only that key. The public key becomes the asset
@@ -392,7 +393,7 @@ Progress goes to `breadth/progress.log` in the artifact.
   Local test with Homebrew's rpm 6.1: keys with and without a passphrase sign and verify, a wrong passphrase fails,
   the keyring is gone afterwards; a tampered copy, an unsigned package and a signed one without its key all fail
   `rpm -K`. The runner has rpm 4.18.2, whose sign command has `%{?_gpg_sign_cmd_extra_args}` (checked in its macros).
-- `721511a248`: the CI proof in the `smoke` job (non-blocking), after the unsigned path: rows "Signed with a throwaway
+- `43ff4c5304`: the CI proof in the `smoke` job (non-blocking), after the unsigned path: rows "Signed with a throwaway
   key (desktop_rpm_sign.sh)", "Throwaway public key imported (rpm --import)", "Signed package verifies in Fedora
   (rpm -K)", "Tampered copy fails rpm -K", "Install the signed package (rpm -i, without --nosignature)", "Menu entry
   installed by the signed package", "Erase the signed package (rpm -e)". The key is generated on the runner with a
