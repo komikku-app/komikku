@@ -766,21 +766,19 @@ mark the residual path in both modules.
    `084750b89b`, has no desktop counterpart).
    **Extensions that draw pages (ANSWER 016 / 017):** the `android.graphics` first group (`Bitmap`, `BitmapFactory`,
    `Canvas`, `Paint`, `Rect`, `ColorMatrix`) is in; GigaViewer and Magazine Pocket chapters unscramble, seen headless,
-   **not in the packaged app** until the Mac pass. **Text drawing is not done** (`StaticLayout`, `TextPaint`,
-   `Typeface`, `Paint`'s text members; since INSTRUCTION 021 they exist as *type only*, so the sources load): 23 extensions draw text-only pages as images through Keiyoushi's
-   text-interceptor library (author's notes, alt text, chapter descriptions, notices: webtoons, tapastic, xkcd, SMBC,
-   comicfury, booklive, cmoa, …), 4 draw translated lettering into speech bubbles (manhuarm, mangamtl, mangatek,
-   rawkumame), the rest captions or comment pages (zaimanhua, dm5, jisumanhua, thefarside). Until INSTRUCTION 021 that
-   was not true: 22 of these 33 extensions (Webtoons.com among them) could not build their HTTP client, because it adds
-   the interceptor and loading its class needed `TextPaint`, so they failed as a whole (MAC_ON_DEVICE_PASS.md F2). With
-   the text classes as *type only*, all 33 create their sources and build their clients (headless, Keiyoushi index
-   `190002b2bc`); browsing and pages were not measured. Expected: the pages drawn as text fail; `thefarside` (a caption
-   on every page) and the four overlays (lettering on every translated page) probably fail on most pages. Seen headless; Webtoons.com in the packaged app is on the on-device list. Until then such a page
-   shows the reader's "unsupported" state ("This page is drawn as text, which the desktop app does not support yet";
-   another missing Android class or member is named), with no retry. Plan: start with the text-interceptor library
-   (one `StaticLayout` / `TextPaint` / `Typeface` over Skia's text layout serves its 23), then the overlays and
-   captions; estimate (about 3 days for the text pages, about a week for all three groups) in EXTENSION_COMPAT.md,
-   waiting for the Architect. `projectsuki`'s ICU search (`StringSearch`, `BreakIterator`, `Normalizer2`) stays at "needs …": no ICU on
+   **not in the packaged app** until the Mac pass. **Text drawing, step 1 done (ANSWER 023), seen headless, not in the
+   packaged app:** 23 extensions draw text-only pages as images through Keiyoushi's text-interceptor library (author's
+   notes, alt text, chapter descriptions, notices: webtoons, tapastic, xkcd, SMBC, comicfury, booklive, cmoa, …); their
+   `StaticLayout` / `Layout` / `TextPaint` / `Typeface` are now *real behaviour* over Skia's paragraph API with the
+   system's fonts (no bundled font), and such a page is drawn. A page whose script no installed font has shows the
+   "drawn as text" state naming the script. **Step 2 is not done** (approved to follow once step 1 is seen on the Mac):
+   4 extensions draw translated lettering into speech bubbles (manhuarm, mangamtl, mangatek, rawkumame), the rest are
+   captions or comment pages (zaimanhua, dm5, jisumanhua, thefarside, dragonballmultiverse, webtoonlib); the members
+   they need still throw, so those pages show "This page is drawn as text, which the desktop app does not support
+   yet". All 33 create their sources and build their clients (headless, Keiyoushi index `190002b2bc`); browsing and
+   pages were not measured for the catalogue. Details and the on-device list in EXTENSION_COMPAT.md "Real text
+   drawing, step 1".
+   `projectsuki`'s ICU search (`StringSearch`, `BreakIterator`, `Normalizer2`) stays at "needs …": no ICU on
    desktop.
 5. I5–I7 (iOS core, iOS app, macOS CI) need a macOS host; re-check the JS catalogue size first (PLAN 8.9).
 6. Optional: report the quickjs-kt bugs upstream (draft in `QUICKJS_KT_SECURITY_REPORT.md`, with the crash and

@@ -1,4 +1,4 @@
-Status: Extension runtime engineer — done: path traversal, converter, image formats (REVIEW_M3 findings 3, 2, 4); compat layer policy (registry, `UnsupportedOnDesktop`, per-extension data folders, the Extensions tab's unsupported state); catalogue measurement (1,725 Keiyoushi extensions, three levels); `Collator`, `Spannable`, `SpannableString`; the `android.graphics` group, `ColorMatrix` and `RuleBasedCollator` (ANSWER 016, REVIEW_GRAPHICS fixes); the text classes as type only (INSTRUCTION 021, F2); HTTP logging and the Magazine Pocket diagnosis (F3) — left: the on-device check of the graphics group and of Webtoons.com in the packaged app; real text drawing (proposal below, waiting for the Architect)
+Status: Extension runtime engineer — done: path traversal, converter, image formats (REVIEW_M3 findings 3, 2, 4); compat layer policy (registry, `UnsupportedOnDesktop`, per-extension data folders, the Extensions tab's unsupported state); catalogue measurement (1,725 Keiyoushi extensions, three levels); `Collator`, `Spannable`, `SpannableString`; the `android.graphics` group, `ColorMatrix` and `RuleBasedCollator` (ANSWER 016, REVIEW_GRAPHICS fixes); the text classes (INSTRUCTION 021, F2); HTTP logging with credential redaction and the Magazine Pocket diagnosis (F3, ANSWER 023, REVIEW_STEP_TEXT_CLASSES fixes); real text drawing step 1, the text pages (ANSWER 023; seen headless) — left: the on-device check of the graphics group, of Webtoons.com and of step 1 in the packaged app (an author's note on Webtoons.com, an xkcd alt text); step 2 (speech-bubble overlays and captions) once step 1 is seen
 
 # Desktop extension compatibility
 
@@ -131,7 +131,77 @@ builds a client with it, loads a page that is not text through it, and fails a t
 drawn-as-text state, without and with a fallback font. Still to see in the packaged app: Webtoons.com browse, open a
 title, read a chapter, open an author's-note page and see the unsupported state.
 
-### Proposal for the Architect: real text drawing over Skia's paragraph API
+### Real text drawing, step 1: the text pages (ANSWER 023)
+
+Approved in ANSWER 023; built and seen headless, **not yet in the packaged app**. The 23 extensions that draw text-only
+pages through Keiyoushi's text-interceptor library (Webtoons.com author's notes, xkcd alt texts, Tapas, SMBC,
+comicfury, booklive, cmoa, …) now get a drawn page.
+
+- **Classes** moved from *type only* to *real behaviour* (`COMPAT_REGISTRY.md`): `android.text.StaticLayout` (the
+  7-argument constructor the library uses), `android.text.Layout` (`getHeight`, `draw(Canvas)`),
+  `android.text.TextPaint`, `android.graphics.Typeface` (resolved through the system's fonts; `createFromFile` reads
+  the font, once per file and modification time, so an extension that loads it for every page does not add it again),
+  and in `Paint` (already *real behaviour*) the text style and `hasGlyph`; `Canvas` paints the laid-out
+  paragraph. Every member only step 2 needs keeps throwing `UnsupportedOnDesktop`: `StaticLayout.Builder.build`,
+  `Layout.getLineCount` / `getLineTop` / `getLineBottom` / `getLineWidth`, `Paint.measureText` / `getFontMetrics` /
+  `getFontMetricsInt` / `getFontSpacing` / `getTextBounds`, `Canvas.drawText`. Spans stay dropped (desktop text
+  carries none): the library's fallback-font span is not needed, since `hasGlyph` already counts the installed fonts
+  (as Android's does), so the span is only set for characters no system font has.
+- **Layout** (`StaticLayout.kt`): Skia's paragraph API (`org.jetbrains.skia.paragraph`, in Skiko) at the width the
+  extension asks for; the paint's typeface, size, colour, anti-aliasing and letter spacing; Android's alignment
+  (normal is the paragraph's start, so right-aligned for right-to-left text); Android's line spacing (each line
+  `(descent - ascent) * spacingMult + spacingAdd`); `includePad` adds the font's top and bottom padding; the
+  paragraph's direction is its first strong character's (Android's default heuristic). Line breaks need not match
+  Android's: the text fits the width, a word longer than the width is broken, never cut.
+- **Fonts** (`DesktopFonts.kt`): the system's, never a bundled one. A family resolves through a fallback chain: the
+  platform's families for Android's name (`sans-serif`: Helvetica Neue / Helvetica / Arial on macOS, Segoe UI /
+  Arial on Windows, Noto Sans / DejaVu Sans / Liberation Sans on Linux; serif and monospace lists likewise), then the
+  system default, then per character any installed font that has the glyph (Skia's font fallback). A font file an
+  extension loads is added under an alias. **No installed font has the glyphs** of some of the text (a last-resort
+  font such as macOS's `LastResort`, which draws a box naming the block, does not count): the constructor throws
+  `NoFontForScript`, an `UnsupportedOnDesktop` carrying the script's name in the user's locale, and the reader shows
+  "This page is drawn as text, …" plus "No font installed on this computer has the letters of its Hangul text."
+- **Threads and memory**: fonts are shared read-only; the font collection is shared, and since Skia's collection
+  caches typefaces without a lock, building and laying out a paragraph holds its lock (a text page lays out in
+  milliseconds; painting does not take it). A paragraph belongs to its layout and is freed by Skia's cleaner with it;
+  builders, styles and Skia paints are closed after each call.
+- **Tests** (`:desktop:android-compat`, `TextDrawingTest`, 9): known answers on layout properties with a font the
+  tests generate (`TestFont`: a monospaced box font, 0.5 em per character, 1 em per line; this repository's own code,
+  no font file committed): height grows by one line height per line, line count, Android's spacing, width respected
+  and a too-long word broken with every character kept, CJK breaking between ideographs, Hebrew right to left (alone
+  and inside a left-to-right line), alignment and include-pad, the inked area of a drawn layout, `NoFontForScript`
+  with the script's name, `hasGlyph`, a font file loaded for every page added once (and a file that is not a
+  font refused), and 8 threads drawing 200 pages at once, each identical to the page drawn
+  alone. `TextLayoutTest` keeps the step-2 members throwing. `TextInterceptorShapeTest` (desktopApp, the library's
+  interceptor restated, one case through the app's own client chain): a text page comes back as a PNG 1,000 pixels wide
+  (the library's width) with ink on it, without and with the fallback font, with CJK and Hebrew text; a longer text
+  gives a taller page; a script no font has reaches the drawn-as-text state naming it.
+- **`--self-test`** gains "text drawing (Skia paragraph)": Latin and CJK text lays out at a narrow width (line breaking
+  and shaping need Skia's ICU data, which a runtime image could lack), Latin text (and CJK when a font has it) is drawn
+  through `StaticLayout` on a `Canvas` and inks the bitmap, and the detail lists the scripts the machine's fonts can
+  draw (Latin, Han, Kana, Hangul, Cyrillic, Arabic, Hebrew, Thai, Devanagari) and those they cannot: the smoke runners'
+  reports answer ANSWER 023's "which scripts they can draw". A machine with no font for Latin fails the check.
+- **Downloads**: a chapter with a page that still cannot be drawn (a script no font has, a step-2 member) ends in a
+  named download error ("A page of this chapter is drawn as text, which the desktop app cannot draw here: …") instead
+  of the exception's text (REVIEW_STEP_TEXT_CLASSES.md finding 6). The borrowed downloader still retries the page
+  three times first (`master`'s code, unchanged).
+- **Step 2 left** (approved to follow once step 1 is seen in the packaged app): `StaticLayout.Builder.build` with its
+  setters' values (centre alignment, max lines, break strategy), `Layout.getLineCount` / line metrics,
+  `Paint.measureText` / `getFontMetrics` / `getFontSpacing` / `getTextBounds`, stroked text, `Canvas.drawText`, then
+  `RectF` / `drawRoundRect` for `rawkumame` and each caption extension checked (`thefarside`, `dm5`, `zaimanhua`,
+  `jisumanhua`, `dragonballmultiverse`, `webtoonlib`).
+- **On-device checks** (packaged Mac app; none of this was seen outside the tests):
+  1. Webtoons.com: a chapter with an author's note. The note page is drawn: legible text, as wide as the page, not
+     cut off at the right or the bottom, and no "drawn as text" state.
+  2. xkcd: a comic's alt-text page is drawn the same way.
+  3. If a CJK (booklive, cmoa) or right-to-left note page is at hand: drawn in the right order, no boxes.
+  4. `--self-test`: "text drawing (Skia paragraph)" passes, and its detail lists the scripts the Mac's fonts cover.
+  5. Settings → Advanced → Log level shows the description; at Extra, the log file has Kavita's `apiKey`, cookies and
+     `Authorization` hidden (`██`).
+  6. A step-2 page (a speech-bubble overlay, e.g. manhuarm, or a `thefarside` caption) still shows "This page is drawn
+     as text, which the desktop app does not support yet".
+
+### Proposal for the Architect: real text drawing over Skia's paragraph API (answered: ANSWER 023)
 
 Skiko, already a dependency, ships Skia's text stack (`org.jetbrains.skia.paragraph`: `ParagraphBuilder`,
 `ParagraphStyle`, `TextStyle`, `FontCollection`, `TypefaceFontProvider`; `Font`, `Typeface`, `FontMgr`, `TextLine`), the
@@ -162,7 +232,7 @@ Risks:
 - `includePad`, spacing and `FontMetrics` semantics differ in detail between Android and Skia: the tests state the
   tolerance.
 
-Nothing of this is built: it waits for the Architect's answer (INSTRUCTION 021).
+ANSWER 023 approved it in two steps; step 1 is built (above).
 
 ## Magazine Pocket (INSTRUCTION 021, F3)
 
@@ -172,9 +242,23 @@ log's priority), and that interceptor writes through OkHttp's platform logger, n
 uses `DesktopNetworkHelper` (`desktopApp`, over `master`'s `open val client`; `master`'s file unchanged), whose client
 adds `DesktopHttpLog`, a network interceptor that from the "Extra" level on (as Android adds its logger from "Extra" on;
 "Extreme" included) logs each request as sent (method, URL, protocol, headers including the user agent and cookies
-OkHttp adds) and its response (code, message, time, headers), with `Authorization`, `Proxy-Authorization`, `Cookie`
-and `Set-Cookie` values redacted. The level is read at each request, so setting it during a session applies at once.
-Test: `DesktopHttpLogTest`.
+OkHttp adds) and its response (code, message, time, headers). The level is read at each request, so setting it during
+a session applies at once. Test: `DesktopHttpLogTest`.
+
+**Redaction** (REVIEW_STEP_TEXT_CLASSES.md findings 1 and 2, ANSWER 023; `LogRedaction.kt`, `LogRedactionTest`): the
+log file is what users attach to bug reports, so before a line is written the values of query and fragment parameters
+named like a credential are replaced by `██` in every logged URL (request, response and failure lines) and in the
+`Location`, `Content-Location`, `Refresh` and `Referer` headers, and the values of headers named like a credential are
+replaced. One name rule, case-insensitive, for both: ANSWER 023's names as whole names (`code`, `state` and `sig` only
+whole: as parts, `countryCode` or `statement`, they are rarely secrets and a diagnosis needs them); a name with a word
+such as `key`, `auth`, `token`, `secret`, `password`, `session`, `cookie`, `csrf`, `signature` (words split at
+punctuation and case changes: `apiKey`, `X-Auth-Token`, `X-Algolia-API-Key`, not `keyword`, `author`, `Keep-Alive`); a
+name containing `token`, `secret`, `password`, `apikey`, `authoriz`, `cookie`, … anywhere (run-together names such as
+`accesstoken`). It errs towards hiding: Kavita's `?apiKey=`, an OAuth redirect's `code` and `state`, AniList's
+`#access_token`, Kitsu's `X-Algolia-API-Key` are hidden; `X-Manga-Platform`, `X-Api-Version`, search terms and ids
+stay readable. Settings → Advanced → Log level says that Extra and Extreme write the address and headers of every
+request to the log file. From Extra on the log files rotate at 8 MiB instead of 2, and each new file starts with the
+run's start line again (finding 3).
 
 **Diagnosis** (one read-only run of the real extension 1.6.3 through the desktop client, headless, 2 December 2026):
 Latest (`/web/title/weekly`), a title's details (`/title/list`, `/genre/list`) all answer 200; only the chapter list,
