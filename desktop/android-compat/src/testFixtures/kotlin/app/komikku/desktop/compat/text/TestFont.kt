@@ -10,8 +10,9 @@ import java.io.File
  *
  * Every glyph is a filled box 0.4 em wide in a 0.5 em cell (a monospaced font: [ADVANCE] of [UNITS_PER_EM]), ascent
  * 0.8 em, descent 0.2 em, no line gap, so a line at text size `s` is exactly `s` pixels high and each character `s / 2`
- * wide. It covers printable ASCII (the space is blank), 16 CJK ideographs (U+4E00 to U+4E0F) and the Hebrew letters
- * (U+05D0 to U+05EA, a right-to-left script).
+ * wide. It covers printable ASCII (the space is blank), 16 CJK ideographs (U+4E00 to U+4E0F), the Hebrew letters
+ * (U+05D0 to U+05EA, a right-to-left script) and 16 private-use code points ([PRIVATE_USE]). A test fixture, so the
+ * desktop app's tests use it too (`TextInterceptorShapeTest`: the font an extension downloads).
  */
 object TestFont {
 
@@ -25,8 +26,14 @@ object TestFont {
     const val BOX_LEFT = 50
     const val BOX_RIGHT = 450
 
+    /**
+     * Private-use code points the font covers, which stock system fonts do not map (Windows' icon fonts start at
+     * U+E700): text only an extension's own font can draw.
+     */
+    val PRIVATE_USE = 0xE6F0..0xE6FF
+
     /** Code point ranges the font covers, in order of their glyph ids. */
-    val RANGES = listOf(0x20..0x7E, 0x4E00..0x4E0F, 0x05D0..0x05EA)
+    val RANGES = listOf(0x20..0x7E, 0x4E00..0x4E0F, 0x05D0..0x05EA, PRIVATE_USE)
 
     fun writeTo(file: File): File = file.apply { writeBytes(bytes()) }
 
@@ -144,12 +151,12 @@ object TestFont {
         write(ByteArray(10)) // PANOSE
         writeInt(1 or (1 shl 11)) // Basic Latin, Hebrew
         writeInt(1 shl 27) // CJK Unified Ideographs
-        writeInt(0)
+        writeInt(1 shl 28) // Private Use Area
         writeInt(0)
         writeBytes("KMKT")
         writeShort(0x0040) // regular
         writeShort(0x20)
-        writeShort(0x4E0F)
+        writeShort(PRIVATE_USE.last)
         writeShort(ASCENT)
         writeShort(-DESCENT)
         writeShort(0)

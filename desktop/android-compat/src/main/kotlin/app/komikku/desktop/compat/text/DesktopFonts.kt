@@ -80,6 +80,10 @@ object DesktopFonts {
     /** The alias of every path ever loaded, so a file loaded again after it was dropped keeps it (guarded by [lock]). */
     private val aliases = HashMap<String, String>()
 
+    /** The aliases of [files], in the order they were added (replaced as a whole under [lock]). */
+    @Volatile
+    private var fileAliases: Array<String> = emptyArray()
+
     /** The typefaces families in a style resolve to, by [key] (cleared when the collection is rebuilt). */
     private val resolved = java.util.concurrent.ConcurrentHashMap<String, Array<SkTypeface>>()
 
@@ -105,6 +109,7 @@ object DesktopFonts {
             val alias = aliases.getOrPut(path) { "komikku-file-font-${aliases.size + 1}" }
             files[path] = FileFont(alias, typeface, modified, length)
             while (files.size > MAX_FILE_FONTS) files.remove(files.keys.first())
+            fileAliases = files.values.sortedBy { it.alias.substringAfterLast('-').toInt() }.map { it.alias }.toTypedArray()
             collection = null
             resolved.clear()
             alias
@@ -183,16 +188,32 @@ object DesktopFonts {
         return null
     }
 
+    /**
+     * The families to lay [text] out with: [families], and after them the font files extensions loaded when some
+     * character of [text] is in none of the fonts [families] resolve to nor in any installed font, but in one of those
+     * files. That is what the text-interceptor library's fallback span does on Android: it sets the extension's
+     * downloaded font for exactly the characters no system font has (its `hasGlyph` check), and the span itself is not
+     * kept on desktop. Text the system's fonts cover is laid out with them, as on Android.
+     */
+    fun familiesFor(text: String, families: Array<String>, style: FontStyle): Array<String> {
+        val aliases = fileAliases.filter { it !in families }
+        if (aliases.isEmpty()) return families
+        val missing = firstMissing(text, families, style) ?: return families
+        val withFiles = families + aliases
+        return if (typefaces(withFiles, style).any { it.has(missing) }) withFiles else families
+    }
+
     private fun SkTypeface.has(codePoint: Int) = getUTF32Glyph(codePoint) != 0.toShort()
 
     /** Fallback lookups by code point and style (bold and italic bits), which the system answers slowly. */
     private val fallbacks = java.util.concurrent.ConcurrentHashMap<Long, Boolean>()
 
-    private fun installedFontHas(codePoint: Int, style: FontStyle): Boolean {
+    /** Whether an installed font (not a last-resort one) has [codePoint] in [style]. */
+    internal fun installedFontHas(codePoint: Int, style: FontStyle): Boolean {
         val key = (codePoint.toLong() shl 8) or ((if (style.weight >= 600) 1L else 0L) or (if (style.slant != org.jetbrains.skia.FontSlant.UPRIGHT) 2L else 0L))
         return fallbacks.getOrPut(key) {
             val typeface = manager.matchFamilyStyleCharacter(null, style, null, codePoint)
-            typeface != null && typeface.familyName !in LAST_RESORT && typeface.getUTF32Glyph(codePoint) != 0.toShort()
+            typeface != null && typeface.familyName !in LAST_RESORT && typeface.has(codePoint)
         }
     }
 

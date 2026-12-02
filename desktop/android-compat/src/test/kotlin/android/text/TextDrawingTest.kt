@@ -15,6 +15,7 @@ import io.kotest.matchers.floats.shouldBeLessThanOrEqual
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.ints.shouldBeInRange
 import io.kotest.matchers.shouldBe
+import org.jetbrains.skia.FontStyle
 import org.jetbrains.skia.paragraph.RectHeightMode
 import org.jetbrains.skia.paragraph.RectWidthMode
 import org.junit.jupiter.api.Test
@@ -192,6 +193,25 @@ class TextDrawingTest {
         Typeface.createFromFile(fonts.first()).families.first() shouldBe dropped.families.first()
         DesktopFonts.fileFontCount shouldBe DesktopFonts.MAX_FILE_FONTS
         fonts.forEach { it.delete().shouldBeTrue() }
+    }
+
+    @Test
+    fun `characters no system font has are drawn with the font an extension loaded, as its fallback span does`() {
+        // A private-use character only the extension's font has (the library's fallback span, which desktop drops)
+        val codePoint = TestFont.PRIVATE_USE.first { !DesktopFonts.installedFontHas(it, FontStyle.NORMAL) }
+        val text = "Note " + String(Character.toChars(codePoint))
+        val system = TextPaint().apply {
+            setTextSize(20f)
+            setColor(BLACK)
+        }
+        val fallback = Typeface.createFromFile(TestFont.writeTo(File(dir, "fallback.ttf")))
+        // The library's check: the paint's font lacks it, the fallback font has it
+        system.hasGlyph(String(Character.toChars(codePoint))).shouldBeFalse()
+        TextPaint(system).apply { setTypeface(fallback) }.hasGlyph(String(Character.toChars(codePoint))).shouldBeTrue()
+        // The system's sans still draws the rest, the extension's font the character it lacks
+        val layout = StaticLayout(text, system, 200, Layout.Alignment.ALIGN_NORMAL, 1f, 0f, false)
+        val box = layout.laidOut!!.paragraph.getRectsForRange(5, 6, RectHeightMode.TIGHT, RectWidthMode.TIGHT).single().rect
+        (box.right - box.left) shouldBe 10f
     }
 
     @Test

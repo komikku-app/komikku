@@ -16,8 +16,10 @@ import org.jetbrains.skia.paragraph.Alignment as SkAlignment
  * `(descent - ascent) * spacingMult + spacingAdd`); `includePad` adds the font's top and bottom padding. Line breaks
  * need not match Android's; the text fits the width, a word longer than the width is broken, right-to-left and CJK
  * text come out in their order (the paragraph's direction is its first strong character's, as Android's default).
- * Spans are not applied (desktop text carries none). When no installed font has the glyphs of some of the text, the
- * constructor throws [NoFontForScript] naming the script, so the page shows the "drawn as text" state, not boxes.
+ * Spans are not applied (desktop text carries none). The library's fallback-font span is replaced by the font files
+ * extensions loaded: when the system's fonts lack a character one of those files has, they join the families the text
+ * is laid out with (`DesktopFonts.familiesFor`). When no font has the glyphs of some of the text, the constructor
+ * throws [NoFontForScript] naming the script, so the page shows the "drawn as text" state, not boxes.
  * [Builder.build] (speech-bubble overlays, step 2) still throws `UnsupportedOnDesktop`; [Builder]'s setters store.
  */
 open class StaticLayout(
@@ -91,10 +93,12 @@ open class StaticLayout(
         ): LaidOutText {
             require(width >= 0) { "Layout: $width < 0" }
             val text = source.toString()
-            val metrics = DesktopFonts.metrics(paint.textFamilies(), paint.textFontStyleForLayout(), paint.getTextSize())
+            val fontStyle = paint.textFontStyleForLayout()
+            val families = DesktopFonts.familiesFor(text, paint.textFamilies(), fontStyle)
+            val metrics = DesktopFonts.metrics(paint.textFamilies(), fontStyle, paint.getTextSize())
             val lineHeight = ((metrics.descent - metrics.ascent) * spacingMult + spacingAdd).takeIf { it > 0f }
             val paragraph = paint.toSkia().use { foreground ->
-                paint.textStyle(lineHeight, foreground).use { textStyle ->
+                paint.textStyle(lineHeight, foreground, families).use { textStyle ->
                     ParagraphStyle().use { style ->
                         style.textStyle = textStyle
                         style.direction = direction(text)
@@ -114,7 +118,7 @@ open class StaticLayout(
             }
             (
                 paragraph.unresolvedCodepoints.firstOrNull { !DesktopFonts.isBlank(it) }
-                    ?: DesktopFonts.firstMissing(text, paint.textFamilies(), paint.textFontStyleForLayout())
+                    ?: DesktopFonts.firstMissing(text, families, fontStyle)
                 )?.let { codePoint ->
                 paragraph.close()
                 throw NoFontForScript(CLASS, "<init>", DesktopFonts.scriptName(codePoint), codePoint)

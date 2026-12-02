@@ -223,10 +223,11 @@ open class Paint(flags: Int) {
      * This paint's text settings as a Skia text style (the caller closes it): typeface families and style, size,
      * colour, anti-aliasing and paint style as the [foreground] (this paint's [toSkia], which the caller closes too),
      * letter spacing (Android's is in ems), underline and strike-through flags. [lineHeight] (pixels, Android's line
-     * spacing applied) sets each line's height. Text scale X has no Skia counterpart and is ignored.
+     * spacing applied) sets each line's height. [families] replaces the typeface's families (`StaticLayout` adds the
+     * font files extensions loaded when the text needs them). Text scale X has no Skia counterpart and is ignored.
      */
-    internal fun textStyle(lineHeight: Float?, foreground: SkPaint): TextStyle = TextStyle().also { style ->
-        style.fontFamilies = (typeface ?: Typeface.DEFAULT).families
+    internal fun textStyle(lineHeight: Float?, foreground: SkPaint, families: Array<String> = textFamilies()): TextStyle = TextStyle().also { style ->
+        style.fontFamilies = families
         style.fontStyle = textFontStyle()
         style.fontSize = textSize
         style.foreground = foreground

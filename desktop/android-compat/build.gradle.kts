@@ -13,6 +13,8 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     id("mihon.code.lint")
     kotlin("jvm")
+    // KMK: `TestFont`, the font the tests generate, is shared with the desktop app's tests
+    `java-test-fixtures`
 }
 
 kotlin {

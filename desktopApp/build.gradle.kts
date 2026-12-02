@@ -76,6 +76,8 @@ dependencies {
     testImplementation(libs.compose.multiplatform.ui.test)
     // Fixture extension APKs (generated, signed with test keys) for the extension manager tests.
     testImplementation(testFixtures(projects.desktop.extensionRuntime))
+    // The font the compat layer's tests generate (TextInterceptorShapeTest: an extension's downloaded font).
+    testImplementation(testFixtures(projects.desktop.androidCompat))
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
