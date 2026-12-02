@@ -21,10 +21,15 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.withIOContext
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.PriorityBlockingQueue
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -58,9 +63,25 @@ internal class HttpPageLoader(
     private val dataSaver = DataSaver(source, sourcePreferences)
     // SY <--
 
+    // KMK -->
+    private val readerThreads = readerPreferences.readerThreads().get()
+
+    /**
+     * One lock per page index, so a page is never loaded twice at once. Two loads of one page would write the same
+     * cache entry, and the one that can't get the entry's editor marks the page ready on the old image.
+     */
+    private val pageLocks = ConcurrentHashMap<Int, Mutex>()
+
+    /**
+     * Caps the loads running at once at the reader threads setting, retries loaded outside the queue included. The
+     * setting can be 0, which starts no queue worker, but a retry still needs a slot.
+     */
+    private val loadPermits = Semaphore(readerThreads.coerceAtLeast(1))
+    // KMK <--
+
     init {
         // EXH -->
-        repeat(readerPreferences.readerThreads().get()) {
+        repeat(/* KMK --> */ readerThreads /* KMK <-- */) {
             // EXH <--
             scope.launchIO {
                 flow {
@@ -70,10 +91,13 @@ internal class HttpPageLoader(
                 }
                     .filter { it.page.status == Page.State.Queue }
                     .collect {
-                        internalLoadPage(
+                        // KMK -->
+                        loadPageExclusively(
                             page = it.page,
                             force = it.priority == PriorityPage.RETRY,
+                            onlyIfQueued = true,
                         )
+                        // KMK <--
                     }
             }
             // EXH -->
@@ -159,7 +183,16 @@ internal class HttpPageLoader(
         }
 
         if (readerPreferences.readerInstantRetry().get()) {
-            boostPage(page)
+            // KMK -->
+            // Load it in the next free slot, ahead of the queue, and skip the cached image. A page whose image failed
+            // to decode is still Ready, and the queue only takes queued pages.
+            // Show it as loading meanwhile, so the viewer drops the Retry button instead of offering another download.
+            // Not as queued: a queue entry left for this page would then load the old cached image first.
+            if (page.status == Page.State.Ready) {
+                page.status = Page.State.LoadPage
+            }
+            scope.launchIO { loadPageExclusively(page, force = true, onlyIfQueued = false) }
+            // KMK <--
         } else {
             // EXH <--
             queue.offer(PriorityPage(page, PriorityPage.RETRY))
@@ -207,6 +240,23 @@ internal class HttpPageLoader(
                 }
             }
     }
+
+    // KMK -->
+    /**
+     * Loads the page once no other load of it is running and a load slot is free. The page lock is taken first, so
+     * a load holding a slot never waits for anything else.
+     *
+     * @param onlyIfQueued skip the page unless it is still queued once the lock is taken: a queue entry for a page
+     * another load has finished since is stale.
+     */
+    private suspend fun loadPageExclusively(page: ReaderPage, force: Boolean, onlyIfQueued: Boolean) {
+        pageLocks.computeIfAbsent(page.index) { Mutex() }.withLock {
+            if (!onlyIfQueued || page.status == Page.State.Queue) {
+                loadPermits.withPermit { internalLoadPage(page, force) }
+            }
+        }
+    }
+    // KMK <--
 
     /**
      * Loads the page, retrieving the image URL and downloading the image if necessary.

@@ -41,6 +41,15 @@ Severity: **race** = only under a thread-timing window, **minor** = small user i
 - **Fix:** only keep state for hosts that returned a challenge (take the lock only when an entry exists, create it on the first challenge), or use a bounded or weak-valued map.
 - **Upstream:** not fixed in mihon/main.
 
+## Retrying a page that failed to decode does nothing when instant retry is off
+
+- **Severity:** minor (needs "instant retry" turned off, which is on by default)
+- **Where:** `retryPage` and the queue worker in `init` in `app/src/main/java/eu/kanade/tachiyomi/ui/reader/loader/HttpPageLoader.kt`.
+- **What happens:** when a downloaded image fails to decode, the viewer shows the error and retry button but the page stays `Page.State.Ready`. With instant retry off, `retryPage` queues it as a `PriorityPage.RETRY` (mihon `d4b88b13b8`, SY `7a398dabba`, picked as `7b7b8aa301`), and the worker drops any page whose status isn't `Queue`, so the retry never runs and the broken cached image stays. A page in `Error` (a failed download) is set back to `Queue` and retries fine.
+- **How to hit it:** turn off Settings › Reader › instant retry, open a chapter whose cached image is corrupt, and tap Retry.
+- **Fix:** load the page directly with `internalLoadPage(page, force = true)` on retry, as the instant-retry branch now does, instead of going through the queue.
+- **Upstream:** fixed by the parallel page loading rework, mihon `3e5d593e28` (Implement parallel page loading and preloading in reader) and its SY copy `e8daa1be73`: `retryPage` launches `internalLoadPage(page, force = true)` whatever the status. Neither is picked here yet.
+
 ## The cherry-pick log's copy check treats app names in code as the same name
 
 - **Severity:** minor (only the cherry-pick log tooling; needs an SY copy whose only difference is an app name in code)
