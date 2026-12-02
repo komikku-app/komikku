@@ -4900,7 +4900,11 @@ Pushed commits are not rewritten, so wrong messages are corrected here.
 ## Open issues: tracker login redirects
 
 - **Which services echo `state`** (REVIEW_REDIRECT.md 1.1, fixed in `8398130a6f`): every OAuth login now carries a
-  random `state` that the received address must return. Not yet confirmed by a real login for MyAnimeList, AniList
+  random `state` that the received address must return. **Confirmed on 2026-12-03 by the maintainer's real logins**
+  (macOS, app built from `8c79e112be`, separate data folder): MyAnimeList, AniList (fragment), Shikimori, Bangumi and
+  MDList all returned it; each redirect was received by the app (no paste, no "arrived without its login check"
+  message), and tracking an entry worked with each. Nothing needs `usesState = false`. Earlier text kept for the
+  record: not yet confirmed by a real login for MyAnimeList, AniList
   (fragment), Shikimori, Bangumi and MDList. A service that does not echo it no longer fails silently (`71892a24f1`):
   the dialog says so and the user pastes the address, which is taken without a `state`; switching its line in
   `DesktopTrackerLogin.method` to `usesState = false` would make the received redirect work again (then AniList,
@@ -4925,4 +4929,16 @@ Pushed commits are not rewritten, so wrong messages are corrected here.
 - Also: Retry now works after a page fails to decode (it did nothing), and each paged-viewer slot is keyed per page.
 - Open (ANSWER 025): Retry decodes the same cached bytes again, on Android as on desktop; an `android-fixes/` patch
   (evict the page's `ChapterCache` entry and download again) after text drawing step 2 and the on-device pass.
+
+## The maintainer's real tracker logins (2026-12-03)
+
+- macOS (Apple silicon), the app built from `8c79e112be` (`createDistributable`), started through LaunchServices with
+  its own data folder, log level Extra. Logged in through the browser to **MyAnimeList, AniList, Shikimori, Bangumi
+  and MDList (MangaDex)**; each redirect reached the app and finished the login without a paste; tracking an entry
+  worked with each tracker.
+- `state` is echoed by every one of these services (see "Open issues: tracker login redirects").
+- Log check (Extra, 12,197 lines, 466 logged requests): no login code, token, refresh token, JWT, password, client
+  secret or PKCE verifier in the log; the 29 `Authorization` and 17 cookie headers are all masked; the received
+  redirects are logged as `komikku://<tracker>-auth handed to its login` without their query or fragment; request
+  bodies are logged by size only. The only `E/` lines are three ordinary flow cancellations.
 

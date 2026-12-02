@@ -492,8 +492,9 @@ mark the residual path in both modules.
   - **Reader flake R.2 second cause fixed** (`d091fc9108`, follow-ups up to `2d9a54d92a`, `REVIEW_STEP_READER_SLOT.md`
     approved). Open: Retry on cached bytes that do not decode (finding 6, same on Android, needs a `ChapterCache`
     eviction in `master`): ANSWER 025 makes it an `android-fixes/` patch, low priority.
-  - **The maintainer's real login test** can use run 18's or run 19's macOS package (account confirmation, held sync,
-    log redaction); it is the maintainer's to start, not the team's.
+  - **The maintainer's real logins: done** (2026-12-03, PROGRESS.md "The maintainer's real tracker logins"):
+    MyAnimeList, AniList, Shikimori, Bangumi and MDList log in through the browser with the redirect received, every
+    service echoes `state`, tracking works, and the Extra log holds no secret.
   - The Desktop engineer's three docs files were pushed in `8fb165ce2d` (the local permission check had refused the
     engineer's own commit; the maintainer approved committing them).
   - **Resume in this order (ANSWER 025):** the rest of the on-device pass (narrow window, range selection, filter
