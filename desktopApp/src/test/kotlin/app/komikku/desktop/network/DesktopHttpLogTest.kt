@@ -5,6 +5,7 @@ import android.webkit.CookieManager
 import app.komikku.desktop.DesktopServices
 import app.komikku.desktop.compat.DesktopLog
 import eu.kanade.tachiyomi.network.GET
+import eu.kanade.tachiyomi.network.POST
 import eu.kanade.tachiyomi.network.await
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
@@ -13,6 +14,7 @@ import io.kotest.matchers.string.shouldNotContain
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import okhttp3.FormBody
 import okhttp3.Headers
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -103,6 +105,34 @@ class DesktopHttpLogTest {
         DesktopLog.minPriority = DesktopLog.DEBUG
         request()
         logged() shouldContain "<-- 400 "
+    }
+
+    @Test
+    fun `credentials in the URL are redacted in the request and response lines, Kavita's apiKey among them`() {
+        DesktopLog.minPriority = DesktopLog.DEBUG
+        server.enqueue(MockResponse.Builder().code(401).build())
+        // The borrowed Kavita tracker's authentication (KavitaApi), and Keiyoushi's Kavita extension's
+        val url = server.url("/api/Plugin/authenticate?apiKey=kavita-secret&pluginName=Tachiyomi-Kavita")
+        runBlocking { services.network.client.newCall(POST(url.toString(), body = FormBody.Builder().build())).await() }.close()
+
+        val log = logged()
+        log shouldNotContain "kavita-secret"
+        log shouldContain "--> POST ${server.url("/api/Plugin/authenticate")}?apiKey=${LogRedaction.MASK}&pluginName=Tachiyomi-Kavita"
+        log shouldContain "<-- 401 Client Error POST ${server.url("/api/Plugin/authenticate")}?apiKey=${LogRedaction.MASK}&pluginName=Tachiyomi-Kavita"
+    }
+
+    @Test
+    fun `a redirect's Location and the followed request have their code and state redacted`() {
+        DesktopLog.minPriority = DesktopLog.DEBUG
+        server.enqueue(MockResponse.Builder().code(302).addHeader("Location", "/done?code=oauth-code&state=oauth-state&x=1").build())
+        server.enqueue(MockResponse.Builder().code(200).build())
+        runBlocking { services.network.client.newCall(GET(server.url("/login").toString())).await() }.close()
+
+        val log = logged()
+        log shouldNotContain "oauth-code"
+        log shouldNotContain "oauth-state"
+        log shouldContain "Location: /done?code=${LogRedaction.MASK}&state=${LogRedaction.MASK}&x=1"
+        log shouldContain "--> GET ${server.url("/done")}?code=${LogRedaction.MASK}&state=${LogRedaction.MASK}&x=1"
     }
 
     @Test

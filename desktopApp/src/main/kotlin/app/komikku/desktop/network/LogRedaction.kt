@@ -1,0 +1,97 @@
+package app.komikku.desktop.network
+
+import java.net.URLDecoder
+
+/**
+ * What the HTTP log ([DesktopHttpLog]) hides before it writes to the log file, which users attach to bug reports
+ * (REVIEW_STEP_TEXT_CLASSES.md findings 1 and 2, ANSWER 023): the values of query and fragment parameters whose names
+ * look like a credential, in every logged URL and in the headers that carry a URL, and the values of secret headers.
+ * A redacted value becomes [MASK]; the name stays, so the log still shows that the parameter or header was sent.
+ *
+ * The name rule ([isSecretName]), case-insensitive:
+ * - the names ANSWER 023 lists, as whole names: `code`, `state` and `sig` only as whole names, because as parts of a
+ *   name (`countryCode`, `statement`) they are rarely secrets and a diagnosis needs them;
+ * - a name with a word (split at `_`, `-`, `.`, other punctuation and lower-to-upper case changes) such as `key`,
+ *   `auth` or `session`: `apiKey`, `X-Auth-Token`, `X-Algolia-API-Key`, but not `keyword`, `author` or `Keep-Alive`;
+ * - a name containing a fragment that is a credential wherever it appears (`token`, `secret`, `password`, `apikey`,
+ *   `cookie`, …), for run-together names such as `accesstoken`.
+ * It errs towards hiding: a hidden value costs a diagnosis little, a logged key costs the user their account.
+ */
+internal object LogRedaction {
+
+    const val MASK = "██"
+
+    /** Whole names that are secrets (ANSWER 023's list and close relatives). */
+    private val SECRET_NAMES = setOf(
+        "code", "token", "access_token", "refresh_token", "id_token", "key", "apikey", "api_key", "password", "secret",
+        "sig", "signature", "state", "sid", "pass", "pwd", "otp",
+    )
+
+    /** Words of a name that make it a secret. */
+    private val SECRET_WORDS = setOf(
+        "key", "auth", "token", "secret", "password", "passwd", "pwd", "signature", "session", "sessionid", "credential",
+        "credentials", "cookie", "csrf", "xsrf", "verifier", "otp", "authorization", "apikey",
+    )
+
+    /** Fragments that make a name a secret wherever they appear in it. */
+    private val SECRET_FRAGMENTS = listOf(
+        "token", "secret", "password", "passwd", "apikey", "api_key", "accesskey", "privatekey", "authoriz",
+        "credential", "cookie", "csrf", "xsrf", "sessid",
+    )
+
+    /** Headers whose value is (or contains) a URL, whose parameters are redacted ([redactUrl]). */
+    private val URL_HEADERS = setOf("location", "content-location", "refresh", "referer")
+
+    /** Headers redacted by exact name, before the name rule applies to headers too. */
+    private val SECRET_HEADERS = setOf("authorization", "proxy-authorization", "cookie", "set-cookie")
+
+    private val WORD_BOUNDARY = Regex("[^A-Za-z0-9]+|(?<=[a-z0-9])(?=[A-Z])")
+
+    fun isSecretName(name: String): Boolean {
+        val lower = name.lowercase()
+        if (lower in SECRET_NAMES) return true
+        if (SECRET_FRAGMENTS.any { it in lower }) return true
+        return name.split(WORD_BOUNDARY).any { it.lowercase() in SECRET_WORDS }
+    }
+
+    /**
+     * [url] (absolute, relative, or a text holding one such as a `Refresh` header's value) with the values of its
+     * secret query and fragment parameters replaced by [MASK]. Parameters are `&`-separated `name=value` pairs; a
+     * fragment without `=` (an anchor) is kept as it is.
+     */
+    fun redactUrl(url: String): String {
+        val query = url.indexOf('?')
+        val fragment = url.indexOf('#')
+        if (query < 0 && fragment < 0) return url
+        val queryStart = query.takeIf { it >= 0 && (fragment < 0 || it < fragment) }
+        val head = queryStart ?: fragment
+        return buildString {
+            append(url, 0, head)
+            if (queryStart != null) {
+                append('?').append(redactParameters(url.substring(queryStart + 1, if (fragment >= 0) fragment else url.length)))
+            }
+            if (fragment >= 0) append('#').append(redactParameters(url.substring(fragment + 1)))
+        }
+    }
+
+    /** The value to log for the header [name]: [MASK] for a secret header, [value] with [redactUrl] for a URL one. */
+    fun headerValue(name: String, value: String): String {
+        val lower = name.lowercase()
+        return when {
+            lower in SECRET_HEADERS -> MASK
+            lower in URL_HEADERS -> redactUrl(value)
+            else -> value
+        }
+    }
+
+    private fun redactParameters(parameters: String): String = parameters.split('&').joinToString("&") { part ->
+        val equals = part.indexOf('=')
+        if (equals < 0 || !isSecretName(decode(part.substring(0, equals)))) part else part.substring(0, equals + 1) + MASK
+    }
+
+    private fun decode(name: String): String = try {
+        URLDecoder.decode(name, Charsets.UTF_8)
+    } catch (_: IllegalArgumentException) {
+        name
+    }
+}
