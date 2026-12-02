@@ -60,6 +60,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isCtrlPressed
+import androidx.compose.ui.input.pointer.isMetaPressed
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -196,6 +201,7 @@ class CatalogueScreen(
         } else {
             { manga -> navigator.push(MangaDetailsScreen(manga.id)) }
         }
+        val onToggleClick: ((Manga) -> Unit)? = if (migrationList == null) bulkClicks::onToggleClick else null
         // Another listing (a search, the Popular / Latest chips, applied filters or a saved search): the selected entries
         // are no longer the ones shown, so the selection ends with it
         LaunchedEffect(model, bulkModel) {
@@ -263,6 +269,7 @@ class CatalogueScreen(
                             onLoadMore = model::loadMore,
                             onClick = onClick,
                             onLongClick = onLongClick,
+                            onToggleClick = onToggleClick,
                             selection = bulkState.selection,
                             onWebViewClick = onWebViewClick,
                         )
@@ -861,6 +868,7 @@ private fun CatalogueContent(
     onLoadMore: () -> Unit,
     onClick: (Manga) -> Unit,
     onLongClick: (Manga) -> Unit,
+    onToggleClick: ((Manga) -> Unit)?,
     selection: List<Manga>,
     onWebViewClick: (() -> Unit)?,
 ) {
@@ -934,6 +942,7 @@ private fun CatalogueContent(
                         onClick = { onClick(manga) },
                         selected = selection.any { it.id == manga.id },
                         onLongClick = { onLongClick(manga) },
+                        onToggleClick = onToggleClick?.let { { it(manga) } },
                     )
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) {
@@ -950,14 +959,47 @@ private fun CatalogueContent(
     }
 }
 
-/** A cover with its title; [selected] (P14 bulk selection) marks it like Android's selected items. */
+/**
+ * A cover with its title; [selected] (P14 bulk selection) marks it like Android's selected items. [onToggleClick]: a
+ * click with Ctrl (Cmd on macOS) held, the desktop's way to select (otherwise such a click is a click).
+ */
 @Composable
-internal fun CoverItem(manga: Manga, onClick: () -> Unit, selected: Boolean = false, onLongClick: (() -> Unit)? = null) {
+internal fun CoverItem(
+    manga: Manga,
+    onClick: () -> Unit,
+    selected: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
+    onToggleClick: (() -> Unit)? = null,
+) {
+    // The keyboard modifiers held at the press (like the library's entries); the click reads and forgets them
+    val togglePress = remember { booleanArrayOf(false) }
     Column(
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
             .then(if (selected) Modifier.background(MaterialTheme.colorScheme.secondaryContainer) else Modifier)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (event.type == PointerEventType.Press) {
+                            togglePress[0] = event.keyboardModifiers.isCtrlPressed || event.keyboardModifiers.isMetaPressed
+                        }
+                    }
+                }
+            }
+            .combinedClickable(
+                onClick = {
+                    val toggle = togglePress[0]
+                    togglePress[0] = false
+                    if (toggle && onToggleClick != null) onToggleClick() else onClick()
+                },
+                onLongClick = onLongClick?.let { longClick ->
+                    {
+                        togglePress[0] = false
+                        longClick()
+                    }
+                },
+            )
             .then(if (selected) Modifier.testTag("cover-selected-${manga.id}") else Modifier),
     ) {
         Box {

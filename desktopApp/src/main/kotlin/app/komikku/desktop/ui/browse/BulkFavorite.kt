@@ -92,6 +92,14 @@ internal class BulkClicks(
     fun onLongClick(manga: Manga) {
         if (selectionMode) open(manga) else model.select(manga)
     }
+
+    /**
+     * Ctrl-click (Cmd-click on macOS) selects or unselects one entry, starting the selection when there is none, as it
+     * does in the library: the desktop's way to select with a mouse (MAC_ON_DEVICE_PASS.md F5).
+     */
+    fun onToggleClick(manga: Manga) {
+        model.toggleSelection(manga)
+    }
 }
 
 /** Android's `BulkFavoriteDialogs` with the desktop's dialogs (P19: with the migration from the duplicate dialog). */

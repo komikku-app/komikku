@@ -268,6 +268,7 @@ private fun SourceFeedRows(
                         onClick = bulkClicks::onClick,
                         selection = selection,
                         onLongClick = bulkClicks::onLongClick,
+                        onToggleClick = bulkClicks::onToggleClick,
                     )
                 }
             }

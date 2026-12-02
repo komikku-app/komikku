@@ -149,6 +149,7 @@ class GlobalSearchScreen(private val searchQuery: String = "") : Screen() {
                 onClickSource = { navigator.push(CatalogueScreen(it.id, initialQuery = state.searchQuery)) },
                 onClickItem = bulkClicks::onClick,
                 onLongClickItem = bulkClicks::onLongClick,
+                onToggleClickItem = bulkClicks::onToggleClick,
                 selection = bulkState.selection,
                 rowTitle = { globalSearchRowTitle(it, extensions) },
             )
@@ -258,6 +259,7 @@ internal fun GlobalSearchContent(
     onLongClickItem: (Manga) -> Unit,
     selection: List<Manga>,
     rowTitle: (Source) -> String,
+    onToggleClickItem: ((Manga) -> Unit)? = null,
 ) {
     LazyColumn(modifier = Modifier.fillMaxSize().testTag("global-search-results")) {
         state.filteredItems.forEach { (source, result) ->
@@ -274,7 +276,14 @@ internal fun GlobalSearchContent(
                     when (result) {
                         SearchItemResult.Loading -> GlobalSearchLoadingResultItem()
                         is SearchItemResult.Success ->
-                            GlobalSearchCardRow(result.result, getManga, onClickItem, selection = selection, onLongClick = onLongClickItem)
+                            GlobalSearchCardRow(
+                                result.result,
+                                getManga,
+                                onClickItem,
+                                selection = selection,
+                                onLongClick = onLongClickItem,
+                                onToggleClick = onToggleClickItem,
+                            )
                         is SearchItemResult.Error -> GlobalSearchErrorResultItem(message = result.throwable.message)
                     }
                 }
@@ -291,6 +300,7 @@ internal fun GlobalSearchCardRow(
     onClick: (Manga) -> Unit,
     selection: List<Manga> = emptyList(),
     onLongClick: ((Manga) -> Unit)? = null,
+    onToggleClick: ((Manga) -> Unit)? = null,
 ) {
     if (titles.isEmpty()) {
         Text(
@@ -312,6 +322,7 @@ internal fun GlobalSearchCardRow(
                         onClick = { onClick(title) },
                         selected = selection.any { it.id == title.id },
                         onLongClick = onLongClick?.let { { it(title) } },
+                        onToggleClick = onToggleClick?.let { { it(title) } },
                     )
                 }
                 if (title.favorite) {

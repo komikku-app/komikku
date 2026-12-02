@@ -489,6 +489,7 @@ fun FeedPane(model: FeedPaneModel, bulkModel: BulkFavoriteScreenModel) {
                                 onClick = bulkClicks::onClick,
                                 selection = bulkState.selection,
                                 onLongClick = bulkClicks::onLongClick,
+                                onToggleClick = bulkClicks::onToggleClick,
                             )
                         }
                     }

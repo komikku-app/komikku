@@ -2,10 +2,12 @@ package app.komikku.desktop.ui.browse
 
 import android.app.Application
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -16,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMultiModalInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import app.komikku.desktop.KomikkuApp
@@ -224,6 +227,61 @@ class BulkFavoriteUiTest {
 }
 
 /** An online source without network: popular "Bulk A/B/C", a search for q "q A/B/C". */
+/**
+ * MAC_ON_DEVICE_PASS.md F5: Cmd-click (macOS) or Ctrl-click (Windows, Linux) on a browse result selects it, as in the
+ * library. Its own class (and JVM): its covers would create Coil's singleton image loader before a test that renders
+ * `KomikkuApp`, which sets it.
+ */
+@OptIn(ExperimentalTestApi::class)
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class CatalogueModifierClickUiTest {
+
+    private lateinit var app: Application
+
+    @BeforeAll
+    fun boot(@TempDir dataDir: File) {
+        app = DesktopInjekt.init(dataDir)
+        Injekt.addSingletonFactory<SourceManager> { FixedSourceManager(listOf(BulkSource())) }
+    }
+
+    private fun ComposeUiTest.waitForTag(tag: String, present: Boolean = true) {
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() == present }
+    }
+
+    private fun stored(title: String) = runBlocking {
+        Injekt.get<GetManga>().await("/bulk/${title.lowercase().replace(' ', '-')}", BulkSource.ID)
+    }
+
+    /** A click on [text] with [key] held. */
+    private fun ComposeUiTest.clickWith(text: String, key: Key) = onNodeWithText(text).performMultiModalInput {
+        key { keyDown(key) }
+        mouse { click() }
+        key { keyUp(key) }
+    }
+
+    @Test
+    fun `Cmd-click or Ctrl-click in the catalogue selects instead of opening`() = runDesktopComposeUiTest(width = 1280, height = 900) {
+        setContent {
+            CompositionLocalProvider(LocalContext provides app) {
+                DesktopTheme { DesktopToastHost { Navigator(CatalogueScreen(BulkSource.ID)) } }
+            }
+        }
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Bulk A").fetchSemanticsNodes().isNotEmpty() }
+        // Without selection mode, the click selects instead of opening the entry
+        clickWith("Bulk A", Key.MetaLeft)
+        waitForTag("cover-selected-${stored("Bulk A")!!.id}")
+        waitForTag("bulk-add")
+        clickWith("Bulk B", Key.CtrlLeft)
+        waitForTag("cover-selected-${stored("Bulk B")!!.id}")
+        // And unselects
+        clickWith("Bulk A", Key.MetaLeft)
+        waitForTag("cover-selected-${stored("Bulk A")!!.id}", present = false)
+        onAllNodesWithTag("details-cover").fetchSemanticsNodes().size shouldBe 0
+        onAllNodesWithText("Bulk C").fetchSemanticsNodes().isNotEmpty() shouldBe true
+        stored("Bulk C")?.favorite shouldBe false
+    }
+}
+
 private class BulkSource : HttpSource() {
     override val id: Long = ID
     override val name: String = NAME
