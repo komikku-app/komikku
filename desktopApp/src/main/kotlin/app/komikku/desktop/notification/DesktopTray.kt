@@ -52,7 +52,7 @@ class DesktopTray internal constructor(
     constructor(
         traySupported: () -> Boolean = { !GraphicsEnvironment.isHeadless() && SystemTray.isSupported() },
         macOs: Boolean = MacTrayIcon.isMacOs(),
-    ) : this(macOs, !macOs, AwtTrayBackend(traySupported), DaemonTrayTimer, ::quitOnJvmExit)
+    ) : this(macOs, !macOs, SystemTrayHook.backend(traySupported), DaemonTrayTimer, ::quitOnJvmExit)
 
     /** The user's icon (the tray setting); only changed on [TrayBackend.serialized]. */
     @Volatile

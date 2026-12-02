@@ -37,7 +37,8 @@ import tachiyomi.domain.release.model.Release
 import tachiyomi.i18n.MR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
-import java.awt.GraphicsEnvironment
+import java.awt.HeadlessException
+import java.awt.Image
 import java.io.File
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
@@ -314,14 +315,24 @@ class DesktopNotificationsTest {
         unsupported.show(DesktopNotification(DesktopNotification.Channel.AppUpdate, "t", "x")) shouldBe false
         unsupported.status("Updating")
 
-        // Reported as supported in a headless JVM: creating the icon fails, which counts as no tray (logged, no crash)
-        val headless = DesktopTray(traySupported = { true })
-        val installed = headless.install("Open", "Exit", onOpen = {}, onExit = {})
-        if (GraphicsEnvironment.isHeadless()) {
-            installed shouldBe false
-            headless.isInstalled shouldBe false
-        }
+        // Reported as supported, but creating the icon fails (a headless JVM's HeadlessException): counts as no tray
+        // (logged, no crash). Through a backend that fails like AWT's: the real one would put an icon in the user's tray
+        // on a desktop (the test JVM is not headless there; ANSWER 022)
+        val failing = DesktopTray(macOs = false, temporaryIcons = true, backend = HeadlessTrayBackend, timer = DaemonTrayTimer, hookExit = {})
+        failing.install("Open", "Exit", onOpen = {}, onExit = {}) shouldBe false
+        failing.isInstalled shouldBe false
+        failing.show(DesktopNotification(DesktopNotification.Channel.AppUpdate, "t", "x")) shouldBe false
         DesktopTray(traySupported = { error("no AWT") }).install("Open", "Exit", onOpen = {}, onExit = {}) shouldBe false
-        headless.remove()
+        failing.remove()
+    }
+
+    /** A tray reported as supported whose icons cannot be created, as AWT's in a headless JVM. */
+    private object HeadlessTrayBackend : TrayBackend {
+        override fun isSupported() = true
+
+        override fun add(image: Image, autoSize: Boolean, tooltip: String, menu: TrayMenu?, onAction: () -> Unit): TrayBackend.Icon =
+            throw HeadlessException()
+
+        override fun <T> serialized(block: () -> T): T = block()
     }
 }

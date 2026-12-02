@@ -55,6 +55,15 @@ internal object DaemonTrayTimer : TrayTimer {
     }
 }
 
+/**
+ * Makes the system tray backend of [DesktopTray] (given whether the tray is supported); replaced in tests, which must
+ * never put an icon in the user's tray (`DesktopDataDirTeardown`).
+ */
+internal object SystemTrayHook {
+    @Volatile
+    var backend: (traySupported: () -> Boolean) -> TrayBackend = ::AwtTrayBackend
+}
+
 internal class AwtTrayBackend(private val traySupported: () -> Boolean) : TrayBackend {
 
     override fun isSupported(): Boolean = traySupported()

@@ -1,7 +1,11 @@
 package app.komikku.desktop
 
 import app.komikku.desktop.notification.NotificationCommands
+import app.komikku.desktop.notification.SystemTrayHook
+import app.komikku.desktop.notification.TrayBackend
+import app.komikku.desktop.notification.TrayMenu
 import app.komikku.desktop.platform.DesktopBrowser
+import java.awt.Image
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -14,7 +18,8 @@ import java.util.concurrent.CopyOnWriteArrayList
  *
  * Guarded:
  * - the system browser, the file manager and the Linux opener command ([DesktopBrowser]);
- * - system notifications: `osascript`, `notify-send` and `gdbus` ([NotificationCommands]).
+ * - system notifications: `osascript`, `notify-send` and `gdbus` ([NotificationCommands]);
+ * - the system tray ([SystemTrayHook]: adding an icon, which also carries the tray's notifications).
  */
 object TestIsolation {
 
@@ -41,6 +46,17 @@ object TestIsolation {
         DesktopBrowser.systemFileManager = { folder -> blocked("open $folder in the file manager") }
         DesktopBrowser.systemCommand = { command -> blocked("run ${command.first()} to open ${command.drop(1).joinToString(" ")}") }
         NotificationCommands.runner = { command, _ -> blocked("post a system notification with ${command.first()}") }
+        SystemTrayHook.backend = ::GuardedTray
+    }
+
+    /** A tray that is there when the real one would be ([traySupported]), and refuses every icon. */
+    private class GuardedTray(private val traySupported: () -> Boolean) : TrayBackend {
+        override fun isSupported(): Boolean = traySupported()
+
+        override fun add(image: Image, autoSize: Boolean, tooltip: String, menu: TrayMenu?, onAction: () -> Unit): TrayBackend.Icon =
+            blocked("put an icon in the system tray")
+
+        override fun <T> serialized(block: () -> T): T = block()
     }
 
     /** The attempts recorded so far, forgotten: for the tests of the guards themselves, which make attempts on purpose. */

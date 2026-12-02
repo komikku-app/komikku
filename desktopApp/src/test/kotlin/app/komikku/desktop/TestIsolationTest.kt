@@ -1,9 +1,11 @@
 package app.komikku.desktop
 
 import app.komikku.desktop.notification.DesktopNotification
+import app.komikku.desktop.notification.DesktopTray
 import app.komikku.desktop.notification.MacOsNotifier
 import app.komikku.desktop.notification.runNotificationCommand
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import org.junit.jupiter.api.BeforeEach
@@ -40,5 +42,14 @@ class TestIsolationTest {
         val notification = DesktopNotification(DesktopNotification.Channel.Common, "Komikku", "test")
         MacOsNotifier().show(notification) shouldBe true
         awaitAttempt() shouldContain "osascript"
+    }
+
+    @Test
+    fun `an icon in the system tray is refused`() {
+        DesktopTray(traySupported = { true }, macOs = false).install("Open", "Exit", onOpen = {}, onExit = {}) shouldBe false
+        TestIsolation.takeAttempts().single() shouldContain "system tray"
+        // Where the tray is not supported, nothing is tried
+        DesktopTray(traySupported = { false }, macOs = false).install("Open", "Exit", onOpen = {}, onExit = {}) shouldBe false
+        TestIsolation.takeAttempts().shouldBeEmpty()
     }
 }
