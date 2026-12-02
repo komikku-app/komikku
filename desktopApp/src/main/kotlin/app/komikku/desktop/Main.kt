@@ -10,8 +10,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.window.ApplicationScope
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPlacement
@@ -24,7 +22,6 @@ import app.komikku.desktop.notification.DesktopNotifications
 import app.komikku.desktop.notification.DesktopTray
 import app.komikku.desktop.notification.DesktopTrayPreferences
 import app.komikku.desktop.platform.DesktopAppEvents
-import app.komikku.desktop.platform.DesktopBrowser
 import app.komikku.desktop.scheduler.DesktopScheduler
 import app.komikku.desktop.scheduler.stopDesktopWork
 import app.komikku.desktop.security.DesktopAppLock
@@ -269,16 +266,7 @@ fun KomikkuApp(
             }
         }
     }
-    // Links opened through Compose's LocalUriHandler (borrowed screens, LinkIcon) go through DesktopBrowser too, which
-    // tests replace
-    val uriHandler = remember {
-        object : UriHandler {
-            override fun openUri(uri: String) {
-                DesktopBrowser.open(uri)
-            }
-        }
-    }
-    CompositionLocalProvider(LocalContext provides context, LocalUriHandler provides uriHandler) {
+    CompositionLocalProvider(LocalContext provides context) {
         DesktopTheme {
             // P16: the app lock covers everything (Android's UnlockActivity over the app): the toasts too (review fix,
             // they were drawn over the lock screen), and the dialogs / menus the app has open

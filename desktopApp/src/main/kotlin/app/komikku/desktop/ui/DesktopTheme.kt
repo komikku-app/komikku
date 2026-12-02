@@ -7,6 +7,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.LocalSystemTheme
 import androidx.compose.ui.SystemTheme
+import androidx.compose.ui.platform.LocalUriHandler
+import app.komikku.desktop.platform.DesktopBrowser
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.ThemeMode
 import eu.kanade.presentation.theme.TachiyomiTheme
@@ -17,7 +19,8 @@ import uy.kohesive.injekt.api.get
 /**
  * The app theme on desktop: the shared [TachiyomiTheme] (app theme, AMOLED, custom / cover-based
  * colors from `UiPreferences`) with the light / dark choice of `UiPreferences.themeMode()` applied
- * through Compose's system theme (Android applies it through `AppCompatDelegate`).
+ * through Compose's system theme (Android applies it through `AppCompatDelegate`). Also provides the app's
+ * `LocalUriHandler` ([DesktopBrowser.uriHandler]).
  *
  * `LocalSystemTheme` is the only hook that changes what `isSystemInDarkTheme()` (used by the shared
  * theme) returns on desktop; CMP 1.12 deprecates it ("made public by mistake"). When it is removed,
@@ -38,7 +41,9 @@ fun DesktopTheme(
         ThemeMode.DARK -> SystemTheme.Dark
         ThemeMode.SYSTEM -> LocalSystemTheme.current
     }
-    CompositionLocalProvider(LocalSystemTheme provides systemTheme) {
+    // Links opened through Compose's LocalUriHandler (borrowed screens, LinkIcon) go through DesktopBrowser, which tests
+    // replace: in every window and every UI test that uses this theme (Compose's default would call Desktop.browse)
+    CompositionLocalProvider(LocalSystemTheme provides systemTheme, LocalUriHandler provides DesktopBrowser.uriHandler) {
         TachiyomiTheme(appTheme = appTheme, amoled = amoled, content = content)
     }
 }

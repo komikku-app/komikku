@@ -30,6 +30,7 @@ class DesktopDataDirTeardown : BeforeAllCallback, AfterAllCallback {
     override fun beforeAll(context: ExtensionContext) {
         DesktopBrowser.systemBrowser = { uri -> throw AssertionError("A test tried to open $uri in the system browser") }
         DesktopBrowser.systemFileManager = { folder -> throw AssertionError("A test tried to open $folder in the file manager") }
+        DesktopBrowser.systemCommand = { command -> throw AssertionError("A test tried to run ${command.first()} to open ${command.drop(1)}") }
     }
 
     override fun afterAll(context: ExtensionContext) {
