@@ -1,8 +1,14 @@
 package app.komikku.desktop.selftest
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import app.cash.quickjs.QuickJs
+import app.komikku.desktop.compat.text.DesktopFonts
 import app.komikku.desktop.di.DesktopInjekt
 import app.komikku.desktop.extension.ExtensionPackageResult
 import app.komikku.desktop.extension.ExtensionRuntime
@@ -180,6 +186,8 @@ object DesktopSelfTest {
             check(french == "février") { "French February is '$french'" }
             "ja '$month', fr '$french'"
         },
+        // ANSWER 023, step 1: text pages are laid out and drawn with Skia's paragraph API and the system's fonts
+        Check("text drawing (Skia paragraph)") { textDrawing() },
         Check("SQLite (bundled native library)") {
             BundledSQLiteDriver().open(":memory:").use { connection ->
                 connection.prepare("SELECT sqlite_version()").use { statement ->
@@ -202,6 +210,54 @@ object DesktopSelfTest {
             }
         },
     )
+
+    /** Scripts the text drawing check reports on: which ones this machine's fonts can draw. */
+    private val TEXT_SAMPLES = linkedMapOf(
+        "Latin" to "Komikku",
+        "Han" to "漫画",
+        "Kana" to "まんが",
+        "Hangul" to "만화",
+        "Cyrillic" to "манга",
+        "Arabic" to "مانجا",
+        "Hebrew" to "קומיקס",
+        "Thai" to "มังงะ",
+        "Devanagari" to "कॉमिक",
+    )
+
+    /**
+     * A paragraph with Latin and CJK text lays out (line breaking and shaping need Skia's ICU data, which is where a
+     * runtime image missing it would fail), Latin text is drawn through the extension's own path (`StaticLayout` on a
+     * `Canvas`) and inks the bitmap, CJK text too when a font has it; the detail lists the scripts the machine's fonts
+     * can draw and those they cannot (ANSWER 023: reported by the smoke runners).
+     */
+    internal fun textDrawing(): String {
+        val (lines, height) = DesktopFonts.probeLayout("Komikku " + "漫画".repeat(20), width = 120f)
+        check(lines >= 2 && height > 0f) { "Latin and CJK text laid out in $lines lines, $height px high at 120 px" }
+        fun inked(text: String): Int {
+            val paint = TextPaint().apply {
+                setColor(-0x1000000)
+                setTextSize(24f)
+                setAntiAlias(true)
+            }
+            val layout = StaticLayout(text, paint, 300, Layout.Alignment.ALIGN_NORMAL, 1f, 0f, true)
+            val bitmap = Bitmap.createBitmap(300, layout.getHeight(), Bitmap.Config.ARGB_8888)
+            try {
+                Canvas(bitmap).apply {
+                    drawColor(-1)
+                    layout.draw(this)
+                }
+                return (0 until bitmap.getHeight()).sumOf { y -> (0 until bitmap.getWidth()).count { x -> bitmap.getPixel(x, y) != -1 } }
+            } finally {
+                bitmap.recycle()
+            }
+        }
+        check(inked("Komikku") > 0) { "Latin text drew nothing" }
+        val drawable = TEXT_SAMPLES.filterValues(DesktopFonts::canDraw).keys
+        if ("Han" in drawable) check(inked("Komikku 漫画") > 0) { "Latin and CJK text drew nothing" }
+        val missing = TEXT_SAMPLES.keys - drawable
+        return "Latin and CJK laid out in $lines lines; fonts for ${drawable.joinToString()}" +
+            if (missing.isEmpty()) "" else "; no font for ${missing.joinToString()}"
+    }
 
     /**
      * Converts and loads the extension [apk] in [dir] like the app does, then loads and links every class of the

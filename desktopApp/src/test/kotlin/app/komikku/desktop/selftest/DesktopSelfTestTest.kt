@@ -1,10 +1,12 @@
 package app.komikku.desktop.selftest
 
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldEndWith
+import io.kotest.matchers.string.shouldStartWith
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
@@ -54,6 +56,15 @@ class DesktopSelfTestTest {
         lines.drop(1).dropLast(1).map { it.substringAfter(" ").substringBefore(":").trim() } shouldContainExactly
             DesktopSelfTest.checks.map { it.name }
         lines.first() shouldEndWith System.getProperty("os.arch")
+    }
+
+    /** ANSWER 023: the packaged runtime lays out and draws Latin and CJK text, and says which scripts it can draw. */
+    @Test
+    fun `the text drawing check lays out Latin and CJK and lists the scripts the fonts cover`() {
+        val detail = DesktopSelfTest.textDrawing()
+        detail shouldStartWith "Latin and CJK laid out in "
+        detail shouldContain "fonts for Latin"
+        DesktopSelfTest.checks.map { it.name } shouldContain "text drawing (Skia paragraph)"
     }
 
     @Test
