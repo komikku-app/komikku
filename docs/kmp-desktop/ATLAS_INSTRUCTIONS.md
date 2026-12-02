@@ -718,3 +718,30 @@ add two things before the review closes:
 - **Usage limits:** two engineers at a time is the right ceiling for now. Order when you must choose: the account
   confirmation and network-log fixes to a clean green build (the maintainer is waiting for that build to try a real
   login), then text drawing step 1, then the rest.
+
+## ANSWER 025 — Retry on a bad cached page; notes for when you resume (2026-12-02)
+
+**The question — Retry decoding the same cached bytes: make it an `android-fixes/` patch.** If the bytes in the
+chapter cache are bad (a truncated download, a block page saved as an image), Retry can never succeed, on Android
+as on desktop, and the user's only way out is clearing the cache. That is a bug, not a parity item. The patch: Retry
+after a decode failure removes that page's cache entry and downloads it again; the eviction in `ChapterCache` is
+part of the fix, so it belongs in the patch. A test where `master` can reach it. Low priority: after step 2 of text
+drawing and the on-device pass. Desktop takes the identical block when the patch is written, as with the page-loader
+fix.
+
+**The reader slot fix:** the evidence (10 of 150 before, 0 of 300 after, under load with a delayed page) is how a
+flake should be closed. It was a user-visible bug, so say so in PROGRESS.md, not only as a test fix.
+
+**Text drawing step 1: accepted as done.** Step 2 goes ahead when you resume, under ANSWER 023's conditions. F6
+(the row reading "1.6.5 • all • KEI"): show the language as Android's extension row does ("All" / "Multi", whatever
+`master` uses) and drop the raw repository tag unless Android shows it; small, with the next desktop batch.
+
+**The three docs files left in the local tree "awaiting the maintainer":** rule 8 says nothing of value lives only
+in a session, and a summary in HANDOVER.md is the minimum, so that is acceptable for a pause. When you resume, say
+in your first report why they could not be pushed. If they hold something that must not be public, they stay off
+the branch and HANDOVER.md says only that they exist; if they simply wait for a decision, push them marked as drafts.
+
+**When you resume, in this order:** the rest of the on-device pass (it is priority 1 and still unfinished: narrow
+window, range selection, filter panel, a Cloudflare-protected source, the searches, JavaScript sources, the areas
+the merge of `master` touched); text drawing step 2; the smoke streak to ten; then the retry patch. Nothing waiting
+on the maintainer (iOS, JavaScript sources on Android, virtual machines, RPM signing, real logins) is to be started.
