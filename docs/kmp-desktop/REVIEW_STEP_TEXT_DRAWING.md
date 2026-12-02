@@ -373,3 +373,197 @@ findings 1 and 4 and from two test defects.
 | 10. Info | Last-resort fonts are matched by their letters (`lastresort…`, so "Last Resort High-Efficiency" too): `0a5a931218`. A font file is loaded while 8 threads lay out, in the concurrency test: `4dda4b6c56`. The runners' script lists come from the next CI run. `Layout` keeps no explicit release (accepted, as the review says). | `0a5a931218`, `4dda4b6c56` |
 | CI: `TextDrawingTest` draw case on windows-2022 | Fixed in the test font. Its glyphs had a left side bearing of 0 while the boxes start at 0.05 em. DirectWrite places the outline by the side bearing, so every box was drawn 1 pixel left; FreeType and Core Text do not. The bearings now match the boxes. | `fea390a6bc` |
 | CI: `RequestRefusalTest` on windows-2022 | Fixed in the test. A `@TempDir` field is a new folder for each test even with `PER_CLASS`: JUnit injects instance fields before each test. The class's HTTP cache journal was still open when the first test's folder was deleted. The data folder is now a `@BeforeAll` parameter, as in the other classes that boot `DesktopInjekt`. | `3ecf920602` |
+
+## Re-review (2026-12-02)
+
+**Status:** re-reviewed by the Reviewer. Findings 1 to 10 are **closed**, and so are the two CI failures. One new Low
+finding (11: a font the cap drops stops working for the extension that holds it) and five Info points (12 to 16).
+None blocks the step. **Verdict: approved.** Finding 11 can be fixed or recorded.
+
+Commits reviewed (`git log 785f7f6892..9a6154c06b`, 14 commits). The Response table cites hashes from before the
+rebase. Here they are: `cf716abb07` (test font side bearing, was `fea390a6bc`), `de50a50518` (fonts in memory, cap,
+was `4dda4b6c56`), `5095317025` (typeface cache, was `08437c4924`), `1151181539` (extension font as fallback, was
+`6f6fd92077`), `0ade98d877` (shape test, was `257b21565c`), `281676e8fa` (default-ignorables, was `945fab4539`),
+`16fb24d5b3` (last-resort names, was `0a5a931218`), `d35eb4eb61` (userinfo, was `2946a07ab1`), `74d0e1b783` (more
+names and URL shapes, was `aa20cd75a7`), `3a045b0116` (RequestRefusalTest, was `3ecf920602`), `446a42bc60` (font
+missing sentence, was `a584225beb`), `d3b738f0f7` (self-test break at a space, was `d04925af70`), `1e4ee34868`
+(ktlint), `9a6154c06b` (docs).
+
+Tests run (JDK 21, lock wrapper, clean worktree at `9a6154c06b`, macOS Apple silicon):
+- `:desktop:android-compat:test`: `TextDrawingTest` 13, `TextLayoutTest` 4, `CompatRegistryTest` 2. No failure.
+- `:desktopApp:test`: `DesktopHttpLogTest` 6, `LogRedactionTest` 7, `RequestRefusalTest` 3,
+  `DesktopNotificationsTest` 9, `ReaderUnsupportedPageTest` 7, `TextInterceptorShapeTest` 3, `DesktopSelfTestTest` 8.
+  No failure.
+- Two probe tests: scratch files in the worktree, run with the suites above, then deleted, nothing committed.
+  - In `android-compat`, the first probe ran before `TextDrawingTest` in the same JVM, so 17 extra font files were
+    already loaded when the real tests ran, and they still passed.
+  - The probes covered the cap, a held typeface after it is dropped, default-ignorables and script names (finding
+    11).
+  - They also ran `LogRedaction` over the tricky inputs listed below.
+
+### Findings 1 to 10
+
+| Finding | Closed? | Evidence |
+|---|---|---|
+| 1. High: test needs a system CJK font | **Closed** | The xkcd case passes `TestFont` (now a `java-test-fixtures` fixture of `android-compat`; desktopApp has `testImplementation(testFixtures(projects.desktop.androidCompat))`) as the downloaded fallback. Its text is U+4E00/4E01/4E03/4E07/4E08/4E09 and Hebrew, which the font covers. Without a system CJK font, the first missing character is a Han one that `TestFont` has, so `familiesFor` adds the file. With one, the system draws it. Either way the page draws. No skip and no font installed on the runner. On a Mac the system path runs. The file path is covered on every machine by the new private-use test in `TextDrawingTest`. |
+| 2. Medium: extension's fallback font never used | **Closed** (see 11, 12) | `DesktopFonts.familiesFor` (`DesktopFonts.kt:199-205`) appends the loaded files' aliases after the paint's families, but only when a character is in neither the paint's fonts nor any installed font and is in a file. `StaticLayout.kt:96-121` lays out and runs the glyph check with that list. `Paint.hasGlyph` keeps Android's meaning. The probe checked both sides: a system paint lays out a private-use character only `TestFont` has, and the library's check (`paint.hasGlyph` false, `fallback.hasGlyph` true) holds. The test measures the character's box as 10 px, the test font's advance: a layout property, not pixels. The wrong docs sentence is replaced. |
+| 3. Medium: userinfo in the log | **Closed** (see 15) | `USER_INFO` (`LogRedaction.kt:98`) runs before the query redaction, on the request, response and failure lines and on URL headers. Probe results: `user@host` gives `██@host`, a token-only user info. `tok%40en@` is masked whole. `us%40er:p%40ss@` gives `us%40er:██@`. IPv6 `u:p@[::1]:8080` gives `u:██@[::1]:8080`. `[2001:db8::1]:8080/a@b?c=d@e` is untouched. An `@` in the path or query (`/u/@oda`, `?mail=a@b`, also with no path) is untouched. `Refresh: 0;url=https://a:b@c/?token=t` hides both. OkHttp's own `toString` with `@/?#` in the user and password (it percent-encodes them) is masked correctly. `//evil@other` inside a query value is over-masked, which is harmless. The test through the app's client checks the logged request line. |
+| 4. Low: fonts never released | **Closed** (new finding 11 comes from the cap) | `Data.makeFromBytes` then `makeFromData`: no mapping. `Data` is closed after `makeFromData`, which takes its own reference. One entry per canonical path. A change in mtime or length replaces the entry under the same alias, and the collection and the `resolved` cache are dropped. The cap of 16 uses an access-ordered `LinkedHashMap`, and every access is under `lock`, including the `get` in `register`'s first block, which reorders the map. `aliases` keeps a path's alias after it is dropped. Paragraphs and layouts keep native references to their typefaces and collection, so dropping an entry never frees a font that is in use. Tests: same path twice, `./` spelling, replaced, deleted in use, cap. Deleting in use proves the point only on Windows, since macOS and Linux delete mapped files, but Windows is where it mattered. |
+| 5. Low: missing-script wording | **Closed** (see 13) | `desktop_page_missing_font` and `desktop_download_page_missing_font` in `i18n-kmk` base only. The step-2 sentence stays. "Restart" is correct: `fallbacks` and the non-retryable state live for one run. `desktop_page_missing_script` is removed, and `git grep` finds no use anywhere and no copy under any locale, so no translation is orphaned. The strings were added on this branch and never reached Weblate. Only the history entry in `PROGRESS.md:4830` names the old key, which is fine for a log. `desktop_download_page_drawn_as_text` now takes only a member. Its comment says so, and no translation exists. |
+| 6. Low: variation selectors | **Closed** (see 14) | `DEFAULT_IGNORABLE` plus the existing `FORMAT` check covers Unicode's `Default_Ignorable_Code_Point`, except U+2065. The probe returned true for U+00AD, U+061C, U+1BCA0, U+E0001, U+E01F0 and false for U+2065. The same filter applies to Skia's unresolved code points (`StaticLayout.kt:120`). HarfBuzz hides default-ignorables when it shapes, so they draw as nothing, not as boxes. Six test cases. |
+| 7. Low: self-test line count | **Closed** | `DesktopSelfTest.kt:237-243`: "Komikku Komikku" at `maxIntrinsicWidth - 1` must start line 2 at index 8. Without ICU's break data, Skia's emergency break would move only the last grapheme (index 14), so this check tells the two apart whatever the font. The reason for skipping the CJK intrinsic-width check is sound. `DesktopSelfTestTest` asserts the new detail. |
+| 8. Low: lookups under the lock | **Closed** | `resolved` cache, `DesktopFonts.kt:143-146`. It stays correct while other threads lay out: entries are written only inside `withCollection`, and `register` clears the cache and the collection under the same lock. So no array resolved from an old collection can be stored after a clear. A thread that read the old array just before a clear uses valid, reference-counted typefaces for that one call. Interplay with `de50a50518`: eviction, replacement and alias reuse all go through `register`, which clears both. A re-added alias gets a fresh collection and an empty cache, so no stale typeface is served for it. The concurrency test loads a file in the middle of 200 layouts and stays byte-equal. |
+| 9. Low: redaction gaps | **Closed** for the cheap part | Hash routes, unencoded nested URLs, `;` pairs, path parameters (`;jsessionid`, `;v=2` kept) and the new names are covered by tests and the probe. The rest is recorded in EXTENSION_COMPAT.md ("Known limits") rather than `ISSUES.md`, because `ISSUES.md` belongs to `master` and Forge asked for it there. Accepted. |
+| 10. Info | **Closed** | `isLastResort` matches all four names and not "Noto Sans". A font is loaded during the concurrency test. The runners' script lists are still to come from the next CI run, as said. |
+| CI: TestFont on windows-2022 | **Closed; the explanation is plausible** | TrueType places a glyph by its phantom point `pp1 = xMin − lsb`. With `hmtx` lsb 0 and `xMin` 50, a rasterizer that honours `pp1` (DirectWrite) shifts each box 50 units, 0.05 em. At the tests' 20 px that is exactly the 1 px seen. Core Text uses the outline as it is, and so does unhinted FreeType. The fix gives every glyph lsb = `xMin`, plus matching `hhea` minimums. That is the conformant font, so all rasterizers now agree whichever one is "right". |
+| CI: RequestRefusalTest on windows-2022 | **Closed; the explanation is plausible** | JUnit Jupiter's `TempDirectory` injects instance fields in its `beforeEach` callback, in the method's extension context, so the folder is new for each test and deleted when that test's context closes. This holds with `PER_CLASS` too, which only shares the instance. The `PER_CLASS` instance's lazy `services` keeps the first test's HTTP-cache journal open, so deleting that test's folder fails on Windows. As a `@BeforeAll` parameter the folder is class-scoped and deleted after the `@AfterAll` that closes the cache. JUnit 6 (the catalogue has 6.1.3) keeps this behaviour. |
+
+### Other `@TempDir` instance fields in `desktopApp/src/test`
+
+Twenty-two classes have a `@TempDir` instance field. All of them are per-test folders, whatever the lifecycle.
+
+**Not affected.** The files they open are closed by `@AfterEach`, or nothing stays open:
+- They close the HTTP cache of their per-instance `DesktopServices` in `@AfterEach`: `DesktopNetworkTest`,
+  `DesktopHttpLogTest`, `DesktopWebViewTest`, `TextInterceptorShapeTest`, `DesktopNetworkHelperSeamTest`.
+- `FlareSolverrBackendTest` and `DesktopCloudflareInterceptorTest` close it in the test's own `finally`.
+- `DesktopSingleInstanceTest` closes its locks in `@AfterEach`.
+- The rest open nothing that outlives the test.
+
+**The same trap, latent** (finding 16). These call `DesktopInjekt.init` on the per-test folder:
+- `track/MangaDexSessionNoticeTest.kt:25-26` (init at `:75`)
+- `di/DesktopExitActionsTest.kt:23-24` (init at `:28`)
+- `di/DesktopInjektTeardownTest.kt:29-30`
+- `extensions/ExtensionHostApiTest.kt:22` (init at `:43`, `:47`)
+
+The singletons that keep files open (database, chapter cache, network cache) are closed only by
+`DesktopDataDirTeardown.afterAll`, and that runs **after** JUnit has deleted these per-test folders. The classes are
+not `PER_CLASS`, although the teardown's KDoc says every class that boots `DesktopInjekt` is. They pass on Windows
+today only because none of them opens one of those singletons.
+
+### New findings
+
+#### 11. Low: a font file the cap drops stops working for the extension that still holds its `Typeface`
+
+`desktop/android-compat/src/main/kotlin/app/komikku/desktop/compat/text/DesktopFonts.kt:109-117` (eviction);
+`desktop/android-compat/src/main/kotlin/android/graphics/Typeface.kt:26` (`families`) and `:76-80`
+(`createFromFile`)
+
+**Problem.** The docs say a dropped file "is brought back under its alias when loaded again". But the text-interceptor
+library loads its fallback font once per source instance (`by lazy`, as the restated interceptor at
+`TextInterceptorShapeTest.kt:57` does), so it never loads it again. Once the cap drops that file:
+- the `Typeface` the extension holds still names the alias, but the alias is in no collection;
+- `typefaces([alias, sans…])` resolves to the system sans only;
+- the library's `fallback.hasGlyph(c)` turns false, so no span would be set;
+- the paint's own text is drawn in the system sans with the sans's line height;
+- `familiesFor` no longer offers the file.
+
+A character only that font had now throws `NoFontForScript` until the app restarts, though the file is still on
+disk.
+
+The probe confirmed it. A held typeface had `hasGlyph` true for a private-use character. After 16 more files were
+loaded it returned false, and the same paint's line height went from 20 px (the test font) to 24 px (Helvetica). The
+cap test checks only that loading the dropped file again keeps its alias.
+
+**Scenario.** A session with more than 16 distinct font files. A few multi-language font-loading extensions that
+each write their font under a new name are enough. The source whose file was loaded first silently loses its
+fallback for the rest of the run.
+
+**Fix.** Pick one:
+- `Typeface` keeps its `file`. When the alias is no longer loaded, re-register the file before resolving: in
+  `families`, or in `DesktopFonts` keep an alias-to-path map and reload on a miss. The cap still bounds memory, and a
+  font in use comes back.
+- Evict only entries no live `Typeface` refers to: weak references, or a `Cleaner` on the `Typeface`.
+
+Test: hold a typeface, load `MAX_FILE_FONTS` other files, and assert that its `hasGlyph` on a private-use character
+is still true.
+
+#### 12. Info: when the extension's fonts are added, they cover the whole text, from every extension
+
+`DesktopFonts.kt:199-205`
+
+`familiesFor` appends **every** loaded file, not only the one the extension passed. They go into the family list of
+the whole paragraph, ahead of Skia's per-character system fallback. So once a page has one character only a file
+has:
+- characters a system font would draw are drawn with the extension's font if it has them, for example Han text on a
+  Linux desktop with Noto CJK;
+- another extension's downloaded font can fill the gap.
+
+On Android the span covers only the characters the system lacks, and only with that source's font. The text stays
+legible and in order, so ANSWER 023 is met.
+
+There is also a narrow race: if the cap drops an alias between `familiesFor` and building the paragraph, the page
+gets `NoFontForScript`. That needs more than 16 files loaded at once.
+
+To match Android exactly: push a text style with the file families only over the ranges of the missing characters,
+in the order the paint names its typeface. Otherwise record it as a known difference.
+
+#### 13. Info: "Install a %1$s font" reads wrongly for some script names
+
+`i18n-kmk/src/commonMain/moko-resources/base/strings.xml:292`, `:296`
+
+The script names come from `DesktopFonts.scriptName`, which gives:
+- "a Arabic", "a Armenian", "a Ethiopic";
+- "a Emoji" for an emoji (U+1F600 gives "Emoji");
+- "Inherited" for a combining mark with no font (U+0300);
+- "Unknown" for a private-use character (U+E000).
+
+The strings are new and have no translations, so rewording is cheap now. For example: "This page is drawn as text in
+%1$s, and no font installed on this computer has its letters. Install a font for %1$s and restart the app."
+
+#### 14. Info: default-ignorable list
+
+`DesktopFonts.kt:270-282`
+
+U+2065 is missing: it is reserved, but `Default_Ignorable_Code_Point`. The comment says the ranges "are not format
+characters", yet U+1D173 to U+1D17A are Cf. Neither has any effect on a real page.
+
+#### 15. Info: a raw `@` inside a password in header or exception text
+
+`desktopApp/src/main/kotlin/app/komikku/desktop/network/LogRedaction.kt:98`
+
+`//([^/?#@\s]*)@` stops at the **first** `@`. In raw text, `https://u:p@ss@host` gives `https://u:██@ss@host`, so
+part of the password is logged. OkHttp encodes `@` in the user info as `%40` (probe), so logged request URLs are not
+affected. Only a hand-written `Location` value or an exception's text could carry this. The fix is to let the match
+run to the last `@` before the host part: `//([^/?#\s]*)@`, which a greedy match backtracks to that `@`. Add the case
+to `LogRedactionTest`.
+
+#### 16. Info: four test classes boot `DesktopInjekt` on a per-test `@TempDir`
+
+The files are listed in the `@TempDir` section above. They are the trap `3a045b0116` fixed, still latent. Give each a
+`@BeforeAll @TempDir` parameter with `PER_CLASS`, as the other classes that boot `DesktopInjekt` do, or call
+`DesktopInjekt.closeOpenFiles()` in `@AfterEach`. That way a later edit that touches the database or a cache does not
+fail only on Windows.
+
+### ANSWER 023, condition by condition (step 1), updated
+
+| Condition | Status | Evidence |
+|---|---|---|
+| Text classes for step 1 move to *real behaviour* in the registry | Met | Unchanged. The `Typeface` row now describes in-memory loading, the cap and the fallback role. |
+| Fonts from the system, through a fallback chain | Met | Platform lists, the system default, Skia's per-character fallback. An extension's downloaded font now fills the characters no system font has (finding 2 closed). It is not bundled: the extension downloads it. Caveats: 11 and 12. |
+| No bundled CJK font | Met | Still no font file in the repository. `TestFont` is generated by code in a test fixture. |
+| No installed font has the glyphs → "drawn as text" + a sentence naming the script, never boxes | Met | A sentence of its own that names the script and the remedy (finding 5 closed; wording, 13). Default-ignorables no longer count as missing (finding 6 closed). Last-resort fonts are matched by every name. |
+| Report from the Linux and Windows smoke runners which scripts they can draw | Partly: built, not yet reported | Unchanged: the next CI run reports it. |
+| Legible, not pixel-equal: fits the width, never cut off | Met | Unchanged. |
+| Right-to-left and CJK in the right order | Met | Unchanged. The shape test's Hebrew and CJK page now draws on any machine. |
+| Known-answer tests on layout properties with a fixed font in test resources only, not on pixels | Met | `TestFont` (a generated fixture, stricter than "test resources") now has correct side bearings. The new tests assert counts, aliases, line heights and a range's box width. There is no new pixel comparison, and the concurrency test compares a machine's output only with itself. The system-CJK dependency is gone (finding 1 closed). |
+| `--self-test`: a Latin + CJK paragraph lays out and draws, on all four runners | Met | It now also proves ICU line breaking: the break at the space (finding 7 closed). |
+| Threads and memory, with a test | Met | Fonts are read into memory and capped at 16 (finding 4 closed), cached typeface lists cleared under the same lock (finding 8 closed), and a font is loaded in the middle of the 8-thread test. Caveat: 11. |
+| Done means seen: a Webtoons author's note and an xkcd alt text in the packaged app on the Mac | Not met (expected) | Still the on-device step. |
+
+### Verdict
+
+| Commit(s) | Verdict |
+|---|---|
+| `de50a50518` fonts in memory, cap | **Approved.** Finding 11 (Low): fix it, or record it with the cap. |
+| `5095317025` typeface cache | **Approved.** |
+| `1151181539` extension font as fallback | **Approved.** Finding 12 (Info) is a known difference to document or refine. |
+| `cf716abb07`, `0ade98d877` test font, shape test | **Approved.** |
+| `281676e8fa`, `16fb24d5b3` default-ignorables, last-resort names | **Approved** (14 is Info). |
+| `d35eb4eb61`, `74d0e1b783` redaction | **Approved** (15 is Info). |
+| `3a045b0116` RequestRefusalTest | **Approved.** Finding 16 lists the same latent pattern elsewhere. |
+| `446a42bc60` font-missing sentence | **Approved** (13 is Info; cheap to reword before translation). |
+| `d3b738f0f7`, `1e4ee34868`, `9a6154c06b` | **Approved.** |
+
+Text drawing step 1 is approved for "done" once two things are in. Neither is a code change in this review:
+- the next CI run is green on all four runners and reports their scripts;
+- the on-device check is seen in the packaged app.
