@@ -6,7 +6,7 @@ on:
       - 'v*' # Triggers whenever you push a tag starting with 'v' (e.g., v1.0.0)
 
 permissions:
-  contents: write # Allows the workflow to create releases and upload files
+  contents: read
 
 jobs:
   build-and-release:
@@ -14,12 +14,14 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          java-version: '17'
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          java-version-file: .github/.java-version
           distribution: 'temurin'
 
       - name: Grant execute permission for gradlew
@@ -29,6 +31,8 @@ jobs:
         run: ./gradlew assembleDebug
 
       - name: Create GitHub Release and Upload APK
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           files: app/build/outputs/apk/debug/*.apk
+        permissions:
+          contents: write
