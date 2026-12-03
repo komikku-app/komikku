@@ -28,6 +28,7 @@ import eu.kanade.core.util.addOrRemove
 import eu.kanade.core.util.insertSeparators
 import eu.kanade.domain.chapter.interactor.GetAvailableScanlators
 import eu.kanade.domain.chapter.interactor.SetReadStatus
+import eu.kanade.domain.chapter.model.toSChapter
 import eu.kanade.domain.manga.interactor.GetExcludedScanlators
 import eu.kanade.domain.manga.interactor.GetPagePreviews
 import eu.kanade.domain.manga.interactor.SetExcludedScanlators
@@ -608,10 +609,9 @@ class MangaScreenModel(
      * opens it without waiting for the source.
      */
     fun prefetchNextChapter() {
-        val mangaId = state.value.manga?.id ?: return
+        val mangaId = manga?.id ?: return
         screenModelScope.launchIO {
             val chapter = getNextChapters.await(mangaId, onlyUnread = true).firstOrNull() ?: return@launchIO
-            val manga = state.value.manga ?: return@launchIO
             val source = sourceManager.getOrStub(manga.source) ?: return@launchIO
             val pages = try {
                 source.getPageList(chapter.toSChapter())
