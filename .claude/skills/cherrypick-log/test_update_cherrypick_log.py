@@ -6,6 +6,7 @@ Run: python3 -m unittest discover -s .claude/skills/cherrypick-log -p 'test_*.py
 import sys
 import unittest
 from pathlib import Path
+from collections import Counter
 from unittest import mock
 
 sys.dont_write_bytecode = True
@@ -255,8 +256,8 @@ class ExcludeOnlyPathsTest(unittest.TestCase):
         logs = {"prim": [p_lib, p_src], "sec": [s_src, s_pick]}
 
         entries = fake_builder(cfg, logs, changed).build()
-        self.assertEqual([e.commit.full for e in entries], [p_lib.full, s_pick.full])
-        pick = entries[1]
+        self.assertEqual([e.commit.full for e in entries], [s_pick.full, p_lib.full])
+        pick = entries[0]
         self.assertEqual(pick.kind, "own")
         self.assertTrue(pick.pre_pick)
         self.assertIn("(not listed: only changes under src)", pick.details[0])
@@ -413,7 +414,7 @@ class OrderTest(unittest.TestCase):
     def copy(self, ch, p, date):
         return mk(ch, f"{p.subject}\n\n(cherry picked from commit {p.full})", date, "sec")
 
-    def test_copies_above_originals_and_own_commits_above_older_copies(self):
+    def test_copies_above_originals_and_own_commits_below_newer_copies(self):
         ms1, ms2 = self.copy("3", self.m1, "2026-01-02"), self.copy("6", self.m2, "2026-01-06")
         s2, s3 = mk("4", "Own commit", "2026-01-04", "sec"), mk("5", "Another own commit", "2026-01-05", "sec")
         logs = {"prim": [self.m2, self.m1], "sec": [ms2, s3, s2, ms1]}
@@ -422,19 +423,274 @@ class OrderTest(unittest.TestCase):
         self.assertEqual([e.commit for e in entries], [ms2, self.m2, s3, s2, ms1, self.m1])
         self.assertEqual([e.kind for e in entries], ["copy", "primary", "own", "own", "copy", "primary"])
 
-    def test_own_commits_without_an_older_copy_go_last(self):
+    def test_own_commits_go_below_the_newer_copys_original(self):
         s_old = mk("4", "Own commit", "2026-01-02", "sec")
         ms2 = self.copy("6", self.m2, "2026-01-06")
         logs = {"prim": [self.m2, self.m1], "sec": [ms2, s_old]}
         entries = fake_builder(self.cfg, logs).build()
-        self.assertEqual([e.commit for e in entries], [ms2, self.m2, self.m1, s_old])
+        self.assertEqual([e.commit for e in entries], [ms2, self.m2, s_old, self.m1])
+
+    def test_own_commits_without_a_newer_copy_go_by_date(self):
+        s_mid, s_old = mk("4", "Own commit", "2026-01-02", "sec"), mk("5", "Older own commit", "2026-01-01", "sec")
+        logs = {"prim": [self.m2, self.m1], "sec": [s_mid, s_old]}
+        entries = fake_builder(self.cfg, logs).build()
+        # each goes above the newest main commit that isn't newer than it (the same date counts)
+        self.assertEqual([e.commit for e in entries], [self.m2, s_mid, s_old, self.m1])
+        # one older than every main commit goes last
+        builder = fake_builder(self.cfg, {"prim": [self.m2], "sec": [s_mid]})
+        self.assertEqual([e.commit for e in builder.build()], [self.m2, s_mid])
+
+    def test_own_commits_without_a_newer_copy_go_first(self):
+        ms1 = self.copy("3", self.m1, "2026-01-02")
+        s_new = mk("4", "Own commit", "2026-01-04", "sec")
+        logs = {"prim": [self.m2, self.m1], "sec": [s_new, ms1]}
+        entries = fake_builder(self.cfg, logs).build()
+        self.assertEqual([e.commit for e in entries], [s_new, self.m2, ms1, self.m1])
+
+    def test_copy_of_settled_original_is_placed_like_an_own_commit(self):
+        ms1, ms2 = self.copy("3", self.m1, "2026-01-02"), self.copy("6", self.m2, "2026-01-06")
+        s2, s3 = mk("4", "Own commit", "2026-01-04", "sec"), mk("5", "Another own commit", "2026-01-05", "sec")
+        logs = {"prim": [self.m2, self.m1], "sec": [ms2, s3, s2, ms1]}
+        builder = fake_builder(self.cfg, logs)
+        builder.build()
+
+        # M1 settled: MS1 follows the nearest newer attached copy (MS2), below M2 with the own commits
+        entries = builder.arrange({self.m1.full})
+        self.assertEqual([e.commit for e in entries], [ms2, self.m2, s3, s2, ms1, self.m1])
+        self.assertEqual([e.detached for e in entries], [False, False, False, False, True, False])
+        self.assertEqual(entries[4].cluster, self.m1.full)  # still shares M1's status
+
+        # M2 settled: MS2 has no newer attached copy to follow, so it goes first with the own commits after it
+        entries = builder.arrange({self.m2.full})
+        self.assertEqual([e.commit for e in entries], [ms2, s3, s2, self.m2, ms1, self.m1])
+
+        # both settled: no SY commit has a newer attached copy, so each goes by its date among the main commits
+        entries = builder.arrange({self.m1.full, self.m2.full})
+        self.assertEqual([e.commit for e in entries], [ms2, s3, s2, self.m2, ms1, self.m1])
+
+        # M1 and its copy MS1 both settled: MS1 stays above M1
+        entries = builder.arrange({self.m1.full, ms1.full})
+        self.assertEqual([e.commit for e in entries], [ms2, self.m2, s3, s2, ms1, self.m1])
+        self.assertFalse(any(e.detached for e in entries))
+
+    def test_settled_group_does_not_anchor_own_commits(self):
+        # SY picks the old main commit M1 late, after the own commits S2 and S3 (as SY's bf6ffe61b8 follows its copy of
+        # mihon dfb3091e38)
+        ms1, ms2 = self.copy("3", self.m1, "2026-01-07"), self.copy("6", self.m2, "2026-01-08")
+        s2, s3 = mk("4", "Own commit", "2026-01-04", "sec"), mk("5", "Another own commit", "2026-01-05", "sec")
+        logs = {"prim": [self.m2, self.m1], "sec": [ms2, ms1, s3, s2]}
+        builder = fake_builder(self.cfg, logs)
+        # open: the own commits follow their nearest newer copy, MS1, down to M1
+        self.assertEqual([e.commit for e in builder.build()], [ms2, self.m2, ms1, self.m1, s3, s2])
+
+        # M1 and MS1 settled: MS1 stays above M1 but anchors nothing, so the own commits go by their date, above M2
+        entries = builder.arrange({self.m1.full, ms1.full})
+        self.assertEqual([e.commit for e in entries], [s3, s2, ms2, self.m2, ms1, self.m1])
+        self.assertFalse(any(e.detached for e in entries))
+
+        # a copy settled while its original is open still anchors them
+        entries = builder.arrange({ms1.full})
+        self.assertEqual([e.commit for e in entries], [ms2, self.m2, ms1, self.m1, s3, s2])
+
+    def test_squash_copy_moves_to_newest_unsettled_original(self):
+        both = mk("3", f"Squash\n\n(cherry picked from commit {self.m1.full})\n(cherry picked from commit {self.m2.full})",
+                  "2026-01-04", "sec")
+        builder = fake_builder(self.cfg, {"prim": [self.m2, self.m1], "sec": [both]})
+        self.assertEqual([e.commit for e in builder.build()], [both, self.m2, self.m1])
+        entries = builder.arrange({self.m2.full})
+        self.assertEqual([e.commit for e in entries], [self.m2, both, self.m1])
+        self.assertFalse(entries[1].detached)
 
     def test_path_excluded_copy_does_not_anchor(self):
         ms1 = self.copy("3", self.m1, "2026-01-02")
         s2 = mk("4", "Own commit", "2026-01-04", "sec")
         logs = {"prim": [self.m2, self.m1], "sec": [s2, ms1]}
         entries = fake_builder(self.cfg, logs, {ms1.full: ["src/a/A.kt"]}).build()
-        self.assertEqual([e.commit for e in entries], [self.m2, self.m1, s2])
+        self.assertEqual([e.commit for e in entries], [s2, self.m2, self.m1])
+
+
+def unified(path, *lines, binary=False):
+    """A ``git show -U0`` diff of one file with the given ``+`` / ``-`` lines."""
+    head = f"diff --git a/{path} b/{path}\nindex 1..2 100644\n"
+    if binary:
+        return head + f"Binary files a/{path} and b/{path} differ\n"
+    return head + f"--- a/{path}\n+++ b/{path}\n@@ -1 +1 @@\n" + "".join(f"{line}\n" for line in lines)
+
+
+class RevertTitleTest(unittest.TestCase):
+    def test_similar_needs_the_same_revert_prefix(self):
+        def similar(a, b):
+            return m.similar(m.norm_title(a), m.norm_title(b))
+
+        self.assertFalse(similar('Revert "Bump workflows JDK to 21 (#3053)"', "Bump workflows JDK to 21 (#3053)"))
+        self.assertFalse(similar('Revert "Reapply "Fix thread starvation""', 'Revert "Fix thread starvation"'))
+        self.assertTrue(similar('Revert "Fix thread starvation (#2955)"', 'Revert "Fix thread starvation" (#2955)'))
+        self.assertTrue(similar("Reverted the reader slider change", "Reverted the reader slider changes"))
+
+    def test_revert_is_not_paired_with_the_commit_it_reverts(self):
+        prim = m.Upstream("prim", "prim", "main", "o/prim")
+        sec = m.Upstream("sec", "sec", "main", "o/sec")
+        cfg = m.Config("master", "2026-01-01", "out.md", "", prim, [sec])
+        bump = mk("1", "Bump workflows JDK to 21 (#3053)", "2026-01-01", "prim")
+        copy = mk("2", f"{bump.subject}\n\n(cherry picked from commit {bump.full})", "2026-01-02", "sec")
+        revert = mk("3", f'Revert "{bump.subject}"\n\nThis reverts commit {copy.full}.', "2026-01-03", "sec")
+        entries = fake_builder(cfg, {"prim": [bump], "sec": [revert, copy]}).build()
+        kinds = {e.commit.full: e.kind for e in entries}
+        self.assertEqual(kinds[copy.full], "copy")
+        self.assertEqual(kinds[revert.full], "own")
+
+
+class CopyCheckTest(unittest.TestCase):
+    def test_diff_lines_leaves_out_trivial_lines(self):
+        text = unified(
+            "app/A.kt",
+            "+import foo.Bar",  # imports follow the code
+            "+// SY -->",  # fork markers
+            "+    val x =   1 /* SY --> */",  # whitespace and inline markers
+            "-        fun keep()",  # re-indented: removed and added back
+            "+  fun keep()",
+            "-",
+            "--- a SQL comment the header check must not take for a file header",
+            '+<string name="a">Stored in Mihon</string>',
+        ) + unified("app/res/icon.png", binary=True)
+        self.assertEqual(
+            m.diff_lines(text),
+            {
+                "app/A.kt": Counter({
+                    ("+", "val x = 1"): 1,
+                    ("-", "-- a SQL comment the header check must not take for a file header"): 1,
+                    ("+", '<string name="a">Stored in <app></string>'): 1,
+                }),
+                "app/res/icon.png": Counter({("~", "binary icon.png"): 1}),
+            },
+        )
+
+    def test_version_lines_are_trivial_only_in_build_files_and_app_migrations(self):
+        text = (
+            unified("app/build.gradle.kts", "-    versionCode = 17", "+    versionName = \"0.20.4\"")  # the release
+            + unified("app/src/main/java/mihon/core/migration/migrations/M.kt", "+    override val version: Float = 18f")
+            + unified("data/src/main/java/mihon/data/extension/model/Ext.kt", "+            versionCode = code,")
+        )
+        self.assertEqual(
+            m.diff_lines(text),
+            {
+                "app/build.gradle.kts": Counter(),
+                "app/src/main/java/mihon/core/migration/migrations/M.kt": Counter(),
+                # a model's field is code, so a change to it tells two copies apart
+                "data/src/main/java/mihon/data/extension/model/Ext.kt": Counter({("+", "versionCode = code,"): 1}),
+            },
+        )
+
+    def test_app_names_compare_as_one(self):
+        mihon = m.diff_lines(unified("i18n/tr.xml", "-Mihonda saklanan"))
+        sy = m.diff_lines(unified("i18n/tr.xml", "-Tachiyomida saklanan"))
+        self.assertEqual(mihon["i18n/tr.xml"], sy["i18n/tr.xml"])
+
+    def test_copy_differences(self):
+        original = m.diff_lines(
+            unified("CHANGELOG.md", "+- Fixed a crash")
+            + unified("app/A.kt", "-old()", "+new()")
+            + unified("data/migrations/9.sqm", "+ALTER TABLE manga ADD COLUMN x;"),
+        )
+        # the same change: the migration renumbered, no CHANGELOG (the secondary has none)
+        same = m.diff_lines(unified("app/A.kt", "-old()", "+new()") + unified("data/migrations/31.sqm", "+ALTER TABLE manga ADD COLUMN x;"))
+        has = {"app/A.kt", "data/migrations/9.sqm"}
+        self.assertEqual(m.copy_differences(same, original, has), (Counter(), Counter()))
+        # an adaptation: an extra line, and a line of a file the secondary has left out
+        adapted = m.diff_lines(unified("app/A.kt", "+new()", "+sy()"))
+        extra, missing = m.copy_differences(adapted, original, has)
+        self.assertEqual(extra, Counter({("+", "sy()"): 1}))
+        self.assertEqual(missing, Counter({("-", "old()"): 1, ("+", "ALTER TABLE manga ADD COLUMN x;"): 1}))
+
+    def test_copy_check_text(self):
+        prim = m.Upstream("prim", "prim", "main", "o/prim", partial_ignore_paths=["CHANGELOG.md"])
+        diffs = {
+            "o" * 40: unified("CHANGELOG.md", "+- Fixed") + unified("app/A.kt", "-old()", "+new()"),
+            "s" * 40: unified("app/A.kt", "-old()", "+new()", "+sy()"),
+            "t" * 40: unified("app/A.kt", "-old()", "+new()"),
+        }
+
+        def git(*args, cwd, check=True, stdin=None):
+            if "show" in args:
+                return diffs[args[-1]]
+            return "app/A.kt\0" if "ls-tree" in args else ""
+
+        with mock.patch.object(m, "git", side_effect=git):
+            self.assertEqual(m.copy_check(Path("."), "t" * 40, ["o" * 40], prim), "")
+            self.assertEqual(
+                m.copy_check(Path("."), "s" * 40, ["o" * 40], prim),
+                f"differs from prim `{'o' * 10}`: 1 changed lines only here",
+            )
+
+    def test_squash_is_compared_with_the_originals_net_change(self):
+        prim = m.Upstream("prim", "prim", "main", "o/prim")
+        diffs = {
+            "a" * 40: unified("app/A.kt", "-old()", "+mid()"),
+            "b" * 40: unified("app/A.kt", "-mid()", "+new()"),
+            "s" * 40: unified("app/A.kt", "-old()", "+new()"),  # the two squashed into one
+        }
+
+        def git(*args, cwd, check=True, stdin=None):
+            if "show" in args:
+                return diffs[args[-1]]
+            return "app/A.kt\0" if "ls-tree" in args else ""
+
+        with mock.patch.object(m, "git", side_effect=git):
+            self.assertEqual(m.copy_check(Path("."), "s" * 40, ["b" * 40, "a" * 40], prim), "")
+
+    def test_copy_records_originals_and_direct_evidence(self):
+        prim = m.Upstream("prim", "prim", "main", "o/prim")
+        sec = m.Upstream("sec", "sec", "main", "o/sec")
+        cfg = m.Config("master", "2026-01-01", "out.md", "", prim, [sec])
+        orig = mk("1", "Fix the reader crash on start", "2026-01-02", "prim")
+        copy = mk("2", f"Fix the reader crash on start\n\n(cherry picked from commit {orig.full})", "2026-01-03", "sec")
+        pick = mk("a", f"Fix the reader crash on start\n\n(cherry picked from commit {orig.full})", "2026-01-04", "t")
+        builder = fake_builder(cfg, {"prim": [orig], "sec": [copy]})
+        entries = builder.build()
+        changes = {orig.full: [("M", "app/A.kt")], pick.full: [("M", "app/A.kt")]}
+        with mock.patch.object(m, "git", side_effect=fake_target_git([pick], changes, {f"{pick.full}^:app/A.kt"})):
+            builder.detect(entries)
+        by_commit = {e.commit.full: e for e in entries}
+        self.assertEqual(by_commit[copy.full].originals, [orig.full])
+        self.assertEqual([e.status for e in entries], ["O", "O"])  # the copy shares its original's O…
+        self.assertEqual(builder.direct, {orig.full})  # …but only the original is here itself
+
+
+class MarkTest(unittest.TestCase):
+    """`mark` checks an SY copy only when it is asked to set `O`, never for a note alone."""
+
+    def setUp(self):
+        import tempfile
+        self.dir = Path(tempfile.mkdtemp())
+        prim = m.Upstream("mihon", "mihon", "main", "o/mihon")
+        self.cfg = m.Config("master", "2026-01-01", "out.md", "", prim, [m.Upstream("sy", "sy", "main", "o/sy")])
+        self.full = "a" * 40
+
+    def write(self, status):
+        link = f"[{self.full[:10]}](https://github.com/o/sy/commit/{self.full})"
+        cells = [status, link, "↳ sy", "2026-01-01", "t", "a", "pick of mihon `bbbbbbbbbb`", ""]
+        (self.dir / "out.md").write_text(m.format_row(cells) + "\n", encoding="utf-8")
+
+    def mark(self, **kw):
+        args = dict(hash=self.full[:10], status=None, note=None, replace_note=False, force=False, no_verify=False)
+        args.update(kw)
+        with mock.patch.object(m, "mark_copy_check", return_value="differs from mihon") as check, \
+                mock.patch("sys.stderr"):
+            m.cmd_mark(self.dir, self.cfg, m.argparse.Namespace(**args))
+        return check, m.parse_rows(self.dir / "out.md")[0][1]
+
+    def test_status_o_checks_the_copy(self):
+        self.write("?")
+        check, row = self.mark(status="O")
+        check.assert_called_once()
+        self.assertEqual(row.status, "?")
+
+    def test_note_on_an_o_row_keeps_its_status(self):
+        self.write("O")
+        check, row = self.mark(note="Plan 2026-12-03: later", force=True)
+        check.assert_not_called()
+        self.assertEqual(row.status, "O")
+        self.assertEqual(row.cells[-1], "Plan 2026-12-03: later")
 
 
 if __name__ == "__main__":

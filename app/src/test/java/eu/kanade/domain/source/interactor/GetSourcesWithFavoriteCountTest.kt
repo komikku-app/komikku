@@ -27,8 +27,8 @@ class GetSourcesWithFavoriteCountTest {
             every { getSourcesWithFavoriteCount() } returns flowOf(sources)
         }
         val preferences = mockk<SourcePreferences> {
-            every { migrationSortingDirection().changes() } returns flowOf(direction)
-            every { migrationSortingMode().changes() } returns flowOf(mode)
+            every { migrationSortingDirection.changes() } returns flowOf(direction)
+            every { migrationSortingMode.changes() } returns flowOf(mode)
         }
         return runBlocking {
             GetSourcesWithFavoriteCount(repository, preferences).subscribe().first().map { it.first.name }

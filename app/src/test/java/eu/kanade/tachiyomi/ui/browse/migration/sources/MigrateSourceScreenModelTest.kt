@@ -37,8 +37,8 @@ class MigrateSourceScreenModelTest {
     @Test
     fun `a failed read of the sources ends the loading`() = runBlocking<Unit> {
         val preferences = mockk<SourcePreferences> {
-            every { migrationSortingDirection().changes() } returns flowOf(SetMigrateSorting.Direction.ASCENDING)
-            every { migrationSortingMode().changes() } returns flowOf(SetMigrateSorting.Mode.ALPHABETICAL)
+            every { migrationSortingDirection.changes() } returns flowOf(SetMigrateSorting.Direction.ASCENDING)
+            every { migrationSortingMode.changes() } returns flowOf(SetMigrateSorting.Mode.ALPHABETICAL)
         }
         val getSourcesWithFavoriteCount = mockk<GetSourcesWithFavoriteCount> {
             every { subscribe() } returns flow { throw IOException("database error") }

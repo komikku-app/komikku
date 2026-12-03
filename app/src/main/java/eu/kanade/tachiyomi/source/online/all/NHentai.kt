@@ -66,6 +66,8 @@ class NHentai(delegate: HttpSource, val context: Context) :
         }
     }
 
+    override val overridesMangaDetails = true
+
     @Deprecated("Use the combined suspend API instead", replaceWith = ReplaceWith("getMangaUpdate"))
     override fun fetchMangaDetails(manga: SManga): Observable<SManga> {
         return runAsObservable {
