@@ -473,6 +473,25 @@ class OrderTest(unittest.TestCase):
         self.assertEqual([e.commit for e in entries], [ms2, self.m2, s3, s2, ms1, self.m1])
         self.assertFalse(any(e.detached for e in entries))
 
+    def test_settled_group_does_not_anchor_own_commits(self):
+        # SY picks the old main commit M1 late, after the own commits S2 and S3 (as SY's bf6ffe61b8 follows its copy of
+        # mihon dfb3091e38)
+        ms1, ms2 = self.copy("3", self.m1, "2026-01-07"), self.copy("6", self.m2, "2026-01-08")
+        s2, s3 = mk("4", "Own commit", "2026-01-04", "sec"), mk("5", "Another own commit", "2026-01-05", "sec")
+        logs = {"prim": [self.m2, self.m1], "sec": [ms2, ms1, s3, s2]}
+        builder = fake_builder(self.cfg, logs)
+        # open: the own commits follow their nearest newer copy, MS1, down to M1
+        self.assertEqual([e.commit for e in builder.build()], [ms2, self.m2, ms1, self.m1, s3, s2])
+
+        # M1 and MS1 settled: MS1 stays above M1 but anchors nothing, so the own commits go by their date, above M2
+        entries = builder.arrange({self.m1.full, ms1.full})
+        self.assertEqual([e.commit for e in entries], [s3, s2, ms2, self.m2, ms1, self.m1])
+        self.assertFalse(any(e.detached for e in entries))
+
+        # a copy settled while its original is open still anchors them
+        entries = builder.arrange({ms1.full})
+        self.assertEqual([e.commit for e in entries], [ms2, self.m2, ms1, self.m1, s3, s2])
+
     def test_squash_copy_moves_to_newest_unsettled_original(self):
         both = mk("3", f"Squash\n\n(cherry picked from commit {self.m1.full})\n(cherry picked from commit {self.m2.full})",
                   "2026-01-04", "sec")

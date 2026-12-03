@@ -28,6 +28,8 @@ How it works (full explanation in README.md next to this file):
   A secondary-only commit is shown directly below the group (the copies and their original) of the nearest
   NEWER secondary commit that copies a primary commit and is still shown above it. If there is none, it is placed
   by its date like a primary commit: above the newest primary commit (and its copies) that isn't newer than it.
+  A copy that is ``O`` / ``X`` together with its originals anchors nothing: the secondary-only commits after it
+  go by their date.
 * Status column: ``O`` cherry-picked into the target branch, ``?`` maybe, empty = not
   found, ``X`` = will not pick (set by hand). Detection uses the target branch's history,
   ``cherry picked from commit`` markers, ``owner/repo#N`` PR references and titles.
@@ -820,9 +822,12 @@ class Builder:
 
         A copy goes directly above the newest of its listed originals that is not settled, or above the newest of them
         when the copy is settled too. A copy that is not settled while its listed originals all are is `detached`: like
-        a secondary-only commit, it goes directly below the group of the nearest newer copy that is still attached, and
-        anchors nothing. Without such a copy, it goes by its date among the primary commits: above the newest one (and
-        its copies) that isn't newer than it.
+        a secondary-only commit, it goes directly below the group of the nearest newer copy that still has an open
+        original, and anchors nothing. A copy settled together with all its originals ends that chain: the older
+        secondary commits after it go by their date among the primary commits, above the newest one (and its copies)
+        that isn't newer than them, until an older copy with an open original. Otherwise a settled group, such as an
+        old primary commit the secondary picked late, would drag the secondary-only commits made after it among the
+        settled rows of its date.
         """
         attached: dict[str, list[tuple[int, int, Entry]]] = defaultdict(list)
         below: dict[str, list[tuple[int, int, Entry]]] = defaultdict(list)
@@ -834,15 +839,17 @@ class Builder:
                 open_originals = [h for h in e.in_range if h not in settled]
                 e.detached = bool(e.in_range) and not open_originals and e.commit.full not in settled
                 if e.in_range and not e.detached:
-                    anchor = (open_originals or e.in_range)[0]
-                    attached[anchor].append(item)
+                    attached[(open_originals or e.in_range)[0]].append(item)
+                    # only a copy with an open original anchors the secondary commits after it; a settled group
+                    # sends them by date
+                    anchor = open_originals[0] if open_originals else None
                 else:
                     (below[anchor] if anchor else top).append(item)
 
         def entries(items: list[tuple[int, int, Entry]]) -> list[Entry]:
             return [e for _, _, e in sorted(items, key=lambda t: (t[0], t[1]))]
 
-        # Secondary commits with no newer attached copy are dated like primary commits: each goes above the newest
+        # Secondary commits with no newer anchoring copy are dated like primary commits: each goes above the newest
         # primary commit (with its copies) that is not newer than it, keeping their own branch order.
         undated = entries(top)
         ordered: list[Entry] = []

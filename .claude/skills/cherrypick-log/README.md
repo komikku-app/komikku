@@ -131,11 +131,18 @@ If it copies a mihon commit dropped by `exclude_only_paths` (and is not dropped 
   that is still shown above its original. An SY-only commit with no such newer copy is placed by its date, like a mihon
   commit: directly above the newest mihon commit (and the SY copies above it) that isn't newer than it, or at the
   bottom if every mihon commit is newer. SY-only commits placed this way keep SY's order among themselves.
+- A copy that is `O` / `X` together with all its originals stays above them but anchors nothing: the older SY-only
+  commits that would follow it are placed by their date instead, up to the next older copy whose original is still
+  open. Otherwise a settled group would pull open rows among settled ones: SY picked mihon `dfb3091e38` (Make the app
+  Android 8+, January 2024) in October 2026, and the SY-only commit made just before that pick, `bf6ffe61b8`, sat among
+  the January 2024 rows.
 
 Example: mihon `M1, Mx, M2` and SY `MS1, S2, S3, MS2` (MS1 copies M1, MS2 copies M2, Mx has no copy) produce
 `MS2, M2, S3, S2, Mx, MS1, M1`. Once M1 is `O` while MS1 is still empty or `?`, MS1 is placed like an SY-only commit: it follows the nearest newer copy, MS2,
 below the SY-only commits (`MS2, M2, S3, S2, MS1, Mx, M1`). Once M2 is `O` while MS2 isn't, MS2 has no newer copy left to follow, so it and the SY-only commits that follow it are
 placed by date: with dates M1 < MS1 < Mx < M2 < S2 < S3 < MS2 they all go above M2 (`MS2, S3, S2, M2, Mx, MS1, M1`).
+Once M2 and MS2 are both `O`, MS2 stays above M2, and S3 and S2, which followed it, are placed by date: above M2's
+group (`S3, S2, MS2, M2, Mx, MS1, M1`).
 
 ### Status detection (shown as Details ``master `abc` [method]``)
 
