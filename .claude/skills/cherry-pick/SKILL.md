@@ -25,8 +25,8 @@ with no quotes, like `git log --format=reference`. Shorten long subjects with `�
 as `(#3248)` so the parentheses don't nest: `430b13bb81` (Adapt network implementation for TachiyomiX 1.6). This is for
 conversation only, not for commit messages or PR descriptions.
 
-**A pick commit holds only that upstream change**, plus its row(s) in `cherrypick_log.md` and the removal of any
-`ISSUES.md` entry it fixes (step 4). Uncommitted changes that are already in the tree stay out of it (step 0).
+**A pick commit holds only that upstream change**, plus its row(s) in `cherrypick_log.md` (with their new positions
+and the recounted summary) and the removal of any `ISSUES.md` entry it fixes (step 4). Uncommitted changes that are already in the tree stay out of it (step 0).
 
 ## 0. Preflight
 
@@ -356,9 +356,8 @@ step 1.
 - **Log rows**, in the same commit: run
   `python3 .claude/skills/cherrypick-log/update_cherrypick_log.py mark <full-hash> --status O` for the picked commit
   and for its other copy, if any (the mihon row and its `↳ tachiyomiSY` row), adding `--force` for an `X` row the user
-  said to pick (step 0), then `git add cherrypick_log.md`. `mark` rewrites only that row; the summary counts refresh
-  on the next `update`. Never edit the table by hand, except to resolve a stash-pop conflict on the row (step 7). If
-  there is no row, skip this and say so.
+  said to pick (step 0). `mark` rewrites only that row, in place. Never edit the table by hand, except to resolve a
+  stash-pop conflict on the row (step 7). If there is no row, skip this and say so.
   - When you picked mihon's commit, `mark` checks SY's copy against it and leaves the `↳ tachiyomiSY` row `?` if SY's
     copy makes a different change (it says so, and Details get ``differs from mihon `abc` …``). Don't override that
     with `--no-verify` on your own: say in the report what SY's copy has that the pick doesn't, and whether Komikku
@@ -383,6 +382,15 @@ step 1.
   - `update` always keeps a `?` with either note, even when it finds `O` evidence: it can't see a left-out part under
     `partial_ignore_paths` (a SQLDelight migration). Picking the rest later marks the row `O` here. With any note other
     than these or `AI checked`, `update` re-checks the row and can reset it.
+  - **Then move the touched rows and recount the summary**, once every `mark` above is done:
+    `python3 .claude/skills/cherry-pick/sync_log_rows.py`, then `git add cherrypick_log.md`. It runs
+    `update_cherrypick_log.py update --no-fetch`, so that a row whose status changed moves to where the log's order
+    puts it now (an SY copy follows its original once one of them is `O` / `X`, and an SY-only commit moves with the
+    copy it follows), but keeps only the moves of the rows this pick touched: the rows whose line differs from
+    `--base` (default `HEAD`, the log before the marks), notes included. Everything else that run changes is dropped:
+    new upstream rows, other rows' moves or Details, the header line and the summary. Then it recounts every row's
+    status into the summary table, so the pick commit's summary matches its rows. Use `--base HEAD~1` when the pick
+    is already committed with its marks (an amend or a fold, step 7). It prints the rows it touched and moved.
 - **`ISSUES.md`**, in the same commit: delete each entry step 1 found the pick solves, from its `## ` heading down to
   the next one (`ISSUES.md` says to delete an entry in the commit that fixes it), then `git add ISSUES.md`. If the pick
   fixes only part of an entry, rewrite the entry to describe what is left, and its **Upstream** line to say what this
