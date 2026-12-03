@@ -612,7 +612,7 @@ class MangaScreenModel(
         val mangaId = manga?.id ?: return
         screenModelScope.launchIO {
             val chapter = getNextChapters.await(mangaId, onlyUnread = true).firstOrNull() ?: return@launchIO
-            val source = sourceManager.getOrStub(manga.source) ?: return@launchIO
+            val source = sourceManager.getOrStub(manga?.source ?: return@launchIO)
             val pages = try {
                 source.getPageList(chapter.toSChapter())
             } catch (e: CancellationException) {
