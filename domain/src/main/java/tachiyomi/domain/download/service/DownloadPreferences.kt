@@ -4,9 +4,7 @@ import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 
 class DownloadPreferences(
-    // KMK -->
-    private val preferenceStore: PreferenceStore,
-    // KMK <--
+    preferenceStore: PreferenceStore,
 ) {
 
     val downloadOnlyOverWifi: Preference<Boolean> = preferenceStore.getBoolean(
@@ -60,7 +58,7 @@ class DownloadPreferences(
     // SY <--
 
     // KMK -->
-    fun downloadCacheRenewInterval() = preferenceStore.getInt("download_cache_renew_interval", 1)
+    val downloadCacheRenewInterval: Preference<Int> = preferenceStore.getInt("download_cache_renew_interval", 1)
     // KMK <--
 
     companion object {

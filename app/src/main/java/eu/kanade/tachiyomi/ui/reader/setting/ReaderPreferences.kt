@@ -13,9 +13,7 @@ import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
 
 class ReaderPreferences(
-    // KMK -->
-    private val preferenceStore: PreferenceStore,
-    // KMK <--
+    preferenceStore: PreferenceStore,
 ) {
 
     // region General
@@ -62,16 +60,16 @@ class ReaderPreferences(
     )
 
     // KMK -->
-    fun pagedDoubleTapZoomEnabled() = preferenceStore.getBoolean("pref_enable_double_tap_zoom_paged", true)
+    val pagedDoubleTapZoomEnabled: Preference<Boolean> = preferenceStore.getBoolean("pref_enable_double_tap_zoom_paged", true)
 
-    fun webtoonPinchToZoomEnabled() = preferenceStore.getBoolean("pref_enable_pinch_to_zoom_webtoon", true)
+    val webtoonPinchToZoomEnabled: Preference<Boolean> = preferenceStore.getBoolean("pref_enable_pinch_to_zoom_webtoon", true)
     // KMK <--
 
     val imageScaleType: Preference<Int> = preferenceStore.getInt("pref_image_scale_type_key", 1)
 
     // KMK -->
-    fun webtoonScaleType() = preferenceStore.getEnum("pref_webtoon_scale_type_key", WebtoonScaleType.FIT)
-    fun longStripGapSmartScale() = preferenceStore.getBoolean("pref_webtoon_smart_scale_long_strip_gap", false)
+    val webtoonScaleType: Preference<WebtoonScaleType> = preferenceStore.getEnum("pref_webtoon_scale_type_key", WebtoonScaleType.FIT)
+    val longStripGapSmartScale: Preference<Boolean> = preferenceStore.getBoolean("pref_webtoon_smart_scale_long_strip_gap", false)
     // KMK <--
 
     val zoomStart: Preference<Int> = preferenceStore.getInt("pref_zoom_start_key", 1)
@@ -90,7 +88,7 @@ class ReaderPreferences(
     val landscapeZoom: Preference<Boolean> = preferenceStore.getBoolean("landscape_zoom", true)
 
     // KMK -->
-    fun landscapeZoomType() = preferenceStore.getEnum("landscape_zoom_type", LandscapeZoomScaleType.FIT)
+    val landscapeZoomType: Preference<LandscapeZoomScaleType> = preferenceStore.getEnum("landscape_zoom_type", LandscapeZoomScaleType.FIT)
     // KMK <--
 
     val cropBordersWebtoon: Preference<Boolean> = preferenceStore.getBoolean("crop_borders_webtoon", false)
@@ -113,7 +111,7 @@ class ReaderPreferences(
     val webtoonDisableZoomOut: Preference<Boolean> = preferenceStore.getBoolean("webtoon_disable_zoom_out", false)
 
     // KMK -->
-    fun pagedDisableZoomIn() = preferenceStore.getBoolean("paged_disable_zoom_in", false)
+    val pagedDisableZoomIn: Preference<Boolean> = preferenceStore.getBoolean("paged_disable_zoom_in", false)
     // KMK <--
 
     // endregion
@@ -201,7 +199,7 @@ class ReaderPreferences(
     )
 
     // KMK -->
-    fun smallerTapZone() = preferenceStore.getBoolean("reader_navigation_smaller_tap_zone", false)
+    val smallerTapZone: Preference<Boolean> = preferenceStore.getBoolean("reader_navigation_smaller_tap_zone", false)
     // KMK <--
 
     // endregion

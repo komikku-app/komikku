@@ -42,8 +42,8 @@ class DeleteCategory(
             downloadPreferences.downloadNewChapterCategories,
             downloadPreferences.downloadNewChapterCategoriesExclude,
             // KMK -->
-            libraryPreferences.filterCategoriesInclude(),
-            libraryPreferences.filterCategoriesExclude(),
+            libraryPreferences.filterCategoriesInclude,
+            libraryPreferences.filterCategoriesExclude,
             // KMK <--
         )
         val categoryIdString = categoryId.toString()

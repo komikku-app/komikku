@@ -48,7 +48,7 @@ class WebtoonConfig(
 
     var pinchToZoomChangedListener: ((Boolean) -> Unit)? = null
 
-    var webtoonScaleType = readerPreferences.webtoonScaleType().get()
+    var webtoonScaleType = readerPreferences.webtoonScaleType.get()
         private set
 
     var webtoonScaleTypeChangedListener: ((ReaderPreferences.WebtoonScaleType) -> Unit)? = null
@@ -78,7 +78,7 @@ class WebtoonConfig(
             .onEach { navigationModeChangedListener?.invoke() }
             .launchIn(scope)
         // KMK -->
-        readerPreferences.smallerTapZone().changes()
+        readerPreferences.smallerTapZone.changes()
             .drop(1)
             .onEach { updateNavigation(navigationMode) }
             .launchIn(scope)
@@ -115,13 +115,13 @@ class WebtoonConfig(
             )
 
         // KMK -->
-        readerPreferences.webtoonPinchToZoomEnabled()
+        readerPreferences.webtoonPinchToZoomEnabled
             .register(
                 { pinchToZoom = it },
                 { pinchToZoomChangedListener?.invoke(it) },
             )
 
-        readerPreferences.webtoonScaleType()
+        readerPreferences.webtoonScaleType
             .register(
                 { webtoonScaleType = it },
                 { webtoonScaleTypeChangedListener?.invoke(it) },

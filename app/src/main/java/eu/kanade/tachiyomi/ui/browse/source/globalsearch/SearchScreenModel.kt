@@ -76,7 +76,7 @@ abstract class SearchScreenModel(
         }
         // KMK -->
         screenModelScope.launch {
-            preferences.globalSearchPinnedState().changes().collectLatest { state ->
+            preferences.globalSearchPinnedState.changes().collectLatest { state ->
                 mutableState.update { it.copy(sourceFilter = state) }
             }
         }
@@ -110,7 +110,7 @@ abstract class SearchScreenModel(
 
     fun shouldPinnedSourcesHidden() {
         if (!hasPinnedSources()) {
-            preferences.globalSearchPinnedState().set(SourceFilter.All)
+            preferences.globalSearchPinnedState.set(SourceFilter.All)
         }
     }
     // KMK <--
@@ -137,7 +137,7 @@ abstract class SearchScreenModel(
     }
 
     fun setSourceFilter(filter: SourceFilter) {
-        preferences.globalSearchPinnedState().set(filter)
+        preferences.globalSearchPinnedState.set(filter)
         search()
     }
 

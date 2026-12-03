@@ -4,9 +4,7 @@ import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 
 class BackupPreferences(
-    // KMK -->
-    private val preferenceStore: PreferenceStore,
-    // KMK <--
+    preferenceStore: PreferenceStore,
 ) {
 
     val backupInterval: Preference<Int> = preferenceStore.getInt("backup_interval", 12)
@@ -17,7 +15,7 @@ class BackupPreferences(
     )
 
     // KMK -->
-    fun showRestoringProgressBanner() = preferenceStore.getBoolean(
+    val showRestoringProgressBanner: Preference<Boolean> = preferenceStore.getBoolean(
         Preference.appStateKey("pref_show_restoring_progress_banner_key"),
         true,
     )

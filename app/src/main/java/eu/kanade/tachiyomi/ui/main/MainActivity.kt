@@ -227,9 +227,9 @@ class MainActivity : BaseActivity() {
             val restoringState by backupRestoreStatus.isRunning.collectAsState()
             val syncingState by syncStatus.isRunning.collectAsState()
             val updatingState by libraryUpdateStatus.isRunning.collectAsState()
-            val restoringProgressBanner by backupPreferences.showRestoringProgressBanner().collectAsState()
-            val syncingProgressBanner by syncPreferences.showSyncingProgressBanner().collectAsState()
-            val updatingProgressBanner by libraryPreferences.showUpdatingProgressBanner().collectAsState()
+            val restoringProgressBanner by backupPreferences.showRestoringProgressBanner.collectAsState()
+            val syncingProgressBanner by syncPreferences.showSyncingProgressBanner.collectAsState()
+            val updatingProgressBanner by libraryPreferences.showUpdatingProgressBanner.collectAsState()
             val restoring = restoringState && restoringProgressBanner
             val syncing = syncingState && syncingProgressBanner
             val updating = updatingState && updatingProgressBanner
@@ -360,7 +360,7 @@ class MainActivity : BaseActivity() {
                         .launchIn(this)
 
                     // AM (DISCORD) -->
-                    connectionsPreferences.enableDiscordRPC().changes()
+                    connectionsPreferences.enableDiscordRPC.changes()
                         .drop(1)
                         .onEach {
                             if (it) {
@@ -370,7 +370,7 @@ class MainActivity : BaseActivity() {
                             }
                         }.launchIn(this)
 
-                    connectionsPreferences.discordRPCStatus().changes()
+                    connectionsPreferences.discordRPCStatus.changes()
                         .drop(1)
                         .onEach {
                             with(DiscordRPCService) {

@@ -129,7 +129,7 @@ class PagerConfig(
             .launchIn(scope)
 
         // KMK -->
-        readerPreferences.smallerTapZone().changes()
+        readerPreferences.smallerTapZone.changes()
             .drop(1)
             .onEach { updateNavigation(navigationMode) }
             .launchIn(scope)
@@ -176,18 +176,18 @@ class PagerConfig(
             )
 
         // KMK -->
-        readerPreferences.pagedDisableZoomIn()
+        readerPreferences.pagedDisableZoomIn
             .register(
                 { disableZoomIn = it },
                 { imagePropertyChangedListener?.invoke() },
             )
-        readerPreferences.pagedDoubleTapZoomEnabled()
+        readerPreferences.pagedDoubleTapZoomEnabled
             .register(
                 { doubleTapZoom = it },
                 { imagePropertyChangedListener?.invoke() },
             )
 
-        readerPreferences.landscapeZoomType()
+        readerPreferences.landscapeZoomType
             .register(
                 { landscapeZoomScaleType = it },
                 { imagePropertyChangedListener?.invoke() },

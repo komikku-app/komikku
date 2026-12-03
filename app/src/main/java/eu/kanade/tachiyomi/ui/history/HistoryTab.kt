@@ -89,7 +89,7 @@ data object HistoryTab : Tab {
         val state by screenModel.state.collectAsState()
         // KMK -->
         val settingsScreenModel = rememberScreenModel { HistorySettingsScreenModel() }
-        val usePanoramaCover by settingsScreenModel.historyPreferences.usePanoramaCover().collectAsState()
+        val usePanoramaCover by settingsScreenModel.historyPreferences.usePanoramaCover.collectAsState()
         // KMK <--
 
         HistoryScreen(

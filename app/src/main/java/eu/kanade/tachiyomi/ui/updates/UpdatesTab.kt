@@ -81,7 +81,7 @@ data object UpdatesTab : Tab {
         val state by screenModel.state.collectAsState()
 
         // KMK -->
-        val usePanoramaCover by settingsScreenModel.updatesPreferences.usePanoramaCover().collectAsState()
+        val usePanoramaCover by settingsScreenModel.updatesPreferences.usePanoramaCover.collectAsState()
         // KMK <--
 
         UpdateScreen(

@@ -10,7 +10,7 @@ class ExhPreferences(
     private val preferenceStore: PreferenceStore,
 ) {
     // KMK -->
-    fun appShouldAutoUpdate() = preferenceStore.getStringSet(
+    val appShouldAutoUpdate: Preference<Set<String>> = preferenceStore.getStringSet(
         "should_auto_update",
         setOf(
             AppUpdatePolicy.DEVICE_ONLY_ON_WIFI,
@@ -22,7 +22,7 @@ class ExhPreferences(
     val isHentaiEnabled: Preference<Boolean> = preferenceStore.getBoolean("eh_is_hentai_enabled", false)
 
     // KMK -->
-    fun ehIncognitoMode() = preferenceStore.getBoolean("eh_incognito_mode", false)
+    val ehIncognitoMode: Preference<Boolean> = preferenceStore.getBoolean("eh_incognito_mode", false)
     // KMK <--
 
     val enableExhentai: Preference<Boolean> = preferenceStore.getBoolean(Preference.privateKey("enable_exhentai"), false)

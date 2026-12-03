@@ -119,7 +119,7 @@ private fun PagerViewerSettings(screenModel: ReaderSettingsScreenModel) {
     // KMK -->
     CheckboxItem(
         label = stringResource(KMR.strings.pref_viewer_nav_smaller_tap_zone),
-        pref = screenModel.preferences.smallerTapZone(),
+        pref = screenModel.preferences.smallerTapZone,
     )
     // KMK <--
 
@@ -182,13 +182,13 @@ private fun PagerViewerSettings(screenModel: ReaderSettingsScreenModel) {
     // KMK -->
     CheckboxItem(
         label = stringResource(KMR.strings.pref_paged_disable_zoom_in),
-        pref = screenModel.preferences.pagedDisableZoomIn(),
+        pref = screenModel.preferences.pagedDisableZoomIn,
     )
-    val pagedDisableZoomIn by screenModel.preferences.pagedDisableZoomIn().collectAsState()
+    val pagedDisableZoomIn by screenModel.preferences.pagedDisableZoomIn.collectAsState()
     if (!pagedDisableZoomIn) {
         CheckboxItem(
             label = stringResource(MR.strings.pref_double_tap_zoom),
-            pref = screenModel.preferences.pagedDoubleTapZoomEnabled(),
+            pref = screenModel.preferences.pagedDoubleTapZoomEnabled,
         )
     }
     // KMK <--
@@ -227,9 +227,9 @@ private fun WebtoonViewerSettings(
     )
 
     // KMK -->
-    val webtoonScaleTypePref = screenModel.preferences.webtoonScaleType()
+    val webtoonScaleTypePref = screenModel.preferences.webtoonScaleType
     val webtoonScaleType by webtoonScaleTypePref.collectAsState()
-    val webtoonSmartScaleLongStripGap = screenModel.preferences.longStripGapSmartScale().get()
+    val webtoonSmartScaleLongStripGap = screenModel.preferences.longStripGapSmartScale.get()
     if (readingMode != ReadingMode.CONTINUOUS_VERTICAL || webtoonSmartScaleLongStripGap) {
         SettingsChipRow(KMR.strings.pref_webtoon_scale_type) {
             ReaderPreferences.WebtoonScaleType.entries.forEach { scaleType ->
@@ -258,7 +258,7 @@ private fun WebtoonViewerSettings(
     // KMK -->
     CheckboxItem(
         label = stringResource(KMR.strings.pref_viewer_nav_smaller_tap_zone),
-        pref = screenModel.preferences.smallerTapZone(),
+        pref = screenModel.preferences.smallerTapZone,
     )
     // KMK <--
 
@@ -312,7 +312,7 @@ private fun WebtoonViewerSettings(
     // KMK -->
     CheckboxItem(
         label = stringResource(KMR.strings.pref_pinch_to_zoom),
-        pref = screenModel.preferences.webtoonPinchToZoomEnabled(),
+        pref = screenModel.preferences.webtoonPinchToZoomEnabled,
     )
     // KMK <--
     CheckboxItem(

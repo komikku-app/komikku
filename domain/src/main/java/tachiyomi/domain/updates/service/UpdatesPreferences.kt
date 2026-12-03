@@ -6,9 +6,7 @@ import tachiyomi.core.common.preference.TriState
 import tachiyomi.core.common.preference.getEnum
 
 class UpdatesPreferences(
-    // KMK -->
-    private val preferenceStore: PreferenceStore,
-    // KMK <--
+    preferenceStore: PreferenceStore,
 ) {
 
     val filterDownloaded: Preference<TriState> = preferenceStore.getEnum(
@@ -37,7 +35,7 @@ class UpdatesPreferences(
     )
 
     // KMK -->
-    fun usePanoramaCover() = preferenceStore.getBoolean(
+    val usePanoramaCover: Preference<Boolean> = preferenceStore.getBoolean(
         USE_PANORAMA_COVER_PREF,
         false,
     )

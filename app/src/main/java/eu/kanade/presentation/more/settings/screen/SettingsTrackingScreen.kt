@@ -131,7 +131,7 @@ object SettingsTrackingScreen : SearchableSettings {
 
         return listOf(
             Preference.PreferenceItem.SwitchPreference(
-                preference = trackPreferences.trackOnAddingToLibrary(),
+                preference = trackPreferences.trackOnAddingToLibrary,
                 title = stringResource(KMR.strings.pref_track_on_add_library),
             ),
             Preference.PreferenceItem.SwitchPreference(
@@ -147,7 +147,7 @@ object SettingsTrackingScreen : SearchableSettings {
             ),
             // KMK -->
             Preference.PreferenceItem.SwitchPreference(
-                preference = trackPreferences.autoSyncProgressFromTrackers(),
+                preference = trackPreferences.autoSyncProgressFromTrackers,
                 title = stringResource(KMR.strings.pref_auto_sync_progress_from_trackers),
             ),
             // KMK <--

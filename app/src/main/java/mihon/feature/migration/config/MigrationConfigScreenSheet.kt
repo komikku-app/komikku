@@ -163,7 +163,7 @@ fun MigrationConfigScreenSheet(
                     // KMK <--
                     MigrationSheetDividerItem()
                     // KMK -->
-                    val migrationSmartSearchSingleEntryPref = preferences.migrationSmartSearchSingleEntry()
+                    val migrationSmartSearchSingleEntryPref = preferences.migrationSmartSearchSingleEntry
                     val isSmartSearchSingleEntry by migrationSmartSearchSingleEntryPref.collectAsState()
                     if (isSingleEntry) {
                         MigrationSheetSwitchItem(

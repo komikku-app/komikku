@@ -165,7 +165,7 @@ object SettingsAdvancedScreen : SearchableSettings {
             ),
             // KMK -->
             Preference.PreferenceItem.MultiSelectListPreference(
-                preference = exhPreferences.appShouldAutoUpdate(),
+                preference = exhPreferences.appShouldAutoUpdate,
                 entries = persistentMapOf(
                     AppUpdatePolicy.DEVICE_ONLY_ON_WIFI to stringResource(MR.strings.connected_to_wifi),
                     AppUpdatePolicy.DEVICE_NETWORK_NOT_METERED to stringResource(MR.strings.network_not_metered),
@@ -373,7 +373,7 @@ object SettingsAdvancedScreen : SearchableSettings {
                 ),
                 // KMK -->
                 Preference.PreferenceItem.SwitchPreference(
-                    preference = uiPreferences.preloadLibraryColor(),
+                    preference = uiPreferences.preloadLibraryColor,
                     title = stringResource(KMR.strings.preload_library_cover_color),
                 ),
                 // KMK <--

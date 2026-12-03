@@ -252,8 +252,8 @@ class LibraryScreenModel(
                 // KMK -->
                 combine(
                     libraryPreferences.sortingMode.changes(),
-                    libraryPreferences.showHiddenCategories().changes(),
-                    libraryPreferences.showEmptyCategoriesSearch().changes(),
+                    libraryPreferences.showHiddenCategories.changes(),
+                    libraryPreferences.showEmptyCategoriesSearch.changes(),
                     ::Triple,
                 ),
                 combine(
@@ -393,9 +393,9 @@ class LibraryScreenModel(
 
         // KMK -->
         combine(
-            libraryPreferences.filterCategories().changes(),
-            libraryPreferences.filterCategoriesInclude().changes(),
-            libraryPreferences.filterCategoriesExclude().changes(),
+            libraryPreferences.filterCategories.changes(),
+            libraryPreferences.filterCategoriesInclude.changes(),
+            libraryPreferences.filterCategoriesExclude.changes(),
         ) { filter, included, excluded ->
             Triple(
                 filter,
@@ -746,9 +746,9 @@ class LibraryScreenModel(
             libraryPreferences.filterLewd.changes(),
             // SY <--
             // KMK -->
-            libraryPreferences.sourceBadge().changes(),
-            libraryPreferences.useLangIcon().changes(),
-            libraryPreferences.filterCategories().changes(),
+            libraryPreferences.sourceBadge.changes(),
+            libraryPreferences.useLangIcon.changes(),
+            libraryPreferences.filterCategories.changes(),
             // KMK <--
         ) {
             ItemPreferences(

@@ -140,8 +140,8 @@ fun MangaInfoBox(
     // KMK <--
 ) {
     // KMK -->
-    val usePanoramaCover by Injekt.get<UiPreferences>().usePanoramaCoverMangaInfo().collectAsState()
-    val topAlignCover by Injekt.get<UiPreferences>().topAlignCover().collectAsState()
+    val usePanoramaCover by Injekt.get<UiPreferences>().usePanoramaCoverMangaInfo.collectAsState()
+    val topAlignCover by Injekt.get<UiPreferences>().topAlignCover.collectAsState()
     // KMK <--
     Box(modifier = modifier) {
         // Backdrop

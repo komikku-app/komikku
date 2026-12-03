@@ -169,7 +169,7 @@ class ReaderActivity : BaseActivity() {
     private val preferences = Injekt.get<BasePreferences>()
 
     // KMK -->
-    val themeCoverBased = Injekt.get<UiPreferences>().themeCoverBased().get()
+    val themeCoverBased = Injekt.get<UiPreferences>().themeCoverBased.get()
     // KMK <--
 
     // AM (CONNECTIONS) -->
@@ -1528,7 +1528,7 @@ class ReaderActivity : BaseActivity() {
      * If false, the Discord RPC status is set to the current reader activity, displaying details such as the manga title, chapter number, and chapter title.
      */
     private fun updateDiscordRPC(exitingReader: Boolean) {
-        if (!connectionsPreferences.enableDiscordRPC().get()) return
+        if (!connectionsPreferences.enableDiscordRPC.get()) return
 
         DiscordRPCService.discordScope.launchIO {
             try {
@@ -1543,7 +1543,7 @@ class ReaderActivity : BaseActivity() {
                             mangaId = manga.id,
                             mangaTitle = manga.ogTitle,
                             thumbnailUrl = manga.thumbnailUrl.takeIf { UrlUtils.isOnlineUrl(it) } ?: manga.ogThumbnailUrl,
-                            chapterNumber = if (connectionsPreferences.useChapterTitles().get()) {
+                            chapterNumber = if (connectionsPreferences.useChapterTitles.get()) {
                                 chapter.name
                             } else {
                                 chapter.chapterNumber.toString()

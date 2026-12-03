@@ -114,7 +114,7 @@ private fun ColumnScope.FilterSheet(
     // KMK -->
     HorizontalDivider(modifier = Modifier.padding(MaterialTheme.padding.small))
 
-    val panoramaCover by screenModel.updatesPreferences.usePanoramaCover().collectAsState()
+    val panoramaCover by screenModel.updatesPreferences.usePanoramaCover.collectAsState()
 
     Row(
         modifier = Modifier

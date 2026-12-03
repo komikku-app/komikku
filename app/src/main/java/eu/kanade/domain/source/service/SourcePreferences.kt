@@ -11,9 +11,7 @@ import tachiyomi.core.common.preference.getLongArray
 import tachiyomi.domain.library.model.LibraryDisplayMode
 
 class SourcePreferences(
-    // KMK -->
-    private val preferenceStore: PreferenceStore,
-    // KMK <--
+    preferenceStore: PreferenceStore,
 ) {
 
     val sourceDisplayMode: Preference<LibraryDisplayMode> = preferenceStore.getObjectFromString(
@@ -59,7 +57,7 @@ class SourcePreferences(
     val hideInLibraryItems: Preference<Boolean> = preferenceStore.getBoolean("browse_hide_in_library_items", false)
 
     // KMK -->
-    fun hideInLibraryFeedItems() = preferenceStore.getBoolean("feed_hide_in_library_items", false)
+    val hideInLibraryFeedItems: Preference<Boolean> = preferenceStore.getBoolean("feed_hide_in_library_items", false)
     // KMK <--
 
     @Deprecated("Use ExtensionRepoRepository instead", replaceWith = ReplaceWith("ExtensionRepoRepository.getAll()"))
@@ -101,14 +99,14 @@ class SourcePreferences(
     )
 
     // KMK -->
-    fun migrationSmartSearchSingleEntry() = preferenceStore.getBoolean("migration_smart_search_single_entry", false)
+    val migrationSmartSearchSingleEntry: Preference<Boolean> = preferenceStore.getBoolean("migration_smart_search_single_entry", false)
 
-    fun globalSearchPinnedState() = preferenceStore.getEnum(
+    val globalSearchPinnedState: Preference<SourceFilter> = preferenceStore.getEnum(
         Preference.appStateKey("global_search_pinned_toggle_state"),
         SourceFilter.PinnedOnly,
     )
 
-    fun disabledRepos() = preferenceStore.getStringSet("disabled_repos", emptySet())
+    val disabledRepos: Preference<Set<String>> = preferenceStore.getStringSet("disabled_repos", emptySet())
     // KMK <--
 
     // SY -->
@@ -157,7 +155,7 @@ class SourcePreferences(
     // SY <--
 
     // KMK -->
-    fun relatedMangas() = preferenceStore.getBoolean("related_mangas", true)
+    val relatedMangas: Preference<Boolean> = preferenceStore.getBoolean("related_mangas", true)
 
     companion object {
         const val PINNED_SOURCES_PREF_KEY = "pinned_catalogues"

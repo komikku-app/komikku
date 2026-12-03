@@ -71,7 +71,7 @@ object SettingsReaderScreen : SearchableSettings {
             ),
             // KMK -->
             Preference.PreferenceItem.SwitchPreference(
-                preference = readerPref.smallerTapZone(),
+                preference = readerPref.smallerTapZone,
                 title = stringResource(KMR.strings.pref_viewer_nav_smaller_tap_zone),
             ),
             // KMK <--
@@ -251,7 +251,7 @@ object SettingsReaderScreen : SearchableSettings {
         val rotateToFit by rotateToFitPref.collectAsState()
 
         // KMK -->
-        val pagedDisableZoomInPref = readerPreferences.pagedDisableZoomIn()
+        val pagedDisableZoomInPref = readerPreferences.pagedDisableZoomIn
         val landscapeZoomPref = readerPreferences.landscapeZoom
         val pagedDisableZoomIn by pagedDisableZoomInPref.collectAsState()
         val landscapeZoom by landscapeZoomPref.collectAsState()
@@ -316,7 +316,7 @@ object SettingsReaderScreen : SearchableSettings {
                 ),
                 // KMK -->
                 Preference.PreferenceItem.ListPreference(
-                    preference = readerPreferences.landscapeZoomType(),
+                    preference = readerPreferences.landscapeZoomType,
                     entries = ReaderPreferences.LandscapeZoomScaleType.entries
                         .associateWith { stringResource(it.titleRes) }
                         .toImmutableMap(),
@@ -328,7 +328,7 @@ object SettingsReaderScreen : SearchableSettings {
                     title = stringResource(KMR.strings.pref_paged_disable_zoom_in),
                 ),
                 Preference.PreferenceItem.SwitchPreference(
-                    preference = readerPreferences.pagedDoubleTapZoomEnabled(),
+                    preference = readerPreferences.pagedDoubleTapZoomEnabled,
                     title = stringResource(MR.strings.pref_double_tap_zoom),
                     enabled = !pagedDisableZoomIn,
                 ),
@@ -409,14 +409,14 @@ object SettingsReaderScreen : SearchableSettings {
                 ),
                 // KMK -->
                 Preference.PreferenceItem.ListPreference(
-                    preference = readerPreferences.webtoonScaleType(),
+                    preference = readerPreferences.webtoonScaleType,
                     entries = WebtoonScaleType.entries
                         .associateWith { stringResource(it.titleRes) }
                         .toImmutableMap(),
                     title = stringResource(KMR.strings.pref_webtoon_scale_type),
                 ),
                 Preference.PreferenceItem.SwitchPreference(
-                    preference = readerPreferences.longStripGapSmartScale(),
+                    preference = readerPreferences.longStripGapSmartScale,
                     title = stringResource(KMR.strings.pref_smart_scale_long_strip_gap),
                 ),
                 // KMK <--
@@ -476,7 +476,7 @@ object SettingsReaderScreen : SearchableSettings {
                 ),
                 // KMK -->
                 Preference.PreferenceItem.SwitchPreference(
-                    preference = readerPreferences.webtoonPinchToZoomEnabled(),
+                    preference = readerPreferences.webtoonPinchToZoomEnabled,
                     title = stringResource(KMR.strings.pref_pinch_to_zoom),
                 ),
                 // KMK <--

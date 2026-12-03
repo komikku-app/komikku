@@ -20,10 +20,10 @@ class SyncPreferences(
     val syncService: Preference<Int> = preferenceStore.getInt("sync_service", 0)
 
     // KMK -->
-    fun webDavUrl() = preferenceStore.getString("connection_webdav_url", "")
-    fun webDavUsername() = preferenceStore.getString("connection_webdav_username", "")
-    fun webDavPassword() = preferenceStore.getString("connection_webdav_password", "")
-    fun webDavFolder() = preferenceStore.getString("connection_webdav_folder", "komikku")
+    val webDavUrl: Preference<String> = preferenceStore.getString("connection_webdav_url", "")
+    val webDavUsername: Preference<String> = preferenceStore.getString("connection_webdav_username", "")
+    val webDavPassword: Preference<String> = preferenceStore.getString("connection_webdav_password", "")
+    val webDavFolder: Preference<String> = preferenceStore.getString("connection_webdav_folder", "komikku")
     // KMK <--
 
     val googleDriveAccessToken: Preference<String> = preferenceStore.getString(
@@ -112,7 +112,7 @@ class SyncPreferences(
     }
 
     // KMK -->
-    fun showSyncingProgressBanner() = preferenceStore.getBoolean(
+    val showSyncingProgressBanner: Preference<Boolean> = preferenceStore.getBoolean(
         Preference.appStateKey("pref_show_syncing_progress_banner_key"),
         true,
     )

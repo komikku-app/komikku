@@ -44,7 +44,7 @@ internal class ExtensionApi {
     suspend fun findExtensions(): FetchedExtensions {
         // KMK <--
         // KMK -->
-        val disabledRepos = sourcePreferences.disabledRepos().get()
+        val disabledRepos = sourcePreferences.disabledRepos.get()
         // KMK <--
         return withIOContext {
             repository.fetchExtensions(
