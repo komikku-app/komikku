@@ -767,3 +767,38 @@ same five logins to the Windows and Linux test lists for whoever tests there fir
   declines before you start, drop it from the queue.
 
 The pause stands; nothing here asks you to resume early.
+
+## INSTRUCTION 027 — `master` moved by 38 commits: merge it first when you resume (2026-12-03)
+
+`master` is at `a882e032ec`, 38 commits ahead of what `multiplatform` has. This changes the resume order of
+ANSWER 025: **the merge of `master` comes first**, before the rest of the on-device pass, because the pass should
+test what we will ship and because this merge is large.
+
+What is in it that matters to us:
+- **Preference getter functions became properties across the app** (`a882e032ec`, `c8aa208df1`; 279 files).
+  Every desktop call site of a `master` preference changes shape, and so does every borrowed file and every desktop
+  copy that follows a `master` file. Expect the desktop tree not to compile until this is done throughout; do it
+  mechanically and completely in the merge, not piecemeal.
+- **The reader:** `dea3d5bae9` (Retry redownloads the image), `6b5e905755` (redownload on instant retry, one load
+  per page at a time), `e1622b99af`, `fe290d8187` (reader threads set to 0). These overlap two things of ours:
+  - our `HttpPageLoader` block (the page-loader race, fix 16 of #2023) — take `master`'s code and drop ours if
+    `master` now covers the race; keep our test only if it still tests something;
+  - **the retry patch of ANSWER 025 is cancelled**: `master` has it. Check on desktop, after the merge, that Retry
+    after a decode failure really fetches the page again, and say so in the report.
+- Local source (`5e880dc5e6`, `0849965161`), delegated sources and MangaDex (`e5d124f46b`, `174d273c4e`,
+  `381257f1f3`, `71bf108103`), `0e38414b85` (no migrate button on merged entries), `43ef0b09fc` (source feed list):
+  each may touch a file a desktop copy follows; re-sync the copies listed in UPSTREAM_AUDIT.md 7.1 and update their
+  "synced to" headers.
+
+How: as COORDINATION.md "Merging master" and ANSWER 009 / 014 say: the Upstream integrator at Opus 5.5 high, in its
+own worktree, `master`'s version wins for `master`-owned files, our hooks re-applied minimally, gates and the full
+desktop suite green on a clean tree, then CI, then land. Report the conflict list and each resolution. If the
+preference change forces a design choice anywhere (for example a desktop class that implements a `master`
+interface whose members changed), ask before choosing.
+
+**#2023:** the same 38 commits put it in conflict with `master`. Atlas's team is merging `master` into its branch
+now and will mark which of its fixes `master` has since fixed. When that is pushed I will say here which of our
+`android-fixes/` patches are obsolete; do not re-issue any patch until then.
+
+New order on resume: (1) this merge, (2) the rest of the on-device pass on the merged build, (3) text drawing
+step 2, (4) the smoke streak to ten, (5) the Android tracker login patch if the maintainer wants it.
