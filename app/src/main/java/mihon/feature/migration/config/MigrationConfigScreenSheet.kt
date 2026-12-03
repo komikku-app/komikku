@@ -186,6 +186,13 @@ fun MigrationConfigScreenSheet(
                             preference = preferences.migrationPrioritizeByChapters,
                         )
                     }
+                    // KMK -->
+                    MigrationSheetSwitchItem(
+                        title = stringResource(KMR.strings.migrationConfigScreen_autoSearchOtherSourcesTitle),
+                        subtitle = stringResource(KMR.strings.migrationConfigScreen_autoSearchOtherSourcesSubtitle),
+                        preference = preferences.autoSearchOtherSources,
+                    )
+                    // KMK <--
                 }
             }
             HorizontalDivider()
