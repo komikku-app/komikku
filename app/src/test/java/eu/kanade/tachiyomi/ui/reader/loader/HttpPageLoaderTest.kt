@@ -70,8 +70,8 @@ class HttpPageLoaderTest {
                 chapter = chapter,
                 source = source,
                 chapterCache = chapterCache,
-                readerPreferences = ReaderPreferences(InMemoryPreferenceStore()),
-                sourcePreferences = SourcePreferences(InMemoryPreferenceStore()),
+                readerPreferences = readerPreferences(),
+                sourcePreferences = sourcePreferences(),
             )
             val page = ReaderPage(0, "https://example.org/page/1", IMAGE_URL).also { it.chapter = chapter }
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -91,6 +91,25 @@ class HttpPageLoaderTest {
                 loader.recycle()
             }
         }
+
+    /**
+     * Only what the loader reads: the preference classes build every preference up front, and
+     * [InMemoryPreferenceStore] has no string sets.
+     */
+    private fun readerPreferences() = mockk<ReaderPreferences> {
+        every { preloadSize } returns preference("eh_preload_size", 10)
+        every { readerThreads } returns preference("eh_reader_threads", 2)
+        every { aggressivePageLoading } returns preference("eh_aggressive_page_loading", false)
+        every { readerInstantRetry } returns preference("eh_reader_instant_retry", true)
+    }
+
+    private fun sourcePreferences() = mockk<SourcePreferences> {
+        every { dataSaver } returns preference("data_saver", SourcePreferences.DataSaver.NONE)
+        every { dataSaverExcludedSources } returns preference("data_saver_excluded", emptySet())
+    }
+
+    private fun <T> preference(key: String, defaultValue: T) =
+        InMemoryPreferenceStore.InMemoryPreference(key, null, defaultValue)
 
     private fun imageResponse() = Response.Builder()
         .request(Request.Builder().url(IMAGE_URL).build())
