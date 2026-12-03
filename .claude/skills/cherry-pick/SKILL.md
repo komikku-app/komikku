@@ -60,13 +60,14 @@ and the recounted summary) and the removal of any `ISSUES.md` entry it fixes (st
      citation can use a short hash, and a 7-character prefix can also match another commit, so check each hit).
    - `?` with `partial:` in its Details: part of it is already here (same `git log`). Say which part, and pick only
      the rest.
-   - Any other `?`: the script matched only the title or PR number of the commit its Details names, the row is part of
-     a revert chain (`Cancels out (script):`), or a partial pick was marked by hand (a `Partial …` note). Compare this
+   - Any other `?`: the script matched only the title or PR number of the commit its Details names, a dependency
+     commit's versions aren't all here the same way (`versions: …`), the row is part of a revert chain
+     (`Cancels out (script):`), or a partial pick was marked by hand (a `Partial …` note). Compare this
      commit's files with ours (`git diff <hash> HEAD -- <files>`; lines it adds that show as removed aren't here yet),
      say what is already here, and ask before picking.
    - `X`: show the note and ask before picking. If the user says to pick it anyway, step 4's `mark` needs `--force`
      (it refuses to change an `O` or `X` row otherwise).
-   - No row: say so (the log starts at `since` in `config.json` and leaves out Renovate commits) and go on. A decision
+   - No row: say so (the log starts at `since` in `config.json` and leaves out commits authored only by Renovate) and go on. A decision
      about such a commit can't go in the log (`mark` finds no row), so give it in the report.
 4. Read the row's **Notes** whatever its status. They can hold a decision made earlier for this commit, such as
    "fold in … from …" or "don't pick just for …". Follow it as part of this pick and say that you did. If a note
