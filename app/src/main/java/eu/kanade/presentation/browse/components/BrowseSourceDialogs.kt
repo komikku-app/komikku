@@ -11,6 +11,9 @@ import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -22,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import eu.kanade.tachiyomi.util.system.toast
@@ -108,8 +112,17 @@ fun SavedSearchCreateDialog(
     // KMK <--
 ) {
     // KMK -->
+    var isCreateNew by remember {
+        mutableStateOf(currentSavedSearches.none { it.id == initialSelectedId })
+    }
     var selectedSearch by remember {
-        mutableStateOf(currentSavedSearches.find { it.id == initialSelectedId })
+        mutableStateOf(
+            if (!isCreateNew) {
+                currentSavedSearches.find { it.id == initialSelectedId } ?: currentSavedSearches.firstOrNull()
+            } else {
+                null
+            },
+        )
     }
     // KMK <--
     var textFieldValue by rememberSaveable(stateSaver = TextFieldValue.Saver) {
@@ -131,42 +144,73 @@ fun SavedSearchCreateDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (currentSavedSearches.isNotEmpty()) {
-                    ExposedDropdownMenuBox(
-                        expanded = isDropdownExpanded,
-                        onExpandedChange = { isDropdownExpanded = !isDropdownExpanded },
+                    SingleChoiceSegmentedButtonRow(
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        OutlinedTextField(
-                            value = selectedSearch?.name ?: stringResource(KMR.strings.save_search_as_new),
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text(text = stringResource(KMR.strings.save_search_overwrite)) },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = isDropdownExpanded) },
-                            colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
-                        )
-                        ExposedDropdownMenu(
-                            expanded = isDropdownExpanded,
-                            onDismissRequest = { isDropdownExpanded = false },
+                        SegmentedButton(
+                            selected = isCreateNew,
+                            onClick = {
+                                isCreateNew = true
+                                selectedSearch = null
+                                textFieldValue = TextFieldValue("")
+                            },
+                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
                         ) {
-                            DropdownMenuItem(
-                                text = { Text(text = stringResource(KMR.strings.save_search_as_new)) },
-                                onClick = {
-                                    selectedSearch = null
-                                    textFieldValue = TextFieldValue("")
-                                    isDropdownExpanded = false
-                                },
+                            Text(
+                                text = stringResource(KMR.strings.save_search_as_new),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
-                            currentSavedSearches.forEach { search ->
-                                DropdownMenuItem(
-                                    text = { Text(text = search.name) },
-                                    onClick = {
-                                        selectedSearch = search
-                                        textFieldValue = TextFieldValue(search.name)
-                                        isDropdownExpanded = false
-                                    },
-                                )
+                        }
+                        SegmentedButton(
+                            selected = !isCreateNew,
+                            onClick = {
+                                isCreateNew = false
+                                val defaultSearch = currentSavedSearches.find { it.id == initialSelectedId }
+                                    ?: currentSavedSearches.firstOrNull()
+                                selectedSearch = defaultSearch
+                                textFieldValue = TextFieldValue(defaultSearch?.name ?: "")
+                            },
+                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                        ) {
+                            Text(
+                                text = stringResource(KMR.strings.save_search_overwrite),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+
+                    if (!isCreateNew) {
+                        ExposedDropdownMenuBox(
+                            expanded = isDropdownExpanded,
+                            onExpandedChange = { isDropdownExpanded = !isDropdownExpanded },
+                        ) {
+                            OutlinedTextField(
+                                value = selectedSearch?.name ?: "",
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text(text = stringResource(KMR.strings.save_search_select_target)) },
+                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = isDropdownExpanded) },
+                                colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+                            )
+                            ExposedDropdownMenu(
+                                expanded = isDropdownExpanded,
+                                onDismissRequest = { isDropdownExpanded = false },
+                            ) {
+                                currentSavedSearches.forEach { search ->
+                                    DropdownMenuItem(
+                                        text = { Text(text = search.name) },
+                                        onClick = {
+                                            selectedSearch = search
+                                            textFieldValue = TextFieldValue(search.name)
+                                            isDropdownExpanded = false
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
@@ -178,16 +222,14 @@ fun SavedSearchCreateDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     label = {
-                        if (selectedSearch != null) {
-                            Text(text = stringResource(SYMR.strings.save_search_hint))
-                        }
+                        Text(text = stringResource(SYMR.strings.save_search_hint))
                     },
                     placeholder = {
                         Text(text = stringResource(SYMR.strings.save_search_hint))
                     },
                 )
 
-                if (selectedSearch != null) {
+                if (!isCreateNew && selectedSearch != null) {
                     Text(
                         text = stringResource(KMR.strings.save_search_overwrite_info, selectedSearch!!.name),
                         style = MaterialTheme.typography.bodySmall,
@@ -206,7 +248,7 @@ fun SavedSearchCreateDialog(
                     val searchName = textFieldValue.text.trim()
                     // KMK -->
                     if (searchName.isNotBlank()) {
-                        saveSearch(searchName, selectedSearch?.id)
+                        saveSearch(searchName, if (isCreateNew) null else selectedSearch?.id)
                         // KMK <--
                         onDismissRequest()
                     } else {
