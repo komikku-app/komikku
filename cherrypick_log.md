@@ -4,56 +4,122 @@
 <!-- Only edit the Status and Notes columns; everything else is regenerated on every run. -->
 
 Commits from main upstream **mihon** and additional **tachiyomiSY** since **2024-01-01** (authors matching `renovate` excluded), checked against `master`.
-Last updated **2026-12-02** from mihon `mihon/main` @ `692fac7c94`, tachiyomiSY `tachiyomiSY/master` @ `5c77cad303`.
+Last updated **2026-12-03** from mihon `mihon/main` @ `824efae44a`, tachiyomiSY `tachiyomiSY/master` @ `dc7fe8dedb`.
 How to update / review: [.claude/skills/cherrypick-log/README.md](.claude/skills/cherrypick-log/README.md).
 
 **Status:** `O` cherry-picked · `?` maybe, needs review (includes commits that cancel each other out, flagged by the script) · empty = not found · `X` won't pick (set by hand, or version-bump-only commits). **Upstream** `↳ name` = copy of a mihon commit (named in Details), shown right above it, unless the mihon commit is `O` / `X` and the copy isn't: then it is placed like an own commit. **Details** = how pairing / status was found (regenerated); **Notes** = yours, kept.
 
 | Upstream | O | ? | X | empty | other | total |
 |---|--:|--:|--:|--:|--:|--:|
-| mihon | 934 | 33 | 86 | 680 | 0 | 1733 |
-| tachiyomiSY | 947 | 7 | 72 | 494 | 0 | 1520 |
+| mihon | 934 | 33 | 86 | 691 | 0 | 1744 |
+| tachiyomiSY | 948 | 7 | 72 | 548 | 0 | 1575 |
 
 ## Commits
 
 | Status | Commit | Upstream | Date | Title | Author | Details | Notes |
 |:-:|---|---|---|---|---|---|---|
+|   | [824efae44a](https://github.com/mihonapp/mihon/commit/824efae44a98910e7000b860d79bba7617068da3) | mihon | 2026-12-02 | Name the enhanced tracker instead of casting for a smart cast | AntsyLich |  |  |
+|   | [bd85c8ff31](https://github.com/mihonapp/mihon/commit/bd85c8ff315c17d20724760755f71192ade8416d) | mihon | 2026-12-02 | Emit the value and its changes from in-memory preferences | AntsyLich |  |  |
+|   | [140ffd396f](https://github.com/mihonapp/mihon/commit/140ffd396f3ad67f0cb9df82d6b763d9ea0020e8) | mihon | 2026-12-02 | Show the error when extension languages fail to load | AntsyLich |  |  |
+|   | [d2adafaab5](https://github.com/mihonapp/mihon/commit/d2adafaab5f010954c0a2c6e2f04fc01c0aaa3f1) | mihon | 2026-12-02 | Say saving a cover failed when there was nothing to save | AntsyLich |  |  |
+|   | [77bc46ca24](https://github.com/mihonapp/mihon/commit/77bc46ca24d4649aea534fa954847b5101b9ca63) | mihon | 2026-12-02 | Keep the tracker's changes when saving a track after reading | AntsyLich |  |  |
+|   | [e303b2c901](https://github.com/mihonapp/mihon/commit/e303b2c9013ffb8b1efa8606fb51aafe83d518af) | mihon | 2026-12-02 | Enable the full return value checker | AntsyLich |  |  |
+|   | [0bc04f2123](https://github.com/mihonapp/mihon/commit/0bc04f21234ef5e943b8840ead18f86f1d06084c) | mihon | 2026-12-02 | Use issue types instead of labels in issue templates | AntsyLich |  |  |
+|   | [42edc14e37](https://github.com/mihonapp/mihon/commit/42edc14e37a1b87794ffe1d893d9b1106dd58901) | mihon | 2026-12-02 | Go to the entry from the reader opened on its own | AntsyLich |  |  |
+|   | [dc7fe8dedb](https://github.com/jobobby04/TachiyomiSY/commit/dc7fe8dedb6af498ca61a31a8d174f20699a1bf6) | tachiyomiSY | 2026-12-02 | Move SY metadata to the memo | Jobobby04 |  |  |
+|   | [a354d8e4a0](https://github.com/jobobby04/TachiyomiSY/commit/a354d8e4a0f0e4c6f33f9ec7974991c59eba79fb) | tachiyomiSY | 2026-12-02 | Add SY-specific file marker to missing file | Jobobby04 |  |  |
+|   | [fc43b1221f](https://github.com/jobobby04/TachiyomiSY/commit/fc43b1221ff2326ebe9d11bfb0d1449dea36bfeb) | tachiyomiSY | 2026-12-02 | Add eh_alternatives healing | Jobobby04 |  |  |
+|   | [31facfdeaf](https://github.com/jobobby04/TachiyomiSY/commit/31facfdeafc34ab1295c51725163d542c14a1c38) | tachiyomiSY | 2026-12-02 | Add SY-specific agent instructions | Jobobby04 |  |  |
+|   | [95bd98f863](https://github.com/jobobby04/TachiyomiSY/commit/95bd98f863c55f37b2cc44feec74c521909bfc8d) | tachiyomiSY | 2026-12-02 | fix(reader): restore download ahead for non-merged entries (#1698) | Priyayi |  |  |
+|   | [b32a72ab35](https://github.com/jobobby04/TachiyomiSY/commit/b32a72ab35d2ff40de2055203e357861091426b3) | tachiyomiSY | 2026-12-02 | Create a new recommendation paging source on every refresh | Jobobby04 |  |  |
+|   | [13f31f90d5](https://github.com/jobobby04/TachiyomiSY/commit/13f31f90d5e0706ba2acd1f11867610b27047d67) | tachiyomiSY | 2026-12-02 | Fix a stray println | Jobobby04 |  |  |
+|   | [2f98f7be69](https://github.com/jobobby04/TachiyomiSY/commit/2f98f7be69fccd412199828cf6ca4cb6c6b6c021) | tachiyomiSY | 2026-12-02 | Improve favorites sync alternatives implementation | Jobobby04 |  |  |
+|   | [b391aab6e9](https://github.com/jobobby04/TachiyomiSY/commit/b391aab6e97ee8ec7698b686fc9fdc46b5ca5ae3) | tachiyomiSY | 2026-12-02 | Added progress support for favorites sync | Jobobby04 |  |  |
+|   | [c6e6707f1f](https://github.com/jobobby04/TachiyomiSY/commit/c6e6707f1f855a481a1bba2b70ff24af08b1676f) | tachiyomiSY | 2026-12-02 | Improve exposed extension model for page previews | Jobobby04 |  |  |
+|   | [19f3524937](https://github.com/jobobby04/TachiyomiSY/commit/19f35249370998a63a9762c739831da1a1da7091) | tachiyomiSY | 2026-12-01 | fix(sync): keep a full sync requested until the answer is applied (#1709) | KaiserBh |  |  |
+|   | [8d827dd5be](https://github.com/jobobby04/TachiyomiSY/commit/8d827dd5be0e8b8dd0ffda6692fdba96a58ae72c) | tachiyomiSY | 2026-12-01 | feat(sync): repeat the full sync after a week instead of a day (#1708) | KaiserBh |  |  |
+| O | [445dfe8cab](https://github.com/jobobby04/TachiyomiSY/commit/445dfe8cabe62c4a6f2a2d509386bd20c9003f2d) | tachiyomiSY | 2026-12-01 | Keep page preview models for extensions (#1696) | AwkwardPeak7 | master `e171519daa` [pr+title jobobby04/tachiyomisy#1696, title+author] |  |
+|   | [21b52e295b](https://github.com/jobobby04/TachiyomiSY/commit/21b52e295b69302266ee466a24d88685679c36cc) | tachiyomiSY | 2026-12-01 | feat(sync): send SyncYomi requests through one retrying client (#1707) | KaiserBh |  |  |
+|   | [d812aec89f](https://github.com/jobobby04/TachiyomiSY/commit/d812aec89f14c956ba9b8ea11219ac7c043c0633) | ↳ tachiyomiSY | 2026-12-01 | Remove the unused Manga.copyFrom | AntsyLich | pick of mihon `dbc9af0098` [marker] |  |
+|   | [dbc9af0098](https://github.com/mihonapp/mihon/commit/dbc9af0098bba6f0437e558ffac589f652867bf0) | mihon | 2026-12-02 | Remove the unused Manga.copyFrom | AntsyLich |  |  |
+|   | [40b052094e](https://github.com/jobobby04/TachiyomiSY/commit/40b052094e0431fdbdb9832e9e7e045c4f2e1593) | ↳ tachiyomiSY | 2026-12-01 | Keep a stable download folder for sources implementing Source directly | AntsyLich | pick of mihon `d16a3867f5` [marker] |  |
+|   | [d16a3867f5](https://github.com/mihonapp/mihon/commit/d16a3867f52a82948232c0444dd7e25733cdeb13) | mihon | 2026-12-02 | Keep a stable download folder for sources implementing Source directly | AntsyLich |  |  |
+|   | [61965b0cb0](https://github.com/jobobby04/TachiyomiSY/commit/61965b0cb0d22e5b6b8482f577bd56471039afe2) | ↳ tachiyomiSY | 2026-12-01 | List sources implementing Source directly in the filter and migration | AntsyLich | pick of mihon `1c8c1a9321` [marker] |  |
+|   | [1c8c1a9321](https://github.com/mihonapp/mihon/commit/1c8c1a93213cabe35ca9400b5b34ef027132a6dc) | mihon | 2026-12-01 | List sources implementing Source directly in the filter and migration | AntsyLich |  |  |
+|   | [6bb1b8a360](https://github.com/jobobby04/TachiyomiSY/commit/6bb1b8a360ed194dafc61f3790db0f98c0e3e30e) | tachiyomiSY | 2026-12-01 | Replace SY's auto scroll with Mihon's | AntsyLich |  |  |
+|   | [2c3fd3509b](https://github.com/jobobby04/TachiyomiSY/commit/2c3fd3509bba8601870644456397e532534819c6) | ↳ tachiyomiSY | 2026-12-01 | Update agent instructions | AntsyLich | pick of mihon `692fac7c94` [marker] |  |
 |   | [692fac7c94](https://github.com/mihonapp/mihon/commit/692fac7c949d79e629d31a186f021ec16e87a76e) | mihon | 2026-12-01 | Update agent instructions | AntsyLich |  |  |
+|   | [7945e63aa0](https://github.com/jobobby04/TachiyomiSY/commit/7945e63aa083ce2da13ef119410ad8bfc8acd031) | ↳ tachiyomiSY | 2026-12-01 | Scroll long strip smoothly with keys, and on while one is held | AntsyLich | pick of mihon `51084dd8bd` [marker] |  |
 |   | [51084dd8bd](https://github.com/mihonapp/mihon/commit/51084dd8bdd941fb905530d374ef6671e8080f2c) | mihon | 2026-12-01 | Scroll long strip smoothly with keys, and on while one is held | AntsyLich |  |  |
+|   | [a207b86696](https://github.com/jobobby04/TachiyomiSY/commit/a207b866962a0c188a415e7c6c81df2aa094e145) | ↳ tachiyomiSY | 2026-12-01 | Add auto scroll and auto page flip to the reader | AntsyLich | pick of mihon `fb309c6c1c` [marker] |  |
 |   | [fb309c6c1c](https://github.com/mihonapp/mihon/commit/fb309c6c1c66423e65d629b5e98e82757ac7f6e6) | mihon | 2026-12-01 | Add auto scroll and auto page flip to the reader | AntsyLich |  |  |
+|   | [6e9823e22e](https://github.com/jobobby04/TachiyomiSY/commit/6e9823e22ed061484e764801bd4c19e0961ff9f1) | ↳ tachiyomiSY | 2026-12-01 | Add support for zooming in and out in the reader with Ctrl + mouse wheel | AntsyLich | pick of mihon `9668cbaf6f` [marker] |  |
 |   | [9668cbaf6f](https://github.com/mihonapp/mihon/commit/9668cbaf6f017a7ce5ac6f8cfe51eacbe4811ad1) | mihon | 2026-12-01 | Add support for zooming in and out in the reader with Ctrl + mouse wheel | AntsyLich |  |  |
+|   | [9088262964](https://github.com/jobobby04/TachiyomiSY/commit/908826296478757af0f0220fc8cd4407de15e141) | ↳ tachiyomiSY | 2026-12-01 | Use the installed WebView's Chrome version in the default user agent (#4224) | AwkwardPeak7 | pick of mihon `da5817e234` [marker] |  |
 |   | [da5817e234](https://github.com/mihonapp/mihon/commit/da5817e2342356bfbb457daa27af2dc96fe7c8d1) | mihon | 2026-12-01 | Use the installed WebView's Chrome version in the default user agent (#4224) | AwkwardPeak7 |  |  |
+|   | [07dac81d08](https://github.com/jobobby04/TachiyomiSY/commit/07dac81d085c4560bcb09e5078c82d69387b29cb) | ↳ tachiyomiSY | 2026-12-01 | Bump webgpuviewer to 60 (#4380) | w | pick of mihon `3866a85205` [marker] |  |
 |   | [3866a85205](https://github.com/mihonapp/mihon/commit/3866a85205811c76960fca5dfce31d67047d17f4) | mihon | 2026-12-01 | Bump webgpuviewer to 60 (#4380) | w |  |  |
+|   | [a982800c46](https://github.com/jobobby04/TachiyomiSY/commit/a982800c4682f8a6999fb735205bea4fb6d5e4b5) | ↳ tachiyomiSY | 2026-12-01 | Send Chrome's brand list and exact version in WebView client hints | Claude | pick of mihon `f61a205ed7` [marker] |  |
 |   | [f61a205ed7](https://github.com/mihonapp/mihon/commit/f61a205ed71730f063025ae6aecd519052e51633) | mihon | 2026-12-01 | Send Chrome's brand list and exact version in WebView client hints | Claude |  |  |
+|   | [7838823a04](https://github.com/jobobby04/TachiyomiSY/commit/7838823a049ab9b3a61147faddd6d5c5560a6ab3) | ↳ tachiyomiSY | 2026-12-01 | Allow third-party cookies in WebView | Claude | pick of mihon `e79a47ef59` [marker] |  |
 |   | [e79a47ef59](https://github.com/mihonapp/mihon/commit/e79a47ef59e5af48315d788a09d2333039893b06) | mihon | 2026-12-01 | Allow third-party cookies in WebView | Claude |  |  |
+|   | [fe9b96aa94](https://github.com/jobobby04/TachiyomiSY/commit/fe9b96aa94b32e16cf7b0a37c5aba35bfd25accc) | ↳ tachiyomiSY | 2026-12-01 | Use the source's user agent in the WebView screen (#4374) | AwkwardPeak7 | pick of mihon `32c9e5bd5e` [marker] |  |
 |   | [32c9e5bd5e](https://github.com/mihonapp/mihon/commit/32c9e5bd5e6934811a2b0556676bf70e6433f282) | mihon | 2026-11-30 | Use the source's user agent in the WebView screen (#4374) | AwkwardPeak7 |  |  |
+|   | [d7b6d96aaa](https://github.com/jobobby04/TachiyomiSY/commit/d7b6d96aaa133fe1fad24a0a68037c8e0082bfad) | ↳ tachiyomiSY | 2026-12-01 | Don't crash when the wheel picker has no visible items | AntsyLich | pick of mihon `0cbc0f1713` [marker] |  |
 |   | [0cbc0f1713](https://github.com/mihonapp/mihon/commit/0cbc0f1713dd64ef542cc9f2f7dbd6c7cca86c2f) | mihon | 2026-11-30 | Don't crash when the wheel picker has no visible items | AntsyLich |  |  |
+|   | [89c767738b](https://github.com/jobobby04/TachiyomiSY/commit/89c767738b97fee1fd0e868762cef55cad268458) | ↳ tachiyomiSY | 2026-12-01 | Pass migration manga IDs as a list so the back stack can be saved | AntsyLich | pick of mihon `2dad27243c` [marker] |  |
 |   | [2dad27243c](https://github.com/mihonapp/mihon/commit/2dad27243cf28cd1d7fbf870faa72741f99f1eab) | mihon | 2026-11-30 | Pass migration manga IDs as a list so the back stack can be saved | AntsyLich |  |  |
+|   | [1f5adc48ee](https://github.com/jobobby04/TachiyomiSY/commit/1f5adc48eecbde38fd4388080ecefd421b6a87d2) | ↳ tachiyomiSY | 2026-12-01 | Don't crash when no app can open a link, file or setting | AntsyLich | pick of mihon `ad4e9ed016` [marker] |  |
 |   | [ad4e9ed016](https://github.com/mihonapp/mihon/commit/ad4e9ed0163ecf49a6d7e5be66393d1c09b29c24) | mihon | 2026-11-30 | Don't crash when no app can open a link, file or setting | AntsyLich |  |  |
+|   | [0c37e054b6](https://github.com/jobobby04/TachiyomiSY/commit/0c37e054b66bc2caa27b1b73ef70fc98f8ae6d29) | ↳ tachiyomiSY | 2026-12-01 | Key and group lists by unique IDs | AntsyLich | pick of mihon `e373188ca9` [marker] |  |
 |   | [e373188ca9](https://github.com/mihonapp/mihon/commit/e373188ca925b31d1cfe75d2a5697fab96ea135c) | mihon | 2026-11-30 | Key and group lists by unique IDs | AntsyLich |  |  |
+|   | [d2bee4d8b8](https://github.com/jobobby04/TachiyomiSY/commit/d2bee4d8b8900d13c43a98b72d366872c5111854) | ↳ tachiyomiSY | 2026-12-01 | Load ahead only in the chapter being read | AntsyLich | pick of mihon `d967fe5dcc` [marker] |  |
 |   | [d967fe5dcc](https://github.com/mihonapp/mihon/commit/d967fe5dcca9d7af1c06e92494721e7d9970c366) | mihon | 2026-11-29 | Load ahead only in the chapter being read | AntsyLich |  |  |
+|   | [8c30dc8348](https://github.com/jobobby04/TachiyomiSY/commit/8c30dc83480d0719b48ef1ad6fccdc0af9a6e0d5) | ↳ tachiyomiSY | 2026-12-01 | Download the selected page first | AntsyLich | pick of mihon `a7674290f7` [marker] |  |
 |   | [a7674290f7](https://github.com/mihonapp/mihon/commit/a7674290f7b5fd5512cc7850b8d2d80641f01483) | mihon | 2026-11-29 | Download the selected page first | AntsyLich |  |  |
+|   | [9bb6264bb2](https://github.com/jobobby04/TachiyomiSY/commit/9bb6264bb28ad2ebe5e401360f820b40931ef00f) | ↳ tachiyomiSY | 2026-12-01 | Start loading a chapter from the page it opens on | AntsyLich | pick of mihon `876d56740f` [marker] |  |
 |   | [876d56740f](https://github.com/mihonapp/mihon/commit/876d56740f50d2780c199d9b9363a1b3971f2759) | mihon | 2026-11-29 | Start loading a chapter from the page it opens on | AntsyLich |  |  |
+|   | [848a01db2a](https://github.com/jobobby04/TachiyomiSY/commit/848a01db2abc7578253370715950eb03e2fd7044) | ↳ tachiyomiSY | 2026-12-01 | Stop cancelled page downloads reading the response | AntsyLich | pick of mihon `e1f0f8f10e` [marker] |  |
 |   | [e1f0f8f10e](https://github.com/mihonapp/mihon/commit/e1f0f8f10e174305c5cfaa71405b29b6c7117510) | mihon | 2026-11-29 | Stop cancelled page downloads reading the response | AntsyLich |  |  |
+|   | [c927516c8d](https://github.com/jobobby04/TachiyomiSY/commit/c927516c8d635c37fb747531a9f8081d6bdcf7c2) | ↳ tachiyomiSY | 2026-12-01 | Stop decoding while downloading hang on a stream nothing fills | AntsyLich | pick of mihon `32af6f9e3a` [marker] |  |
 |   | [32af6f9e3a](https://github.com/mihonapp/mihon/commit/32af6f9e3af1ae70ff01609afa4c864aa50b87f7) | mihon | 2026-11-29 | Stop decoding while downloading hang on a stream nothing fills | AntsyLich |  |  |
+|   | [58fbfb06f3](https://github.com/jobobby04/TachiyomiSY/commit/58fbfb06f39e28fb1adc65993281712e5defb386) | ↳ tachiyomiSY | 2026-12-01 | Display extension store icon in the extension store list if provided (#4368) | hazptr | pick of mihon `4bed7e663f` [marker] |  |
 |   | [4bed7e663f](https://github.com/mihonapp/mihon/commit/4bed7e663f17dc0464790d3f2b273c170260ef5c) | mihon | 2026-11-29 | Display extension store icon in the extension store list if provided (#4368) | hazptr |  |  |
+|   | [450ffc03c2](https://github.com/jobobby04/TachiyomiSY/commit/450ffc03c238e5dd6e3d1e8cadeaf3d02518a50f) | ↳ tachiyomiSY | 2026-12-01 | Show the shared WebView screen in the WebView activity | AntsyLich | pick of mihon `f64d82b942` [marker] |  |
 |   | [f64d82b942](https://github.com/mihonapp/mihon/commit/f64d82b94218b42410c36e6c85da818574865a28) | mihon | 2026-11-19 | Show the shared WebView screen in the WebView activity | AntsyLich |  |  |
+|   | [aeb778e34e](https://github.com/jobobby04/TachiyomiSY/commit/aeb778e34ea4c52dc0ee6daa2d468831c2f18af9) | ↳ tachiyomiSY | 2026-12-01 | Match the private extension uninstall prompt to Android 17's | AntsyLich | pick of mihon `994a095397` [marker] |  |
 |   | [994a095397](https://github.com/mihonapp/mihon/commit/994a0953972c237d09b4abc02035505b13468f3b) | mihon | 2026-11-19 | Match the private extension uninstall prompt to Android 17's | AntsyLich |  |  |
+|   | [fc3221fd5a](https://github.com/jobobby04/TachiyomiSY/commit/fc3221fd5a4986ad2c3c1f9b1493a93f445fdc09) | ↳ tachiyomiSY | 2026-12-01 | Replace Voyager with Navigation 3 (#3984) | Secozzi | pick of mihon `c0d3aeaeb5` [marker] |  |
 |   | [c0d3aeaeb5](https://github.com/mihonapp/mihon/commit/c0d3aeaeb57340b0835ce96a342d2a10463ce846) | mihon | 2026-11-19 | Replace Voyager with Navigation 3 (#3984) | Secozzi |  |  |
+|   | [468ecb9c23](https://github.com/jobobby04/TachiyomiSY/commit/468ecb9c2351b445368a84659dc05bd2fbd30481) | ↳ tachiyomiSY | 2026-12-01 | Remove Injekt usage outside the extension API (#4179) | AntsyLich | pick of mihon `524fa53043` [marker] |  |
 |   | [524fa53043](https://github.com/mihonapp/mihon/commit/524fa53043f2f5b2321ea13027e44f093ab4245c) | mihon | 2026-11-09 | Remove Injekt usage outside the extension API (#4179) | AntsyLich |  |  |
+|   | [ca85bf356a](https://github.com/jobobby04/TachiyomiSY/commit/ca85bf356aed13b8f55dd6f49e2e2b78b9d528b9) | ↳ tachiyomiSY | 2026-12-01 | Add agent instructions | AntsyLich | pick of mihon `4df41cef63` [marker] |  |
 |   | [4df41cef63](https://github.com/mihonapp/mihon/commit/4df41cef6305cb37d3b301e65b6515c4015e39ef) | mihon | 2026-11-09 | Add agent instructions | AntsyLich |  |  |
+|   | [4bc4901e80](https://github.com/jobobby04/TachiyomiSY/commit/4bc4901e80e5f6b548cf9a7f684baa5d85a39666) | ↳ tachiyomiSY | 2026-12-01 | Rework scrollbars around Compose scroll indicator APIs | AntsyLich | pick of mihon `002a5fba27` [marker] |  |
 |   | [002a5fba27](https://github.com/mihonapp/mihon/commit/002a5fba27cc386d4925fdea204ebe0587b68a1e) | mihon | 2026-11-09 | Rework scrollbars around Compose scroll indicator APIs | AntsyLich |  |  |
+|   | [ba0bb6ef2a](https://github.com/jobobby04/TachiyomiSY/commit/ba0bb6ef2a2bb3b0ed902eb352baf267203a603a) | ↳ tachiyomiSY | 2026-12-01 | Fix resource, locale and custom view lint errors | AntsyLich | pick of mihon `629033c804` [marker] |  |
 |   | [629033c804](https://github.com/mihonapp/mihon/commit/629033c804d019535390759d14be9aabc24999f8) | mihon | 2026-11-09 | Fix resource, locale and custom view lint errors | AntsyLich |  |  |
+|   | [a7d9aca6f4](https://github.com/jobobby04/TachiyomiSY/commit/a7d9aca6f4b1dcb0726cb3a3887442ca2058a99f) | ↳ tachiyomiSY | 2026-12-01 | Bump webgpuviewer (#4243) | w | pick of mihon `70c73c728b` [marker] |  |
 |   | [70c73c728b](https://github.com/mihonapp/mihon/commit/70c73c728b6350dd9f1447420e9cef54e8403b41) | mihon | 2026-11-05 | Bump webgpuviewer (#4243) | w |  |  |
+|   | [b6d2512f31](https://github.com/jobobby04/TachiyomiSY/commit/b6d2512f31d2261d973148e974eb341684cfb269) | ↳ tachiyomiSY | 2026-12-01 | Bump webgpuviewer (#4242) | w | pick of mihon `ede052af17` [marker] |  |
 |   | [ede052af17](https://github.com/mihonapp/mihon/commit/ede052af170e2ef2949dac2acd91adfb58043a96) | mihon | 2026-11-05 | Bump webgpuviewer (#4242) | w |  |  |
+|   | [249346d836](https://github.com/jobobby04/TachiyomiSY/commit/249346d836d8651077cbd0450ca3a348c79c5a0b) | ↳ tachiyomiSY | 2026-12-01 | Update webgpuviewer, add shader constants, crop instead of zoom (#4226) | w | pick of mihon `32eb14c763` [marker] |  |
 |   | [32eb14c763](https://github.com/mihonapp/mihon/commit/32eb14c763ff67efd03c6c55639bc536358b44f4) | mihon | 2026-11-04 | Update webgpuviewer, add shader constants, crop instead of zoom (#4226) | w |  |  |
+|   | [f7363a8557](https://github.com/jobobby04/TachiyomiSY/commit/f7363a8557b781c1125b445acce676fe34943566) | ↳ tachiyomiSY | 2026-12-01 | Share the reader's page chrome and page logic between viewers (#4193) | AntsyLich | pick of mihon `e588e04359` [marker] |  |
 |   | [e588e04359](https://github.com/mihonapp/mihon/commit/e588e04359fe1058206a2cbac1b01018ad787359) | mihon | 2026-10-26 | Share the reader's page chrome and page logic between viewers (#4193) | AntsyLich |  |  |
+|   | [c0a0e64893](https://github.com/jobobby04/TachiyomiSY/commit/c0a0e64893d8a6664ff2f7db7c14966e9ae5fb99) | ↳ tachiyomiSY | 2026-12-01 | Handle reader input and state in the activity (#4192) | AntsyLich | pick of mihon `9079ad8c9a` [marker] |  |
 |   | [9079ad8c9a](https://github.com/mihonapp/mihon/commit/9079ad8c9ad57a3760eb87ccf56c15eb52d17017) | mihon | 2026-10-26 | Handle reader input and state in the activity (#4192) | AntsyLich |  |  |
+|   | [a1ae9a7d59](https://github.com/jobobby04/TachiyomiSY/commit/a1ae9a7d597d14c02497ddad97e85edb97b3abb1) | ↳ tachiyomiSY | 2026-12-01 | Draw the reader through Compose (#4191) | AntsyLich | pick of mihon `00335b2a70` [marker] |  |
 |   | [00335b2a70](https://github.com/mihonapp/mihon/commit/00335b2a70c89e2498c84e72e24118af5888169d) | mihon | 2026-10-27 | Draw the reader through Compose (#4191) | AntsyLich |  |  |
+|   | [9ed97e8ccd](https://github.com/jobobby04/TachiyomiSY/commit/9ed97e8ccd8ab70f469f09a4f3542c9897e98294) | ↳ tachiyomiSY | 2026-12-01 | Replace the chapter cache's DiskLruCache with a TTL disk cache | AntsyLich | pick of mihon `27994263da` [marker] |  |
 |   | [27994263da](https://github.com/mihonapp/mihon/commit/27994263daaa84ac5f171038b5ae2444d39cc513) | mihon | 2026-10-27 | Replace the chapter cache's DiskLruCache with a TTL disk cache | AntsyLich |  |  |
+|   | [3488d17a1a](https://github.com/jobobby04/TachiyomiSY/commit/3488d17a1a378b7db9aaefdd7aa7ce916a0c1fbc) | ↳ tachiyomiSY | 2026-12-01 | Replace reader config listeners with settings view model state | AntsyLich | pick of mihon `8124d324a1` [marker] |  |
 |   | [8124d324a1](https://github.com/mihonapp/mihon/commit/8124d324a1000cde071dcfe7e4a6719193125c6e) | mihon | 2026-10-27 | Replace reader config listeners with settings view model state | AntsyLich |  |  |
+|   | [f41aebb787](https://github.com/jobobby04/TachiyomiSY/commit/f41aebb78764a411a35a6452cee82e4f419004f0) | ↳ tachiyomiSY | 2026-12-01 | Move the reader viewer out of the ViewModel | AntsyLich | pick of mihon `ca028cb657` [marker] |  |
 |   | [ca028cb657](https://github.com/mihonapp/mihon/commit/ca028cb657a1388b712533430619859d1eba4f60) | mihon | 2026-10-27 | Move the reader viewer out of the ViewModel | AntsyLich |  |  |
+|   | [bdd9ab91e9](https://github.com/jobobby04/TachiyomiSY/commit/bdd9ab91e90ea376f084e1b9708f51eb38ec6d70) | ↳ tachiyomiSY | 2026-12-01 | Convert extension source preferences screen to Compose | AntsyLich | pick of mihon `ced89e3ae1` [marker] |  |
 |   | [ced89e3ae1](https://github.com/mihonapp/mihon/commit/ced89e3ae1068edeb9e64d5eb4200cbca939cef7) | mihon | 2026-10-27 | Convert extension source preferences screen to Compose | AntsyLich |  |  |
+|   | [4564917851](https://github.com/jobobby04/TachiyomiSY/commit/4564917851b128f821086c4c6793a002863c2014) | ↳ tachiyomiSY | 2026-12-01 | Remove unused code, resources and strings | AntsyLich | pick of mihon `cfeccaf08b` [marker] |  |
 |   | [cfeccaf08b](https://github.com/mihonapp/mihon/commit/cfeccaf08baef4b38462ed6069b68afc82207c15) | mihon | 2026-10-26 | Remove unused code, resources and strings | AntsyLich |  |  |
 |   | [007ec9a868](https://github.com/mihonapp/mihon/commit/007ec9a868bfa9a335217e16fd96a7aba03bb0f0) | mihon | 2026-10-26 | Release v0.21.3 | AntsyLich |  |  |
 |   | [b19c8abeba](https://github.com/mihonapp/mihon/commit/b19c8abeba92a5c4e047751a1e050d9d8f0ee870) | mihon | 2026-10-26 | Keep tab badges visible when the tab label is too long | AntsyLich |  |  |
