@@ -1,4 +1,3 @@
-import mihon.gradle.tasks.GenerateLocalesConfigTask
 import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 
 plugins {
@@ -26,15 +25,10 @@ kotlin {
     }
 }
 
-androidComponents {
-    onVariants { variant ->
-        val resSource = variant.sources.res ?: return@onVariants
-
-        val variantName = variant.name.replaceFirstChar { it.uppercase() }
-        val task = tasks.register<GenerateLocalesConfigTask>("generate${variantName}LocalesConfig")
-        resSource.addGeneratedSourceDirectory(task) { it.outputDir }
-    }
-}
+// KMK -->
+// No locales config here: only :i18n generates xml/locales_config.xml, so the app's list of languages doesn't depend on
+// which library wins the resource merge
+// KMK <--
 
 multiplatformResources {
     resourcesClassName.set("SYMR")
