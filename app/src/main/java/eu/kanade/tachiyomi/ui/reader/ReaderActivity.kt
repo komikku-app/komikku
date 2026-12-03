@@ -826,7 +826,16 @@ class ReaderActivity : BaseActivity() {
                             }*/
 
                 if (shouldQueuePage) {
-                    page.status = Page.State.Queue
+                    // KMK -->
+                    // HttpPageLoader.retryPage marks the page as loading itself, so only the boosted current page
+                    // needs Queue. Setting it before retryPage would let a queue worker take a leftover entry for the
+                    // page in between and download it once more before the retry does.
+                    if (page.chapter.pageLoader !is HttpPageLoader || page.index == exhCurrentpage()?.index) {
+                        // KMK <--
+                        page.status = Page.State.Queue
+                        // KMK -->
+                    }
+                    // KMK <--
                 } else {
                     return@forEachIndexed
                 }

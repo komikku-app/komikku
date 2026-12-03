@@ -89,13 +89,16 @@ internal class HttpPageLoader(
                         emit(runInterruptible { queue.take() })
                     }
                 }
-                    .filter { it.page.status == Page.State.Queue }
+                    .filter {
+                        it.page.status == Page.State.Queue /* KMK --> */ || it.priority == PriorityPage.RETRY // KMK <--
+                    }
                     .collect {
                         // KMK -->
                         loadPageExclusively(
                             page = it.page,
                             force = it.priority == PriorityPage.RETRY,
-                            onlyIfQueued = true,
+                            // A retry marks its page as loading, so that every other entry for the page skips it
+                            onlyIfQueued = it.priority != PriorityPage.RETRY,
                         )
                         // KMK <--
                     }
@@ -173,6 +176,9 @@ internal class HttpPageLoader(
      * Retries a page. This method is only called from user interaction on the viewer.
      */
     override fun retryPage(page: ReaderPage) {
+        // KMK -->
+        markRetrying(page)
+        // KMK <--
         if (page.status is Page.State.Error) {
             page.status = Page.State.Queue
         }
@@ -184,13 +190,7 @@ internal class HttpPageLoader(
 
         if (readerPreferences.readerInstantRetry().get()) {
             // KMK -->
-            // Load it in the next free slot, ahead of the queue, and skip the cached image. A page whose image failed
-            // to decode is still Ready, and the queue only takes queued pages.
-            // Show it as loading meanwhile, so the viewer drops the Retry button instead of offering another download.
-            // Not as queued: a queue entry left for this page would then load the old cached image first.
-            if (page.status == Page.State.Ready) {
-                page.status = Page.State.LoadPage
-            }
+            // Load it in the next free slot, ahead of the queue, and skip the cached image
             scope.launchIO { loadPageExclusively(page, force = true, onlyIfQueued = false) }
             // KMK <--
         } else {
@@ -242,6 +242,19 @@ internal class HttpPageLoader(
     }
 
     // KMK -->
+    /**
+     * Shows [page] as loading until its retry runs, straight from whatever it was: Ready for an image that failed to
+     * decode, Error for a failed download, or Queue for a page still waiting in the queue. The viewer then drops its
+     * Retry button instead of offering another download, and the queue skips every other entry left for the page,
+     * which would load it without skipping the cached image or download it twice. Never going through Queue leaves no
+     * moment for such an entry to slip in. A page already loading keeps its status.
+     */
+    private fun markRetrying(page: ReaderPage) {
+        if (page.status != Page.State.LoadPage && page.status != Page.State.DownloadImage) {
+            page.status = Page.State.LoadPage
+        }
+    }
+
     /**
      * Loads the page once no other load of it is running and a load slot is free. The page lock is taken first, so
      * a load holding a slot never waits for anything else.
