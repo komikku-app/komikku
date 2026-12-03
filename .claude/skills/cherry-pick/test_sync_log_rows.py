@@ -36,5 +36,20 @@ class RecountTest(unittest.TestCase):
         self.assertEqual(out[2:], lines[2:])
 
 
+class PlaceTest(unittest.TestCase):
+    def test_a_row_moved_to_the_end_stays_above_the_gone_section(self):
+        main = ["## Commits", "| Status |", "|:-:|"]
+        gone = ["", "## Gone from upstream", "", "| Status |", "|:-:|", row("", "eeeeeeeeee")]
+        c, a, b = row("O", "cccccccccc"), row("", "aaaaaaaaaa"), row("", "bbbbbbbbbb")
+        out = s.place(main + [c, a, b] + gone, main + [a, b, c] + gone, {"cccccccccc"})
+        self.assertEqual(out, main + [a, b, c] + gone)
+
+
+class RecountEmptyUpstreamTest(unittest.TestCase):
+    def test_an_upstream_with_no_rows_left_gets_zeros(self):
+        lines = ["| mihon | 9 | 9 | 9 | 9 | 9 | 9 |", "## Commits", "", "## Gone from upstream", row("O", "aaaaaaaaaa")]
+        self.assertEqual(s.recount(lines)[0], "| mihon | 0 | 0 | 0 | 0 | 0 | 0 |")
+
+
 if __name__ == "__main__":
     unittest.main()

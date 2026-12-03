@@ -614,5 +614,42 @@ class CopyCheckTest(unittest.TestCase):
         self.assertEqual(builder.direct, {orig.full})  # …but only the original is here itself
 
 
+class MarkTest(unittest.TestCase):
+    """`mark` checks an SY copy only when it is asked to set `O`, never for a note alone."""
+
+    def setUp(self):
+        import tempfile
+        self.dir = Path(tempfile.mkdtemp())
+        prim = m.Upstream("mihon", "mihon", "main", "o/mihon")
+        self.cfg = m.Config("master", "2026-01-01", "out.md", "", prim, [m.Upstream("sy", "sy", "main", "o/sy")])
+        self.full = "a" * 40
+
+    def write(self, status):
+        link = f"[{self.full[:10]}](https://github.com/o/sy/commit/{self.full})"
+        cells = [status, link, "↳ sy", "2026-01-01", "t", "a", "pick of mihon `bbbbbbbbbb`", ""]
+        (self.dir / "out.md").write_text(m.format_row(cells) + "\n", encoding="utf-8")
+
+    def mark(self, **kw):
+        args = dict(hash=self.full[:10], status=None, note=None, replace_note=False, force=False, no_verify=False)
+        args.update(kw)
+        with mock.patch.object(m, "mark_copy_check", return_value="differs from mihon") as check, \
+                mock.patch("sys.stderr"):
+            m.cmd_mark(self.dir, self.cfg, m.argparse.Namespace(**args))
+        return check, m.parse_rows(self.dir / "out.md")[0][1]
+
+    def test_status_o_checks_the_copy(self):
+        self.write("?")
+        check, row = self.mark(status="O")
+        check.assert_called_once()
+        self.assertEqual(row.status, "?")
+
+    def test_note_on_an_o_row_keeps_its_status(self):
+        self.write("O")
+        check, row = self.mark(note="Plan 2026-12-03: later", force=True)
+        check.assert_not_called()
+        self.assertEqual(row.status, "O")
+        self.assertEqual(row.cells[-1], "Plan 2026-12-03: later")
+
+
 if __name__ == "__main__":
     unittest.main()

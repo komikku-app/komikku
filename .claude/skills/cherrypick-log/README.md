@@ -183,7 +183,8 @@ first compares the two diffs. If they differ, the row gets `?` instead, with Det
 - **`mark --status O` checks too.** On an SY row it compares the copy with the originals in its Details, unless
   `HEAD` or the target branch has the SY commit itself, or it is being cherry-picked (`CHERRY_PICK_HEAD`). When it
   differs, the row gets `?` and the difference goes in Details. Pass `--no-verify` once you've checked that this repo
-  has the change anyway (often the fork adapted it the same way SY did).
+  has the change anyway (often the fork adapted it the same way SY did). A `mark` without `--status`, such as a note
+  added to an `O` row with `--force`, doesn't check and keeps the status.
 - A row left `?` this way turns `O` once the target branch has the SY commit itself, or once you mark it by hand.
 
 ### Partial picks

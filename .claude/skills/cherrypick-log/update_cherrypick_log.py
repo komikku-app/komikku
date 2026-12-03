@@ -1336,7 +1336,7 @@ def cmd_mark(root: Path, cfg: Config, args: argparse.Namespace) -> None:
     cells = list(row.cells)
     if args.status is not None:
         cells[0] = "" if args.status == "none" else args.status
-    if cells[0] == STATUS_DONE and not args.no_verify:
+    if args.status == STATUS_DONE and not args.no_verify:  # a note alone never changes the status
         diff = mark_copy_check(root, cfg, row)
         if diff:
             cells[0] = STATUS_MAYBE
