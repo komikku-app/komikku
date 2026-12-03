@@ -519,8 +519,12 @@ class MangaScreenModel(
                 }
                 // KMK -->
                 // Start loading the chapter the user is likely to start reading next, so opening a
-                // manga and reading straight into it does not wait for the chapter to load.
+                // manga and reading straight into it does not wait for the chapter to load. After a
+                // refresh populated the chapter list, load the likely next chapter.
                 if (!needRefreshInfo && !needRefreshChapter) {
+                    prefetchNextChapter()
+                }
+                if (needRefreshChapter) {
                     prefetchNextChapter()
                 }
                 // KMK -->
@@ -618,6 +622,7 @@ class MangaScreenModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e) { "Failed to load page list for chapter ${chapter.id}" }
                 return@launchIO
             }
             chapterCache.putPageListToCache(chapter, pages)
@@ -631,11 +636,23 @@ class MangaScreenModel(
     fun autoSearchChapters(manga: Manga) {
         screenModelScope.launchIO {
             try {
-                val source = sourceManager.getOrStub(manga.source) ?: return@launchIO
-                val foundManga = SmartSourceSearchEngine(null).deepSearch(source, manga.title)?.let {
-                    networkToLocalManga(it)
-                } ?: return@launchIO
-                smartSearchMerge.smartSearchMerge(manga, foundManga.id)
+                var foundManga: Manga? = null
+                for (source in sourceManager.getOnlineSources()) {
+                    if (source.id == manga.source) continue
+                    foundManga = SmartSourceSearchEngine(null).deepSearch(source, manga.title)?.let {
+                        networkToLocalManga(it)
+                    }
+                    if (foundManga != null) break
+                }
+                foundManga ?: return@launchIO
+                // KMK -->
+                // Skip merging when a refresh already supplied chapters.
+                val currentChapters = successState?.chapters
+                if (currentChapters != null && currentChapters.isNotEmpty()) {
+                    return@launchIO
+                }
+                // KMK <--
+                smartSearchMerge.smartSearchMerge(foundManga, manga.id)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
