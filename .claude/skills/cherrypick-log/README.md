@@ -145,8 +145,11 @@ first compares the two diffs. If they differ, the row gets `?` instead, with Det
   whose original is older than `since` or isn't listed.
 - **Trivial differences don't count:** line numbers and context (the diffs are read with `-U0`), whitespace, a line
   removed and added back unchanged (a re-indent), imports, fork markers (`// SY -->`, inline `/* KMK <-- */`), app
-  names in strings (Mihon, Tachiyomi, TachiyomiSY, Komikku), `versionCode` / `versionName`, an app migration's
-  `override val version`, and the file a line is in (a renumbered SQLDelight migration still matches).
+  names in strings (Mihon, Tachiyomi, TachiyomiSY, Komikku), `versionCode` / `versionName` in a Gradle build file
+  (elsewhere they are code, such as an extension's version), an app migration's `override val version`, and the file a
+  line is in (a renumbered SQLDelight migration still matches).
+- **A squash is compared with the net change** of the mihon commits it copies: a line one of them adds and a later one
+  removes again doesn't count as missing from the SY copy.
   A mihon file the SY copy leaves out only counts when SY has that file and it is outside `partial_ignore_paths`, so a
   copy without the `CHANGELOG.md` entry or without `fastlane/` is the same change.
 - **Rows already `O` are kept:** the check runs only when a row is about to become `O`. To recheck SY rows marked `O`

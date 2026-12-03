@@ -507,8 +507,6 @@ class CopyCheckTest(unittest.TestCase):
             "+    val x =   1 /* SY --> */",  # whitespace and inline markers
             "-        fun keep()",  # re-indented: removed and added back
             "+  fun keep()",
-            "-    versionCode = 17",  # each upstream's own release
-            "+    override val version: Float = 18f",  # an app migration's version
             "-",
             "--- a SQL comment the header check must not take for a file header",
             '+<string name="a">Stored in Mihon</string>',
@@ -522,6 +520,22 @@ class CopyCheckTest(unittest.TestCase):
                     ("+", '<string name="a">Stored in <app></string>'): 1,
                 }),
                 "app/res/icon.png": Counter({("~", "binary icon.png"): 1}),
+            },
+        )
+
+    def test_version_lines_are_trivial_only_in_build_files_and_app_migrations(self):
+        text = (
+            unified("app/build.gradle.kts", "-    versionCode = 17", "+    versionName = \"0.20.4\"")  # the release
+            + unified("app/src/main/java/mihon/core/migration/migrations/M.kt", "+    override val version: Float = 18f")
+            + unified("data/src/main/java/mihon/data/extension/model/Ext.kt", "+            versionCode = code,")
+        )
+        self.assertEqual(
+            m.diff_lines(text),
+            {
+                "app/build.gradle.kts": Counter(),
+                "app/src/main/java/mihon/core/migration/migrations/M.kt": Counter(),
+                # a model's field is code, so a change to it tells two copies apart
+                "data/src/main/java/mihon/data/extension/model/Ext.kt": Counter({("+", "versionCode = code,"): 1}),
             },
         )
 
@@ -565,6 +579,22 @@ class CopyCheckTest(unittest.TestCase):
                 m.copy_check(Path("."), "s" * 40, ["o" * 40], prim),
                 f"differs from prim `{'o' * 10}`: 1 changed lines only here",
             )
+
+    def test_squash_is_compared_with_the_originals_net_change(self):
+        prim = m.Upstream("prim", "prim", "main", "o/prim")
+        diffs = {
+            "a" * 40: unified("app/A.kt", "-old()", "+mid()"),
+            "b" * 40: unified("app/A.kt", "-mid()", "+new()"),
+            "s" * 40: unified("app/A.kt", "-old()", "+new()"),  # the two squashed into one
+        }
+
+        def git(*args, cwd, check=True, stdin=None):
+            if "show" in args:
+                return diffs[args[-1]]
+            return "app/A.kt\0" if "ls-tree" in args else ""
+
+        with mock.patch.object(m, "git", side_effect=git):
+            self.assertEqual(m.copy_check(Path("."), "s" * 40, ["b" * 40, "a" * 40], prim), "")
 
     def test_copy_records_originals_and_direct_evidence(self):
         prim = m.Upstream("prim", "prim", "main", "o/prim")

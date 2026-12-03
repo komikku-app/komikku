@@ -128,12 +128,14 @@ CO_AUTHOR_RE = re.compile(r"^co-authored-by:(.*)$", re.I | re.M)
 ROW_LINK_RE = re.compile(r"\]\(https://github\.com/([\w.-]+/[\w.-]+)/commit/([0-9a-f]{40})\)")
 CELL_SPLIT_RE = re.compile(r"(?<!\\)\|")
 
-# Changed lines that don't tell two copies of a change apart: imports, fork markers (`// SY -->`, `-- KMK <--`, …),
-# each upstream's own app version, and the version of an app migration (each fork numbers them by its own versionCode).
-TRIVIAL_DIFF_LINE_RE = re.compile(
-    r"^(?:import\s|(?://|--|/\*|#|<!--)\s*(?:SY|EXH|KMK|TachiyomiSY)\b|(?:versionCode|versionName)\s*="
-    r"|override val version: Float =)"
-)
+# Changed lines that don't tell two copies of a change apart, in any file: imports and fork markers (`// SY -->`,
+# `-- KMK <--`, …).
+TRIVIAL_DIFF_LINE_RE = re.compile(r"^(?:import\s|(?://|--|/\*|#|<!--)\s*(?:SY|EXH|KMK|TachiyomiSY)\b)")
+# Each upstream's own app version, trivial only in a Gradle build file: elsewhere `versionCode = …` is code, such as an
+# extension's version in a model.
+BUILD_VERSION_LINE_RE = re.compile(r"^(?:versionCode|versionName)\s*=")
+# The version of an app migration, trivial only in an app migration (each fork numbers them by its own versionCode).
+MIGRATION_VERSION_LINE_RE = re.compile(r"^override val version: Float =")
 # Inline fork markers (`/* SY --> */`, `// KMK <--` at a line's end), removed before comparing.
 INLINE_MARKER_RE = re.compile(r"\s*(?:/\*\s*(?:SY|EXH|KMK)\s*(?:-->|<--)?\s*\*/|//\s*(?:SY|EXH|KMK)\s*(?:-->|<--)\s*$)")
 # App names each fork puts in its strings ("… stored in Mihon"), compared as one.
@@ -334,15 +336,22 @@ def diff_lines(text: str) -> dict[str, Counter]:
     Each line is a (``+`` / ``-``, text) pair with whitespace collapsed, inline fork markers removed and app names
     (Mihon, TachiyomiSY, …) made the same. Lines that don't tell two copies of a change apart are left out: blank lines,
     imports (they follow the code), fork markers (``// SY -->``, ``// KMK <--``, ``// EXH``), ``versionCode`` /
-    ``versionName`` (each upstream's own release), and a line removed and added back unchanged in the same file (a
-    re-indent). A binary file counts as one ``("~", "binary <name>")`` pair.
+    ``versionName`` in a Gradle build file (each upstream's own release), an app migration's ``version``, and a line
+    removed and added back unchanged in the same file (a re-indent). A binary file counts as one
+    ``("~", "binary <name>")`` pair.
     """
     files: dict[str, Counter] = defaultdict(Counter)
-    path, header = "", False
+    path, header, version_re = "", False, None
     for line in text.splitlines():
         if line.startswith("diff --git "):
             path, header = line.rsplit(" b/", 1)[-1], True
             files[path]  # a file with only trivial changes still counts as changed
+            if path.endswith((".gradle.kts", ".gradle")):
+                version_re = BUILD_VERSION_LINE_RE
+            elif "/migrations/" in path and path.endswith(".kt"):
+                version_re = MIGRATION_VERSION_LINE_RE
+            else:
+                version_re = None
             continue
         if header:
             if line.startswith("@@"):
@@ -353,16 +362,21 @@ def diff_lines(text: str) -> dict[str, Counter]:
         if line[:1] not in ("+", "-"):
             continue
         content = APP_NAME_RE.sub("<app>", " ".join(INLINE_MARKER_RE.sub("", line[1:]).split()))
-        if content and not TRIVIAL_DIFF_LINE_RE.match(content):
+        if content and not TRIVIAL_DIFF_LINE_RE.match(content) and not (version_re and version_re.match(content)):
             files[path][(line[0], content)] += 1
     for lines in files.values():
-        for _, content in [k for k in lines if k[0] == "-"]:
-            moved = min(lines[("-", content)], lines[("+", content)])
-            lines[("-", content)] -= moved
-            lines[("+", content)] -= moved
-        for key in [k for k, n in lines.items() if n <= 0]:
-            del lines[key]
+        cancel_unchanged(lines)
     return files
+
+
+def cancel_unchanged(lines: Counter) -> None:
+    """Drop each line both removed and added in `lines`, a `diff_lines` file: it is unchanged in the end."""
+    for _, content in [k for k in lines if k[0] == "-"]:
+        moved = min(lines[("-", content)], lines[("+", content)])
+        lines[("-", content)] -= moved
+        lines[("+", content)] -= moved
+    for key in [k for k, n in lines.items() if n <= 0]:
+        del lines[key]
 
 
 def copy_differences(
@@ -402,7 +416,11 @@ def copy_check(root: Path, copy: str, originals: list[str], primary: Upstream) -
     original_lines: dict[str, Counter] = defaultdict(Counter)
     for h in originals:
         for path, lines in show(h).items():
-            original_lines[path] += lines
+            original_lines[path].update(lines)
+    # A copy that squashes several originals makes their net change: a line one of them adds and a later one removes
+    # again isn't in it
+    for lines in original_lines.values():
+        cancel_unchanged(lines)
     copy_lines = show(copy)
     has: set[str] = set()  # files of the originals the copy is expected to change: the secondary has them
     paths = sorted(p for p in original_lines if not only_under([p], primary.partial_ignore_paths))

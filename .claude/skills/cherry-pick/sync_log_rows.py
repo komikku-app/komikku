@@ -9,7 +9,7 @@ Run it after `update_cherrypick_log.py mark` has changed the pick's rows in the 
 2. runs `update_cherrypick_log.py update --no-fetch`, which places rows by their new statuses;
 3. keeps only where that run put the touched rows. Everything else the run changed is dropped: new rows, other rows'
    moves or Details, the header and the summary. The touched rows keep their content from step 1;
-4. recounts every row's status into the summary table.
+4. recounts the status of every row in the main table (not the "Gone from upstream" section) into the summary table.
 
 The result is written back to `cherrypick_log.md`, unstaged.
 """
@@ -27,6 +27,7 @@ UPDATE = ".claude/skills/cherrypick-log/update_cherrypick_log.py"
 ROW = re.compile(r"\| . \| \[([0-9a-f]{10})\]")
 SUMMARY = re.compile(r"\| (\S+) \| \d+ \| \d+ \| \d+ \| \d+ \| \d+ \| \d+ \|$")
 STATUS_COLUMN = {"O": "O", "?": "?", "X": "X", "": "empty"}
+GONE_HEADING = "## Gone from upstream"  # rows below it aren't counted in the summary
 
 
 def key(line: str) -> str | None:
@@ -68,8 +69,12 @@ def place(marked: list[str], updated: list[str], touched: set[str]) -> list[str]
 
 
 def recount(lines: list[str]) -> list[str]:
+    """`lines` with the summary table recounted from the rows of the main table, as the log script counts them: rows
+    under "## Gone from upstream" are no longer upstream's and don't count."""
     counts: dict[str, Counter] = defaultdict(Counter)
     for line in lines:
+        if line.strip() == GONE_HEADING:
+            break
         if key(line):
             c = cells(line)
             upstream = c[2].replace("↳", "").strip()
