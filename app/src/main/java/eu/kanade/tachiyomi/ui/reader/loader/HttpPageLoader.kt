@@ -64,7 +64,11 @@ internal class HttpPageLoader(
     // SY <--
 
     // KMK -->
-    private val readerThreads = readerPreferences.readerThreads().get()
+    /**
+     * The reader threads setting, at least 1: the setting offers 0, which would start no queue worker, so no page
+     * would ever load.
+     */
+    private val readerThreads = readerPreferences.readerThreads().get().coerceAtLeast(1)
 
     /**
      * One lock per page index, so a page is never loaded twice at once. Two loads of one page would write the same
@@ -73,10 +77,9 @@ internal class HttpPageLoader(
     private val pageLocks = ConcurrentHashMap<Int, Mutex>()
 
     /**
-     * Caps the loads running at once at the reader threads setting, retries loaded outside the queue included. The
-     * setting can be 0, which starts no queue worker, but a retry still needs a slot.
+     * Caps the loads running at once at the reader threads setting, retries loaded outside the queue included.
      */
-    private val loadPermits = Semaphore(readerThreads.coerceAtLeast(1))
+    private val loadPermits = Semaphore(readerThreads)
     // KMK <--
 
     init {
