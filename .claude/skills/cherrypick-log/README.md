@@ -30,13 +30,38 @@ The upstream remotes named in `config.json` must exist. In Komikku these are `gi
 and `git remote add tachiyomiSY https://github.com/jobobby04/TachiyomiSY`. The script fetches them itself
 unless you pass `--no-fetch`.
 
+## Skill arguments
+
+`/cherrypick-log` with nothing after it fetches the upstreams, regenerates the log and reports the summary. Words after
+it change what the run does; combine them freely, e.g. `/cherrypick-log no fetch review mihon limit 20`. The chat
+suggestion shows them as a hint.
+
+| Words | What it does | When to use it |
+|-------|--------------|----------------|
+| `no fetch` | Regenerates the log from the remote-tracking refs you already have (`update --no-fetch`) | Offline, or when you just fetched and want a faster run |
+| `dry run` | Prints the summary of what would change and leaves `cherrypick_log.md` untouched (`update --dry-run`) | To preview a run, e.g. after changing `config.json` or the script |
+| `recheck copies` | Also compares SY rows already `O` (and without Notes) with the mihon commits they copy, turning the ones that differ to `?` (`update --recheck-copies`, see [SY copies that differ from the original](#sy-copies-that-differ-from-the-original)) | After the copy check changed, or when you suspect an old `O` hides SY adaptations Komikku lacks |
+| `since <YYYY-MM-DD>` | Lists commits from that date instead of `since` in `config.json`, for this run only (`--since`) | To look further back, or to narrow a review to recent commits |
+| `on branch <branch>` | Checks the picks against that branch instead of `master` (`--target`). `O` and `X` found this way stay when a later run checks `master` again | Before a feature branch with picks is merged, so its picks show as `O` |
+| `review` | After updating, the AI reviews the `?` rows it hasn't reviewed yet: it compares each upstream change with `master` and records `O`, `?` or empty with an `AI checked <date>:` note (SKILL.md sections 2-4). It never sets `X` | To shrink the `?` list |
+| `mihon` / `tachiyomiSY` | With `review`: only that upstream's rows (`uncertain --repo`) | To review one upstream at a time |
+| `limit <n>` | With `review`: at most `n` rows (`uncertain --limit`) | To keep a review short; more than ~20 rows are split among subagents |
+| `include empty` | With `review`: also reviews rows with an empty status, i.e. commits the script found no trace of (`uncertain --include-empty`) | To find picks the script can't see, such as reworks or squashed picks. Slow: there are many empty rows |
+| `include reviewed` | With `review`: also redoes rows that already have an `AI checked` note (`uncertain --include-reviewed`) | When `master` changed since the last review, or a verdict looks wrong |
+| `partial` | With `review`: only the partial picks, rows whose Details say `partial:` (`uncertain --details 'partial:'`, see [Partial picks](#partial-picks)) | To check whether the files a pick left out reached `master` another way |
+| `grep <regex>` | With `review`: only rows whose title matches the regex, case-insensitive (`uncertain --grep`) | To review one feature or area, e.g. `grep webtoon` |
+| `clean` | The AI marks `X` the commits whose whole diff is release bookkeeping: version code/name, release notes, version numbers in issue templates (SKILL.md section 5, see [Omitted commits](#omitted-commits-x)) | Now and then, to drop release commits from the todo list |
+| `mark <hash> <O\|?\|X\|none> [note <text>]` | Sets that row's status and appends your note as given, with no `AI checked` prefix since it's your decision (`mark`). `none` empties the status. A row already `O` or `X` is only changed if you also say to force it, and an SY copy that differs from mihon only becomes `O` if you say to skip the check (`--force`, `--no-verify`) | To record a decision from chat, e.g. `mark 1a2b3c4d X note SY-only feature` |
+
+A `review` or `clean` ends with `update --no-fetch`, which checks the log still parses and refreshes the summary. Nothing is committed unless you ask.
+
 ## Commands
 
 | Command | What it does |
 |---------|--------------|
-| `update` (default) | Fetch upstreams, rebuild the list, keep manual marks and Notes. Options: `--no-fetch`, `--dry-run`, `--verbose` |
+| `update` (default) | Fetch upstreams, rebuild the list, keep manual marks and Notes. Options: `--no-fetch`, `--dry-run`, `--verbose` (with `--dry-run`, print the whole file), `--recheck-copies` (also recheck SY rows already `O` against their mihon originals) |
 | `uncertain` | Print `?` rows that haven't been AI-reviewed yet. Options: `--include-empty`, `--include-reviewed`, `--repo NAME`, `--grep REGEX` (title), `--details REGEX` (Details, e.g. `'partial:'`), `--limit N`, `--json` |
-| `mark HASH` | Set one row's status (`--status O\|?\|X\|none`) and/or append a note (`--note`, `--replace-note`). Refuses to change `O`/`X` rows unless you pass `--force` |
+| `mark HASH` | Set one row's status (`--status O\|?\|X\|none`) and/or append a note (`--note`, `--replace-note`). Refuses to change `O`/`X` rows unless you pass `--force`. `--status O` on an SY copy that differs from its mihon original leaves it `?` unless you pass `--no-verify` |
 
 All commands accept `--config PATH` (default: `config.json` next to the script), `--since YYYY-MM-DD`
 (overrides the config's start date for this run, e.g. `... --since 2024-01-01 update`) and `--target BRANCH` (overrides

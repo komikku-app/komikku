@@ -1,13 +1,29 @@
 ---
 name: cherry-pick
 description: Cherry-pick one or more upstream commits (mihon/main or tachiyomiSY/master) into the current branch, adapt them for Komikku following AGENTS.md "Mandatory rules for AI agents" (fork markers, i18n, formatting), refuse (and argue strongly against) any pick that would break Komikku (extension loading, database migrations, backups, preferences, source IDs, Komikku features) unless the user explicitly confirms, mark them O in cherrypick_log.md in the same commit, verify the result, review each pick with the built-in code-review skill and fix what is worth fixing as uncommitted changes until nothing is left, report later upstream commits that fix bugs in the picked commit and whether the pick belongs in the current PR, a separate PR, or a PR that must wait for earlier picks, then ask whether to fold the fixes into the pick, commit them separately, both, or neither. Use when asked to cherry-pick, pick, port or bring over an upstream commit by hash.
-argument-hint: <upstream-commit> [<upstream-commit>...]
+argument-hint: "<upstream commit hash> [<more hashes>...] [quick] [on device] [fixes: as suggested|fold|separate|uncommitted]"
 ---
 
 # Cherry-pick an upstream commit
 
 Input: one or more upstream commit hashes (`$ARGUMENTS`). Pick several in the order given, taking each through every
 step below before starting the next, and give one combined report at the end.
+
+Words after the hashes answer, ahead of time, choices this procedure otherwise leaves to the user, e.g.
+`/cherry-pick ca3e600a25 3f1b2c4d5e quick fixes: separate`. They apply to every hash given:
+
+| Word | What it does | Without it | When to use it |
+|------|--------------|------------|----------------|
+| `quick` | Steps 5 and 7 check the build with `./gradlew :app:compileDebugKotlin` instead of `assembleDebug`. `spotlessCheck` and the tests of step 5.3 still run | A full `assembleDebug` | Small picks, or when you'll build the branch yourself later. It misses resource, manifest and R8 errors that only packaging finds |
+| `on device` | Step 5 installs the debug build (`./gradlew installDebug`) on the running emulator or connected device and checks the pick's runtime behavior or UI there | Step 5 only says what needs a manual check | Picks that change screens, the reader, downloads or other runtime behavior |
+| `fixes: as suggested` | Folds the review fixes that correct the pick into it, and commits the rest separately | The Report asks | When you'll take the review's recommendation anyway |
+| `fixes: fold` | Folds the fixes that correct the pick, and leaves the rest uncommitted for you | The Report asks | To keep the branch to pick commits only and look at the rest yourself |
+| `fixes: separate` | Puts all the fixes in one commit of their own after the pick, so the pick stays upstream's change | The Report asks | To keep each pick exactly as upstream wrote it |
+| `fixes: uncommitted` | Leaves all the fixes uncommitted | The Report asks | To review every fix yourself before anything is committed |
+
+Whatever the `fixes:` word, a fix outside the pick's lines is never folded into it, and a corrected commit message
+goes into the pick only with `as suggested` or `fold` (otherwise it is only reported, step 7). The words never skip the questions about a pick that is missing
+prerequisites or would break Komikku (steps 1 and 2): those need the user's answer once the commit has been read.
 
 The fork rules live in AGENTS.md, section **Mandatory rules for AI agents** (git, fork markers, strings, formatting).
 They win over anything here; this file is the procedure. The upstreams and their remotes are in
@@ -32,8 +48,8 @@ and the recounted summary) and the removal of any `ISSUES.md` entry it fixes (st
 
 1. The current branch is a named feature branch: `git branch --show-current` prints its name (nothing means a
    detached `HEAD`), and it is not `master` or `main`. Otherwise stop and ask.
-2. Check that each argument is a commit hash, 7 to 40 hexadecimal characters (`^[0-9a-f]{7,40}$`), before putting it in
-   any command. Otherwise stop and ask. Then resolve it: `git rev-parse --verify '<hash>^{commit}'`, and
+2. Check that each argument other than the words above is a commit hash, 7 to 40 hexadecimal characters
+   (`^[0-9a-f]{7,40}$`), before putting it in any command. Otherwise stop and ask. Then resolve it: `git rev-parse --verify '<hash>^{commit}'`, and
    `git branch -r --contains <hash>` must list `mihon/main` or `tachiyomiSY/master`. If either fails (a commit that
    isn't fetched yet fails `rev-parse`), `git fetch mihon` / `git fetch tachiyomiSY` and retry both.
 3. Look up its row in the working tree's `cherrypick_log.md` (`grep "commit/<full-hash>" cherrypick_log.md`), so
@@ -437,7 +453,7 @@ elsewhere or reads credentials, and ask before building if anything does.
    run `./gradlew spotlessApply`, check that it only reformatted the picked files, amend those changes into the pick,
    and re-run `spotlessCheck`.
 2. `./gradlew assembleDebug`. Use `./gradlew :app:compileDebugKotlin` instead only when the user asked for a quick
-   compile check (AGENTS.md).
+   compile check (AGENTS.md), such as with `quick` (Input).
 3. Then, by what the pick touches:
    - **Tests:** the unit tests of each touched module that has them, e.g.
      `./gradlew :domain:testReleaseUnitTest :app:testReleaseUnitTest`.
@@ -451,7 +467,7 @@ elsewhere or reads credentials, and ask before building if anything does.
      extensions use (a method, a constructor, an enum constant or an object's `INSTANCE`) that only the pick's build
      removes fails at runtime with `NoSuchMethodError` or `NoSuchFieldError`.
    - **Runtime behavior or UI:** say what needs a manual check on a device or emulator (`./gradlew installDebug`), and
-     do it when the user asks.
+     do it when the user asks, or passed `on device` (Input).
 
 If anything Komikku needs is broken, the commit already exists. Say so plainly, recommend against keeping it, and ask
 whether to drop it (`git reset --keep HEAD~1` discards it, so get confirmation first; unlike `--hard`, it refuses
@@ -554,7 +570,7 @@ fixes stay **uncommitted**: never amend them into the pick or commit them yourse
    (`KMR`). A fix that solves an `ISSUES.md` entry deletes that entry in the same change, as step 4 does for a pick,
    so the entry goes wherever the fix goes. Don't stage or commit them.
    Then re-run the step 5 checks that cover the files you changed (for code, always `spotlessCheck` and
-   `assembleDebug`).
+   `assembleDebug`, or `compileDebugKotlin` with `quick`).
 5. **Repeat** 1-4 until a round finds nothing worth fixing. A finding already judged not worth fixing doesn't count
    again. If round 5 still finds new things, stop and report what is open.
 6. **Several picks:** keep each pick's fixes apart, and within them split by the recommendation below, not by where the
@@ -694,6 +710,6 @@ If step 7 left fixes or a corrected message, ask the user with AskUserQuestion w
 the ones that correct the pick, commit the rest separately), fold the ones that correct the pick and leave the rest
 uncommitted, put them all in a separate commit, or nothing (leave them all uncommitted). Fixes outside the pick's
 lines are never folded, whichever the answer. Anything else goes in the question's free-text answer. Carry out the
-answer as step 7 describes.
+answer as step 7 describes. When a `fixes:` word (Input) already gave the answer, don't ask: carry it out and say so.
 
 Nothing is pushed.
