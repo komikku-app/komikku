@@ -28,19 +28,28 @@ class SavedSearchRepositoryImpl(
     override suspend fun insert(savedSearch: SavedSearch): Long {
         // KMK -->
         return handler.await(true) {
-            val currentSavedSearches = handler.awaitList {
-                saved_searchQueries.selectAll(SavedSearchMapper::map)
+            val targetId = if (savedSearch.id > 0) {
+                savedSearch.id
+            } else {
+                val currentSavedSearches = handler.awaitList {
+                    saved_searchQueries.selectAll(SavedSearchMapper::map)
+                }
+                currentSavedSearches.find { currentSavedSearch ->
+                    currentSavedSearch.source == savedSearch.source &&
+                        currentSavedSearch.name.equals(savedSearch.name, ignoreCase = true)
+                }?.id
             }
-            val existedSavedSearchId = currentSavedSearches.find { currentSavedSearch ->
-                currentSavedSearch.source == savedSearch.source &&
-                    currentSavedSearch.name == savedSearch.name &&
-                    currentSavedSearch.query == savedSearch.query &&
-                    currentSavedSearch.filtersJson == savedSearch.filtersJson
-            }?.id
 
-            existedSavedSearchId
-                // KMK <--
-                ?: handler.awaitOneExecutable(true) {
+            if (targetId != null && targetId > 0) {
+                saved_searchQueries.update(
+                    name = savedSearch.name,
+                    query = savedSearch.query,
+                    filtersJson = savedSearch.filtersJson,
+                    id = targetId,
+                )
+                targetId
+            } else {
+                handler.awaitOneExecutable(true) {
                     saved_searchQueries.insert(
                         savedSearch.source,
                         savedSearch.name,
@@ -49,7 +58,9 @@ class SavedSearchRepositoryImpl(
                     )
                     saved_searchQueries.selectLastInsertedRowId()
                 }
+            }
         }
+        // KMK <--
     }
 
     override suspend fun insertAll(savedSearch: List<SavedSearch>) {
