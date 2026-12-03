@@ -113,7 +113,7 @@ is a **secondary** (tachiyomiSY in Komikku), and each secondary is interleaved w
 A secondary commit is a copy of a primary commit if one of these applies, checked in this order (shown as Details `pick of mihon … [method]`):
 
 1. `marker`: its message has `cherry picked from commit <primary hash>`.
-2. `pr+title`: its title has the same `(#N)` as a primary commit, and the titles are similar.
+2. `pr+title`: its title has the same `(#N)` as a primary commit, and the titles are similar. Titles are only similar when they start with the same `Revert` / `Reapply` words: SY's `Revert "Bump workflows JDK to 21 (#3053)"` contains the title of mihon's `Bump workflows JDK to 21 (#3053)`, but undoes it.
 3. `title+author`: the normalized title is identical, matches only one primary commit, and has the same author. The date window is one-sided: the secondary copy may land
    any time after the primary commit, but at most 30 days before it (`PAIR_DATE_SLACK_DAYS`; a copy can be picked from
    the PR before upstream merges it).
@@ -154,7 +154,7 @@ SY copy which differs from its mihon original stays `?` (see [SY copies that dif
 | `in history as …` | O | The upstream commit is reachable from the target branch |
 | `hash of …` | O | A target commit's message has `cherry picked from commit <hash>` (or a `github.com/…/commit/<hash>` link), and the commits that cite it carry all of its files (see [Partial picks](#partial-picks)) |
 | `hash of … (partial: N of M files not picked)` | ? | They cite it, but left out N of the M files that apply here. Title and PR matches on those same commits become `?` too |
-| `pr+title owner/repo#N` | O | A target commit line has `owner/repo#N` (or `…/pull/N`) and a similar title. Refs right after `Fixes`, `Closes`, `See` and similar words are ignored |
+| `pr+title owner/repo#N` | O | A target commit line has `owner/repo#N` (or `…/pull/N`) and a similar title, starting with the same `Revert` / `Reapply` words (a revert of the commit doesn't count). Refs right after `Fixes`, `Closes`, `See` and similar words are ignored |
 | `title+author` | O | A target commit line has the same normalized title and the same author |
 | `pr only owner/repo#N` | ? | The PR is referenced but the title differs |
 | `title` | ? | Same title, different author |

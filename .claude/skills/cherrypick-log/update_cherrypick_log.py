@@ -22,7 +22,9 @@ How it works (full explanation in README.md next to this file):
   the upstream's ``repo_wide_min_modules`` modules.
 * A secondary commit is paired with the primary commit it copies, checked in this order:
   ``cherry picked from commit <hash>`` marker, then the same PR number with a similar
-  title, then the same title and author. A copy is shown directly above its original, unless
+  title, then the same title and author. Similar titles must start with the same ``Revert`` /
+  ``Reapply`` words, so a revert is never taken for the commit it reverts (nor, on the target
+  branch, for a pick of it). A copy is shown directly above its original, unless
   its original is already ``O`` / ``X`` and the copy itself is not: then it is placed like a
   secondary-only commit (still labelled ``↳``).
   A secondary-only commit is shown directly below the group (the copies and their original) of the nearest
@@ -109,6 +111,7 @@ MODULE_SUBDIRS = ("src", "res", "assets")
 LOG_FORMAT = "%H%x1f%cs%x1f%an%x1f%ae%x1f%cn%x1f%ce%x1f%B%x1e"
 
 REVERT_RE = re.compile(r"This reverts commit ([0-9a-f]{7,40})", re.I)
+REVERT_PREFIX_RE = re.compile(r"(?:(?:revert|reapply)\b\s*)*")  # on a normalized (lower-case) title
 CHERRY_RE = re.compile(r"cherry[- ]picked from commit ([0-9a-f]{7,40})", re.I)
 COMMIT_URL_RE = re.compile(r"github\.com/([\w.-]+/[\w.-]+)/commit/([0-9a-f]{7,40})", re.I)
 SUBJECT_PR_RE = re.compile(r"\((?:([\w.-]+/[\w.-]+))?#(\d+)\)")
@@ -194,11 +197,18 @@ def norm_title(text: str) -> str:
     return s.lower()
 
 
+def revert_prefix(norm: str) -> str:
+    """Leading ``revert`` / ``reapply`` words of a normalized title (``revert reapply`` for ``Revert "Reapply "X""``)."""
+    return REVERT_PREFIX_RE.match(norm).group().strip()
+
+
 def similar(a: str, b: str) -> bool:
     if not a or not b:
         return False
     if a == b:
         return True
+    if revert_prefix(a) != revert_prefix(b):
+        return False  # ``Revert "X"`` undoes X, though its title contains X's
     shorter, longer = sorted((a, b), key=len)
     if len(shorter) >= 12 and shorter in longer:
         return True

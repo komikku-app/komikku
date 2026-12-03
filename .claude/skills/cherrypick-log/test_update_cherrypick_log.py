@@ -517,6 +517,29 @@ def unified(path, *lines, binary=False):
     return head + f"--- a/{path}\n+++ b/{path}\n@@ -1 +1 @@\n" + "".join(f"{line}\n" for line in lines)
 
 
+class RevertTitleTest(unittest.TestCase):
+    def test_similar_needs_the_same_revert_prefix(self):
+        def similar(a, b):
+            return m.similar(m.norm_title(a), m.norm_title(b))
+
+        self.assertFalse(similar('Revert "Bump workflows JDK to 21 (#3053)"', "Bump workflows JDK to 21 (#3053)"))
+        self.assertFalse(similar('Revert "Reapply "Fix thread starvation""', 'Revert "Fix thread starvation"'))
+        self.assertTrue(similar('Revert "Fix thread starvation (#2955)"', 'Revert "Fix thread starvation" (#2955)'))
+        self.assertTrue(similar("Reverted the reader slider change", "Reverted the reader slider changes"))
+
+    def test_revert_is_not_paired_with_the_commit_it_reverts(self):
+        prim = m.Upstream("prim", "prim", "main", "o/prim")
+        sec = m.Upstream("sec", "sec", "main", "o/sec")
+        cfg = m.Config("master", "2026-01-01", "out.md", "", prim, [sec])
+        bump = mk("1", "Bump workflows JDK to 21 (#3053)", "2026-01-01", "prim")
+        copy = mk("2", f"{bump.subject}\n\n(cherry picked from commit {bump.full})", "2026-01-02", "sec")
+        revert = mk("3", f'Revert "{bump.subject}"\n\nThis reverts commit {copy.full}.', "2026-01-03", "sec")
+        entries = fake_builder(cfg, {"prim": [bump], "sec": [revert, copy]}).build()
+        kinds = {e.commit.full: e.kind for e in entries}
+        self.assertEqual(kinds[copy.full], "copy")
+        self.assertEqual(kinds[revert.full], "own")
+
+
 class CopyCheckTest(unittest.TestCase):
     def test_diff_lines_leaves_out_trivial_lines(self):
         text = unified(
