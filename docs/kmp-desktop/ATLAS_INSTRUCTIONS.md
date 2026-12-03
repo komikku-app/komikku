@@ -802,3 +802,21 @@ now and will mark which of its fixes `master` has since fixed. When that is push
 
 New order on resume: (1) this merge, (2) the rest of the on-device pass on the merged build, (3) text drawing
 step 2, (4) the smoke streak to ten, (5) the Android tracker login patch if the maintainer wants it.
+
+## DECISION 028 — #2023 after the merge of `master`: which patches are obsolete (2026-12-03)
+
+#2023 has `master` (`a882e032ec`) merged in (`e7e284279e`, follow-up `63fe3ae7bd`) and is mergeable again.
+
+- **`httppageloader-race.patch` is obsolete.** `master`'s `6b5e905755` (with `e1622b99af`) loads a page only under
+  that page's lock and only while it is still queued, which covers the race. The pull request takes `master`'s
+  `HttpPageLoader.kt` unchanged; only its `HttpPageLoaderTest` remains, adapted, and it fails if the lock is removed.
+  In your merge of `master`: take `master`'s file, drop our block, keep or adopt that test, delete the patch file and
+  its README section.
+- **All other patches stand** (fixes 1–15 and 17 were untouched by `master` apart from the preference syntax in two
+  tests). They stay in `android-fixes/` until the maintainer merges the pull request.
+- **A thing to know for our own tests:** since the preference refactor, preferences are built when their class is
+  created, and `InMemoryPreferenceStore.getStringSet` on `master` is still `TODO()`. A test that builds
+  `ReaderPreferences` or `SourcePreferences` on an `InMemoryPreferenceStore` now throws `NotImplementedError`.
+  Desktop tests that do this will fail after the merge for that reason alone; mock the preferences a test reads, or
+  use the desktop preference store. Whether to implement `getStringSet` on `master` is the maintainer's; I am
+  telling him.
