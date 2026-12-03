@@ -176,8 +176,11 @@ abstract class DelegatedHttpSource(val delegate: HttpSource) : HttpSource() {
             null
         }
         SMangaUpdate(
-            asyncManga?.await() ?: update?.manga ?: manga,
-            asyncChapters?.await() ?: update?.chapters ?: chapters,
+            // KMK -->
+            // What the delegate returns without being asked would replace what this source parses itself
+            asyncManga?.await() ?: update?.manga?.takeIf { delegateDetails } ?: manga,
+            asyncChapters?.await() ?: update?.chapters?.takeIf { delegateChapters } ?: chapters,
+            // KMK <--
         )
     }
 
