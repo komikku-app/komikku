@@ -67,3 +67,11 @@ Severity: **race** = only under a thread-timing window, **minor** = small user i
 - **How to hit it:** pick a commit whose `mark` changes a row that anchors other rows (an SY copy whose mihon original becomes `O`), so that `update --no-fetch` moves rows the pick didn't touch, then run `sync_log_rows.py`.
 - **Fix:** keep the touched rows in their computed order among themselves: place them as one sequence, each relative to the nearest untouched row that keeps its relative position in both orders, or also move the untouched rows `update` moved because of the touched ones.
 - **Upstream:** not applicable (Komikku's own tooling).
+
+## A vault-exclusive extension's sources can stay in Browse > Migrate after it is uninstalled
+
+- **Severity:** minor (needs the standard library to have manga from an extension that was marked vault-exclusive and then uninstalled inside the vault)
+- **Where:** `ExtensionManager.isSourceHiddenInCurrentProfile` in `app/src/main/java/eu/kanade/tachiyomi/extension/ExtensionManager.kt`, used by `GetSourcesWithFavoriteCount`.
+- **What happens:** the mark is stored by package name and survives an uninstall by design, but the source IDs behind that package are only known through the installed extension. Once the extension is gone, the standard profile can no longer map the source IDs saved in its database, so the old Browse > Migrate tab lists them as stub sources instead of hiding them.
+- **Fix:** persist the extension's source IDs alongside the package name when it is marked (and refresh them while it is installed in the vault), or resolve them from the extension store when the extension is not installed, then filter those IDs too.
+- **Upstream:** not applicable (Komikku's private vault).

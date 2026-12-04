@@ -360,6 +360,9 @@ private fun ExtensionItem(
         ExtensionItemContent(
             extension = extension,
             installStep = installStep,
+            // KMK -->
+            isVaultExclusive = item.isVaultExclusive,
+            // KMK <--
             modifier = Modifier.weight(1f),
         )
     }
@@ -369,6 +372,9 @@ private fun ExtensionItem(
 private fun ExtensionItemContent(
     extension: Extension,
     installStep: InstallStep,
+    // KMK -->
+    isVaultExclusive: Boolean = false,
+    // KMK <--
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -422,6 +428,19 @@ private fun ExtensionItemContent(
                         else -> "$installedStore → @$updateStore"
                     },
                 )
+                // KMK <--
+
+                // KMK -->
+                if (isVaultExclusive) {
+                    if (hasAlreadyShownAnElement) DotSeparatorNoSpaceText()
+                    hasAlreadyShownAnElement = true
+                    Text(
+                        text = stringResource(KMR.strings.private_vault_exclusive_badge),
+                        color = MaterialTheme.colorScheme.tertiary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 // KMK <--
 
                 val warning = when {

@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import tachiyomi.core.common.util.lang.launchIO
+import tachiyomi.domain.vault.service.VaultPreferences
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import uy.kohesive.injekt.Injekt
@@ -41,13 +42,16 @@ class ExtensionsScreenModel(
     basePreferences: BasePreferences = Injekt.get(),
     private val extensionManager: ExtensionManager = Injekt.get(),
     private val getExtensions: GetExtensionsByType = Injekt.get(),
+    // KMK -->
+    private val vaultPreferences: VaultPreferences = Injekt.get(),
+    // KMK <--
 ) : StateScreenModel<ExtensionsScreenModel.State>(State()) {
 
     private val currentDownloads = MutableStateFlow<Map<String, InstallStep>>(hashMapOf())
 
     init {
         val context = Injekt.get<Application>()
-        val extensionMapper: (Map<String, InstallStep>) -> ((Extension) -> ExtensionUiModel.Item) = { map ->
+        val extensionMapper: (Map<String, InstallStep>, Set<String>) -> ((Extension) -> ExtensionUiModel.Item) = { map, vaultExclusive ->
             {
                 ExtensionUiModel.Item(
                     it,
@@ -57,6 +61,9 @@ class ExtensionsScreenModel(
                             "_${it.signatureHash}",
                         // KMK <--
                     ] ?: InstallStep.Idle,
+                    // KMK -->
+                    isVaultExclusive = it.pkgName in vaultExclusive,
+                    // KMK <--
                 )
             }
         }
@@ -74,9 +81,13 @@ class ExtensionsScreenModel(
                 // KMK <--
                 currentDownloads,
                 getExtensions.subscribe(),
-            ) { predicate, nsfwOnly, downloads, (_updates, _installed, _available, _untrusted) ->
+                // KMK -->
+                vaultPreferences.vaultExclusiveExtensions.changes(),
+                // KMK <--
+            ) { predicate, nsfwOnly, downloads, (_updates, _installed, _available, _untrusted), vaultExclusive ->
+                val mapper = extensionMapper(downloads, vaultExclusive)
                 buildMap {
-                    val updates = _updates.filter(predicate).map(extensionMapper(downloads))
+                    val updates = _updates.filter(predicate).map(mapper)
                         // KMK -->
                         .filter { !nsfwOnly || it.extension.isNsfw }
                     // KMK <--
@@ -84,11 +95,11 @@ class ExtensionsScreenModel(
                         put(ExtensionUiModel.Header.Resource(MR.strings.ext_updates_pending), updates)
                     }
 
-                    val installed = _installed.filter(predicate).map(extensionMapper(downloads))
+                    val installed = _installed.filter(predicate).map(mapper)
                         // KMK -->
                         .filter { !nsfwOnly || it.extension.isNsfw }
                     // KMK <--
-                    val untrusted = _untrusted.filter(predicate).map(extensionMapper(downloads))
+                    val untrusted = _untrusted.filter(predicate).map(mapper)
                         // KMK -->
                         .filter { !nsfwOnly || it.extension.isNsfw }
                     // KMK <--
@@ -105,7 +116,7 @@ class ExtensionsScreenModel(
                         .toSortedMap(LocaleHelper.comparator)
                         .map { (lang, exts) ->
                             ExtensionUiModel.Header.Text(LocaleHelper.getSourceDisplayName(lang, context)) to
-                                exts.map(extensionMapper(downloads))
+                                exts.map(mapper)
                         }
                     if (languagesWithExtensions.isNotEmpty()) {
                         putAll(languagesWithExtensions)
@@ -291,5 +302,8 @@ object ExtensionUiModel {
     data class Item(
         val extension: Extension,
         val installStep: InstallStep,
+        // KMK -->
+        val isVaultExclusive: Boolean = false,
+        // KMK <--
     )
 }

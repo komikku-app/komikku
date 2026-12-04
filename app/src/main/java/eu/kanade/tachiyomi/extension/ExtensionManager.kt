@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -43,6 +44,8 @@ import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.source.model.StubSource
+import tachiyomi.domain.vault.VaultSession
+import tachiyomi.domain.vault.service.VaultPreferences
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import uy.kohesive.injekt.Injekt
@@ -60,6 +63,9 @@ class ExtensionManager(
     private val context: Context,
     private val preferences: SourcePreferences = Injekt.get(),
     private val trustExtension: TrustExtension = Injekt.get(),
+    // KMK -->
+    private val vaultPreferences: VaultPreferences = Injekt.get(),
+    // KMK <--
 ) {
 
     val scope = CoroutineScope(SupervisorJob())
@@ -85,8 +91,17 @@ class ExtensionManager(
     private val availableExtensionMapFlow = MutableStateFlow(emptyMap<String, Extension.Available>())
 
     // SY -->
-    val availableExtensionsFlow = availableExtensionMapFlow.map { it.filterNotBlacklisted().values.toList() }
-        .stateIn(scope, SharingStarted.Lazily, availableExtensionMapFlow.value.values.toList())
+    // KMK -->
+    val availableExtensionsFlow = combine(
+        availableExtensionMapFlow,
+        vaultPreferences.vaultExclusiveExtensions.changes(),
+    ) { extensions, exclusive ->
+        extensions
+            .filterNotBlacklisted()
+            .filterValues { !VaultPreferences.isHidden(it.pkgName, exclusive) }
+            .values.toList()
+    }.stateIn(scope, SharingStarted.Lazily, emptyList())
+    // KMK <--
     // SY <--
 
     private val untrustedExtensionMapFlow = MutableStateFlow(emptyMap<String, Extension.Untrusted>())
@@ -147,6 +162,30 @@ class ExtensionManager(
 
     fun getSourceData(id: Long) = availableExtensionsSourcesData[id]
 
+    // KMK -->
+    /**
+     * Whether [pkgName] is exclusive to the private vault and the standard profile is active.
+     */
+    fun isHiddenInCurrentProfile(pkgName: String): Boolean {
+        return VaultPreferences.isHidden(pkgName, vaultPreferences.vaultExclusiveExtensions.get())
+    }
+
+    /**
+     * Whether [sourceId] belongs to an extension that is exclusive to the private vault.
+     *
+     * Unlike [isHiddenInCurrentProfile], this also covers sources that are only present as stubs
+     * in the database, such as library entries left behind from before the extension was marked.
+     */
+    fun isSourceHiddenInCurrentProfile(sourceId: Long): Boolean {
+        val exclusive = vaultPreferences.vaultExclusiveExtensions.get()
+        if (VaultSession.isActive || exclusive.isEmpty()) return false
+
+        return installedExtensionMapFlow.value.values.any { extension ->
+            extension.pkgName in exclusive && extension.sources.any { it.id == sourceId }
+        }
+    }
+    // KMK <--
+
     /**
      * Loads and registers the installed extensions.
      */
@@ -163,6 +202,15 @@ class ExtensionManager(
             // SY -->
             .filterNotBlacklisted()
         // SY <--
+
+        // KMK -->
+        // A count or notification produced while the vault was active must never carry over to the
+        // standard library, where it could reveal an extension that is exclusive to the vault.
+        if (!VaultSession.isActive && vaultPreferences.vaultExclusiveExtensions.get().isNotEmpty()) {
+            preferences.extensionUpdatesCount.set(0)
+            ExtensionUpdateNotifier(context).dismiss()
+        }
+        // KMK <--
 
         _isInitialized.value = true
     }
@@ -493,7 +541,12 @@ class ExtensionManager(
     }
 
     private fun updatePendingUpdatesCount() {
-        val pendingUpdateCount = installedExtensionMapFlow.value.values.count { it.hasUpdate }
+        // KMK -->
+        val exclusive = vaultPreferences.vaultExclusiveExtensions.get()
+        val pendingUpdateCount = installedExtensionMapFlow.value.values
+            .filterNot { VaultPreferences.isHidden(it.pkgName, exclusive) }
+            .count { it.hasUpdate }
+        // KMK <--
         preferences.extensionUpdatesCount.set(pendingUpdateCount)
         if (pendingUpdateCount == 0) {
             ExtensionUpdateNotifier(context).dismiss()
@@ -503,6 +556,10 @@ class ExtensionManager(
     private operator fun <T : Extension> Map<String, T>.plus(extension: T) = plus(extension.pkgName to extension)
 
     private fun <T : Extension> StateFlow<Map<String, T>>.mapExtensions(scope: CoroutineScope): StateFlow<List<T>> {
-        return map { it.values.toList() }.stateIn(scope, SharingStarted.Lazily, value.values.toList())
+        // KMK -->
+        return combine(this, vaultPreferences.vaultExclusiveExtensions.changes()) { extensions, exclusive ->
+            extensions.values.filterNot { VaultPreferences.isHidden(it.pkgName, exclusive) }
+        }.stateIn(scope, SharingStarted.Lazily, emptyList())
+        // KMK <--
     }
 }

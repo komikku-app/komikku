@@ -60,6 +60,9 @@ data class ExtensionDetailsScreen(
             onClickUninstall = screenModel::uninstallExtension,
             onClickSource = screenModel::toggleSource,
             onClickIncognito = screenModel::toggleIncognito,
+            // KMK -->
+            onClickVaultExclusive = screenModel::toggleVaultExclusive,
+            // KMK <--
         )
 
         LaunchedEffect(Unit) {

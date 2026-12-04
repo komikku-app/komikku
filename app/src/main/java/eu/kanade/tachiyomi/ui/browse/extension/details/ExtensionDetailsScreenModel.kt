@@ -6,6 +6,7 @@ import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import eu.kanade.domain.extension.interactor.ExtensionSourceItem
 import eu.kanade.domain.extension.interactor.GetExtensionSources
+import eu.kanade.domain.extension.interactor.ToggleVaultExclusiveExtension
 import eu.kanade.domain.source.interactor.ToggleIncognito
 import eu.kanade.domain.source.interactor.ToggleSource
 import eu.kanade.domain.source.service.SourcePreferences
@@ -29,6 +30,8 @@ import kotlinx.coroutines.launch
 import logcat.LogPriority
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.domain.vault.VaultSession
+import tachiyomi.domain.vault.service.VaultPreferences
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
@@ -41,6 +44,10 @@ class ExtensionDetailsScreenModel(
     private val toggleSource: ToggleSource = Injekt.get(),
     private val toggleIncognito: ToggleIncognito = Injekt.get(),
     private val preferences: SourcePreferences = Injekt.get(),
+    // KMK -->
+    private val toggleVaultExclusiveExtension: ToggleVaultExclusiveExtension = Injekt.get(),
+    private val vaultPreferences: VaultPreferences = Injekt.get(),
+    // KMK <--
 ) : StateScreenModel<ExtensionDetailsScreenModel.State>(State()) {
 
     private val _events: Channel<ExtensionDetailsEvent> = Channel()
@@ -94,6 +101,17 @@ class ExtensionDetailsScreenModel(
                         mutableState.update { it.copy(isIncognito = isIncognito) }
                     }
             }
+            // KMK -->
+            launch {
+                vaultPreferences.vaultExclusiveExtensions
+                    .changes()
+                    .map { pkgName in it }
+                    .distinctUntilChanged()
+                    .collectLatest { isVaultExclusive ->
+                        mutableState.update { it.copy(isVaultExclusive = isVaultExclusive) }
+                    }
+            }
+            // KMK <--
         }
     }
 
@@ -139,11 +157,23 @@ class ExtensionDetailsScreenModel(
         }
     }
 
+    // KMK -->
+    fun toggleVaultExclusive(enable: Boolean) {
+        state.value.extension?.pkgName?.let { packageName ->
+            toggleVaultExclusiveExtension.await(packageName, enable)
+        }
+    }
+    // KMK <--
+
     @Immutable
     data class State(
         val extension: Extension.Installed? = null,
         val isIncognito: Boolean = false,
         private val _sources: ImmutableList<ExtensionSourceItem>? = null,
+        // KMK -->
+        val isVaultExclusive: Boolean = false,
+        val isVaultActive: Boolean = VaultSession.isActive,
+        // KMK <--
     ) {
 
         val sources: ImmutableList<ExtensionSourceItem>

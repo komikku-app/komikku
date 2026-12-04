@@ -1,6 +1,7 @@
 package eu.kanade.domain.vault
 
 import android.content.Context
+import android.content.pm.PackageManager
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.source.service.SourcePreferences
 import exh.source.ExhPreferences
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.parallel.ExecutionMode
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.domain.vault.VaultSession
+import tachiyomi.domain.vault.service.VaultPreferences
 
 @Execution(ExecutionMode.SAME_THREAD)
 class VaultScopedPreferencesTest {
@@ -24,6 +26,12 @@ class VaultScopedPreferencesTest {
 
     @BeforeEach
     fun setUp() {
+        // ExtensionInstallerPreference checks the package manager while BasePreferences is built.
+        val packageManager = mockk<PackageManager>()
+        every { context.packageManager } returns packageManager
+        every { packageManager.getApplicationInfo(any<String>(), any<Int>()) } throws
+            PackageManager.NameNotFoundException()
+
         every { preferenceStore.getBoolean(any(), any()) } answers {
             preference<Boolean>(firstArg())
         }
@@ -32,6 +40,18 @@ class VaultScopedPreferencesTest {
         }
         every { preferenceStore.getLong(any(), any()) } answers {
             preference<Long>(firstArg())
+        }
+        every { preferenceStore.getString(any(), any()) } answers {
+            preference<String>(firstArg())
+        }
+        every { preferenceStore.getInt(any(), any()) } answers {
+            preference<Int>(firstArg())
+        }
+        every { preferenceStore.getObjectFromString<Any>(any(), any(), any(), any()) } answers {
+            preference<Any>(firstArg())
+        }
+        every { preferenceStore.getObjectFromInt<Any>(any(), any(), any(), any()) } answers {
+            preference<Any>(firstArg())
         }
     }
 
@@ -72,6 +92,18 @@ class VaultScopedPreferencesTest {
         VaultSession.isVaultKey(languagesKey) shouldBe true
         VaultSession.isVaultKey(lastUsedSourceKey) shouldBe true
         VaultSession.isVaultKey(ehIncognitoKey) shouldBe true
+    }
+
+    @Test
+    fun `vault exclusive extensions are shared between profiles`() {
+        VaultSession.init(active = true)
+        VaultPreferences(preferenceStore).vaultExclusiveExtensions.key() shouldBe
+            VaultPreferences.KEY_VAULT_EXCLUSIVE_EXTENSIONS
+
+        VaultSession.init(active = false)
+        VaultPreferences(preferenceStore).vaultExclusiveExtensions.key() shouldBe
+            VaultPreferences.KEY_VAULT_EXCLUSIVE_EXTENSIONS
+        VaultSession.isVaultKey(VaultPreferences.KEY_VAULT_EXCLUSIVE_EXTENSIONS) shouldBe false
     }
 
     private fun <T> preference(key: String): Preference<T> {

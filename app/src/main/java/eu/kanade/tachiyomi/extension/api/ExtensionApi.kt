@@ -92,6 +92,9 @@ internal class ExtensionApi {
             .map { it.extension }
             // SY -->
             .filterNot { it.isBlacklisted(blacklistEnabled) }
+            // KMK -->
+            .filterNot { extensionManager.isHiddenInCurrentProfile(it.pkgName) }
+        // KMK <--
         // SY <--
 
         val extensionsWithUpdate = mutableListOf<Extension.Installed>()
@@ -109,6 +112,11 @@ internal class ExtensionApi {
         if (extensionsWithUpdate.isNotEmpty()) {
             ExtensionUpdateNotifier(context).promptUpdates(extensionsWithUpdate.map { it.name })
         }
+
+        // KMK -->
+        // The daily check is the first place a profile learns about updates after a profile switch.
+        sourcePreferences.extensionUpdatesCount.set(extensionsWithUpdate.size)
+        // KMK <--
 
         return extensionsWithUpdate
     }

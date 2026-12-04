@@ -1,6 +1,7 @@
 package eu.kanade.domain.source.interactor
 
 import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.tachiyomi.extension.ExtensionManager
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import tachiyomi.core.common.util.lang.compareToWithCollator
@@ -12,6 +13,9 @@ import java.util.Collections
 class GetSourcesWithFavoriteCount(
     private val repository: SourceRepository,
     private val preferences: SourcePreferences,
+    // KMK -->
+    private val extensionManager: ExtensionManager,
+    // KMK <--
 ) {
 
     fun subscribe(): Flow<List<Pair<Source, Long>>> {
@@ -22,6 +26,9 @@ class GetSourcesWithFavoriteCount(
         ) { direction, mode, list ->
             list
                 .filterNot { it.first.isLocal() }
+                // KMK -->
+                .filterNot { extensionManager.isSourceHiddenInCurrentProfile(it.first.id) }
+                // KMK <--
                 .sortedWith(sortFn(direction, mode))
         }
     }

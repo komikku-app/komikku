@@ -7,6 +7,7 @@ import eu.kanade.domain.download.interactor.DeleteDownload
 import eu.kanade.domain.extension.interactor.GetExtensionLanguages
 import eu.kanade.domain.extension.interactor.GetExtensionSources
 import eu.kanade.domain.extension.interactor.GetExtensionsByType
+import eu.kanade.domain.extension.interactor.ToggleVaultExclusiveExtension
 import eu.kanade.domain.extension.interactor.TrustExtension
 import eu.kanade.domain.manga.interactor.GetExcludedScanlators
 import eu.kanade.domain.manga.interactor.SetExcludedScanlators
@@ -193,7 +194,9 @@ class DomainModule : InjektModule {
         addFactory { GetEnabledSources(get(), get()) }
         addFactory { GetLanguagesWithSources(get(), get()) }
         addFactory { GetRemoteManga(get()) }
-        addFactory { GetSourcesWithFavoriteCount(get(), get()) }
+        // KMK -->
+        addFactory { GetSourcesWithFavoriteCount(get(), get(), get()) }
+        // KMK <--
         addFactory { GetSourcesWithNonLibraryManga(get()) }
         addFactory { SetMigrateSorting(get()) }
         addFactory { ToggleLanguage(get()) }
@@ -210,6 +213,9 @@ class DomainModule : InjektModule {
         addFactory { UpdateExtensionStores(get()) }
 
         addFactory { ToggleIncognito(get()) }
+        // KMK -->
+        addFactory { ToggleVaultExclusiveExtension(get()) }
+        // KMK <--
         addFactory { GetIncognitoState(get(), get(), get()) }
 
         addFactory { UpdateMangaFromRemote(get(), get(), get(), get(), get(), get(), get()) }

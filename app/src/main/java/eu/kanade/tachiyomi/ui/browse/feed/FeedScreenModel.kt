@@ -10,6 +10,7 @@ import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.presentation.browse.FeedItemUI
+import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.util.system.LocaleHelper
@@ -69,6 +70,7 @@ open class FeedScreenModel(
     private val deleteFeedSavedSearchById: DeleteFeedSavedSearchById = Injekt.get(),
     // KMK -->
     private val reorderFeed: ReorderFeed = Injekt.get(),
+    private val extensionManager: ExtensionManager = Injekt.get(),
     // KMK <--
 ) : StateScreenModel<FeedScreenState>(FeedScreenState()) {
 
@@ -85,9 +87,12 @@ open class FeedScreenModel(
     init {
         getFeedSavedSearchGlobal.subscribe()
             .distinctUntilChanged()
-            .onEach {
+            .onEach { feeds ->
                 sourceManager.isInitialized.first { it }
-                val items = getSourcesToGetFeed(it).map { (feed, savedSearch) ->
+                // KMK -->
+                val visibleFeeds = feeds.filterNot { extensionManager.isSourceHiddenInCurrentProfile(it.source) }
+                // KMK <--
+                val items = getSourcesToGetFeed(visibleFeeds).map { (feed, savedSearch) ->
                     createCatalogueSearchItem(
                         feed = feed,
                         savedSearch = savedSearch,

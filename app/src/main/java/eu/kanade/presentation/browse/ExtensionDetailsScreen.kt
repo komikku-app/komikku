@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Launch
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
@@ -61,6 +62,7 @@ import eu.kanade.tachiyomi.util.system.copyToClipboard
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
 import tachiyomi.presentation.core.components.ScrollbarLazyColumn
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -82,6 +84,9 @@ fun ExtensionDetailsScreen(
     onClickUninstall: () -> Unit,
     onClickSource: (sourceId: Long) -> Unit,
     onClickIncognito: (Boolean) -> Unit,
+    // KMK -->
+    onClickVaultExclusive: (Boolean) -> Unit,
+    // KMK <--
 ) {
     val uriHandler = LocalUriHandler.current
     val url = remember(state.extension) {
@@ -164,6 +169,11 @@ fun ExtensionDetailsScreen(
             onClickUninstall = onClickUninstall,
             onClickSource = onClickSource,
             onClickIncognito = onClickIncognito,
+            // KMK -->
+            isVaultExclusive = state.isVaultExclusive,
+            isVaultActive = state.isVaultActive,
+            onClickVaultExclusive = onClickVaultExclusive,
+            // KMK <--
         )
     }
 }
@@ -178,6 +188,11 @@ private fun ExtensionDetails(
     onClickUninstall: () -> Unit,
     onClickSource: (sourceId: Long) -> Unit,
     onClickIncognito: (Boolean) -> Unit,
+    // KMK -->
+    isVaultExclusive: Boolean,
+    isVaultActive: Boolean,
+    onClickVaultExclusive: (Boolean) -> Unit,
+    // KMK <--
 ) {
     val context = LocalContext.current
     var showNsfwWarning by remember { mutableStateOf(false) }
@@ -214,6 +229,11 @@ private fun ExtensionDetails(
                     showNsfwWarning = true
                 },
                 onExtIncognitoChange = onClickIncognito,
+                // KMK -->
+                isVaultExclusive = isVaultExclusive,
+                isVaultActive = isVaultActive,
+                onExtVaultExclusiveChange = onClickVaultExclusive,
+                // KMK <--
             )
         }
 
@@ -246,8 +266,16 @@ private fun DetailsHeader(
     onClickUninstall: () -> Unit,
     onClickAppInfo: (() -> Unit)?,
     onExtIncognitoChange: (Boolean) -> Unit,
+    // KMK -->
+    isVaultExclusive: Boolean,
+    isVaultActive: Boolean,
+    onExtVaultExclusiveChange: (Boolean) -> Unit,
+    // KMK <--
 ) {
     val context = LocalContext.current
+    // KMK -->
+    var showVaultExclusiveWarning by remember { mutableStateOf(false) }
+    // KMK <--
 
     Column {
         Column(
@@ -397,8 +425,65 @@ private fun DetailsHeader(
             },
         )
 
+        // KMK -->
+        if (isVaultActive) {
+            TextPreferenceWidget(
+                modifier = Modifier.padding(horizontal = MaterialTheme.padding.small),
+                title = stringResource(KMR.strings.private_vault_exclusive_extension),
+                subtitle = stringResource(KMR.strings.private_vault_exclusive_extension_summary),
+                icon = Icons.Outlined.Lock,
+                widget = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Switch(
+                            checked = isVaultExclusive,
+                            onCheckedChange = { checked ->
+                                if (checked) {
+                                    showVaultExclusiveWarning = true
+                                } else {
+                                    onExtVaultExclusiveChange(false)
+                                }
+                            },
+                            modifier = Modifier.padding(start = TrailingWidgetBuffer),
+                        )
+                    }
+                },
+            )
+        }
+        // KMK <--
+
         HorizontalDivider()
     }
+
+    // KMK -->
+    if (showVaultExclusiveWarning) {
+        AlertDialog(
+            onDismissRequest = { showVaultExclusiveWarning = false },
+            title = {
+                Text(text = stringResource(KMR.strings.private_vault_exclusive_extension_confirm_title))
+            },
+            text = {
+                Text(text = stringResource(KMR.strings.private_vault_exclusive_extension_confirm_text))
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showVaultExclusiveWarning = false
+                        onExtVaultExclusiveChange(true)
+                    },
+                ) {
+                    Text(text = stringResource(MR.strings.action_ok))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showVaultExclusiveWarning = false }) {
+                    Text(text = stringResource(MR.strings.action_cancel))
+                }
+            },
+        )
+    }
+    // KMK <--
 }
 
 @Composable

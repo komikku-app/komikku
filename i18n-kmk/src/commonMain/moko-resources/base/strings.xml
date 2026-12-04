@@ -265,4 +265,9 @@
     <string name="private_vault_import">Import standard Komikku backup</string>
     <string name="private_vault_import_summary">Restore a normal Komikku backup into this vault. App settings and extension stores are not imported.</string>
     <string name="private_vault_security_note">The private vault is a separate database protected by your device screen lock. It follows the app\'s Encrypt database setting for at-rest encryption. Vault backups use the standard unencrypted Komikku format.</string>
+    <string name="private_vault_exclusive_extension">Only in private vault</string>
+    <string name="private_vault_exclusive_extension_summary">Hide this extension and all of its sources from the standard library. It stays installed and can only be managed inside the vault.</string>
+    <string name="private_vault_exclusive_extension_confirm_title">Make extension vault-exclusive?</string>
+    <string name="private_vault_exclusive_extension_confirm_text">This extension and all of its sources will disappear from Browse, global search, feeds, and migration in the standard library. Manga from these sources in the standard library will stay there but will not open until the extension is available outside the vault again.</string>
+    <string name="private_vault_exclusive_badge">Vault only</string>
 </resources>
