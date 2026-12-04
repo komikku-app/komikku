@@ -28,19 +28,9 @@ class SavedSearchRepositoryImpl(
     override suspend fun insert(savedSearch: SavedSearch): Long {
         // KMK -->
         return handler.await(true) {
-            val targetId = if (savedSearch.id > 0) {
-                savedSearch.id
-            } else {
-                val currentSavedSearches = handler.awaitList {
-                    saved_searchQueries.selectAll(SavedSearchMapper::map)
-                }
-                currentSavedSearches.find { currentSavedSearch ->
-                    currentSavedSearch.source == savedSearch.source &&
-                        currentSavedSearch.name.equals(savedSearch.name, ignoreCase = true)
-                }?.id
-            }
+            val targetId = savedSearch.id.takeIf { it > 0 }
 
-            if (targetId != null && targetId > 0) {
+            if (targetId != null) {
                 saved_searchQueries.update(
                     name = savedSearch.name,
                     query = savedSearch.query,
