@@ -446,7 +446,7 @@ step 1.
 AGENTS.md "Formatting & build verification" applies to every pick that changes code or build files (Kotlin, XML,
 `.sq` / `.sqm`, Gradle files and version catalogs, ProGuard rules), not only Kotlin or XML, in this order. Building
 runs the pick's Gradle files, plugins and tests with your privileges: if it changes build logic (Gradle files, version
-catalogs, `buildSrc/`, plugins, test code), first read those hunks for anything that downloads or runs code from
+catalogs, `gradle/build-logic/`, plugins, test code), first read those hunks for anything that downloads or runs code from
 elsewhere or reads credentials, and ask before building if anything does.
 
 1. `./gradlew spotlessCheck`. CI runs it, so a pick must pass even where upstream's formatting differs. If it fails,
