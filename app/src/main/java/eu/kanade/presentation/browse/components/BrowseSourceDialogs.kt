@@ -112,18 +112,20 @@ fun SavedSearchCreateDialog(
     // KMK <--
 ) {
     // KMK -->
-    var isCreateNew by remember {
+    var isCreateNew by rememberSaveable {
         mutableStateOf(currentSavedSearches.none { it.id == initialSelectedId })
     }
-    var selectedSearch by remember {
+    var selectedSearchId by rememberSaveable {
         mutableStateOf(
             if (!isCreateNew) {
-                currentSavedSearches.find { it.id == initialSelectedId } ?: currentSavedSearches.firstOrNull()
+                initialSelectedId?.takeIf { id -> currentSavedSearches.any { it.id == id } }
+                    ?: currentSavedSearches.firstOrNull()?.id
             } else {
                 null
             },
         )
     }
+    val selectedSearch = currentSavedSearches.find { it.id == selectedSearchId }
     // KMK <--
     var textFieldValue by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         // KMK -->
@@ -151,7 +153,7 @@ fun SavedSearchCreateDialog(
                             selected = isCreateNew,
                             onClick = {
                                 isCreateNew = true
-                                selectedSearch = null
+                                selectedSearchId = null
                                 textFieldValue = TextFieldValue("")
                             },
                             shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
@@ -168,7 +170,7 @@ fun SavedSearchCreateDialog(
                                 isCreateNew = false
                                 val defaultSearch = currentSavedSearches.find { it.id == initialSelectedId }
                                     ?: currentSavedSearches.firstOrNull()
-                                selectedSearch = defaultSearch
+                                selectedSearchId = defaultSearch?.id
                                 textFieldValue = TextFieldValue(defaultSearch?.name ?: "")
                             },
                             shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
@@ -205,7 +207,7 @@ fun SavedSearchCreateDialog(
                                     DropdownMenuItem(
                                         text = { Text(text = search.name) },
                                         onClick = {
-                                            selectedSearch = search
+                                            selectedSearchId = search.id
                                             textFieldValue = TextFieldValue(search.name)
                                             isDropdownExpanded = false
                                         },
@@ -231,7 +233,7 @@ fun SavedSearchCreateDialog(
 
                 if (!isCreateNew && selectedSearch != null) {
                     Text(
-                        text = stringResource(KMR.strings.save_search_overwrite_info, selectedSearch!!.name),
+                        text = stringResource(KMR.strings.save_search_overwrite_info, selectedSearch.name),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
