@@ -432,14 +432,8 @@ private fun ExtensionItemContent(
 
                 // KMK -->
                 if (isVaultExclusive) {
-                    if (hasAlreadyShownAnElement) DotSeparatorNoSpaceText()
+                    ExtensionVaultOnlyBadge(showSeparator = hasAlreadyShownAnElement)
                     hasAlreadyShownAnElement = true
-                    Text(
-                        text = stringResource(KMR.strings.private_vault_exclusive_badge),
-                        color = MaterialTheme.colorScheme.tertiary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
                 }
                 // KMK <--
 
@@ -471,19 +465,41 @@ private fun ExtensionItemContent(
 
                 if (!installStep.isCompleted()) {
                     DotSeparatorNoSpaceText()
-                    Text(
-                        text = when (installStep) {
-                            InstallStep.Pending -> stringResource(MR.strings.ext_pending)
-                            InstallStep.Downloading -> stringResource(MR.strings.ext_downloading)
-                            InstallStep.Installing -> stringResource(MR.strings.ext_installing)
-                            else -> error("Must not show non-install process text")
-                        },
-                    )
+                    // KMK -->
+                    ExtensionInstallStepText(installStep)
+                    // KMK <--
                 }
             }
         }
     }
 }
+
+// KMK -->
+@Composable
+private fun ExtensionVaultOnlyBadge(showSeparator: Boolean) {
+    if (showSeparator) {
+        DotSeparatorNoSpaceText()
+    }
+    Text(
+        text = stringResource(KMR.strings.private_vault_exclusive_badge),
+        color = MaterialTheme.colorScheme.tertiary,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
+private fun ExtensionInstallStepText(installStep: InstallStep) {
+    Text(
+        text = when (installStep) {
+            InstallStep.Pending -> stringResource(MR.strings.ext_pending)
+            InstallStep.Downloading -> stringResource(MR.strings.ext_downloading)
+            InstallStep.Installing -> stringResource(MR.strings.ext_installing)
+            else -> error("Must not show non-install process text")
+        },
+    )
+}
+// KMK <--
 
 @Composable
 private fun ExtensionItemActions(
