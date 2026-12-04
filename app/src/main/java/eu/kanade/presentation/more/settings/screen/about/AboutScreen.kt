@@ -63,8 +63,6 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 
 class AboutScreen : Screen() {
-    @Suppress("unused")
-    private fun readResolve(): Any = AboutScreen
 
     @Composable
     override fun Content() {
@@ -400,7 +398,7 @@ class AboutScreen : Screen() {
                 )
                     .toDateTimestampString(
                         UiPreferences.dateFormat(
-                            Injekt.get<UiPreferences>().dateFormat().get(),
+                            Injekt.get<UiPreferences>().dateFormat.get(),
                         ),
                     )
             } catch (_: Exception) {

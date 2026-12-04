@@ -1,45 +1,36 @@
+import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
+
 plugins {
-    id("mihon.library")
-    kotlin("multiplatform")
-    alias(libs.plugins.moko)
+    alias(mihonx.plugins.kotlin.multiplatform)
+    alias(mihonx.plugins.spotless)
+
+    alias(libs.plugins.moko.resources)
     id("com.github.ben-manes.versions")
 }
 
 kotlin {
-    androidTarget()
+    android {
+        namespace = "tachiyomi.i18n.sy"
+    }
 
-    applyDefaultHierarchyTemplate()
+    @OptIn(ExperimentalKotlinGradlePluginApi::class)
+    @Suppress("UnstableApiUsage")
+    dependencies {
+        api(libs.moko.resources)
+    }
 
-    sourceSets {
-        commonMain {
-            dependencies {
-                api(libs.moko.core)
-            }
-        }
+    @OptIn(ExperimentalKotlinGradlePluginApi::class)
+    compilerOptions {
+        freeCompilerArgs.add("-Xexpect-actual-classes")
     }
 }
 
-android {
-    namespace = "tachiyomi.i18n.sy"
-
-    sourceSets {
-        named("main") {
-            res.srcDir("src/commonMain/resources")
-        }
-    }
-
-    lint {
-        disable.addAll(listOf("MissingTranslation", "ExtraTranslation"))
-    }
-}
+// KMK -->
+// No locales config here: only :i18n generates xml/locales_config.xml, so the app's list of languages doesn't depend on
+// which library wins the resource merge
+// KMK <--
 
 multiplatformResources {
     resourcesClassName.set("SYMR")
     resourcesPackage.set("tachiyomi.i18n.sy")
-}
-
-tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile> {
-    compilerOptions.freeCompilerArgs.addAll(
-        "-Xexpect-actual-classes",
-    )
 }
