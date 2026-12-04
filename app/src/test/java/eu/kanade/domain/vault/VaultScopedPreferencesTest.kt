@@ -44,22 +44,22 @@ class VaultScopedPreferencesTest {
     fun `standard profile uses the original keys`() {
         VaultSession.init(active = false)
 
-        BasePreferences(context, preferenceStore).incognitoMode().key() shouldBe "__APP_STATE_incognito_mode"
-        SourcePreferences(preferenceStore).incognitoExtensions().key() shouldBe "incognito_extensions"
-        SourcePreferences(preferenceStore).enabledLanguages().key() shouldBe "source_languages"
-        SourcePreferences(preferenceStore).lastUsedSource().key() shouldBe "__APP_STATE_last_catalogue_source"
-        ExhPreferences(preferenceStore).ehIncognitoMode().key() shouldBe "eh_incognito_mode"
+        BasePreferences(context, preferenceStore).incognitoMode.key() shouldBe "__APP_STATE_incognito_mode"
+        SourcePreferences(preferenceStore).incognitoExtensions.key() shouldBe "incognito_extensions"
+        SourcePreferences(preferenceStore).enabledLanguages.key() shouldBe "source_languages"
+        SourcePreferences(preferenceStore).lastUsedSource.key() shouldBe "__APP_STATE_last_catalogue_source"
+        ExhPreferences(preferenceStore).ehIncognitoMode.key() shouldBe "eh_incognito_mode"
     }
 
     @Test
     fun `vault profile uses vault-scoped keys`() {
         VaultSession.init(active = true)
 
-        val incognitoKey = BasePreferences(context, preferenceStore).incognitoMode().key()
-        val incognitoExtensionsKey = SourcePreferences(preferenceStore).incognitoExtensions().key()
-        val languagesKey = SourcePreferences(preferenceStore).enabledLanguages().key()
-        val lastUsedSourceKey = SourcePreferences(preferenceStore).lastUsedSource().key()
-        val ehIncognitoKey = ExhPreferences(preferenceStore).ehIncognitoMode().key()
+        val incognitoKey = BasePreferences(context, preferenceStore).incognitoMode.key()
+        val incognitoExtensionsKey = SourcePreferences(preferenceStore).incognitoExtensions.key()
+        val languagesKey = SourcePreferences(preferenceStore).enabledLanguages.key()
+        val lastUsedSourceKey = SourcePreferences(preferenceStore).lastUsedSource.key()
+        val ehIncognitoKey = ExhPreferences(preferenceStore).ehIncognitoMode.key()
 
         incognitoKey shouldBe "__APP_STATE_incognito_mode__vault"
         incognitoExtensionsKey shouldBe "incognito_extensions__vault"

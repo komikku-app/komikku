@@ -81,7 +81,7 @@ class AppModule(val app: Application) : InjektModule {
 
         addSingletonFactory<SqlDriver> {
             // SY -->
-            val encryptDatabase = securityPreferences.encryptDatabase().get()
+            val encryptDatabase = securityPreferences.encryptDatabase.get()
             if (encryptDatabase) {
                 System.loadLibrary("sqlcipher")
             }

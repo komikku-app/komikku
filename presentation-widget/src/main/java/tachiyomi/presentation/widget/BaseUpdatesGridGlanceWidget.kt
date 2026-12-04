@@ -68,7 +68,7 @@ abstract class BaseUpdatesGridGlanceWidget(
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         // KMK -->
         // Never expose private vault covers on the home screen.
-        val locked = preferences.useAuthenticator().get() || VaultSession.isActive
+        val locked = preferences.useAuthenticator.get() || VaultSession.isActive
         // KMK <--
         val containerModifier = GlanceModifier
             .fillMaxSize()

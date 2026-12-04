@@ -39,7 +39,7 @@ class WidgetManager(
 
         combine(
             getUpdates.subscribe(read = false, after = BaseUpdatesGridGlanceWidget.DateLimit.toEpochMilli()),
-            securityPreferences.useAuthenticator().changes(),
+            securityPreferences.useAuthenticator.changes(),
             transform = { a, b -> a to b },
         )
             .distinctUntilChanged { old, new ->

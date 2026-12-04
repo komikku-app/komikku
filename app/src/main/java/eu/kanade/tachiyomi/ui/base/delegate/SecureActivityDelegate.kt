@@ -51,14 +51,14 @@ interface SecureActivityDelegate {
 
         fun onApplicationStopped() {
             val preferences = Injekt.get<SecurityPreferences>()
-            if (!preferences.useAuthenticator().get()) return
+            if (!preferences.useAuthenticator.get()) return
 
             if (!AuthenticatorUtil.isAuthenticating) {
                 // Return if app is closed in locked state
                 if (requireUnlock) return
                 // Save app close time if lock is delayed
-                if (preferences.lockAppAfter().get() > 0) {
-                    preferences.lastAppClosed().set(System.currentTimeMillis())
+                if (preferences.lockAppAfter.get() > 0) {
+                    preferences.lastAppClosed.set(System.currentTimeMillis())
                 }
             }
         }
@@ -66,7 +66,7 @@ interface SecureActivityDelegate {
         // SY -->
         private fun canLockNow(preferences: SecurityPreferences): Boolean {
             val today: Calendar = Calendar.getInstance()
-            val timeRanges = preferences.authenticatorTimeRanges().get()
+            val timeRanges = preferences.authenticatorTimeRanges.get()
                 .mapNotNull { TimeRange.fromPreferenceString(it) }
             val canLockNow = if (timeRanges.isNotEmpty()) {
                 val now = today.get(Calendar.HOUR_OF_DAY).hours + today.get(Calendar.MINUTE).minutes
@@ -75,7 +75,7 @@ interface SecureActivityDelegate {
                 true
             }
 
-            val lockedDays = preferences.authenticatorDays().get()
+            val lockedDays = preferences.authenticatorDays.get()
             val canLockToday = lockedDays == LOCK_ALL_DAYS ||
                 when (today.get(Calendar.DAY_OF_WEEK)) {
                     Calendar.SUNDAY -> (lockedDays and LOCK_SUNDAY) == LOCK_SUNDAY
@@ -97,15 +97,15 @@ interface SecureActivityDelegate {
          */
         fun onApplicationStart() {
             val preferences = Injekt.get<SecurityPreferences>()
-            if (!preferences.useAuthenticator().get()) return
+            if (!preferences.useAuthenticator.get()) return
 
-            val lastClosedPref = preferences.lastAppClosed()
+            val lastClosedPref = preferences.lastAppClosed
 
             // `requireUnlock` can be true on process start or if app was closed in locked state
             if (!AuthenticatorUtil.isAuthenticating && !requireUnlock) {
                 requireUnlock =
                     /* SY --> */ canLockNow(preferences) &&
-                    /* SY <-- */ when (val lockDelay = preferences.lockAppAfter().get()) {
+                    /* SY <-- */ when (val lockDelay = preferences.lockAppAfter.get()) {
                         -1 -> false // Never
                         0 -> true // Always
                         else -> lastClosedPref.get() + lockDelay * 60_000 <= System.currentTimeMillis()
@@ -155,8 +155,8 @@ class SecureActivityDelegateImpl : SecureActivityDelegate, DefaultLifecycleObser
     }
 
     private fun setSecureScreen() {
-        val secureScreenFlow = securityPreferences.secureScreen().changes()
-        val incognitoModeFlow = preferences.incognitoMode().changes()
+        val secureScreenFlow = securityPreferences.secureScreen.changes()
+        val incognitoModeFlow = preferences.incognitoMode.changes()
         combine(secureScreenFlow, incognitoModeFlow) { secureScreen, incognitoMode ->
             // KMK -->
             VaultSession.isActive ||
@@ -196,7 +196,7 @@ class SecureActivityDelegateImpl : SecureActivityDelegate, DefaultLifecycleObser
         // The vault prompt already used the device credential.
         if (VaultSession.isActive) return
         // KMK <--
-        if (!securityPreferences.useAuthenticator().get()) return
+        if (!securityPreferences.useAuthenticator.get()) return
         if (activity.isAuthenticationSupported()) {
             if (!SecureActivityDelegate.requireUnlock) return
             activity.startActivity(Intent(activity, UnlockActivity::class.java))
@@ -207,7 +207,7 @@ class SecureActivityDelegateImpl : SecureActivityDelegate, DefaultLifecycleObser
                 activity.overridePendingTransition(0, 0)
             }
         } else {
-            securityPreferences.useAuthenticator().set(false)
+            securityPreferences.useAuthenticator.set(false)
         }
     }
 }

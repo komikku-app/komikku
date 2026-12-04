@@ -1,6 +1,7 @@
 ---
 name: cherrypick-log
 description: Update and review cherrypick_log.md, the todo list of upstream commits not yet cherry-picked into the fork's target branch. The upstreams are set in config.json (one main upstream plus one or more additional ones; in Komikku, main mihon/main, additional tachiyomiSY/master). Use when asked to refresh/update the cherry-pick log, list new upstream commits, resolve '?' (uncertain) entries by checking whether an upstream change is already in master, or clean the log by omitting (marking X) commits that only bump the app version.
+argument-hint: "[no fetch] [dry run] [recheck copies] [since <date>] [on branch <branch>] [review [mihon|tachiyomiSY] [limit <n>] [include empty] [include reviewed] [partial] [grep <regex>]] [clean] [mark <hash> <O|?|X|none> [note <text>]]"
 ---
 
 # Cherry-pick log: update + AI review
@@ -21,6 +22,28 @@ a commit and its revert (or a longer revert chain) that the fork has none of get
 an `AI checked` note or a status set by hand (see README "Revert chains"). The AI's job is narrow:
 - decide the rows the script could not (`?`, and empty rows only if the user asks) by comparing the code itself (sections 2-4);
 - when asked to clean the log, omit the commits that only bump the app version (section 5).
+
+## Arguments
+
+With no arguments, update the list (section 1) and stop. Otherwise each phrase maps to a step and flags; combine them
+as given. README "Skill arguments" explains each one for users, with when to use it; keep both tables in step.
+
+| Phrase | Does |
+|--------|------|
+| `no fetch` | `update --no-fetch` |
+| `dry run` | `update --dry-run`: print the summary without writing the file |
+| `recheck copies` | `update --recheck-copies`: also recheck SY rows already `O` (without Notes) against their mihon originals |
+| `since <YYYY-MM-DD>` | `--since <date>` on every command: list commits from that date instead of `since` in `config.json` |
+| `on branch <branch>` | `--target <branch>` on every command (section 1) |
+| `review` | review the `?` rows (sections 2-4, then 6) |
+| `mihon` / `tachiyomiSY` | with `review`: `uncertain --repo <name>` |
+| `limit <n>` | with `review`: `uncertain --limit <n>` |
+| `include empty` | with `review`: `uncertain --include-empty`, also review empty rows |
+| `include reviewed` | with `review`: `uncertain --include-reviewed`, redo rows that already have an `AI checked` note |
+| `partial` | with `review`: `uncertain --details 'partial:'`, only the partial picks |
+| `grep <regex>` | with `review`: `uncertain --grep <regex>`, only rows whose title matches |
+| `clean` | omit the version-bump-only commits (section 5, then 6) |
+| `mark <hash> <O\|?\|X\|none> [note <text>]` | `mark <hash> --status … --note …` with the user's own note: no `AI checked` prefix, since it is the user's decision. `--force` (an `O` / `X` row) and `--no-verify` (an SY copy that differs) only when the user says so |
 
 ## 1. Update the list
 
@@ -48,8 +71,14 @@ python3 $P uncertain --json --details 'partial:'  # only the partial picks (READ
 ```
 
 Rows whose Notes already contain `AI checked` are skipped (use `--include-reviewed` to redo them).
-A `↳ tachiyomiSY` row is SY's copy of the mihon row directly below it. Both share one status, so
-review the mihon commit once and mark both rows.
+A `↳ tachiyomiSY` row is SY's copy of the mihon row directly below it (or, when the mihon row is `O` / `X` and the copy
+isn't, of the mihon commit its Details name, `pick of mihon …`: such a copy is placed like SY-only commits). Both share one status, so
+review the mihon commit once and mark both rows. The exception: an SY copy that makes a different change (SY
+adaptations, Details ``differs from mihon `abc` …``) stays `?` even when the mihon row is `O`. `mark --status O`
+checks this and leaves such a row `?` (README "SY copies that differ from the original"). Review that row on its own:
+compare `git show <sy>` with `git show <mihon>`, and mark it `O --no-verify` only when `master` has SY's extra lines
+too (often in a `// KMK` or `// SY` block). Otherwise leave it `?` with an `AI checked` note naming what's missing, or
+saying why it doesn't apply here (X stays the maintainer's call, step 4).
 
 ## 3. Review each row
 

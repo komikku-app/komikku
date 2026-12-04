@@ -30,13 +30,38 @@ The upstream remotes named in `config.json` must exist. In Komikku these are `gi
 and `git remote add tachiyomiSY https://github.com/jobobby04/TachiyomiSY`. The script fetches them itself
 unless you pass `--no-fetch`.
 
+## Skill arguments
+
+`/cherrypick-log` with nothing after it fetches the upstreams, regenerates the log and reports the summary. Words after
+it change what the run does; combine them freely, e.g. `/cherrypick-log no fetch review mihon limit 20`. The chat
+suggestion shows them as a hint.
+
+| Words | What it does | When to use it |
+|-------|--------------|----------------|
+| `no fetch` | Regenerates the log from the remote-tracking refs you already have (`update --no-fetch`) | Offline, or when you just fetched and want a faster run |
+| `dry run` | Prints the summary of what would change and leaves `cherrypick_log.md` untouched (`update --dry-run`) | To preview a run, e.g. after changing `config.json` or the script |
+| `recheck copies` | Also compares SY rows already `O` (and without Notes) with the mihon commits they copy, turning the ones that differ to `?` (`update --recheck-copies`, see [SY copies that differ from the original](#sy-copies-that-differ-from-the-original)) | After the copy check changed, or when you suspect an old `O` hides SY adaptations Komikku lacks |
+| `since <YYYY-MM-DD>` | Lists commits from that date instead of `since` in `config.json`, for this run only (`--since`) | To look further back, or to narrow a review to recent commits |
+| `on branch <branch>` | Checks the picks against that branch instead of `master` (`--target`). `O` and `X` found this way stay when a later run checks `master` again | Before a feature branch with picks is merged, so its picks show as `O` |
+| `review` | After updating, the AI reviews the `?` rows it hasn't reviewed yet: it compares each upstream change with `master` and records `O`, `?` or empty with an `AI checked <date>:` note (SKILL.md sections 2-4). It never sets `X` | To shrink the `?` list |
+| `mihon` / `tachiyomiSY` | With `review`: only that upstream's rows (`uncertain --repo`) | To review one upstream at a time |
+| `limit <n>` | With `review`: at most `n` rows (`uncertain --limit`) | To keep a review short; more than ~20 rows are split among subagents |
+| `include empty` | With `review`: also reviews rows with an empty status, i.e. commits the script found no trace of (`uncertain --include-empty`) | To find picks the script can't see, such as reworks or squashed picks. Slow: there are many empty rows |
+| `include reviewed` | With `review`: also redoes rows that already have an `AI checked` note (`uncertain --include-reviewed`) | When `master` changed since the last review, or a verdict looks wrong |
+| `partial` | With `review`: only the partial picks, rows whose Details say `partial:` (`uncertain --details 'partial:'`, see [Partial picks](#partial-picks)) | To check whether the files a pick left out reached `master` another way |
+| `grep <regex>` | With `review`: only rows whose title matches the regex, case-insensitive (`uncertain --grep`) | To review one feature or area, e.g. `grep webtoon` |
+| `clean` | The AI marks `X` the commits whose whole diff is release bookkeeping: version code/name, release notes, version numbers in issue templates (SKILL.md section 5, see [Omitted commits](#omitted-commits-x)) | Now and then, to drop release commits from the todo list |
+| `mark <hash> <O\|?\|X\|none> [note <text>]` | Sets that row's status and appends your note as given, with no `AI checked` prefix since it's your decision (`mark`). `none` empties the status. A row already `O` or `X` is only changed if you also say to force it, and an SY copy that differs from mihon only becomes `O` if you say to skip the check (`--force`, `--no-verify`) | To record a decision from chat, e.g. `mark 1a2b3c4d X note SY-only feature` |
+
+A `review` or `clean` ends with `update --no-fetch`, which checks the log still parses and refreshes the summary. Nothing is committed unless you ask.
+
 ## Commands
 
 | Command | What it does |
 |---------|--------------|
-| `update` (default) | Fetch upstreams, rebuild the list, keep manual marks and Notes. Options: `--no-fetch`, `--dry-run`, `--verbose` |
+| `update` (default) | Fetch upstreams, rebuild the list, keep manual marks and Notes. Options: `--no-fetch`, `--dry-run`, `--verbose` (with `--dry-run`, print the whole file), `--recheck-copies` (also recheck SY rows already `O` against their mihon originals) |
 | `uncertain` | Print `?` rows that haven't been AI-reviewed yet. Options: `--include-empty`, `--include-reviewed`, `--repo NAME`, `--grep REGEX` (title), `--details REGEX` (Details, e.g. `'partial:'`), `--limit N`, `--json` |
-| `mark HASH` | Set one row's status (`--status O\|?\|X\|none`) and/or append a note (`--note`, `--replace-note`). Refuses to change `O`/`X` rows unless you pass `--force` |
+| `mark HASH` | Set one row's status (`--status O\|?\|X\|none`) and/or append a note (`--note`, `--replace-note`). Refuses to change `O`/`X` rows unless you pass `--force`. `--status O` on an SY copy that differs from its mihon original leaves it `?` unless you pass `--no-verify` |
 
 All commands accept `--config PATH` (default: `config.json` next to the script), `--since YYYY-MM-DD`
 (overrides the config's start date for this run, e.g. `... --since 2024-01-01 update`) and `--target BRANCH` (overrides
@@ -49,7 +74,7 @@ They go before the command. Quote `?` in zsh (`--status '?'`).
 |--------|---------|
 | Status | `O` cherry-picked into the target branch · `?` maybe, needs review (including commits that cancel each other out, see [Revert chains](#revert-chains-flagged-)) · empty (written as one space so the raw table stays aligned) = not found · `X` won't pick (set by hand, or version-bump-only commits, see [Omitted commits](#omitted-commits-x)) |
 | Commit | Short hash, linked to the full GitHub commit. The script reads the full hash back from this link, so don't edit it |
-| Upstream | `mihon`, `tachiyomiSY`, or `↳ tachiyomiSY` for SY's copy of the mihon commit directly below it |
+| Upstream | `mihon`, `tachiyomiSY`, or `↳ tachiyomiSY` for SY's copy of a mihon commit (named in Details), usually the mihon row directly below it (see [Order](#order-newest-first)) |
 | Date | Committer date, i.e. when the commit landed on that upstream branch (ISO) |
 | Title / Author | First line of the commit message and its author |
 | Details | Generated on every run: why the row is listed (`repo-wide: …`, only with [path filters](#path-filters-optional)), how it was paired and how its status was found (see below) |
@@ -88,7 +113,7 @@ is a **secondary** (tachiyomiSY in Komikku), and each secondary is interleaved w
 A secondary commit is a copy of a primary commit if one of these applies, checked in this order (shown as Details `pick of mihon … [method]`):
 
 1. `marker`: its message has `cherry picked from commit <primary hash>`.
-2. `pr+title`: its title has the same `(#N)` as a primary commit, and the titles are similar.
+2. `pr+title`: its title has the same `(#N)` as a primary commit, and the titles are similar. Titles are only similar when they start with the same `Revert` / `Reapply` words: SY's `Revert "Bump workflows JDK to 21 (#3053)"` contains the title of mihon's `Bump workflows JDK to 21 (#3053)`, but undoes it.
 3. `title+author`: the normalized title is identical, matches only one primary commit, and has the same author. The date window is one-sided: the secondary copy may land
    any time after the primary commit, but at most 30 days before it (`PAIR_DATE_SLACK_DAYS`; a copy can be picked from
    the PR before upstream merges it).
@@ -100,23 +125,36 @@ If it copies a mihon commit dropped by `exclude_only_paths` (and is not dropped 
 ### Order (newest first)
 
 - Primary commits keep the primary branch order.
-- An SY copy goes **directly above** its mihon original. If one SY commit squashes several mihon commits, it goes above the newest of them.
-- An SY-only commit goes directly above the group of the nearest **older** SY commit that copies a mihon commit.
-  SY-only commits with no older copy go at the bottom.
+- An SY copy goes **directly above** its mihon original. If one SY commit squashes several mihon commits, it goes above the newest of them that is not `O` / `X` (the newest of them if all are).
+- An SY copy that is **not** `O` / `X` while its mihon original is (every listed original, for a squash) is no longer kept next to it: it is placed like an SY-only commit (next rule). It keeps its `↳ tachiyomiSY` label, and Details still name its original (`pick of mihon …`). A copy that is `O` / `X` itself stays next to its original. The statuses counted are the ones the run writes, so a row marked with `mark` moves on the next `update`.
+- An SY-only commit goes directly below the group (the copies and their mihon original) of the nearest **newer** SY copy
+  that is still shown above its original. An SY-only commit with no such newer copy is placed by its date, like a mihon
+  commit: directly above the newest mihon commit (and the SY copies above it) that isn't newer than it, or at the
+  bottom if every mihon commit is newer. SY-only commits placed this way keep SY's order among themselves.
+- A copy that is `O` / `X` together with all its originals stays above them but anchors nothing: the older SY-only
+  commits that would follow it are placed by their date instead, up to the next older copy whose original is still
+  open. Otherwise a settled group would pull open rows among settled ones: SY picked mihon `dfb3091e38` (Make the app
+  Android 8+, January 2024) in October 2026, and the SY-only commit made just before that pick, `bf6ffe61b8`, sat among
+  the January 2024 rows.
 
-Example: mihon `M1, M2` and SY `MS1, S2, S3, MS2` (MS1 copies M1, MS2 copies M2) produce
-`MS2, M2, S3, S2, MS1, M1`.
+Example: mihon `M1, Mx, M2` and SY `MS1, S2, S3, MS2` (MS1 copies M1, MS2 copies M2, Mx has no copy) produce
+`MS2, M2, S3, S2, Mx, MS1, M1`. Once M1 is `O` while MS1 is still empty or `?`, MS1 is placed like an SY-only commit: it follows the nearest newer copy, MS2,
+below the SY-only commits (`MS2, M2, S3, S2, MS1, Mx, M1`). Once M2 is `O` while MS2 isn't, MS2 has no newer copy left to follow, so it and the SY-only commits that follow it are
+placed by date: with dates M1 < MS1 < Mx < M2 < S2 < S3 < MS2 they all go above M2 (`MS2, S3, S2, M2, Mx, MS1, M1`).
+Once M2 and MS2 are both `O`, MS2 stays above M2, and S3 and S2, which followed it, are placed by date: above M2's
+group (`S3, S2, MS2, M2, Mx, MS1, M1`).
 
 ### Status detection (shown as Details ``master `abc` [method]``)
 
-A mihon commit and its SY copies share one status, and evidence for any of them counts for all of them.
+A mihon commit and its SY copies share one status, and evidence for any of them counts for all of them, except that an
+SY copy which differs from its mihon original stays `?` (see [SY copies that differ from the original](#sy-copies-that-differ-from-the-original)).
 
 | Method | Status | Meaning |
 |--------|--------|---------|
 | `in history as …` | O | The upstream commit is reachable from the target branch |
 | `hash of …` | O | A target commit's message has `cherry picked from commit <hash>` (or a `github.com/…/commit/<hash>` link), and the commits that cite it carry all of its files (see [Partial picks](#partial-picks)) |
 | `hash of … (partial: N of M files not picked)` | ? | They cite it, but left out N of the M files that apply here. Title and PR matches on those same commits become `?` too |
-| `pr+title owner/repo#N` | O | A target commit line has `owner/repo#N` (or `…/pull/N`) and a similar title. Refs right after `Fixes`, `Closes`, `See` and similar words are ignored |
+| `pr+title owner/repo#N` | O | A target commit line has `owner/repo#N` (or `…/pull/N`) and a similar title, starting with the same `Revert` / `Reapply` words (a revert of the commit doesn't count). Refs right after `Fixes`, `Closes`, `See` and similar words are ignored |
 | `title+author` | O | A target commit line has the same normalized title and the same author |
 | `pr only owner/repo#N` | ? | The PR is referenced but the title differs |
 | `title` | ? | Same title, different author |
@@ -124,6 +162,37 @@ A mihon commit and its SY copies share one status, and evidence for any of them 
 Title matches only count if the title is unique among the listed upstream commits, has at least 3 words,
 and the target commit is at most 180 days older than the upstream commit.
 The title is normalized before comparing: lowercased, conventional-commit prefix removed, `(#N)` refs and quotes removed.
+
+### SY copies that differ from the original
+
+A shared `O` only proves that the target branch has the mihon commit. An SY copy often adapts it: it carries SY code
+(`d6250c24bc`, SY's copy of `6dfa10ffac`, adds keep rules for SY's source interfaces), or its lines differ because
+SY's code differed before. So when an SY row would be marked `O` only through its mihon original, the script
+first compares the two diffs. If they differ, the row gets `?` instead, with Details
+``differs from mihon `abc`: N changed lines only here, M only in mihon``.
+
+- **No check** when the target branch has the SY commit itself: it is in the target's history, or the target's
+  commits cite its hash and carry all its files (Details `hash of tachiyomiSY` / `in history as tachiyomiSY`).
+- **Which originals:** the mihon commits the row's Details name (`pick of mihon …`). That includes the SY-only rows
+  whose original is older than `since` or isn't listed.
+- **Trivial differences don't count:** line numbers and context (the diffs are read with `-U0`), whitespace, a line
+  removed and added back unchanged (a re-indent), imports, fork markers (`// SY -->`, inline `/* KMK <-- */`), app
+  names in strings (Mihon, Tachiyomi, TachiyomiSY, Komikku), `versionCode` / `versionName` in a Gradle build file
+  (elsewhere they are code, such as an extension's version), an app migration's `override val version`, and the file a
+  line is in (a renumbered SQLDelight migration still matches).
+- **A squash is compared with the net change** of the mihon commits it copies: a line one of them adds and a later one
+  removes again doesn't count as missing from the SY copy.
+  A mihon file the SY copy leaves out only counts when SY has that file and it is outside `partial_ignore_paths`, so a
+  copy without the `CHANGELOG.md` entry or without `fastlane/` is the same change.
+- **Rows already `O` are kept:** the check runs only when a row is about to become `O`. To recheck SY rows marked `O`
+  earlier, run `update --recheck-copies`. It turns the ones that differ to `?`, but leaves rows with Notes alone (a
+  decision was written down). On 2026-12-01 it would have turned 136 of the 980 SY `O` rows to `?`.
+- **`mark --status O` checks too.** On an SY row it compares the copy with the originals in its Details, unless
+  `HEAD` or the target branch has the SY commit itself, or it is being cherry-picked (`CHERRY_PICK_HEAD`). When it
+  differs, the row gets `?` and the difference goes in Details. Pass `--no-verify` once you've checked that this repo
+  has the change anyway (often the fork adapted it the same way SY did). A `mark` without `--status`, such as a note
+  added to an `O` row with `--force`, doesn't check and keeps the status.
+- A row left `?` this way turns `O` once the target branch has the SY commit itself, or once you mark it by hand.
 
 ### Partial picks
 
@@ -196,8 +265,8 @@ templates). Their note is `AI checked <date>: omitted - version bump only (<file
 - If a commit is no longer reachable from its upstream branch (force-push), it moves to a **Gone from upstream** section
   and keeps its status and notes. Delete it by hand once you no longer need it.
 - Rows dated **before `since`** that are already in the file stay at the end of the list, unchanged, in their current
-  order. These were added by a one-off pass over older history (in Komikku: the mihon commits before its `since` that
-  SY never picked, whose Details start with `pre-<since>`). An empty or `?` row there only changes to `O`, when new `O`
+  order. Such rows come from a one-off pass over older history (Details starting with `pre-<since>`), or from moving
+  `since` later. An empty or `?` row there only changes to `O`, when new `O`
   evidence appears. You may delete such rows by hand; they are not re-added, and the summary simply counts the rows
   that are in the file.
 - If a commit is still upstream and dated on or after `since`, but no longer matches the filters (e.g. you changed
@@ -243,8 +312,8 @@ The tests in `test_update_cherrypick_log.py` cover revert-chain flags (including
 the script's own flags (including notes with escaped characters and user text), manual `X` pins, the rerun status rules
 (`carry_over`: manual status kept, AI verdict kept unless `O` evidence appears, a `Partial`/`Folded` `?` always kept), the path
 filters (path matching, modules, config checks, and `Builder.build` dropping path-only commits, keeping repo-wide ones
-and keeping a copy of a dropped one), the order (copies above their originals, secondary-only commits above older
-copies or at the bottom), and partial picks (which files count, ignored paths, a package moved for this repo, a file
+and keeping a copy of a dropped one), the order (copies above their originals, secondary-only commits below newer
+copies' originals or else by date among the primary commits), and partial picks (which files count, ignored paths, a package moved for this repo, a file
 kept at the same path, a module the picks add, reading the files a root commit's parent doesn't have, a partial pick
 staying `?` even with a matching title until a later pick carries the rest, and rows already `O` skipping the check).
 They need no git repository.
