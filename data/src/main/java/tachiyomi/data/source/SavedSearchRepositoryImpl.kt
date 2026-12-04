@@ -25,7 +25,7 @@ class SavedSearchRepositoryImpl(
         handler.await { saved_searchQueries.deleteById(savedSearchId) }
     }
 
-    override suspend fun insert(savedSearch: SavedSearch): Long {
+    override suspend fun insert(savedSearch: SavedSearch): Long? {
         // KMK -->
         return handler.await(true) {
             val targetId = savedSearch.id.takeIf { it > 0 }
@@ -37,7 +37,12 @@ class SavedSearchRepositoryImpl(
                     filtersJson = savedSearch.filtersJson,
                     id = targetId,
                 )
-                targetId
+                val changes = saved_searchQueries.selectChanges().executeAsOne()
+                if (changes > 0) {
+                    targetId
+                } else {
+                    null
+                }
             } else {
                 handler.awaitOneExecutable(true) {
                     saved_searchQueries.insert(
