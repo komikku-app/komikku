@@ -14,8 +14,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.window.DialogProperties
 import exh.favorites.FavoritesSyncStatus
 import kotlinx.coroutines.delay
+import tachiyomi.core.common.i18n.pluralStringResource
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
 import kotlin.time.Duration.Companion.seconds
 
@@ -33,10 +35,27 @@ fun SyncFavoritesProgressDialog(
     status: FavoritesSyncStatus,
     setStatusIdle: () -> Unit,
     openManga: (Long) -> Unit,
+    // KMK -->
+    onConfirmRemoteRemoval: (removeFromRemote: Boolean) -> Unit,
+    // KMK <--
 ) {
     val context = LocalContext.current
     val properties by produceState<SyncFavoritesProgressProperties?>(initialValue = null, status) {
         when (status) {
+            // KMK -->
+            is FavoritesSyncStatus.ConfirmRemoteRemoval -> value = SyncFavoritesProgressProperties(
+                title = context.stringResource(KMR.strings.favorites_sync_confirm_remote_removal_title),
+                text = context.pluralStringResource(
+                    KMR.plurals.favorites_sync_confirm_remote_removal_message,
+                    status.galleryCount,
+                    status.galleryCount,
+                ),
+                positiveButtonText = context.stringResource(KMR.strings.favorites_sync_keep_on_remote),
+                positiveButton = { onConfirmRemoteRemoval(false) },
+                negativeButtonText = context.stringResource(KMR.strings.favorites_sync_remove_from_remote),
+                negativeButton = { onConfirmRemoteRemoval(true) },
+            )
+            // KMK <--
             is FavoritesSyncStatus.BadLibraryState.MangaInMultipleCategories -> value = SyncFavoritesProgressProperties(
                 title = context.stringResource(SYMR.strings.favorites_sync_error),
                 text = context.stringResource(
@@ -147,6 +166,10 @@ fun SyncFavoritesProgressDialog(
                                 context.stringResource(SYMR.strings.favorites_sync_add_to_local, status.index, status.total)
                             }
 
+                        // KMK -->
+                        FavoritesSyncStatus.Processing.ReorderingLibrary ->
+                            context.stringResource(KMR.strings.favorites_sync_reordering_library)
+                        // KMK <--
                         FavoritesSyncStatus.Processing.CleaningUp ->
                             context.stringResource(SYMR.strings.favorites_sync_cleaning_up)
                     },
