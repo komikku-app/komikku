@@ -1,10 +1,9 @@
 package eu.kanade.domain.ui
 
-// KMK -->
 import androidx.compose.material3.FabPosition
 import com.materialkolor.PaletteStyle
 import eu.kanade.domain.ui.model.AppTheme
-import eu.kanade.domain.ui.model.StartupScreen
+import /* KMK --> */ eu.kanade.domain.ui.model.StartupScreen /* KMK <-- */
 import eu.kanade.domain.ui.model.TabletUiMode
 import eu.kanade.domain.ui.model.ThemeMode
 import tachiyomi.core.common.preference.Preference
@@ -13,7 +12,6 @@ import tachiyomi.core.common.preference.getEnum
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
-// KMK <--
 
 class UiPreferences(
     preferenceStore: PreferenceStore,
