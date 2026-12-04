@@ -649,6 +649,7 @@ open class BrowseSourceScreenModel(
             )
             if (newSavedSearchId != null) {
                 reloadSavedSearches()
+                search(query = query, filters = filterList, savedSearchId = newSavedSearchId)
             }
             // KMK <--
         }
