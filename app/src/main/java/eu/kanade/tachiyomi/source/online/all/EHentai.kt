@@ -877,10 +877,6 @@ class EHentai(
         }
     }
 
-    override fun imageUrlParse(response: Response): String {
-        throw UnsupportedOperationException("Unused method was called somehow!")
-    }
-
     /**
      * Favorites list order is fixed (newest→oldest per page). Start at the last page (`prev=1-0`)
      * and follow `uprev` so sync walks oldest→newest overall. Cursors use `gid-unixts` like `next`.
