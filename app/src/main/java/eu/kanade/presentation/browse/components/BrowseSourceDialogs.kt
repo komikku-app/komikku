@@ -249,8 +249,11 @@ fun SavedSearchCreateDialog(
                 onClick = {
                     val searchName = textFieldValue.text.trim()
                     // KMK -->
-                    if (searchName.isNotBlank()) {
-                        saveSearch(searchName, if (isCreateNew) null else selectedSearch?.id)
+                    val duplicateExists = currentSavedSearches.any {
+                        it.name.equals(searchName, ignoreCase = true) && (isCreateNew || it.id != selectedSearchId)
+                    }
+                    if (searchName.isNotBlank() && !duplicateExists) {
+                        saveSearch(searchName, if (isCreateNew) null else selectedSearchId)
                         // KMK <--
                         onDismissRequest()
                     } else {

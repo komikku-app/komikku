@@ -30,6 +30,20 @@ class SavedSearchRepositoryImpl(
         return handler.await(true) {
             val targetId = savedSearch.id.takeIf { it > 0 }
 
+            val currentSavedSearches = handler.awaitList {
+                saved_searchQueries.selectAll(SavedSearchMapper::map)
+            }
+
+            val duplicateExists = currentSavedSearches.any { currentSavedSearch ->
+                currentSavedSearch.source == savedSearch.source &&
+                    currentSavedSearch.name.equals(savedSearch.name, ignoreCase = true) &&
+                    (targetId == null || currentSavedSearch.id != targetId)
+            }
+
+            if (duplicateExists) {
+                return@await null
+            }
+
             if (targetId != null) {
                 saved_searchQueries.update(
                     name = savedSearch.name,
