@@ -309,7 +309,7 @@ open class BrowseSourceScreenModel(
                     query = query ?: input.query,
                     filters = filters ?: input.filters,
                     // KMK -->
-                    savedSearchId = savedSearchId,
+                    savedSearchId = savedSearchId ?: input.savedSearchId,
                     // KMK <--
                 ),
                 toolbarQuery = query ?: input.query,
