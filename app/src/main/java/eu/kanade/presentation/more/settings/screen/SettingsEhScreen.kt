@@ -871,6 +871,29 @@ object SettingsEhScreen : SearchableSettings {
 
     @Composable
     fun favoritesSyncSort(exhPreferences: ExhPreferences): Preference.PreferenceItem.ListPreference<String> {
+        // KMK -->
+        // Let the user know the library gets reordered (date added only) on the next sync
+        var showResyncInfo by remember { mutableStateOf(false) }
+        if (showResyncInfo) {
+            AlertDialog(
+                onDismissRequest = { showResyncInfo = false },
+                confirmButton = {
+                    TextButton(onClick = { showResyncInfo = false }) {
+                        Text(text = stringResource(MR.strings.action_ok))
+                    }
+                },
+                title = { Text(text = stringResource(KMR.strings.favorites_sync_sort_changed_title)) },
+                text = {
+                    Text(
+                        text = stringResource(
+                            KMR.strings.favorites_sync_sort_changed_message,
+                            stringResource(SYMR.strings.sync_favorites),
+                        ),
+                    )
+                },
+            )
+        }
+        // KMK <--
         return Preference.PreferenceItem.ListPreference(
             preference = exhPreferences.exhFavoritesSyncSort,
             entries = persistentMapOf(
@@ -878,6 +901,12 @@ object SettingsEhScreen : SearchableSettings {
                 ExhFavoritesSyncSort.PUBLISHED to stringResource(KMR.strings.favorites_sync_sort_published),
             ),
             title = stringResource(KMR.strings.favorites_sync_sort),
+            // KMK -->
+            onValueChanged = { newValue ->
+                if (newValue != exhPreferences.exhFavoritesSyncSort.get()) showResyncInfo = true
+                true
+            },
+            // KMK <--
         )
     }
 

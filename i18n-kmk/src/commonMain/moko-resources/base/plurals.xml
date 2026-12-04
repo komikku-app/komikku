@@ -1,3 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <plurals name="favorites_sync_confirm_remote_removal_message">
+        <item quantity="one">%1$d gallery was removed from your library since the last sync. Continuing will also remove it from your E-Hentai favorites.\n\nIf you didn\'t mean to remove it from E-Hentai, choose Keep: it stays in your E-Hentai favorites and is added back to your library.</item>
+        <item quantity="other">%1$d galleries were removed from your library since the last sync. Continuing will also remove them from your E-Hentai favorites.\n\nIf you didn\'t mean to remove them from E-Hentai, choose Keep: they stay in your E-Hentai favorites and are added back to your library.</item>
+    </plurals>
 </resources>
