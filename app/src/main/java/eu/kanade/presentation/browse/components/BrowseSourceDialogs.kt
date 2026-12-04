@@ -17,6 +17,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -113,19 +114,26 @@ fun SavedSearchCreateDialog(
 ) {
     // KMK -->
     var isCreateNew by rememberSaveable {
-        mutableStateOf(currentSavedSearches.none { it.id == initialSelectedId })
+        mutableStateOf(initialSelectedId == null)
     }
     var selectedSearchId by rememberSaveable {
-        mutableStateOf(
-            if (!isCreateNew) {
-                initialSelectedId?.takeIf { id -> currentSavedSearches.any { it.id == id } }
-                    ?: currentSavedSearches.firstOrNull()?.id
-            } else {
-                null
-            },
-        )
+        mutableStateOf(initialSelectedId)
     }
     val selectedSearch = currentSavedSearches.find { it.id == selectedSearchId }
+
+    LaunchedEffect(currentSavedSearches) {
+        if (currentSavedSearches.isNotEmpty()) {
+            if (!isCreateNew) {
+                if (selectedSearchId == null || currentSavedSearches.none { it.id == selectedSearchId }) {
+                    selectedSearchId = initialSelectedId?.takeIf { id -> currentSavedSearches.any { it.id == id } }
+                        ?: currentSavedSearches.firstOrNull()?.id
+                    if (selectedSearchId == null) {
+                        isCreateNew = true
+                    }
+                }
+            }
+        }
+    }
     // KMK <--
     var textFieldValue by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         // KMK -->
@@ -133,6 +141,11 @@ fun SavedSearchCreateDialog(
         // KMK <--
     }
     // KMK -->
+    LaunchedEffect(selectedSearch) {
+        if (!isCreateNew && selectedSearch != null && textFieldValue.text.isEmpty()) {
+            textFieldValue = TextFieldValue(selectedSearch.name)
+        }
+    }
     var isDropdownExpanded by remember { mutableStateOf(false) }
     // KMK <--
     val context = LocalContext.current
