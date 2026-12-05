@@ -2,10 +2,10 @@ package eu.kanade.tachiyomi.network
 
 import android.content.Context
 import eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor
+import eu.kanade.tachiyomi.network.interceptor.MangaDexUserAgentInterceptor
 import eu.kanade.tachiyomi.network.interceptor.UncaughtExceptionInterceptor
 import eu.kanade.tachiyomi.network.interceptor.UserAgentInterceptor
 import exh.log.EHLogLevel
-import exh.pref.DelegateSourcePreferences
 import logcat.LogPriority
 import okhttp3.Cache
 import okhttp3.Headers
@@ -23,16 +23,9 @@ import kotlin.random.Random
 /* SY --> */ open /* SY <-- */ class NetworkHelper(
     private val context: Context,
     private val preferences: NetworkPreferences,
-    // KMK -->
-    val delegateSourcePreferences: DelegateSourcePreferences,
-    // KMK <--
 ) {
 
     /* SY --> */ open /* SY <-- */val cookieJar = AndroidCookieJar()
-
-    // KMK -->
-    private val delegatedSourcesEnabled = delegateSourcePreferences.delegateSources().get()
-    // KMK <--
 
     /**
      * Timeout in unit of seconds.
@@ -58,7 +51,9 @@ import kotlin.random.Random
                 ),
             )
             .addInterceptor(UncaughtExceptionInterceptor())
-            .addInterceptor(UserAgentInterceptor(::defaultUserAgentProvider))
+            // KMK -->
+            .addUserAgentInterceptors(::defaultUserAgentProvider)
+        // KMK <--
 
         // KMK -->
         if (EHLogLevel.isExtraLogging()) {
@@ -91,30 +86,6 @@ import kotlin.random.Random
             .addInterceptor(
                 CloudflareInterceptor(context, cookieJar, ::defaultUserAgentProvider),
             )
-            // KMK -->
-            // FIXME (KMK): Dirty hack to fetch MangaDex covers
-            .addInterceptor { chain ->
-                val originalRequest = chain.request()
-                val url = originalRequest.url
-
-                if (!delegatedSourcesEnabled ||
-                    url.host != "uploads.mangadex.org" ||
-                    !url.encodedPath.startsWith("/covers/")
-                ) {
-                    return@addInterceptor chain.proceed(originalRequest)
-                }
-
-                val newRequest = originalRequest
-                    .newBuilder()
-                    .header("Referer", "https://mangadex.org/")
-                    .header("Origin", "https://mangadex.org")
-                    .header("sec-fetch-dest", "image")
-                    .header("sec-fetch-mode", "no-cors")
-                    .build()
-
-                chain.proceed(newRequest)
-            }
-            // KMK <--
             .build()
     }
 
@@ -232,6 +203,17 @@ import kotlin.random.Random
     companion object {
         // KMK -->
         private const val MAX_RETRY = 5
+
+        /**
+         * Adds the User-Agent interceptors in the order the shared client needs: [MangaDexUserAgentInterceptor]
+         * first, because MangaDex challenges the default browser User-Agent and [UserAgentInterceptor] only fills
+         * in a User-Agent that is still missing.
+         */
+        internal fun OkHttpClient.Builder.addUserAgentInterceptors(
+            defaultUserAgentProvider: () -> String,
+        ): OkHttpClient.Builder = this
+            .addInterceptor(MangaDexUserAgentInterceptor())
+            .addInterceptor(UserAgentInterceptor(defaultUserAgentProvider))
         // KMK <--
     }
 }
