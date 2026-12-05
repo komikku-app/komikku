@@ -7,15 +7,22 @@ import eu.kanade.tachiyomi.data.track.BaseTracker
 import eu.kanade.tachiyomi.data.track.EnhancedTracker
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.source.Source
+import eu.kanade.tachiyomi.source.online.HttpSource
+import exh.source.MERGED_SOURCE_ID
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
-import okhttp3.Dns
-import okhttp3.OkHttpClient
+import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.i18n.MR
+import uy.kohesive.injekt.injectLazy
 import tachiyomi.domain.track.model.Track as DomainTrack
 
 class Komga(id: Long) : BaseTracker(id, "Komga"), EnhancedTracker {
+    // KMK -->
+    private val getManga: Lazy<GetManga> = injectLazy()
+    private val sourceManager: Lazy<SourceManager> = injectLazy()
+    // KMK <--
 
     companion object {
         const val UNREAD = 1L
@@ -23,12 +30,7 @@ class Komga(id: Long) : BaseTracker(id, "Komga"), EnhancedTracker {
         const val COMPLETED = 3L
     }
 
-    override val client: OkHttpClient =
-        networkService.client.newBuilder()
-            .dns(Dns.SYSTEM) // don't use DNS over HTTPS as it breaks IP addressing
-            .build()
-
-    val api by lazy { KomgaApi(id, client) }
+    val api by lazy { KomgaApi(id) }
 
     override fun getLogo() = R.drawable.brand_komga
 
@@ -62,7 +64,7 @@ class Komga(id: Long) : BaseTracker(id, "Komga"), EnhancedTracker {
             }
         }
 
-        return api.updateProgress(track)
+        return api.updateProgress(getSource(track), track)
     }
 
     override suspend fun bind(track: Track, hasReadChapters: Boolean): Track {
@@ -74,7 +76,7 @@ class Komga(id: Long) : BaseTracker(id, "Komga"), EnhancedTracker {
     }
 
     override suspend fun refresh(track: Track): Track {
-        val remoteTrack = api.getTrackSearch(track.tracking_url)
+        val remoteTrack = api.getTrackSearch(getSource(track), track.tracking_url)
         track.copyPersonalFrom(remoteTrack)
         track.total_chapters = remoteTrack.total_chapters
         return track
@@ -94,16 +96,18 @@ class Komga(id: Long) : BaseTracker(id, "Komga"), EnhancedTracker {
 
     override suspend fun match(manga: Manga): TrackSearch? =
         try {
-            api.getTrackSearch(manga.url)
+            api.getTrackSearch(getSource(manga.source), manga.url)
         } catch (e: Exception) {
             null
         }
 
     override fun isTrackFrom(track: DomainTrack, manga: Manga, source: Source?): Boolean =
-        track.remoteUrl == manga.url && source?.let { accept(it) } == true
+        track.trackerId == id &&
+            track.remoteUrl.komgaPath()?.let { it == manga.url.komgaPath() } == true &&
+            source?.let { accept(it) } == true
 
     override fun migrateTrack(track: DomainTrack, manga: Manga, newSource: Source): DomainTrack? =
-        if (accept(newSource)) {
+        if (accept(newSource) && manga.url.komgaPath() != null) {
             track.copy(remoteUrl = manga.url)
         } else {
             null
@@ -112,4 +116,24 @@ class Komga(id: Long) : BaseTracker(id, "Komga"), EnhancedTracker {
     // KMK -->
     override fun hasNotStartedReading(status: Long): Boolean = status == UNREAD
     // KMK <--
+
+    private suspend fun getSource(track: Track): HttpSource {
+        val sourceId = getManga.value.await(track.manga_id)!!.source
+        // KMK -->
+        if (sourceId == MERGED_SOURCE_ID) {
+            // A merged entry's track belongs to one of its Komga entries: use the Komga source the track points at
+            val komgaSources = sourceManager.value.getOnlineSources().filter { accept(it) }
+            return komgaSources
+                .firstOrNull { it.baseUrl.isNotBlank() && track.tracking_url.startsWith(it.baseUrl.trimEnd('/') + "/") }
+                // The server's address changed: the track can only belong to the one Komga source in use
+                ?: komgaSources.singleOrNull { it.baseUrl.isNotBlank() }
+                ?: throw Exception("Komga extension not installed")
+        }
+        // KMK <--
+        return getSource(sourceId)
+    }
+
+    // Requests go through the source so they carry the extension's authentication
+    private suspend fun getSource(sourceId: Long): HttpSource =
+        sourceManager.value.get(sourceId) as? HttpSource ?: throw Exception("Komga extension not installed")
 }
