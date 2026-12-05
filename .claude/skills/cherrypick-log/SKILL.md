@@ -102,6 +102,7 @@ to check:
   - **`X`, or Komikku removed the dependency on purpose** (`git log master --oneline -G'<whole name>' -- gradle/
     '*.gradle.kts' '*.gradle'` shows the removal, or a `Plan` / `X` note says so): done. Mark it **O** and name the
     reason and that commit in the note.
+  - **new row** (listed for the first time in this run): read that row after the update, as above.
   - **no row** (added before `since`): check `master`'s history the same way, by the whole name. If Komikku had it and
     removed it, as above; if Komikku never had it, ask the user instead of marking.
 

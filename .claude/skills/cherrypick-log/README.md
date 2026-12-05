@@ -180,8 +180,8 @@ dependency commit `O`, the script judges it by its versions, and always gives a 
 …]``):
 
 - It reads the versions the commit sets, and how each one is declared: libraries (`group:artifact`) and plugins in any
-  `gradle/*.toml` version catalog (inline, `version.ref` or a rich version such as `strictly`, and in which catalog
-  file), the Gradle version in `gradle/wrapper/gradle-wrapper.properties` (with `gradlew`, `gradlew.bat` and the wrapper
+  `gradle/*.toml` version catalog (inline, `version.ref` or a rich version, `strictly`, `require` and `prefer` each
+  counting as its own form, and in which catalog file, by its path), the Gradle version in `gradle/wrapper/gradle-wrapper.properties` (with `gradlew`, `gradlew.bat` and the wrapper
   jar alongside), and the `uses: owner/repo@…` pins in `.github/workflows/*.yml` (a tag such as `@v4`, or a pinned hash
   with its version in a `# v4.2.2` comment). A dependency whose version stays but whose declaration changes (inline to
   `version.ref`, a tag to a pinned hash) counts too.
@@ -192,6 +192,8 @@ dependency commit `O`, the script judges it by its versions, and always gives a 
     wrapper properties;
   - `aliases, bundles or tables changed in <catalog>`: a library's alias or module, a bundle, a new or removed library,
     a new catalog;
+  - `versions removed in <catalog>: …`: a library that keeps its alias but no longer sets its own version, left to a
+    BOM, which declares it another way;
   - `versions no library or plugin uses changed in <catalog>: …`: a `[versions]` key that no library or plugin
     references (`android-ndk`, `android-sdk-compile` or `java` in `gradle/mihon.versions.toml`, read by build logic),
     added, removed or changed;
@@ -204,20 +206,25 @@ dependency commit `O`, the script judges it by its versions, and always gives a 
   --reverse -G` on the whole name, so `androidx.core:core` doesn't match a line about `androidx.core:core-ktx`) and that
   commit's state here, grouped by commit: ``missing here: dev.zacsweers.metro:runtime, … (added by b2015d1ef3, not
   picked)``. The state is `not picked` (empty row), `?`, `picked` (its row is `O`, or the target has it in its
-  history: Komikku had the dependency and removed it), `X`, `no row` (added before `since`), or ``added by: not
-  found``. A dependency that comes with a commit still to pick is not done, whatever Komikku uses instead today; one
+  history: Komikku had the dependency and removed it), `X`, `new row` (listed for the first time in this run, so it
+  has no status yet: read its row after the update), `no row` (added before `since`), or ``added by: not found``. A dependency that comes with a commit still to pick is not done, whatever Komikku uses instead today; one
   whose commit is `X`, or that Komikku removed on purpose, is (SKILL.md step 3). The Details also carry ``declared
   differently here: <dependency> (<form> upstream, <form> here)`` when the target declares it inline where the commit uses `version.ref` (or the other way round), in another catalog file
-  (mihon's old `androidx.versions.toml` against Komikku's `libs.versions.toml`), in a build script instead of the
+  (mihon's old `gradle/androidx.versions.toml` against Komikku's `gradle/libs.versions.toml`, or a catalog of the same
+  name in another folder), in a build script instead of the
   catalog, or as a tag where the commit pins a hash. Every place the target declares it must match.
 - **`O` otherwise**: every dependency is declared the same way here, whatever its version. The fork's Renovate keeps
   those versions current, so an older one here is an update still to come, not a missing pick. Details then count
   them, e.g. ``master [versions: same declaration, 1 older here: io.coil-kt.coil3:coil (3.4.0 here, 3.5.0
   upstream)]``, so `uncertain --details 'older here'` or a search finds them. An AndroidX artifact and its `-ktx` twin
-  (`core` / `core-ktx`) count as the same dependency. Versions that aren't numbers (git hashes) are older unless equal.
+  (`core` / `core-ktx`) count as the same dependency; other groups' `-ktx` artifacts don't. Versions that aren't numbers (git hashes) are older unless equal.
 
 The check needs Python 3.11+ (`tomllib`); with an older Python it finds nothing. It looks at the target's current
 declarations, so a row can turn `O` after Komikku moves a dependency into the same catalog form, and stays `O` after that.
+A row already `O` runs the check again on every update, so its Details keep the `versions: same declaration` proof; if
+the check no longer finds it `O` (Komikku dropped the dependency since), the row stays `O` with no `versions:` reason.
+The check doesn't run for a [partial pick](#partial-picks): its citing commits left files out, so it stays `?`. It
+reads the target branch at the commit it pointed to when the update started, even if the branch moves meanwhile.
 
 ### SY copies that differ from the original
 
@@ -374,7 +381,7 @@ copies' originals or else by date among the primary commits), and partial picks 
 kept at the same path, a module the picks add, reading the files a root commit's parent doesn't have, a partial pick
 staying `?` even with a matching title until a later pick carries the rest, and rows already `O` skipping the check), dependency commits (version order, catalog forms, BOMs, older and newer versions on the
 target, versions missing (with the commit that added them, picked or X) or declared differently there, another catalog file, `[versions]` keys no library uses, the wrapper and workflow pins, and the reason given for code or catalog changes),
-and detection (a dependency commit's title match is only `?` while a citation or PR match is `O`, and a commit link isn't a citation).
+and detection (a dependency commit's title match is only `?` while a citation or PR match is `O`, a commit link isn't a citation, a partial pick isn't made `O` by its versions, a row already `O` keeps its `versions:` proof, rich-version fields, `-ktx` twins only for AndroidX, catalogs told apart by their path, versions left to a BOM, an adding commit listed in the same run, and the target read at one commit).
 Only one of them needs `git` installed: it builds a throwaway repository to check that the commit that added a
 dependency is found by its whole name. The others need no git repository.
 

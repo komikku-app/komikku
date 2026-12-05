@@ -318,6 +318,8 @@ def fake_target_git(log, changes, files):
     """`git` for TargetIndex: the target branch's `log`, commits' (status, path) `changes`, and `rev:path` files."""
 
     def run(*args, cwd, check=True, stdin=None):
+        if args[0] == "rev-parse":
+            return args[-1].removesuffix("^{commit}") + "\n"
         if args[0] == "rev-list":
             return ""
         if args[0] == "cat-file":  # a rev exists when it has some file
@@ -334,6 +336,24 @@ def fake_target_git(log, changes, files):
         )
 
     return run
+
+
+class TargetPinTest(unittest.TestCase):
+    def test_target_branch_is_read_at_one_commit(self):
+        """History, citations and declarations all come from the tip read at the start, even if the branch moves."""
+        calls = []
+
+        def git(*args, cwd, check=True, stdin=None):
+            calls.append(args)
+            if args[0] == "rev-parse":
+                return "f" * 40 + "\n"
+            return ""
+
+        with mock.patch.object(m, "git", side_effect=git):
+            target = m.TargetIndex(Path("."), "master", [])
+            target.dependency_versions()
+        self.assertEqual(target.ref, "f" * 40)
+        self.assertFalse([a for a in calls[1:] if "master" in a])
 
 
 class PartialPickTest(unittest.TestCase):
@@ -764,8 +784,8 @@ class DependencyVersionTest(unittest.TestCase):
     OLD = '[versions]\ncoil = "3.4.0"\n[libraries]\ncoil-core = { module = "io.coil-kt.coil3:coil", version.ref = "coil" }\n'
     NEW = OLD.replace("3.4.0", "3.5.0")
     COIL = "io.coil-kt.coil3:coil"
-    REF = "version.ref in libs.versions.toml"
-    INLINE = "inline in libs.versions.toml"
+    REF = "version.ref in gradle/libs.versions.toml"
+    INLINE = "inline in gradle/libs.versions.toml"
 
     def bumps(self, files):
         changes = [("M", p) for p in files]
@@ -793,7 +813,7 @@ class DependencyVersionTest(unittest.TestCase):
             {
                 "g:a": [("1.0", m.FORM_INLINE)],
                 "g:b": [("2.0", m.FORM_REF)],
-                "g:r": [("3.0", m.FORM_RICH)],
+                "g:r": [("3.0", f"{m.FORM_RICH} (strictly)")],
                 "plugin:x.y": [("2.0", m.FORM_REF)],
             },
         )
@@ -816,7 +836,7 @@ class DependencyVersionTest(unittest.TestCase):
         self.assertEqual(m.compare_bumps(bumps, {coil: [("3.5.0", m.FORM_SCRIPT)]}), ([], [coil], []))
         self.assertEqual(m.compare_bumps(bumps, {coil: [("3.4.0", self.INLINE)]}), ([], [coil], []))  # the form decides
         # The same form in another catalog file is another way too.
-        other_file = "version.ref in androidx.versions.toml"
+        other_file = "version.ref in gradle/androidx.versions.toml"
         self.assertEqual(m.compare_bumps(bumps, {coil: [("3.5.0", other_file)]}), ([], [coil], []))
 
     def test_form_change_is_a_bump(self):
@@ -836,7 +856,7 @@ class DependencyVersionTest(unittest.TestCase):
         old = self.OLD.replace("[libraries]", 'android-ndk = "27.0"\njava = "17"\n[libraries]')
         new = old.replace("3.4.0", "3.5.0").replace('"27.0"', '"28.0"')
         bumps, other = self.bumps({"gradle/mihon.versions.toml": (old, new)})
-        self.assertEqual(bumps, {self.COIL: ("3.5.0", "version.ref in mihon.versions.toml")})
+        self.assertEqual(bumps, {self.COIL: ("3.5.0", "version.ref in gradle/mihon.versions.toml")})
         self.assertEqual(other, ["versions no library or plugin uses changed in gradle/mihon.versions.toml: android-ndk"])
         added = old.replace('java = "17"', 'java = "17"\nkotlin-jvm = "21"')
         self.assertEqual(
@@ -859,6 +879,31 @@ class DependencyVersionTest(unittest.TestCase):
         core, ktx = "androidx.core:core", "androidx.core:core-ktx"
         self.assertEqual(m.compare_bumps({core: ("1.17.0", self.REF)}, {ktx: [("1.17.0", self.REF)]}), ([], [], []))
         self.assertEqual(m.compare_bumps({core: ("1.19.0", self.REF)}, {ktx: [("1.17.0", self.REF)]}), ([], [], [core]))
+
+    def test_ktx_twin_is_only_androidx(self):
+        """Another group's ``-ktx`` artifact is a library of its own, not a twin."""
+        lib, ktx = "io.coil-kt:coil", "io.coil-kt:coil-ktx"
+        self.assertEqual(m.compare_bumps({lib: ("1.0", self.REF)}, {ktx: [("1.0", self.REF)]}), ([lib], [], []))
+
+    def test_rich_version_fields_differ(self):
+        catalog = '[libraries]\na = {{ module = "g:a", version = {{ {} = "1.0" }} }}\n'
+        strictly = m.catalog_entries(catalog.format("strictly"))["g:a"]
+        require = m.catalog_entries(catalog.format("require"))["g:a"]
+        self.assertEqual((strictly, require), ([("1.0", "rich version (strictly)")], [("1.0", "rich version (require)")]))
+        self.assertEqual(m.compare_bumps({"g:a": strictly[0]}, {"g:a": require}), ([], ["g:a"], []))
+
+    def test_catalog_form_names_the_whole_path(self):
+        """Two catalogs with the same file name in different folders are different catalogs."""
+        here = m.in_catalog({"g:a": [("1.0", m.FORM_REF)]}, "gradle/build-logic/gradle/libs.versions.toml")
+        self.assertEqual(m.compare_bumps({"g:a": ("1.0", self.REF)}, here), ([], ["g:a"], []))
+
+    def test_version_left_to_a_bom_is_not_a_bump(self):
+        """A commit that bumps one library and leaves another's version to a BOM changed how that one is declared."""
+        old = self.OLD + 'coil-gif = { module = "io.coil-kt.coil3:coil-gif", version = "1.0" }\n'
+        new = self.NEW + 'coil-gif = { module = "io.coil-kt.coil3:coil-gif" }\n'
+        path = "gradle/libs.versions.toml"
+        bumps, problems = self.bumps({path: (old, new)})
+        self.assertEqual(problems, [f"versions removed in {path}: io.coil-kt.coil3:coil-gif"])
 
     def test_bom_not_met_by_pinned_libraries(self):
         bumps = {"io.coil-kt.coil3:coil-bom": ("3.5.0", self.REF)}
@@ -918,10 +963,11 @@ class VersionsPresentTest(unittest.TestCase):
     COIL = DependencyVersionTest.COIL
     REF = DependencyVersionTest.REF
 
-    def verdict(self, files, have, added=None, rows=None, reachable=()):
+    def verdict(self, files, have, added=None, rows=None, reachable=(), listed=()):
         """`added` maps a searched name to the upstream commits `git log -G` finds, oldest first; `rows` are row statuses."""
         builder = m.Builder(Path("."), m.Config("master", "2026-01-01", "out.md", "renovate", UP, []))
         builder.row_status = rows or {}
+        builder.listed = set(listed)
         c = m.Commit("a" * 40, "2026-01-01", "Mend Renovate", "bot@x", "GitHub", "x", "Update coil", repo=UP.name)
         target = mock.Mock(changes={c.full: [("M", p) for p in files]}, reachable=set(reachable))
         target.dependency_versions.return_value = have
@@ -953,8 +999,8 @@ class VersionsPresentTest(unittest.TestCase):
         files = {"gradle/libs.versions.toml": (self.OLD, self.NEW)}
         self.assertEqual(self.verdict(files, {}), ("?", f"versions: missing here: {self.COIL} (added by: not found)"))
         self.assertEqual(
-            self.verdict(files, {self.COIL: [("3.5.0", "inline in libs.versions.toml")]}),
-            ("?", f"versions: declared differently here: {self.COIL} ({self.REF} upstream, inline in libs.versions.toml here)"),
+            self.verdict(files, {self.COIL: [("3.5.0", "inline in gradle/libs.versions.toml")]}),
+            ("?", f"versions: declared differently here: {self.COIL} ({self.REF} upstream, inline in gradle/libs.versions.toml here)"),
         )
 
     def test_missing_names_the_commit_that_adds_it(self):
@@ -1011,6 +1057,13 @@ class VersionsPresentTest(unittest.TestCase):
             self.assertEqual(builder.added_by("up", "androidx.core:core-ktx"), hashes[1])
             self.assertIsNone(builder.added_by("up", "androidx.core:core-splashscreen"))
 
+    def test_adder_listed_in_this_run_is_a_new_row(self):
+        """An adding commit listed for the first time has no old row yet, but it isn't from before ``since``."""
+        files = {"gradle/libs.versions.toml": (self.OLD, self.NEW)}
+        adder = "e" * 40
+        verdict = self.verdict(files, {}, {self.COIL: [adder]}, listed={adder})
+        self.assertEqual(verdict, ("?", f"versions: missing here: {self.COIL} (added by {adder[:10]}, new row)"))
+
     def test_missing_action_is_searched_in_workflows(self):
         files = {".github/workflows/b.yml": ("  - uses: x/y@v1\n", "  - uses: x/y@v2\n")}
         verdict = self.verdict(files, {}, {"x/y": ["d" * 40]}, rows={"d" * 40: "?"})
@@ -1065,6 +1118,36 @@ class BotDetectionTest(unittest.TestCase):
             e.details, [f"pick of prim `{only_bot.short}` (not listed: authored only by `renovate`) [title+author]"]
         )
         self.assertFalse(e.pre_pick)  # its `#9` is SY's own PR, not mihon's
+
+    def test_o_row_keeps_its_versions_proof(self):
+        """A row already O by its versions runs the check again, so its Details keep the proof; a '?' verdict isn't
+        shown beside an O."""
+        up = self.upstream()
+        builder = fake_builder(self.cfg, {"prim": [up]})
+        entries = builder.build()
+        for verdict, details in (
+            (("O", "versions: same declaration"), ["master [versions: same declaration]"]),
+            (("?", "versions: missing here: x"), []),
+        ):
+            with mock.patch.object(m, "git", side_effect=fake_target_git([], {up.full: []}, set())), \
+                    mock.patch.object(m.Builder, "versions_present", return_value=verdict):
+                builder.detect(entries, done={up.full})
+            self.assertEqual(entries[0].details, details)
+            entries[0].details = []
+
+    def test_partial_pick_is_not_made_o_by_versions(self):
+        up = self.upstream()
+        cited = mk("a", f"Update coil\n\n(cherry picked from commit {up.full})", "2026-01-03", "t")
+        changes = {up.full: [("M", "app/A.kt"), ("M", "app/B.kt")], cited.full: [("M", "app/A.kt")]}
+        files = {f"{cited.full}^:app/A.kt", f"{cited.full}^:app/B.kt"}
+        builder = fake_builder(self.cfg, {"prim": [up]})
+        entries = builder.build()
+        with mock.patch.object(m, "git", side_effect=fake_target_git([cited], changes, files)), \
+                mock.patch.object(m.Builder, "versions_present", return_value=("O", "versions: same declaration")) as vp:
+            builder.detect(entries)
+        self.assertEqual(entries[0].status, "?")
+        self.assertIn("partial:", entries[0].details[0])
+        vp.assert_not_called()
 
     def test_bot_title_and_author_is_only_maybe(self):
         up = self.upstream()

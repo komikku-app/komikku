@@ -557,7 +557,7 @@ def catalog_entries(text: str) -> dict[str, list[Decl]]:
                 return (found[0], FORM_REF) if found else None
             for key in ("strictly", "require", "prefer"):
                 if isinstance(v.get(key), str):
-                    return v[key], FORM_RICH
+                    return v[key], f"{FORM_RICH} ({key})"  # each field resolves differently in Gradle
         return None
 
     out: dict[str, list[Decl]] = defaultdict(list)
@@ -683,10 +683,10 @@ def is_build_script(path: str) -> bool:
 
 
 def in_catalog(entries: dict[str, list[Decl]], path: str) -> dict[str, list[Decl]]:
-    """`entries` of the catalog at `path`, each form naming that catalog file (``version.ref in libs.versions.toml``):
-    a dependency declared in another catalog file is declared another way."""
-    name = path.rsplit("/", 1)[-1]
-    return {k: [(v, f"{form} in {name}") for v, form in decls] for k, decls in entries.items()}
+    """`entries` of the catalog at `path`, each form naming that catalog file by its path
+    (``version.ref in gradle/libs.versions.toml``): a dependency declared in another catalog file is declared another
+    way, even one with the same file name in another folder."""
+    return {k: [(v, f"{form} in {path}") for v, form in decls] for k, decls in entries.items()}
 
 
 def catalog_refs(data: dict) -> set[str]:
@@ -722,9 +722,9 @@ def dependency_bumps(
     after (``"new"``) the commit, or "" when it isn't there. Only versions may change, in version catalogs, the wrapper
     properties (with the wrapper scripts and jar), or GitHub workflows. Each other change is named in the second list:
     another file, an alias, bundle or other catalog table, a ``[versions]`` key no library or plugin uses, the wrapper's
-    other settings, a workflow step, or no readable version at all. A dependency whose version stays but whose
-    declaration changes (inline to ``version.ref``, a tag to a pinned hash) is a bump too, so the target must declare it
-    the new way. A catalog form names its file (`in_catalog`).
+    other settings, a workflow step, a library's own version removed (left to a BOM), or no readable version at all. A
+    dependency whose version stays but whose declaration changes (inline to ``version.ref``, a tag to a pinned hash) is
+    a bump too, so the target must declare it the new way. A catalog form names its file (`in_catalog`).
     """
     paths = [p for _, p in changes]
     wrapper = WRAPPER_PROPERTIES in paths
@@ -752,7 +752,12 @@ def dependency_bumps(
             unused = unused_version_changes(old_text, new_text)
             if unused:
                 problems.append(f"versions no library or plugin uses changed in {path}: {listing(unused)}")
-            add(in_catalog(catalog_entries(old_text), path), in_catalog(catalog_entries(new_text), path))
+            old_e, new_e = catalog_entries(old_text), catalog_entries(new_text)
+            # A library that keeps its alias but loses its own version (now managed by a BOM) is declared another way.
+            dropped = sorted(k for k in old_e if k not in new_e)
+            if dropped:
+                problems.append(f"versions removed in {path}: {listing(dropped)}")
+            add(in_catalog(old_e, path), in_catalog(new_e, path))
         elif path == WRAPPER_PROPERTIES:
             if wrapper_shape(old_text) != wrapper_shape(new_text):
                 problems.append(f"wrapper settings changed in {path}")
@@ -771,9 +776,11 @@ def dependency_bumps(
 
 def declarations(have: dict[str, list[Decl]], key: str) -> list[Decl]:
     """How the target declares `key`. An AndroidX artifact and its ``-ktx`` twin (``core`` / ``core-ktx``) share
-    versions, so either one stands for the other."""
+    versions, so either one stands for the other. Other groups' ``-ktx`` artifacts are libraries of their own."""
+    if have.get(key) or not key.startswith("androidx."):
+        return have.get(key, [])
     twin = key[: -len("-ktx")] if key.endswith("-ktx") else f"{key}-ktx"
-    return have.get(key) or (have.get(twin, []) if ":" in key else [])
+    return have.get(twin, [])
 
 
 def compare_bumps(bumps: dict[str, Decl], have: dict[str, list[Decl]]) -> tuple[list[str], list[str], list[str]]:
@@ -877,8 +884,10 @@ class TargetIndex:
 
     def __init__(self, root: Path, ref: str, githubs: list[str]) -> None:
         self.root = root
-        self.ref = ref
-        self.reachable = set(git("rev-list", ref, cwd=root).split())
+        # The branch's tip, read once: history, citations and declarations all come from the same commit, even when the
+        # branch moves during the run.
+        self.ref = git("rev-parse", "--verify", f"{ref}^{{commit}}", cwd=root).strip() or ref
+        self.reachable = set(git("rev-list", self.ref, cwd=root).split())
         # cited upstream hash -> full hashes of the target commits citing it, newest first
         self.hash_full: dict[str, list[str]] = defaultdict(list)
         self.hash_prefix: dict[str, list[str]] = defaultdict(list)
@@ -891,7 +900,7 @@ class TargetIndex:
         self._versions: dict[str, list[Decl]] | None = None  # dependency_versions(), read on first use
         known = {g.lower() for g in githubs}
 
-        for i, c in enumerate(parse_log(git("log", ref, f"--format={LOG_FORMAT}", cwd=root))):
+        for i, c in enumerate(parse_log(git("log", self.ref, f"--format={LOG_FORMAT}", cwd=root))):
             self.age[c.full] = i
             # Only a `cherry picked from commit` line cites a commit. A commit link in the message (a pick credited
             # to upstream, or one that only mentions it) doesn't prove the change was picked.
@@ -1089,6 +1098,7 @@ class Builder:
         self.repo_wide: dict[str, int] = {}  # commit -> modules, for path-excluded commits kept as repo-wide
         # Status of each row of the existing log (cmd_update sets it): which upstream commits are picked, open or X.
         self.row_status: dict[str, str] = {}
+        self.listed: set[str] = set()  # commits this run lists (detect sets it): an adder among them has a row coming
         self._added_by: dict[tuple[str, str], str | None] = {}  # (upstream, dependency key) -> commit that added it
 
     def excluded(self, c: Commit) -> bool:
@@ -1167,7 +1177,8 @@ class Builder:
 
     def addition(self, repo: str, key: str, target: TargetIndex) -> str:
         """``added by <hash>, <its status>`` for a dependency the target lacks, so the review sees whether the commit
-        that brings it is still to pick: ``not picked`` (empty row), ``?``, ``picked``, ``X``, or ``no row``."""
+        that brings it is still to pick: ``not picked`` (empty row), ``?``, ``picked``, ``X``, ``new row`` (listed for
+        the first time in this run, so it has no status yet), or ``no row``."""
         adder = self.added_by(repo, key)
         if not adder:
             return "added by: not found"
@@ -1175,7 +1186,10 @@ class Builder:
             state = "picked"
         else:
             row = self.row_status.get(adder)
-            state = {None: "no row", "": "not picked", STATUS_DONE: "picked", STATUS_SKIP: STATUS_SKIP}.get(row, row)
+            if row is None and adder in self.listed:
+                state = "new row"
+            else:
+                state = {None: "no row", "": "not picked", STATUS_DONE: "picked", STATUS_SKIP: STATUS_SKIP}.get(row, row)
         return f"added by {adder[:SHORT_LEN]}, {state}"
 
     def log(self, up: Upstream, since: str | None) -> list[Commit]:
@@ -1364,6 +1378,7 @@ class Builder:
     def detect(self, entries: list[Entry], done: Collection[str] = ()) -> None:
         """Set each entry's status and evidence. Commits in `done` (rows already marked O) skip the partial-pick check."""
         target = TargetIndex(self.root, self.cfg.target_branch, [u.github for u in self.cfg.upstreams])
+        self.listed = {e.commit.full for e in entries}
         cluster_title: dict[str, str] = {}
         for e in entries:
             if e.kind in ("primary", "own"):
@@ -1436,10 +1451,13 @@ class Builder:
             # A partial pick proves nothing, even when its title or PR ref matches too.
             found = [(STATUS_MAYBE if s in partial else st, s, how) for st, s, how in found]
 
-            # A dependency commit is picked when the target already has the versions it sets, or newer ones.
-            if not any(st == STATUS_DONE for st, _, _ in found) and not any(m.commit.full in done for m in members):
-                verdict = self.versions_present(bot.commit, target) if bot else None
-                if verdict:
+            # A dependency commit is picked when the target already declares every dependency it updates the same way.
+            # A partial pick stays '?': the version check doesn't make up for the files its citing commits left out.
+            # A row already O runs the check too, so its Details keep the proof; only an O verdict is shown there.
+            if bot and not partial and not any(st == STATUS_DONE for st, _, _ in found):
+                verdict = self.versions_present(bot.commit, target)
+                settled = any(m.commit.full in done for m in members)
+                if verdict and (verdict[0] == STATUS_DONE or not settled):
                     found.append((verdict[0], "", verdict[1]))
             if not found:
                 results[key] = ("", [])

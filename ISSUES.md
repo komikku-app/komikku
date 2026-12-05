@@ -50,6 +50,24 @@ Severity: **race** = only under a thread-timing window, **minor** = small user i
 - **Fix:** replace the names only in user-facing text: in string resources (`i18n*/**/strings.xml`, `plurals.xml`) and inside string literals of code lines, leaving identifiers alone.
 - **Upstream:** not applicable (Komikku's own tooling).
 
+## The cherry-pick log's `update` can overwrite a `mark` made while it runs
+
+- **Severity:** race (only the cherry-pick log tooling; needs two processes writing `cherrypick_log.md` at once)
+- **Where:** `cmd_update` and `cmd_mark` in `.claude/skills/cherrypick-log/update_cherrypick_log.py`.
+- **What happens:** `cmd_update` reads the log's rows at the start, spends seconds to minutes fetching and detecting, then rewrites the whole file from that snapshot. A `mark` (or another `update`) that writes the file in between is lost: its status and note disappear with no warning. Two agents working in the same checkout hit this: one `update` rewrote the log while another session amended the commit holding it, dropping 576 rows' statuses and notes until the file was restored from git.
+- **How to hit it:** start `update` (with a fetch, so it runs long), and run `mark <hash> --note …` from another shell before it finishes. The note is gone afterwards.
+- **Fix:** take an exclusive lock (`fcntl.flock` on a lock file next to the log) around read-modify-write in both commands, or have `cmd_update` re-read the file just before writing and refuse (or merge Status and Notes) when it changed since the start.
+- **Upstream:** not applicable (Komikku's own tooling).
+
+## The cherry-pick log's `added_by` can't find a library declared with `group =` and `name =`
+
+- **Severity:** minor (only the cherry-pick log tooling; neither mihon's nor TachiyomiSY's catalogs use that form today)
+- **Where:** `name_pattern` and `Builder.added_by` in `.claude/skills/cherrypick-log/update_cherrypick_log.py`.
+- **What happens:** `added_by` finds the upstream commit that first added a missing dependency by searching for `group:artifact` as a whole name. A catalog line written as `x = { group = "g", name = "a", version.ref = "v" }` never contains `g:a`, so the search finds nothing (or only an older build-script line), and Details say ``added by: not found`` instead of naming the commit and its status. `catalog_entries` itself reads that form fine, so the dependency is still reported missing.
+- **How to hit it:** an upstream commit adds a library in the `group =` / `name =` form, and a later Renovate bump of it, co-authored by a person, is missing here.
+- **Fix:** also search with a pattern that matches both fields on one line, such as `group *= *"g".*name *= *"a"` (and the reverse order), and take the oldest commit either search finds.
+- **Upstream:** not applicable (Komikku's own tooling).
+
 ## `sync_log_rows.py` can put the rows a pick touched in the wrong order
 
 - **Severity:** minor (only the cherry-pick log's order; the next full `update` corrects it)
