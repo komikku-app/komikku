@@ -305,6 +305,27 @@ class GetApplicationReleaseTest {
     }
 
     @Test
+    fun `When a preview release tag is not a commit count expect it skipped`() = runTest {
+        neverChecked()
+        val next = release("r2000")
+        coEvery { releaseService.releaseNotes(any()) } returns listOf(release("r12.4"), next)
+
+        val result = getApplicationRelease.await(previewArguments(commitCount = 1000))
+
+        result shouldBe GetApplicationRelease.Result.NewUpdate(listOf(next).getLatest()!!)
+    }
+
+    @Test
+    fun `When a release tag has fewer parts and is older expect no new update`() = runTest {
+        neverChecked()
+        coEvery { releaseService.releaseNotes(any()) } returns listOf(release("v1.0"))
+
+        val result = getApplicationRelease.await(stableArguments("v1.0.1"))
+
+        result shouldBe GetApplicationRelease.Result.NoNewUpdate
+    }
+
+    @Test
     fun `When peeking expect all newer versions combined`() = runTest {
         neverChecked()
         val newer = listOf(release("v1.2.0"), release("v1.1.0"))
