@@ -23,6 +23,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Class used to create cover cache.
@@ -85,6 +86,9 @@ class CoverCache(
 
     @Volatile
     private var durableIndexLoaded = false
+
+    /** Guards the one background load started when the index is first needed off the main thread. */
+    private val durableIndexLoading = AtomicBoolean(false)
 
     init {
         scope.launch {
@@ -279,8 +283,19 @@ class CoverCache(
     private fun ensureDurableIndexLoaded() {
         if (durableIndexLoaded) return
         // Covers are looked up while rendering on the main thread, which must not scan the storage
-        // folder; the background load started from init fills the index instead
-        if (Looper.myLooper() == Looper.getMainLooper()) return
+        // folder. Load in the background instead and let a later lookup see the index.
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            if (durableIndexLoading.compareAndSet(false, true)) {
+                scope.launch {
+                    try {
+                        ensureDurableIndexLoaded()
+                    } finally {
+                        durableIndexLoading.set(false)
+                    }
+                }
+            }
+            return
+        }
         synchronized(durableIndexLock) {
             if (!durableIndexLoaded) reloadDurableCoversLocked()
         }
@@ -363,7 +378,8 @@ class CoverCache(
                 }
                 deleteDurableCustomCovers(directory, key, keep = stagedName)
                 // Keep using the complete file even when it couldn't be renamed
-                durableCoverNames[key] = if (staged.renameTo(name)) name else stagedName
+                val durableName = if (staged.renameTo(name)) name else stagedName
+                synchronized(durableIndexLock) { durableCoverNames[key] = durableName }
                 return true
             } catch (e: Exception) {
                 xLogE("Failed to store the custom cover of ${manga.title} in the storage folder", e)
@@ -377,8 +393,8 @@ class CoverCache(
         return try {
             val directory = coversDirectory()
             if (directory == null) {
-                // Nothing can be removed, so only report success when there is nothing to remove
-                !durableCoverNames.containsKey(key)
+                // Without a loaded index there is no way to know whether a copy is still there
+                durableIndexLoaded && !durableCoverNames.containsKey(key)
             } else {
                 deleteDurableCustomCovers(directory, key)
             }
@@ -400,7 +416,9 @@ class CoverCache(
             if (name == keep || durableKeyOf(name) != key) return@forEach
             if (!file.delete() && file.exists()) cleared = false
         }
-        if (cleared) durableCoverNames.remove(key)
+        if (cleared) {
+            synchronized(durableIndexLock) { durableCoverNames.remove(key) }
+        }
         return cleared
     }
 
