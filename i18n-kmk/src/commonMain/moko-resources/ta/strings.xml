@@ -16,12 +16,12 @@
     <string name="discord_status_using">பயன்படுத்துகிறது:</string>
     <string name="discord_download_button">%s படிக்கவும்</string>
     <string name="pref_discord_custom_message">தனிப்பயன் செய்தி</string>
-    <string name="action_search_for_source">ஆதாரங்களைத் தேடுங்கள்</string>
+    <string name="action_search_for_source">செயலிகளைத் தேடுங்கள்</string>
     <string name="action_move_up">மேலே செல்லுங்கள்</string>
     <string name="action_move_down">கீழே செல்லுங்கள்</string>
     <string name="action_hide">மறை</string>
-    <string name="action_open_folder">திறந்த கோப்புறை</string>
-    <string name="action_update">புதுப்பிப்பு</string>
+    <string name="action_open_folder">ஃபோல்டரைத் திற</string>
+    <string name="action_update">புதுப்பி</string>
     <string name="pref_discord_show_timestamp">நேரத்தைக் காட்டு</string>
     <string name="web_dav">Webdav</string>
     <string name="pref_webdav_username">பயனாளர் பெயர்</string>
@@ -74,4 +74,17 @@
     <string name="pref_discord_dnd">தொந்தரவு செய்ய வேண்டாம்</string>
     <string name="pref_discord_online">ஆன்லைனில்</string>
     <string name="open">திற</string>
+    <string name="action_source_search">செயலியில் தேடு</string>
+    <string name="action_library_search">தொகுப்பில் தேடு</string>
+    <string name="action_toggle_nsfw_only">NSFW</string>
+    <string name="action_bulk_select">பலவற்றைத தேர்ந்தெடு</string>
+    <string name="action_faq_and_guides">உதவ ி மற்றும ் வழிகாட்டிகள் (</string>
+    <string name="action_confirm_color">நிறத்தை உறுதி செய்</string>
+    <string name="action_remove_merged">அசல் உள்ளீடுகளை நீக்கு?</string>
+    <string name="action_show_hidden_categories">மறைக்கப்பட்ட பகுப்புகளைக் காட்டு</string>
+    <string name="action_panorama_cover">அகலக் காட்சி அட்டை</string>
+    <string name="action_clear_manga">மங்காவை நீக்கு</string>
+    <string name="action_filter_unfinished_manga">முடிக்கப்படாத மங்கா</string>
+    <string name="scale_type_20_9">20:9</string>
+    <string name="scale_type_4_3">4:3</string>
 </resources>
