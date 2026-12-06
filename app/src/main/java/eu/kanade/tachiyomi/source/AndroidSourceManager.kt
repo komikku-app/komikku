@@ -18,11 +18,16 @@ import exh.log.xLogD
 import exh.source.BlacklistedSources
 import exh.source.DelegatedHttpSource
 import exh.source.EHENTAI_EXT_SOURCES
+import exh.source.EIGHTMUSES_IDS
 import exh.source.EIGHTMUSES_SOURCE_ID
 import exh.source.EXHENTAI_EXT_SOURCES
 import exh.source.EnhancedHttpSource
 import exh.source.ExhPreferences
+import exh.source.LANRARAGI_IDS
+import exh.source.MANGADEX_IDS
 import exh.source.MERGED_SOURCE_ID
+import exh.source.NHENTAI_IDS
+import exh.source.PURURIN_IDS
 import exh.source.handleSourceLibrary
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -144,19 +149,14 @@ class AndroidSourceManager(
         // KMK <--
     ): Source? {
         // EXH -->
-        val sourceQName = this::class.qualifiedName
-        val delegate = if (sourceQName != null) {
-            // KMK -->
-            DELEGATED_SOURCES.firstOrNull { delegated ->
-                sourceQName == delegated.originalSourceQualifiedClassName ||
-                    (delegated.factory && sourceQName.startsWith(delegated.originalSourceQualifiedClassName))
-            }
-            // KMK <--
-        } else {
-            null
-        }
+        // KMK -->
+        // Match by source ID: extensions may obfuscate their class names
+        val delegate = DELEGATED_SOURCES.firstOrNull { delegated -> id in delegated.originalSourceIds }
+        // KMK <--
         val newSource = if (this is HttpSource && delegate != null) {
-            xLogD("Delegating source: %s -> %s!", sourceQName, delegate.newSourceClass.qualifiedName)
+            // KMK -->
+            xLogD("Delegating source: %s (%s) -> %s!", name, id, delegate.newSourceClass.qualifiedName)
+            // KMK <--
             val enhancedSource = EnhancedHttpSource(
                 this,
                 delegate.newSourceClass.constructors.find { it.parameters.size == 2 }!!.call(this, context),
@@ -165,9 +165,10 @@ class AndroidSourceManager(
             currentDelegatedSources[enhancedSource.originalSource.id] = DelegatedSource(
                 enhancedSource.originalSource.name,
                 enhancedSource.originalSource.id,
-                enhancedSource.originalSource::class.qualifiedName ?: delegate.originalSourceQualifiedClassName,
+                // KMK -->
+                setOf(enhancedSource.originalSource.id),
+                // KMK <--
                 (enhancedSource.enhancedSource as DelegatedHttpSource)::class,
-                delegate.factory,
             )
             enhancedSource
         } else {
@@ -265,43 +266,43 @@ class AndroidSourceManager(
     companion object {
         private const val fillInSourceId = Long.MAX_VALUE
 
+        // KMK -->
         /*
-         * If an extension is declaring sub-classes based on the main class, then set `factory=true` and
-         * only put the package without the class name. For example:
-         * "eu.kanade.tachiyomi.extension.all.mangadex" instead of "eu.kanade.tachiyomi.extension.all.mangadex.MangaDex"
+         * Extension sources are matched by their source IDs, as extensions may obfuscate their class names.
          */
         val DELEGATED_SOURCES = listOf(
             DelegatedSource(
                 "Pururin",
                 fillInSourceId,
-                "eu.kanade.tachiyomi.extension.all.pururin.Pururin",
+                PURURIN_IDS,
                 Pururin::class,
             ),
             DelegatedSource(
                 "MangaDex",
                 fillInSourceId,
-                "eu.kanade.tachiyomi.extension.all.mangadex.MangaDex",
+                MANGADEX_IDS,
                 MangaDex::class,
             ),
             DelegatedSource(
                 "8Muses",
                 EIGHTMUSES_SOURCE_ID,
-                "eu.kanade.tachiyomi.extension.en.eightmuses.EightMuses",
+                EIGHTMUSES_IDS,
                 EightMuses::class,
             ),
             DelegatedSource(
                 "NHentai",
                 fillInSourceId,
-                "eu.kanade.tachiyomi.extension.all.nhentai.NHentai",
+                NHENTAI_IDS,
                 NHentai::class,
             ),
             DelegatedSource(
                 "LANraragi",
                 fillInSourceId,
-                "eu.kanade.tachiyomi.extension.all.lanraragi.LANraragi",
+                LANRARAGI_IDS,
                 Lanraragi::class,
             ),
         )
+        // KMK <--
 
         val currentDelegatedSources: MutableMap<Long, DelegatedSource> =
             ListenMutableMap(mutableMapOf(), ::handleSourceLibrary)
@@ -309,9 +310,10 @@ class AndroidSourceManager(
         data class DelegatedSource(
             val sourceName: String,
             val sourceId: Long,
-            val originalSourceQualifiedClassName: String,
+            // KMK -->
+            val originalSourceIds: Set<Long>,
+            // KMK <--
             val newSourceClass: KClass<out DelegatedHttpSource>,
-            val factory: Boolean = false,
         )
     }
 
