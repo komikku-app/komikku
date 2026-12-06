@@ -87,10 +87,16 @@ class MdUtil {
         fun parseDate(dateAsString: String): Long =
             dateFormatter.parse(dateAsString)?.time ?: 0
 
-        fun createMangaEntry(json: MangaDataDto, lang: String): SManga {
+        fun createMangaEntry(
+            json: MangaDataDto,
+            lang: String,
+            // KMK -->
+            preferredTitle: MdPreferredTitle,
+            // KMK <--
+        ): SManga {
             return SManga(
                 url = buildMangaUrl(json.id),
-                title = getTitleFromManga(json.attributes, lang, /* KMK --> */ MdPreferredTitle.EXTENSION /* KMK <-- */),
+                title = getTitleFromManga(json.attributes, lang, /* KMK --> */ preferredTitle /* KMK <-- */),
                 thumbnail_url = json.relationships
                     .firstOrNull { relationshipDto -> relationshipDto.type == MdConstants.Types.coverArt }
                     ?.attributes

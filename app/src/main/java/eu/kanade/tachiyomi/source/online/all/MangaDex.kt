@@ -99,19 +99,7 @@ class MangaDex(delegate: HttpSource, val context: Context) :
     // KMK -->
     private fun includeUnavailable() = sourcePreferences.getBoolean(getIncludeUnavailablePrefKey(dexLang), false)
 
-    /**
-     * The extension replaced its switch between the title in its language and the main title with a list that also
-     * has the romanized title. It keeps the switch in step with the list, but the switch can't say romanized, and an
-     * older extension only has the switch.
-     */
-    private fun preferredTitle(): MdPreferredTitle {
-        return MdPreferredTitle.fromValue(sourcePreferences.getString(getPreferredTitlePrefKey(dexLang), null))
-            ?: if (sourcePreferences.getBoolean(getPreferExtensionLangTitlePrefKey(dexLang), true)) {
-                MdPreferredTitle.EXTENSION
-            } else {
-                MdPreferredTitle.MAIN
-            }
-    }
+    private fun preferredTitle(): MdPreferredTitle = getPreferredTitle(sourcePreferences, dexLang)
     // KMK <--
 
     private val mangadexService by lazy {
@@ -124,7 +112,13 @@ class MangaDex(delegate: HttpSource, val context: Context) :
         ApiMangaParser(dexLang)
     }
     private val followsHandler by lazy {
-        FollowsHandler(dexLang, mangadexAuthService)
+        FollowsHandler(
+            dexLang,
+            mangadexAuthService,
+            // KMK -->
+            ::preferredTitle,
+            // KMK <--
+        )
     }
     private val mangaHandler by lazy {
         MangaHandler(dexLang, mangadexService, apiMangaParser)
@@ -381,6 +375,20 @@ class MangaDex(delegate: HttpSource, val context: Context) :
         private const val includeUnavailablePref = "includeUnavailable"
         fun getIncludeUnavailablePrefKey(dexLang: String): String {
             return "${includeUnavailablePref}_$dexLang"
+        }
+
+        /**
+         * The extension replaced its switch between the title in its language and the main title with a list that
+         * also has the romanized title. It keeps the switch in step with the list, but the switch can't say romanized,
+         * and an older extension only has the switch.
+         */
+        fun getPreferredTitle(sourcePreferences: SharedPreferences, dexLang: String): MdPreferredTitle {
+            return MdPreferredTitle.fromValue(sourcePreferences.getString(getPreferredTitlePrefKey(dexLang), null))
+                ?: if (sourcePreferences.getBoolean(getPreferExtensionLangTitlePrefKey(dexLang), true)) {
+                    MdPreferredTitle.EXTENSION
+                } else {
+                    MdPreferredTitle.MAIN
+                }
         }
         // KMK <--
     }
