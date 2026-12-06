@@ -2,8 +2,8 @@
 
 Status: Upstream integrator — done: stage 1 (build logic and catalogs, Gradle configures); stage 2: compiles
 (`:app-shared`, `:desktopApp` main and tests, `:app:compileDebugKotlin`), one Kotlin hierarchy everywhere, all 7
-conflicted Kotlin files resolved, desktop and Android debug test suites green — left: ANSWER 030 items (2) and (3),
-`testReleaseUnitTest`, stages 3 and 4.
+conflicted Kotlin files resolved, desktop and Android test suites green (incl. `testReleaseUnitTest`) — left: ANSWER 030 items (2) and (3), stages 3
+and 4.
 
 Branch `merge/master-ef838f3420`, from `origin/multiplatform` `7627795c10`, merged with `master` `ef838f3420`
 (`--no-ff`). `master` has since moved to `cef457effa` (5 updater commits); merge those in stage 3 with the updater
@@ -99,18 +99,17 @@ tests and Android too); `:desktopApp:compileKotlin` and `:desktopApp:compileTest
 Test runs (this source state): `:desktopApp:test` 650 tests, 0 failed, 1 skipped; desktop tests of `:core:common`,
 `:core:archive`, `:core-metadata`, `:source-local`, `:source-js`, `:core:preference`, `:data`,
 `:desktop:android-compat`, `:desktop:extension-runtime` 386 tests, 0 failed, 2 skipped; Android `testDebugUnitTest`
-(`app`, `core:common`, `core:quickjs`, `domain`, `source-js`) 333 tests, 0 failed, 3 skipped. Not run yet:
-`testReleaseUnitTest` (the CI gate; release variant not compiled yet).
+(`app`, `core:common`, `core:quickjs`, `domain`, `source-js`) 333 tests, 0 failed, 3 skipped; `testReleaseUnitTest`
+(the CI gate, `:app:compileReleaseKotlin` executed) the same 333 tests, 0 failed, 3 skipped.
 
 ## Stage 2 must do next
 
-1. `testReleaseUnitTest` (or let CI run it).
-2. ANSWER 030 (2) and (3): Spotless set-up inside `gradle/build-logic-multiplatform` (same ktlint rules / version as
+1. ANSWER 030 (2) and (3): Spotless set-up inside `gradle/build-logic-multiplatform` (same ktlint rules / version as
    `master`'s, separate CI step and gate), and the catalog check (repeated versions equal to `master`'s, no library
    `master` already declares) in `verifyBorrowedSources`' place; the nine `master`-owned scripts on
    UPSTREAM_AUDIT.md's hook list.
-3. Stage 3: merge `cef457effa` with the updater re-sync.
-4. Android builds need `local.properties` (git-ignored) in the worktree for the SDK path.
+2. Stage 3: merge `cef457effa` with the updater re-sync.
+3. Android builds need `local.properties` (git-ignored) in the worktree for the SDK path.
 
 ## Stage 3 must update (`buildSrc` paths)
 
