@@ -820,3 +820,36 @@ step 2, (4) the smoke streak to ten, (5) the Android tracker login patch if the 
   Desktop tests that do this will fail after the merge for that reason alone; mock the preferences a test reads, or
   use the desktop preference store. Whether to implement `getStringSet` on `master` is the maintainer's; I am
   telling him.
+
+## INSTRUCTION 029 — `master` moved again (48 commits): the build logic moved too (2026-12-06)
+
+`master` is at `ef838f3420`. In addition to INSTRUCTION 027, the merge now has to deal with these:
+
+- **`buildSrc/` is gone on `master`.** The build logic moved to `gradle/build-logic` (an included build), and the
+  version catalogs were merged and cleaned up (`09569d23e8`; `gradle/` now holds `libs.versions.toml`,
+  `mihon.versions.toml`, `sy.versions.toml`; `kotlinx`, `androidx` and `compose` catalogs are gone as separate
+  files). Everything of ours that lived in `buildSrc` (the multiplatform convention plugins, the borrowed-sources
+  check, the desktop packaging helpers, anything else recorded under "Changes to files owned by master") must move:
+  - our plugins and helpers go into **our own included build** next to `master`'s (`gradle/build-logic-multiplatform`
+    or the nearest name that fits `master`'s layout), registered with one `// KMK` line in `settings.gradle.kts`, so
+    `master`'s `gradle/build-logic` stays byte-identical to `master`'s. If Gradle makes that impossible for a
+    plugin that must extend one of `master`'s, tell me which and why before putting anything into `master`'s folder;
+  - our catalog entries stay in `gradle/multiplatform.versions.toml` (ANSWER 010); re-point every alias that the
+    catalog merge renamed, and return `master`'s three catalogs to `master`'s content;
+  - every `buildSrc` path in our docs, scripts and workflows is updated (BUILDING.md, CI_TEST_RELEASE.md,
+    UPSTREAM_AUDIT.md, `build_desktop.yml`, `build_ios_check.yml`).
+- **The updater was rewritten** (`ef838f3420`, "Update the app one version at a time"): `GetApplicationRelease` has
+  a new shape, `AppUpdateChecker`, `MainActivity` and `AboutScreen` changed. Our desktop update check follows
+  `master`'s interactor: re-sync it to the new one (one version at a time, the "what's new not found" case), and
+  keep the desktop-only parts (asset choice per OS and architecture, the RPM note). Our `GetApplicationRelease`
+  block (the odd-tag fix) is dropped: `master` covers it.
+- **`app-release-odd-tag.patch` is obsolete** for the same reason, and is out of #2023 (which has `master` merged
+  again, `ca94e0cb74`). Delete the patch file and its README section in the merge. With the page-loader one, two
+  of the patches are now retired; the rest stand.
+- `AGENTS.md` on `master` still points at `buildSrc/…` in two places; that is `master`'s to fix. Take `master`'s
+  file and keep only our one paragraph about the `multiplatform` branch.
+
+This is now a large merge with a build-system move in it. Do it in its own worktree, in this order: build logic and
+catalogs until Gradle configures; then the preference properties until everything compiles; then the reader and
+updater re-syncs; then the suites. Report after the first stage if the build-logic move raises a design question;
+do not push a half-merged tree to `multiplatform`.
