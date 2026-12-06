@@ -14,6 +14,10 @@ data class MangaCover(
     // SY -->
     val ogUrl: String?,
     // SY <--
+    // KMK -->
+    /** Source url of the manga, used to find its custom cover in the storage folder. */
+    val ogMangaUrl: String? = null,
+    // KMK <--
     val lastModified: Long,
 ) {
     // SY -->
@@ -106,6 +110,9 @@ fun Manga.asMangaCover(): MangaCover {
         sourceId = source,
         isMangaFavorite = favorite,
         ogUrl = thumbnailUrl,
+        // KMK -->
+        ogMangaUrl = url,
+        // KMK <--
         lastModified = coverLastModified,
     )
 }
