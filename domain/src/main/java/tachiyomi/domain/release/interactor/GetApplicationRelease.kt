@@ -1,31 +1,11 @@
 package tachiyomi.domain.release.interactor
 
-import tachiyomi.core.common.preference.Preference
-import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.domain.release.model.Release
 import tachiyomi.domain.release.service.ReleaseService
-import java.time.Instant
-import java.time.temporal.ChronoUnit
 
 class GetApplicationRelease(
     private val service: ReleaseService,
-    private val preferenceStore: PreferenceStore,
 ) {
-
-    private val lastChecked: Preference<Long> by lazy {
-        preferenceStore.getLong(Preference.appStateKey("last_app_check"), 0)
-    }
-
-    // KMK -->
-    /**
-     * Commit count of the build which made the last check, so a freshly updated app checks for
-     * the next update right away instead of waiting for [lastChecked] to expire.
-     */
-    private val lastCheckedCommitCount: Preference<Int> by lazy {
-        preferenceStore.getInt(Preference.appStateKey("last_app_check_commit_count"), 0)
-    }
-    // KMK <--
-
     // KMK -->
     /**
      * Checks for a release newer than the installed version.
@@ -35,24 +15,10 @@ class GetApplicationRelease(
      * time. Only the first page of releases (30) is fetched: if the installed version is older than
      * all of them, the oldest release in that page is returned.
      *
-     * With [Arguments.peek], all newer releases are returned combined and the check isn't recorded,
-     * so it doesn't throttle the real update checks.
+     * With [Arguments.peek], all newer releases are returned combined.
      */
     // KMK <--
     suspend fun await(arguments: Arguments): Result {
-        val now = Instant.now()
-
-        // Limit checks to once every 3 days at most
-        val nextCheckTime = Instant.ofEpochMilli(lastChecked.get()).plus(2, ChronoUnit.DAYS)
-        if (!arguments.forceCheck && now.isBefore(nextCheckTime) &&
-            // KMK -->
-            // Check right away after the app was updated
-            lastCheckedCommitCount.get() == arguments.commitCount
-            // KMK <--
-        ) {
-            return Result.NoNewUpdate
-        }
-
         // KMK -->
         // Thrown so the callers' error handling reports it, instead of never finding an update
         val currentVersion = arguments.currentVersion()
@@ -66,15 +32,10 @@ class GetApplicationRelease(
             }
         if (newerReleases.isEmpty()) return Result.NoNewUpdate
         if (arguments.peek) {
-            // Checks another repository ("What's coming"), so it isn't recorded as an update check
+            // "What's coming" lists every upcoming release, not only the next one
             return Result.NewUpdate(newerReleases.sortedByVersionDescending().getLatest()!!)
         }
-        // KMK <--
 
-        lastChecked.set(now.toEpochMilli())
-
-        // KMK -->
-        lastCheckedCommitCount.set(arguments.commitCount)
         val next = newerReleases.minWith { a, b -> compareReleaseVersions(a.second, b.second) }.first
         return Result.NewUpdate(listOf(next).getLatest()!!)
         // KMK <--
@@ -131,7 +92,7 @@ class GetApplicationRelease(
         // KMK -->
         /**
          * Only peeking at upcoming releases ("What's coming"): return all newer releases combined
-         * instead of the next one, and don't record the check
+         * instead of the next one
          */
         val peek: Boolean = false,
         // KMK <--

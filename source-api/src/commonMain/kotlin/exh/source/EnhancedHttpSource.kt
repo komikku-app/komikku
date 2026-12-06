@@ -7,6 +7,7 @@ import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import eu.kanade.tachiyomi.source.online.HttpSource
 import exh.pref.DelegateSourcePreferences
+import tachiyomi.core.common.util.lang.runAsObservable
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
@@ -80,7 +81,11 @@ class EnhancedHttpSource(
      * @param page the page number to retrieve.
      */
     @Deprecated("Use the suspend API instead", replaceWith = ReplaceWith("getPopularManga"))
-    override fun fetchPopularManga(page: Int) = source().fetchPopularManga(page)
+    override fun fetchPopularManga(page: Int) =
+        // KMK -->
+        // A source built on extensions-lib 1.6 only implements the suspend API
+        runAsObservable { getPopularManga(page) }
+    // KMK <--
 
     override suspend fun getPopularManga(page: Int) = source().getPopularManga(page)
 
@@ -94,7 +99,9 @@ class EnhancedHttpSource(
      */
     @Deprecated("Use the suspend API instead", replaceWith = ReplaceWith("getSearchManga"))
     override fun fetchSearchManga(page: Int, query: String, filters: FilterList) =
-        source().fetchSearchManga(page, query, filters)
+        // KMK -->
+        runAsObservable { getSearchManga(page, query, filters) }
+    // KMK <--
 
     override suspend fun getSearchManga(page: Int, query: String, filters: FilterList) =
         source().getSearchManga(page, query, filters)
@@ -105,7 +112,10 @@ class EnhancedHttpSource(
      * @param page the page number to retrieve.
      */
     @Deprecated("Use the suspend API instead", replaceWith = ReplaceWith("getLatestUpdates"))
-    override fun fetchLatestUpdates(page: Int) = source().fetchLatestUpdates(page)
+    override fun fetchLatestUpdates(page: Int) =
+        // KMK -->
+        runAsObservable { getLatestUpdates(page) }
+    // KMK <--
 
     override suspend fun getLatestUpdates(page: Int) = source().getLatestUpdates(page)
 
@@ -123,7 +133,10 @@ class EnhancedHttpSource(
      * @param manga the manga to be updated.
      */
     @Deprecated("Use the combined suspend API instead", replaceWith = ReplaceWith("getMangaUpdate"))
-    override fun fetchMangaDetails(manga: SManga) = source().fetchMangaDetails(manga)
+    override fun fetchMangaDetails(manga: SManga) =
+        // KMK -->
+        runAsObservable { getMangaUpdate(manga, emptyList(), fetchDetails = true, fetchChapters = false).manga }
+    // KMK <--
 
     /**
      * Returns the request for the details of a manga. Override only if it's needed to change the
@@ -141,7 +154,10 @@ class EnhancedHttpSource(
      * @param manga the manga to look for chapters.
      */
     @Deprecated("Use the combined suspend API instead", replaceWith = ReplaceWith("getMangaUpdate"))
-    override fun fetchChapterList(manga: SManga) = source().fetchChapterList(manga)
+    override fun fetchChapterList(manga: SManga) =
+        // KMK -->
+        runAsObservable { getMangaUpdate(manga, emptyList(), fetchDetails = false, fetchChapters = true).chapters }
+    // KMK <--
 
     /**
      * Returns an observable with the page list for a chapter.
@@ -149,7 +165,10 @@ class EnhancedHttpSource(
      * @param chapter the chapter whose page list has to be fetched.
      */
     @Deprecated("Use the suspend API instead", replaceWith = ReplaceWith("getPageList"))
-    override fun fetchPageList(chapter: SChapter) = source().fetchPageList(chapter)
+    override fun fetchPageList(chapter: SChapter) =
+        // KMK -->
+        runAsObservable { getPageList(chapter) }
+    // KMK <--
 
     /**
      * [1.x API] Get the list of pages a chapter has.
@@ -163,7 +182,10 @@ class EnhancedHttpSource(
      * @param page the page whose source image has to be fetched.
      */
     @Deprecated("Use the suspend API instead", replaceWith = ReplaceWith("getImageUrl"))
-    override fun fetchImageUrl(page: Page) = source().fetchImageUrl(page)
+    override fun fetchImageUrl(page: Page) =
+        // KMK -->
+        runAsObservable { getImageUrl(page) }
+    // KMK <--
 
     override suspend fun getImageUrl(page: Page) = source().getImageUrl(page)
 

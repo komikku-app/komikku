@@ -121,6 +121,7 @@
     <string name="pref_track_on_add_library">Open track menu on adding to library</string>
     <string name="mangadex_session_expired_notification_title">MangaDex session expired</string>
     <string name="mangadex_session_expired_notification_text">Log in to MangaDex again to keep syncing your follows and tracking.</string>
+    <string name="mangadex_chapter_unavailable">Unavailable</string>
     <!-- Sync section -->
     <string name="pref_show_restoring_progress_banner">Show restoring progress banner</string>
     <string name="pref_show_syncing_progress_banner">Show syncing progress banner</string>

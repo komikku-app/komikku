@@ -86,3 +86,23 @@ Severity: **race** = only under a thread-timing window, **minor** = small user i
 - **Don't just save `isCheckingWhatsNew`:** making it `rememberSaveable` (suggested in review of komikku-app/komikku#2051) is worse than the bug. `Migrator.scope` is an app-wide `CoroutineScope(Dispatchers.IO + Job())`, so the lookup outlives the activity, and its `onFinish` clears the `isCheckingWhatsNew` state of the composition that started it. The recreated activity restores its own copy as `true`, and nothing ever sets that copy back to `false`. `CheckForUpdates` waits on that flag (`isShowingWhatsNew`) before pushing a pending update, so the update screen would never show while the app process lives, instead of showing too early.
 - **Fix:** run the lookup in the composition (`rememberCoroutineScope`) or keep its result in saved state (as `CheckForUpdates` does with `pendingUpdate`), and push `WhatsNewScreen` from the current navigator.
 - **Upstream:** not applicable (the What's new flow is Komikku's own).
+
+## A replaced or cancelled app update download keeps writing to `update.apk`
+
+- **Severity:** race (needs a download replaced while it runs, then a network error in the old one)
+- **Where:** `downloadFileWithResume` in `core/common/src/main/kotlin/eu/kanade/tachiyomi/network/NetworkHelper.kt` (Komikku's `5a893927a3`), called from `downloadApk` in `app/src/main/java/eu/kanade/tachiyomi/data/updater/AppUpdateDownloadJob.kt`.
+- **What happens:** the function is blocking code: it never checks whether its worker was cancelled, never cancels the OkHttp call, and `exponentialBackoff` sleeps the thread. When WorkManager cancels the worker (`AppUpdateDownloadJob.stop`, `cancelScheduled`, or `start` replacing it with `ExistingWorkPolicy.REPLACE`), the old download keeps running until its stream ends or it runs out of retries. Each retry reopens `outputFile` by path and resumes from its length. If the new worker downloads another URL, it has deleted `update.apk` and started the new APK there, so the old worker appends bytes of the old release at the new file's length and the install fails as an invalid package. A replacement of the same URL writes the same bytes at the same offsets, which is harmless.
+- **How to hit it:** while an auto-download of a stable release runs, tap Download in What's coming (a preview APK). Lose the network briefly so the old download fails and retries before the new one finishes.
+- **Fix:** make the loop cancellable: pass the worker's `isStopped` (or make the function `suspend` and use `ensureActive`), check it between reads and before each retry, and cancel the call when it is set. Or download each URL to its own temporary file and rename it to `update.apk` when complete.
+- **Not fixed in komikku-app/komikku's feat/app-update:** the trigger is rare and the fix changes the shared network helper in `core/common`, which is beyond that branch's update-check changes.
+- **Upstream:** not applicable (Komikku's own resume download; mihon and SY download the update without it).
+
+## A resumed app update download is corrupted when the server ignores `Range`
+
+- **Severity:** minor (GitHub's release downloads honor `Range`; needs a server or proxy that doesn't)
+- **Where:** `downloadFileWithResume` and `saveResponseToFile` in `core/common/src/main/kotlin/eu/kanade/tachiyomi/network/NetworkHelper.kt`.
+- **What happens:** a resumed request sends `Range: bytes=<length>-`, and any successful response is written from that offset. A server that ignores the header answers 200 with the whole file, which is then written after the bytes already there: the APK grows by the part already downloaded and fails to install. `downloadApk` keeps a partial `update.apk` of the same URL on purpose so that it resumes, so every interrupted download goes through this path.
+- **How to hit it:** interrupt an app update download, then resume it through a proxy or mirror that strips `Range` or answers 200.
+- **Fix:** write from the offset only for a 206. For a 200 with `downloadedBytes > 0`, truncate the file (`setLength(0)`) and write from 0.
+- **Not fixed in komikku-app/komikku's feat/app-update:** unlikely with GitHub, and the small fix belongs with the cancellation fix above in the shared helper.
+- **Upstream:** not applicable (Komikku's own resume download).

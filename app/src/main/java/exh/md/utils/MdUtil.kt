@@ -87,10 +87,16 @@ class MdUtil {
         fun parseDate(dateAsString: String): Long =
             dateFormatter.parse(dateAsString)?.time ?: 0
 
-        fun createMangaEntry(json: MangaDataDto, lang: String): SManga {
+        fun createMangaEntry(
+            json: MangaDataDto,
+            lang: String,
+            // KMK -->
+            preferredTitle: MdPreferredTitle,
+            // KMK <--
+        ): SManga {
             return SManga(
                 url = buildMangaUrl(json.id),
-                title = getTitleFromManga(json.attributes, lang, true),
+                title = getTitleFromManga(json.attributes, lang, /* KMK --> */ preferredTitle /* KMK <-- */),
                 thumbnail_url = json.relationships
                     .firstOrNull { relationshipDto -> relationshipDto.type == MdConstants.Types.coverArt }
                     ?.attributes
@@ -101,10 +107,24 @@ class MdUtil {
             )
         }
 
-        fun getTitleFromManga(json: MangaAttributesDto, lang: String, preferExtensionLangTitle: Boolean): String {
+        fun getTitleFromManga(
+            json: MangaAttributesDto,
+            lang: String,
+            // KMK -->
+            preferredTitle: MdPreferredTitle,
+            // KMK <--
+        ): String {
             val titleMap = json.title.asMdMap<String>()
             val altTitles = json.altTitles
             val originalLang = json.originalLanguage
+
+            // KMK -->
+            if (preferredTitle == MdPreferredTitle.ROMANIZED) {
+                romanizedLangCodes[originalLang]
+                    ?.let { findTitleInMaps(it, titleMap, altTitles) }
+                    ?.let { return it }
+            }
+            // KMK <--
 
             titleMap[lang]?.let { return it }
 
@@ -119,7 +139,7 @@ class MdUtil {
                 altTitles,
             )
 
-            val ordered = if (preferExtensionLangTitle) {
+            val ordered = if (/* KMK --> */ preferredTitle == MdPreferredTitle.EXTENSION /* KMK <-- */) {
                 listOf(langAltTitle, mainTitle, enTitle, originalLangTitle)
             } else {
                 listOf(mainTitle, langAltTitle, enTitle, originalLangTitle)
@@ -129,6 +149,16 @@ class MdUtil {
             return ordered.firstNotNullOfOrNull { it } ?: ""
             // KMM <--
         }
+
+        // KMK -->
+        /** The languages MangaDex has romanized titles for, as the extension lists them. */
+        private val romanizedLangCodes = mapOf(
+            "ja" to "ja-ro",
+            "ko" to "ko-ro",
+            "zh" to "zh-ro",
+            "zh-hk" to "zh-ro",
+        )
+        // KMK <--
 
         fun getFromLangMap(langMap: Map<String, String>, currentLang: String, originalLanguage: String): String? {
             return langMap[currentLang]
