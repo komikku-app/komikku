@@ -3,8 +3,8 @@ package tachiyomi.data.libraryUpdateError
 import tachiyomi.domain.libraryUpdateError.model.LibraryUpdateErrorWithRelations
 
 val libraryUpdateErrorWithRelationsMapper:
-    (Long, String, Long, Boolean, String?, Long, Long, Long, Long) -> LibraryUpdateErrorWithRelations =
-    { mangaId, mangaTitle, mangaSource, favorite, mangaThumbnail, coverLastModified, errorId, messageId, lastUpdate ->
+    (Long, String, Long, Boolean, String?, Long, Long, Long, Long, String) -> LibraryUpdateErrorWithRelations =
+    { mangaId, mangaTitle, mangaSource, favorite, mangaThumbnail, coverLastModified, errorId, messageId, lastUpdate, mangaUrl ->
         LibraryUpdateErrorWithRelations(
             mangaId = mangaId,
             mangaTitle = mangaTitle,
@@ -15,5 +15,6 @@ val libraryUpdateErrorWithRelationsMapper:
             errorId = errorId,
             messageId = messageId,
             lastUpdate = lastUpdate,
+            mangaUrl = mangaUrl,
         )
     }
