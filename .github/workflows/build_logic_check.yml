@@ -13,6 +13,8 @@ on:
     paths:
       - 'gradle/**'
       - 'settings.gradle.kts'
+      - 'gradle.properties'
+      - '.github/.java-version'
       - '.editorconfig'
       - '.github/workflows/build_logic_check.yml'
   push:
@@ -21,6 +23,8 @@ on:
     paths:
       - 'gradle/**'
       - 'settings.gradle.kts'
+      - 'gradle.properties'
+      - '.github/.java-version'
       - '.editorconfig'
       - '.github/workflows/build_logic_check.yml'
 
