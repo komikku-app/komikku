@@ -112,26 +112,26 @@ fun libraryItemPreferencesFlow(
     // KMK <--
 ): Flow<LibraryItemPreferences> {
     return combine(
-        libraryPreferences.downloadBadge().changes(),
-        libraryPreferences.unreadBadge().changes(),
-        libraryPreferences.localBadge().changes(),
-        libraryPreferences.languageBadge().changes(),
-        libraryPreferences.autoUpdateMangaRestrictions().changes(),
+        libraryPreferences.downloadBadge.changes(),
+        libraryPreferences.unreadBadge.changes(),
+        libraryPreferences.localBadge.changes(),
+        libraryPreferences.languageBadge.changes(),
+        libraryPreferences.autoUpdateMangaRestrictions.changes(),
 
-        preferences.downloadedOnly().changes(),
-        libraryPreferences.filterDownloaded().changes(),
-        libraryPreferences.filterUnread().changes(),
-        libraryPreferences.filterStarted().changes(),
-        libraryPreferences.filterBookmarked().changes(),
-        libraryPreferences.filterCompleted().changes(),
-        libraryPreferences.filterIntervalCustom().changes(),
+        preferences.downloadedOnly.changes(),
+        libraryPreferences.filterDownloaded.changes(),
+        libraryPreferences.filterUnread.changes(),
+        libraryPreferences.filterStarted.changes(),
+        libraryPreferences.filterBookmarked.changes(),
+        libraryPreferences.filterCompleted.changes(),
+        libraryPreferences.filterIntervalCustom.changes(),
         // SY -->
-        libraryPreferences.filterLewd().changes(),
+        libraryPreferences.filterLewd.changes(),
         // SY <--
         // KMK -->
-        libraryPreferences.sourceBadge().changes(),
-        libraryPreferences.useLangIcon().changes(),
-        libraryPreferences.filterCategories().changes(),
+        libraryPreferences.sourceBadge.changes(),
+        libraryPreferences.useLangIcon.changes(),
+        libraryPreferences.filterCategories.changes(),
         // KMK <--
     ) {
         LibraryItemPreferences(
@@ -584,7 +584,7 @@ fun Map<Category, List</* LibraryItem */ Long>>.applyLibrarySort(
 ): Map<Category, List</* LibraryItem */ Long>> {
     // SY -->
     val listOfTags by lazy {
-        libraryPreferences.sortTagsForLibrary().get()
+        libraryPreferences.sortTagsForLibrary.get()
             .asSequence()
             .mapNotNull {
                 val list = it.split("|")
@@ -677,7 +677,7 @@ fun Map<Category, List</* LibraryItem */ Long>>.applyLibrarySort(
         val sort = groupSort ?: key.sort
         if (sort.type == LibrarySort.Type.Random) {
             // SY <--
-            return@mapValues value.shuffled(Random(libraryPreferences.randomSortSeed().get()))
+            return@mapValues value.shuffled(Random(libraryPreferences.randomSortSeed.get()))
         }
 
         val manga = value.mapNotNull { favoritesById[it] }

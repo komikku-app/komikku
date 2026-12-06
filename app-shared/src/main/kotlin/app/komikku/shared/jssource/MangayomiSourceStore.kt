@@ -692,7 +692,7 @@ class MangayomiSourceStore(
             preferences = preferences,
             runtime = MangayomiJsRuntime(application, network),
             client = { network.client },
-            showNsfw = sourcePreferences.showNsfwSource().changes(),
+            showNsfw = sourcePreferences.showNsfwSource.changes(),
         )
 
         /** How long the source managers wait for the installed sources at start-up ([sourcesOrEmpty]). */

@@ -27,8 +27,8 @@ class MigrationConfigScreenModel(
 ) : StateScreenModel</* KMK --> */ MigrationConfigScreenModel /* KMK <-- */.State>(State()) {
 
     // KMK -->
-    private val pinnedSources by lazy { sourcePreferences.pinnedSources().get().mapNotNull { it.toLongOrNull() } }
-    private val disabledSources by lazy { sourcePreferences.disabledSources().get().mapNotNull { it.toLongOrNull() } }
+    private val pinnedSources by lazy { sourcePreferences.pinnedSources.get().mapNotNull { it.toLongOrNull() } }
+    private val disabledSources by lazy { sourcePreferences.disabledSources.get().mapNotNull { it.toLongOrNull() } }
     // KMK <--
 
     private val sourcesComparator = { includedSources: /* KMK --> */ Map<Long, Int> /* KMK <-- */ ->
@@ -61,8 +61,8 @@ class MigrationConfigScreenModel(
     }
 
     private fun initSources() {
-        val languages = sourcePreferences.enabledLanguages().get()
-        val includedSources = sourcePreferences.migrationSources().get()
+        val languages = sourcePreferences.enabledLanguages.get()
+        val includedSources = sourcePreferences.migrationSources.get()
             // KMK -->
             .mapIndexed { index, id -> id to index }.toMap()
         // KMK <--
@@ -135,7 +135,7 @@ class MigrationConfigScreenModel(
         state.value.sources
             .filter { source -> source.isSelected }
             .map { source -> source.source.id }
-            .let { sources -> sourcePreferences.migrationSources().set(sources) }
+            .let { sources -> sourcePreferences.migrationSources.set(sources) }
     }
 
     data class State(
