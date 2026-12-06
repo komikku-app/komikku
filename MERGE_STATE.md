@@ -1,7 +1,9 @@
 # Merge of `master` (`ef838f3420`) into `multiplatform`: state
 
-Status: Upstream integrator — done: stage 1 (INSTRUCTION 029): build logic and catalogs; Gradle configures (all 26
-projects evaluate) — left: the OWED hunks below, stages 2 to 4.
+Status: Upstream integrator — done: stage 1 (INSTRUCTION 029): build logic and catalogs, Gradle configures (all 26
+projects evaluate); stage 2 started: the owed build-script hunks are restored and the desktop targets of every module
+below `:app-shared` compile — left: the preference-property refactor (`:app-shared` first), the 7 Kotlin files,
+stages 3 and 4.
 
 Branch `merge/master-ef838f3420`, from `origin/multiplatform` `7627795c10`, merged with `master` `ef838f3420`
 (`--no-ff`). `master` has since moved to `cef457effa` (5 updater commits); merge those in stage 3 with the updater
@@ -48,36 +50,49 @@ Resolved for real (9): `settings.gradle.kts`, `gradle/libs.versions.toml` (maste
 into `gradle/build-logic/src/main/kotlin/mihon/gradle/` (`KmpCompose`, `KmpLibrary`, `QuickJsKt`,
 `SourceBorrowing`: moved to `gradle/build-logic-multiplatform/`, `master`'s folder untouched).
 
-Build scripts (14): every `plugins {}` hunk resolved for real (`master`'s block + one `// KMK` `id("mihon.library.kmp")`
-line). Hunks that took `master`'s side and whose real resolution is OWED:
-- `app/build.gradle.kts`: our imports of `mihon.buildlogic.*` (`Config`, `getBuildTime`, `getCommitCount`,
-  `getGitSha` now come from `master`'s `mihon.gradle`), and our `applyAppSourceBorrowing()` call (re-add, `// KMK`).
-- `core-metadata/build.gradle.kts`, `domain/build.gradle.kts`: our split of the serialization / coroutines bundles
-  (xmlutil core is Android-only; `coroutines-android` in `androidMain`), re-point to `libs.kotlinx.*` / `libs.xmlutil.*`.
-- `core/archive/build.gradle.kts`, `core/common/build.gradle.kts`: Android-only AARs moved to `androidMain`
-  (`libs.archive`, `libs.unifile`, `libs.preferencektx`, webkit); `projects.core.quickjs` instead of `libs.quickJs`.
-- `i18n-kmk/build.gradle.kts`: took `master`'s `kotlin { android { … } }` + our `jvm("desktop")`; re-add
-  `applyDefaultHierarchyTemplate()`, `commonMain` `api(libs.moko.core)` and the Android `res.srcDir`.
-  `i18n/`, `i18n-sy/`: `master`'s block + `jvm("desktop")` (check against `master`'s new KMP Android DSL).
-- `presentation-core/build.gradle.kts`: our Compose split (androidx in `androidMain`, `kmp.bundles.compose.multiplatform`
-  in `desktopMain`).
-- `source-api/build.gradle.kts`, `source-local/build.gradle.kts`: whole KMK plugin / source-set blocks (`jvmSharedMain`
-  → `core:common`, desktop test data dir, unifile). These two use `master`'s new `kotlin.multiplatform` plugin now;
-  decide between it and `mihon.library.kmp`.
+Build scripts (14): all resolved (third commit). The `plugins {}` hunks got `master`'s block + our `// KMK` block; the
+hunks below first took `master`'s side and were then restored on top of `master`'s new scripts:
+- `app/build.gradle.kts`: `applyAppSourceBorrowing()` restored (with `id("mihon.library.kmp.helpers")` and its import);
+  `Config` / build-time helpers come from `master`'s `mihon.gradle`.
+- `core-metadata`, `domain`: serialization / coroutines bundles split again (`xmlutil-core` and `coroutines-android`
+  Android-only), on `libs.kotlinx.*` / `libs.xmlutil.*`.
+- `core/archive`, `core/common`: Android-only AARs (`libs.archive`, `libs.unifile`, `libs.androidx.preference`,
+  webkit) only in `androidMain`; `projects.core.quickjs` instead of `libs.quickJs`.
+- `i18n`, `i18n-sy`, `i18n-kmk`: `master`'s scripts (now on its KMP plugin, moko handles the resources) + our
+  `jvm("desktop")` after `kotlin.android {}`; our old `res.srcDir` / hierarchy lines are not needed any more.
+- `presentation-core`: androidx Compose only in `androidMain`, `kmp.bundles.compose.multiplatform` in `desktopMain`;
+  `master`'s `mihonx.plugins.compose` commented out (`// KMK`): it adds the Compose BOM and ui-tooling-preview to
+  the top-level configurations, which `mihon.library.kmp` mirrors to the desktop target. (`app` and
+  `presentation-widget` are Android-only and keep it.)
+- `source-api`, `source-local`: `master`'s new scripts + `id("mihon.library.kmp")` (desktop target, `jvmShared`) and
+  our source-set blocks (`jvmSharedMain` → `api(core.common)`, `desktopMain` compiling `src/androidMain/kotlin`,
+  unifile in `androidMain`, desktop test deps and data dir).
 
 Kotlin sources (7), all `master`-owned, resolved to `master`'s version; our hooks OWED (re-apply or replace by the
 preference-property refactor): `SourcePreferences.kt`, `MigrateSourceScreen.kt`, `SecureActivityDelegate.kt`,
 `FeedScreenModel.kt`, `MigrateSourceScreenModel.kt`, `HttpPageLoader.kt`, `MigrationConfigScreen.kt`
 (see `git diff 15610e67e4 7627795c10 -- <file>` for what ours had).
 
-## Stage 2 must do
+## Stage 2 state
 
-1. Resolve the OWED build-script hunks above (Gradle configures without them, but `:app` no longer borrows from
-   `:app-shared`, Android-only AARs are back in common code of `core:*`, `source-api` / `source-local` lost their
-   desktop target, `i18n-kmk` its source sets). Check that `master`'s `applyDefaultHierarchyTemplate()` (in its KMP
-   plugin) and our `jvmShared` template combine as intended (`compileKotlinDesktop` of `:core:common` first).
-2. Then the preference-property refactor until everything compiles, and the 7 Kotlin files above.
-3. Spotless: `master`'s root `build.gradle.kts` runs `spotlessApply` / `spotlessCheck` of `gradle/build-logic` only;
+Desktop compiles that pass (`compileKotlinDesktop`): `:core:preference`, `:core:quickjs`, `:core:common`,
+`:core:archive`, `:core-metadata`, `:source-api`, `:domain`, `:source-local`, `:presentation-core`, `:data`,
+`:source-js` (plus `:desktop:android-compat`'s `compileKotlin`). `master`'s default hierarchy template and our
+`jvmShared` one work together (`src/main` files of `:core:common` are in its desktop output).
+
+First failure: `:app-shared:compileKotlinDesktop`, 199 errors, all from the preference-property refactor
+(`prefs.x().get()` where `master` now has properties) and our dropped hooks: `LibraryFilterSort.kt` (desktop, 86),
+borrowed `MigrationConfigScreenModel.kt` (36), `LibraryUpdateRunner.kt` (26), borrowed `FeedItems.kt` (18),
+`GetPlatformExtensionsByType.kt` (12), `DesktopSourceExtensions.kt` (9), `ReaderProgress.kt` (6),
+`MangayomiSourceStore.kt` (4), borrowed `SourcePreferences.kt` (2, our hooks in it are OWED).
+
+## Stage 2 must do next
+
+1. The preference-property refactor in `:app-shared` (list above), then `:desktopApp`, then the Android side
+   (`:app:compileDebugKotlin`).
+2. The 7 Kotlin files above: re-apply our hooks on `master`'s new code (`SourcePreferences.kt` first, `:app-shared`
+   borrows it).
+3. (Waiting for the Architect) Spotless: `master`'s root `build.gradle.kts` runs `spotlessApply` / `spotlessCheck` of `gradle/build-logic` only;
    ours is not covered (needs a `// KMK` line in that `master`-owned file, or a spotless setup in our build run by CI:
    a question for the Architect).
 
