@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.data.cache
 
 import android.content.Context
+import android.os.Looper
 import com.hippo.unifile.UniFile
 import eu.kanade.tachiyomi.util.storage.DiskUtil
 import exh.log.xLogE
@@ -57,6 +58,9 @@ class CoverCache(
 
         /** Suffix of a file which is still being written. */
         private const val PARTIAL_FILE_SUFFIX = ".part"
+
+        /** Marker holding the cache covers which were already mirrored into the storage folder. */
+        private const val MIGRATION_MARKER = ".durable-covers-migrated"
         // KMK <--
     }
 
@@ -200,7 +204,11 @@ class CoverCache(
 
         if (deleteCustomCover) {
             // KMK -->
-            if (this.deleteCustomCover(manga)) ++deleted
+            // The cache copy alone is a change for the caller, even when the storage copy can't be removed
+            val customCoverFile = getCustomCoverFile(manga.id)
+            val hadCustomCover = customCoverFile.exists()
+            this.deleteCustomCover(manga)
+            if (hadCustomCover && !customCoverFile.exists()) ++deleted
             // KMK <--
         }
 
@@ -232,12 +240,15 @@ class CoverCache(
      * cache only, so mirror those into the storage folder too, or a reinstall would lose them.
      */
     private suspend fun migrateCachedCustomCovers() {
-        val cachedNames = customCoverCacheDir.listFiles()
-            ?.filter { it.isFile }
-            ?.mapNotNull { it.name }
-            ?.toHashSet()
+        val cachedFiles = customCoverCacheDir.listFiles()
+            ?.filter { it.isFile && it.name != MIGRATION_MARKER }
             ?: return
+        val cachedNames = cachedFiles.mapNotNull { it.name }.toHashSet()
         if (cachedNames.isEmpty()) return
+        // The manga list is only read when the cached covers changed since the last successful migration
+        val signature = cachedFiles.joinToString("|") { "${it.name}:${it.lastModified()}" }
+        val marker = File(customCoverCacheDir, MIGRATION_MARKER)
+        if (marker.isFile && runCatching { marker.readText() }.getOrNull() == signature) return
         val mangas = try {
             Injekt.get<MangaRepository>().getAll()
         } catch (e: Exception) {
@@ -245,10 +256,18 @@ class CoverCache(
             return
         }
         ensureDurableIndexLoaded()
+        var migrated = true
         for (manga in mangas) {
             if (DiskUtil.hashKeyForDisk(manga.id.toString()) !in cachedNames) continue
             if (durableCoverNames.containsKey(durableKey(manga.source, manga.url))) continue
-            writeDurableCustomCover(manga, getCustomCoverFile(manga.id))
+            if (!writeDurableCustomCover(manga, getCustomCoverFile(manga.id))) migrated = false
+        }
+        if (migrated) {
+            try {
+                marker.writeText(signature)
+            } catch (e: Exception) {
+                xLogE("Failed to remember the migrated custom covers", e)
+            }
         }
     }
 
@@ -259,6 +278,9 @@ class CoverCache(
      */
     private fun ensureDurableIndexLoaded() {
         if (durableIndexLoaded) return
+        // Covers are looked up while rendering on the main thread, which must not scan the storage
+        // folder; the background load started from init fills the index instead
+        if (Looper.myLooper() == Looper.getMainLooper()) return
         synchronized(durableIndexLock) {
             if (!durableIndexLoaded) reloadDurableCoversLocked()
         }
@@ -313,13 +335,16 @@ class CoverCache(
         return baseName + suffix
     }
 
-    private fun writeDurableCustomCover(manga: Manga, sourceFile: File) {
+    /**
+     * @return whether the cover is kept in the storage folder.
+     */
+    private fun writeDurableCustomCover(manga: Manga, sourceFile: File): Boolean {
         synchronized(customCoverLock) {
             try {
                 val directory = coversDirectory()
                 if (directory == null) {
                     xLogE("Storage folder unavailable, not keeping the custom cover of ${manga.title}")
-                    return
+                    return false
                 }
                 val extension = ImageUtil.findImageType { sourceFile.inputStream() }?.extension ?: "jpg"
                 val key = durableKey(manga.source, manga.url)
@@ -331,7 +356,7 @@ class CoverCache(
                 val staged = directory.createFile(stagedName)
                 if (staged == null) {
                     xLogE("Failed to create the file for the custom cover of ${manga.title}")
-                    return
+                    return false
                 }
                 sourceFile.inputStream().use { input ->
                     staged.openOutputStream().use { input.copyTo(it) }
@@ -339,8 +364,10 @@ class CoverCache(
                 deleteDurableCustomCovers(directory, key, keep = stagedName)
                 // Keep using the complete file even when it couldn't be renamed
                 durableCoverNames[key] = if (staged.renameTo(name)) name else stagedName
+                return true
             } catch (e: Exception) {
                 xLogE("Failed to store the custom cover of ${manga.title} in the storage folder", e)
+                return false
             }
         }
     }
@@ -365,8 +392,10 @@ class CoverCache(
      * @return whether no custom cover of [key] is left in [directory].
      */
     private fun deleteDurableCustomCovers(directory: UniFile, key: String, keep: String? = null): Boolean {
+        // A failed listing must not be treated as an empty folder, or the cover could reappear later
+        val files = directory.listFiles() ?: return false
         var cleared = true
-        directory.listFiles()?.forEach { file ->
+        files.forEach { file ->
             val name = file.name ?: return@forEach
             if (name == keep || durableKeyOf(name) != key) return@forEach
             if (!file.delete() && file.exists()) cleared = false

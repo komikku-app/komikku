@@ -36,6 +36,9 @@ object HistoryMapper {
         // KMK <--
         readAt: Date?,
         readDuration: Long,
+        // KMK -->
+        mangaUrl: String,
+        // KMK <--
     ): HistoryWithRelations = HistoryWithRelations(
         id = historyId,
         chapterId = chapterId,
@@ -57,6 +60,9 @@ object HistoryMapper {
             sourceId = sourceId,
             isMangaFavorite = isFavorite,
             ogUrl = thumbnailUrl,
+            // KMK -->
+            ogMangaUrl = mangaUrl,
+            // KMK <--
             lastModified = coverLastModified,
         ),
     )
