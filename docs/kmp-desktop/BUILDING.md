@@ -69,7 +69,7 @@ added automatically on macOS hosts).
 
 The Android host unit tests run on `quickjs-kt`'s JVM artifact (host natives): the build swaps it in for the
 Android AAR, whose `libquickjs.so` only exists for Android ABIs (`useQuickJsKtJvmInAndroidHostTests()` in
-`buildSrc`, shared with `:core:quickjs`). `desktopTest`-only tests (`OkHttpHostHttp`, JDK crypto checks, class
+`gradle/build-logic-multiplatform`, shared with `:core:quickjs`). `desktopTest`-only tests (`OkHttpHostHttp`, JDK crypto checks, class
 injection, forged throwables, the engine lifecycle lock and idle threads, out-of-memory crashes) do not run there.
 `OutOfMemoryCrashTest` starts 16 child JVMs (one per scenario and heap limit, ~10 s), so a native crash fails that
 test instead of aborting the run.

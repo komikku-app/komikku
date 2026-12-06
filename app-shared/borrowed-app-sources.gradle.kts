@@ -16,7 +16,7 @@
  * still compiled by `app` for Android (unchanged) and additionally by `:app-shared`'s `desktopMain`
  * (Android-entangled files the desktop app needs; desktop counterparts of what they reference live in
  * app-shared/src/desktopMain/kotlin).
- * The build files apply this script through `applyAppSourceBorrowing()` (buildSrc
+ * The build files apply this script through `applyAppSourceBorrowing()` (gradle/build-logic-multiplatform
  * mihon/buildlogic/SourceBorrowing.kt), which reads the lists below.
  */
 val shared = mutableListOf<String>()

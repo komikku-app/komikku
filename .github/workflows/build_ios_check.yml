@@ -9,7 +9,6 @@ on:
     paths:
       - 'source-js/**'
       - 'gradle/**'
-      - 'buildSrc/**'
       - 'settings.gradle.kts'
       - 'build.gradle.kts'
       - 'gradle.properties'
@@ -23,7 +22,6 @@ on:
     paths:
       - 'source-js/**'
       - 'gradle/**'
-      - 'buildSrc/**'
       - 'settings.gradle.kts'
       - 'build.gradle.kts'
       - 'gradle.properties'

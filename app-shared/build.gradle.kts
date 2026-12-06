@@ -45,7 +45,7 @@ kotlin {
     }
 
     sourceSets {
-        // Compose per target ("BOM wins", see buildSrc mihon/buildlogic/KmpCompose.kt).
+        // Compose per target ("BOM wins", see gradle/build-logic-multiplatform mihon/buildlogic/KmpCompose.kt).
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose)
             implementation(libs.androidx.compose.foundation)

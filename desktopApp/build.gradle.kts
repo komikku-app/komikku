@@ -13,7 +13,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     alias(mihonx.plugins.spotless)
     kotlin("jvm")
-    // Compose compiler plugin is already on the classpath (via buildSrc); apply by id without a version.
+    // Compose compiler plugin is already on the classpath (via the build logic); applied without a version.
     alias(libs.plugins.kotlin.compose.compiler)
     alias(kmp.plugins.compose.multiplatform)
 }
@@ -204,8 +204,7 @@ fun previewCommitCount(): Int {
     return count
 }
 
-// `compose` in build scripts resolves to the version catalog (see buildSrc ComposeCatalogAccessor.kt),
-// so the JetBrains Compose extension is accessed by type.
+// The JetBrains Compose extension is accessed by type, not through the `compose` accessor.
 extensions.configure<ComposeExtension> {
     extensions.configure<DesktopExtension> {
         application {

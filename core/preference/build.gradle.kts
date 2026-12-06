@@ -1,5 +1,5 @@
 plugins {
-    // Android + desktop (JVM), see buildSrc mihon/buildlogic/KmpLibrary.kt.
+    // Android + desktop (JVM), see gradle/build-logic-multiplatform mihon/buildlogic/KmpLibrary.kt.
     // Shared sources stay in src/commonMain/kotlin (compiled through `jvmSharedMain`).
     alias(mihonx.plugins.kotlin.multiplatform)
     id("mihon.library.kmp")

@@ -15,7 +15,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     alias(mihonx.plugins.spotless)
     kotlin("jvm")
-    // Compose compiler plugin is on the classpath via buildSrc; apply by id without a version.
+    // Compose compiler plugin is on the classpath via the build logic; applied without a version.
     alias(libs.plugins.kotlin.compose.compiler)
 }
 

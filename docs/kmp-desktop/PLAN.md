@@ -38,7 +38,8 @@ with the Android app, while the Android app and the extension ABI stay unchanged
 ### D1 — Path-preserving KMP conversion
 
 A module gets a desktop target **without moving its files**. A convention plugin
-(`mihon.library.kmp`, KMK-owned, in `buildSrc`) configures:
+(`mihon.library.kmp`, KMK-owned, in the included build `gradle/build-logic-multiplatform`, applied after
+`master`'s `mihonx.plugins.kotlin.multiplatform`) configures:
 
 - targets: `androidTarget()` + `jvm("desktop")`;
 - an intermediate source set **`jvmShared`** (parent of `androidMain` and `desktopMain`) whose
