@@ -2,7 +2,6 @@ package exh.md.handlers
 
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.newCachelessCallWithProgress
-import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.model.SChapter
 import exh.log.xLogD
@@ -11,10 +10,7 @@ import exh.md.service.MangaDexService
 import exh.md.utils.MdApi
 import exh.md.utils.MdUtil
 import okhttp3.Call
-import rx.Observable
 import tachiyomi.core.common.util.lang.withIOContext
-import kotlin.reflect.full.superclasses
-import kotlin.reflect.jvm.isAccessible
 
 class PageHandler(
     private val service: MangaDexService,
@@ -26,7 +22,7 @@ class PageHandler(
     private val namicomiHandler: NamicomiHandler,
 ) {
 
-    suspend fun fetchPageList(chapter: SChapter, usePort443Only: Boolean, dataSaver: Boolean, mangadex: Source): List<Page> {
+    suspend fun fetchPageList(chapter: SChapter, usePort443Only: Boolean, dataSaver: Boolean): List<Page> {
         return withIOContext {
             val chapterResponse = service.viewChapter(MdUtil.getChapterId(chapter.url))
 
@@ -62,8 +58,6 @@ class PageHandler(
                     "${MdApi.atHomeServer}/${MdUtil.getChapterId(chapter.url)}"
                 }
 
-                updateExtensionVariable(mangadex, atHomeRequestUrl)
-
                 val atHomeResponse = service.getAtHomeServer(atHomeRequestUrl)
 
                 pageListParse(atHomeRequestUrl, atHomeResponse, dataSaver)
@@ -71,20 +65,13 @@ class PageHandler(
         }
     }
 
-    @Suppress("UNCHECKED_CAST")
-    private fun updateExtensionVariable(mangadex: Source, atHomeRequestUrl: String) {
-        val mangadexSuperclass = mangadex::class.superclasses.first()
-
-        val helperCallable = mangadexSuperclass.members.find { it.name == "helper" } ?: return
-        helperCallable.isAccessible = true
-        val helper = helperCallable.call(mangadex) ?: return
-
-        val tokenTrackerCallable = helper::class.members.find { it.name == "tokenTracker" } ?: return
-        tokenTrackerCallable.isAccessible = true
-        val tokenTracker = tokenTrackerCallable.call(helper) as? HashMap<String, Long> ?: return
-        tokenTracker[atHomeRequestUrl] = System.currentTimeMillis()
-    }
-
+    // KMK -->
+    /**
+     * MD@Home pages are loaded by the extension's image request, which expects [Page.url] as
+     * `<MD@Home base url>,<at-home request url>,<time fetched in epoch ms>`: it asks the at-home url for a new base url
+     * once that time is older than the token lifespan.
+     */
+    // KMK <--
     private fun pageListParse(
         atHomeRequestUrl: String,
         atHomeDto: AtHomeDto,
@@ -125,15 +112,6 @@ class PageHandler(
                 namicomiHandler.client.newCachelessCallWithProgress(GET(page.imageUrl!!), page)
             }
             else -> null
-        }
-    }
-
-    fun fetchImageUrl(page: Page, superMethod: (Page) -> Observable<String>): Observable<String> {
-        return when {
-            page.url.contains("/bfs/comic/") -> {
-                bilibiliHandler.fetchImageUrl(page)
-            }
-            else -> superMethod(page)
         }
     }
 
