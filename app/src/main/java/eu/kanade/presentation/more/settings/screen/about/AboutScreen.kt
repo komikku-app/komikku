@@ -63,8 +63,6 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 
 class AboutScreen : Screen() {
-    @Suppress("unused")
-    private fun readResolve(): Any = AboutScreen
 
     @Composable
     override fun Content() {
@@ -346,6 +344,12 @@ class AboutScreen : Screen() {
                             onAvailableUpdate(result)
                         }
 
+                        // No usable release at or below the installed version (it is older than every fetched
+                        // release, or the fetched releases have no APK for this build)
+                        is GetApplicationRelease.Result.NoNewUpdate -> {
+                            context.toast(KMR.strings.whats_new_not_found)
+                        }
+
                         else -> {}
                     }
                 } catch (e: Exception) {
@@ -400,7 +404,7 @@ class AboutScreen : Screen() {
                 )
                     .toDateTimestampString(
                         UiPreferences.dateFormat(
-                            Injekt.get<UiPreferences>().dateFormat().get(),
+                            Injekt.get<UiPreferences>().dateFormat.get(),
                         ),
                     )
             } catch (_: Exception) {

@@ -15,7 +15,6 @@ import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
-import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import eu.kanade.tachiyomi.source.online.FollowsSource
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.source.online.LoginSource
@@ -77,7 +76,13 @@ class MangaDex(delegate: HttpSource, val context: Context) :
         context.getSharedPreferences("source_$id", 0x0000)
     }
 
-    private val loginHelper = MangaDexLoginHelper(network.client, trackPreferences, mdList, mdList.interceptor)
+    // KMK -->
+    private val networkClient by lazy { network.client }
+
+    private val loginHelper by lazy {
+        // KMK <--
+        MangaDexLoginHelper(networkClient, headers, trackPreferences, mdList, mdList.interceptor)
+    }
 
     override val baseHttpClient: OkHttpClient = delegate.client.newBuilder()
         .addInterceptor(mdList.interceptor)
@@ -94,7 +99,7 @@ class MangaDex(delegate: HttpSource, val context: Context) :
     private fun preferExtensionLangTitle() = sourcePreferences.getBoolean(getPreferExtensionLangTitlePrefKey(mdLang.extLang), true)
 
     private val mangadexService by lazy {
-        MangaDexService(client)
+        MangaDexService(client, headers)
     }
     private val mangadexAuthService by lazy {
         MangaDexAuthService(baseHttpClient, headers)
@@ -109,26 +114,25 @@ class MangaDex(delegate: HttpSource, val context: Context) :
         MangaHandler(mdLang.lang, mangadexService, apiMangaParser)
     }
     private val mangaPlusHandler by lazy {
-        MangaPlusHandler(network.client)
+        MangaPlusHandler(networkClient)
     }
     private val comikeyHandler by lazy {
-        ComikeyHandler(network.client, network.defaultUserAgentProvider())
+        ComikeyHandler(networkClient)
     }
     private val bilibiliHandler by lazy {
-        BilibiliHandler(network.client)
+        BilibiliHandler(networkClient)
     }
     private val azukHandler by lazy {
-        AzukiHandler(network.client, network.defaultUserAgentProvider())
+        AzukiHandler(networkClient)
     }
     private val mangaHotHandler by lazy {
-        MangaHotHandler(network.client, network.defaultUserAgentProvider())
+        MangaHotHandler(networkClient)
     }
     private val namicomiHandler by lazy {
-        NamicomiHandler(network.client, network.defaultUserAgentProvider())
+        NamicomiHandler(networkClient)
     }
     private val pageHandler by lazy {
         PageHandler(
-            headers,
             mangadexService,
             mangaPlusHandler,
             comikeyHandler,
@@ -136,8 +140,6 @@ class MangaDex(delegate: HttpSource, val context: Context) :
             azukHandler,
             mangaHotHandler,
             namicomiHandler,
-            trackPreferences,
-            mdList,
         )
     }
 
@@ -186,18 +188,8 @@ class MangaDex(delegate: HttpSource, val context: Context) :
         return delegate.latestUpdatesParse(response)
     }
 
-    // KMK -->
-    override suspend fun getMangaUpdate(
-        manga: SManga,
-        chapters: List<SChapter>,
-        fetchDetails: Boolean,
-        fetchChapters: Boolean,
-    ): SMangaUpdate {
-        val asyncManga = if (fetchDetails) getMangaDetails(manga) else null
-        val asyncChapters = if (fetchChapters) getChapterList(manga) else null
-        return SMangaUpdate(asyncManga ?: manga, asyncChapters ?: chapters)
-    }
-    // KMK <--
+    override val overridesMangaDetails = true
+    override val overridesChapterList = true
 
     @Deprecated("Use the combined suspend API instead", replaceWith = ReplaceWith("getMangaUpdate"))
     override fun fetchMangaDetails(manga: SManga): Observable<SManga> {
@@ -227,10 +219,6 @@ class MangaDex(delegate: HttpSource, val context: Context) :
     @Deprecated("Use the combined suspend API instead", replaceWith = ReplaceWith("getMangaUpdate"))
     override fun fetchChapterList(manga: SManga): Observable<List<SChapter>> {
         return mangaHandler.fetchChapterListObservable(manga, blockedGroups(), blockedUploaders())
-    }
-
-    private suspend fun getChapterList(manga: SManga): List<SChapter> {
-        return mangaHandler.getChapterList(manga, blockedGroups(), blockedUploaders())
     }
 
     @Deprecated("Use the suspend API instead", replaceWith = ReplaceWith("getPageList"))

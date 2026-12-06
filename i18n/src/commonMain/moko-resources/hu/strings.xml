@@ -211,8 +211,7 @@
     <string name="pinned_sources">Kitűzött</string>
     <string name="other_source">Egyéb</string>
     <string name="manga_tracking_tab">Nyilvántartás</string>
-    <string name="copied_to_clipboard">Vágólapra másolva:
-\n%1$s</string>
+    <string name="copied_to_clipboard">Vágólapra másolva: \n%1$s</string>
     <string name="delete_downloads_for_manga">Törli a kijelölt fejezeteket?</string>
     <string name="spen_previous_page">Előző oldal</string>
     <string name="chapter_error">Hiba</string>
@@ -272,9 +271,7 @@
     <string name="updating_library">Könyvtár frissítése</string>
     <string name="no_chapters_error">Nem található fejezet</string>
     <string name="licensed">Licenszelt</string>
-    <string name="untrusted_extension_message">Egy rosszindulatú bővítmény hozzáférhet a tárolt bejelentkezési adatokhoz, vagy tetszőleges kódot futtathat.
-\n
-\nHa megbízik ebben a bővítményben, elfogadja ezeket a kockázatokat.</string>
+    <string name="untrusted_extension_message">Egy rosszindulatú bővítmény hozzáférhet a tárolt bejelentkezési adatokhoz, vagy tetszőleges kódot futtathat. \n \nHa megbízik ebben a bővítményben, elfogadja ezeket a kockázatokat.</string>
     <string name="ext_trust">Bizalom</string>
     <string name="exclude">Tiltott: %s</string>
     <string name="include">Kedvelt: %s</string>
@@ -512,7 +509,6 @@
     <string name="update_check_eol">Ez az Android verzió már nem támogatott</string>
     <string name="channel_app_updates">Alkalmazás frissítések</string>
     <string name="cant_open_last_read_chapter">Nem sikerült megnyitni az utoljára olvasott fejezetet</string>
-    <string name="updated_version">Frissítve erre: v%1$s</string>
     <string name="pref_navigate_pan">Széles képek pásztázása</string>
     <string name="save_chapter_as_cbz">Mentés CBZ archívumkén</string>
     <string name="theme_lavender">Levendula</string>
@@ -540,7 +536,6 @@
     <string name="transition_current">Jelenlegi:</string>
     <string name="empty_screen">Hát, ez kínos</string>
     <string name="notification_size_warning">A nagy frissítések kárt okoznak a forrásoknak, és lassabb frissítésekhez, valamint megnövekedett akkumulátorhasználathoz vezethetnek. Koppintson további információért.</string>
-    <string name="notification_update_error">%1$d frissítés sikertelen</string>
     <string name="split_tall_images_summary">Javítja az olvasó teljesítményét</string>
     <string name="backup_restore_missing_trackers">Nem bejelentkezett nyilvántartó:</string>
     <string name="pref_incognito_mode">Inkognitó mód</string>
@@ -648,8 +643,7 @@
     <string name="action_update_category">Kategória frissítése</string>
     <string name="copied_to_clipboard_plain">Vágólapra másolva</string>
     <string name="track_remove_start_date_conf_text">Ez eltávolítja az eddig kiválasztott kezdeti dátumot a(z) %s szolgáltatásból</string>
-    <string name="fdroid_warning">F-Droid csomagok nem hivatalosan támogatottak.
-\nKattincs további információért.</string>
+    <string name="fdroid_warning">F-Droid csomagok nem hivatalosan támogatottak. \nKattincs további információért.</string>
     <string name="label_completed_titles">Befejezett olvasmányok</string>
     <string name="crash_screen_title">Hoppá!</string>
     <string name="enhanced_services_not_installed">Elérhető de a forrás nincs telepítve: %s</string>
@@ -732,11 +726,7 @@
     <string name="onboarding_action_next">Következő</string>
     <string name="onboarding_action_finish">Kezdjünk hozzá</string>
     <string name="onboarding_action_skip">Kihagyás</string>
-    <string name="onboarding_storage_info">Válasszon ki egy mappát, ahol a(z) %1$s a fejezetek letöltéseit, biztonsági mentéseket és egyebeket tárolja.
-\n
-\nAjánlott egy külön mappa használata.
-\n
-\nKiválasztott mappa: %2$s</string>
+    <string name="onboarding_storage_info">Válasszon ki egy mappát, ahol a(z) %1$s a fejezetek letöltéseit, biztonsági mentéseket és egyebeket tárolja. \n \nAjánlott egy külön mappa használata. \n \nKiválasztott mappa: %2$s</string>
     <string name="onboarding_storage_action_select">Válasszon ki egy mappát</string>
     <string name="onboarding_storage_selection_required">Ki kell választani egy mappát</string>
     <string name="onboarding_storage_help_info">Régebbi verzióról frissít, és nem tudja, mit válasszon? További információkért olvassa el a tárolási útmutatót.</string>
@@ -753,15 +743,6 @@
     <string name="pref_library_update_smart_update">Intelligens frissítés</string>
     <string name="ext_permission_install_apps_warning">A bővítmények telepítéséhez engedélyek szükségesek. Az engedélyezéshez koppintson ide.</string>
     <string name="ext_revoke_trust">Megbízható ismeretlen kiterjesztések visszavonása</string>
-    <string name="label_extension_repos">Bővítmény tárolók</string>
-    <string name="information_empty_repos">Nincsenek beállítva tárolók.</string>
-    <string name="action_add_repo">Tároló felvétele</string>
-    <string name="label_add_repo_input">Tároló URL</string>
-    <string name="action_add_repo_message">További tárolók hozzáadása a %shoz. Ennek az URL-nek \"index.min.json\"-ra végződő URL-nek kell lennie.</string>
-    <string name="error_repo_exists">Ez a tároló már létezik!</string>
-    <string name="action_delete_repo">Tároló törlése</string>
-    <string name="invalid_repo_name">Érvénytelen tároló URL</string>
-    <string name="delete_repo_confirmation">Szeretné törölni a(z) \"%s\" tárolót?</string>
     <string name="action_open_repo">Nyílt forráskódú tároló</string>
     <string name="no_location_set">Nincs tárolási hely beállítva</string>
     <string name="action_create">Létrehoz</string>
@@ -790,10 +771,6 @@
     <string name="manga_interval_custom_amount">Egyedi frissítési időköz:</string>
     <string name="action_add_anyway">Hozzáadás mindenképp</string>
     <string name="pref_display_profile">Egyedi megjelenítési profil</string>
-    <string name="action_replace_repo">Lecserélés</string>
-    <string name="action_replace_repo_title">Aláíró kulcs ujjlenyomat már létezik</string>
-    <string name="action_replace_repo_message">A(z) %1$s tárolónak ugyanaz az aláíró kulcs ujjlenyomat, mint a(z) %2$s tárolónak.
-\nHa ez várható volt, akkor a(z) %2$s lecserélődik, ellenkező esetben lépjen kapcsolatba a tároló karbantartójával.</string>
     <string name="label_upcoming">Közelgő</string>
     <string name="upcoming_calendar_next">Következő hónap</string>
     <string name="action_view_upcoming">Közelgő frissítések megtekintése</string>
@@ -810,7 +787,6 @@
     <string name="pref_hardware_bitmap_threshold_summary">Ha az olvasó üres képet tölt be, fokozatosan csökkentse a küszöbértéket.\nKijelölt: %s</string>
     <string name="pref_always_decode_long_strip_with_ssiv_2">Hosszú szalagolvasóhoz régi dekóder használata</string>
     <string name="invalid_backup_file_json">JSON biztonsági mentés nem támogatott</string>
-    <string name="extensionRepo_settings">Bővítmény repók</string>
     <string name="non_library_settings">Minden olvasott elem</string>
     <string name="library_exported">Könyvtár exportálva</string>
     <string name="pref_incognito_mode_extension_summary">Olvasási előzmények szüneteltetése ehhez bővítményhez</string>
@@ -826,7 +802,6 @@
     <string name="pref_flash_style_white">Fehér</string>
     <string name="library_list">Könyvtár lista</string>
     <string name="trackers_updated_summary">Nyilvántartók frissítve a(z) %d. fejezetre</string>
-    <string name="add_repo_confirmation">Szeretné hozzáadni a \"%s\" repót?</string>
     <string name="pref_mark_duplicate_read_chapter_read">Jelölje meg a duplikált olvasott fejezetet olvasottként</string>
     <string name="action_edit_notes">Jegyzetek szerkesztése</string>
     <string name="action_notes">Jegyzetek</string>

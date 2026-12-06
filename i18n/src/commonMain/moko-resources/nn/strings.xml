@@ -205,7 +205,6 @@
     <string name="help_translate">Hjelp med å omsetje</string>
     <string name="privacy_policy">Personvernerklæring</string>
     <string name="check_for_updates">Sjå etter oppdateringar</string>
-    <string name="updated_version">Oppdatert til v%1$s</string>
     <string name="pref_incognito_mode">Inkognitomodus</string>
     <string name="username">Brukarnamn</string>
     <string name="email">E-postadresse</string>
@@ -251,8 +250,7 @@
     <string name="publishing_finished">Ferdig publisert</string>
     <string name="manga_added_library">Lagt til i biblioteket</string>
     <string name="manga_removed_library">Fjerna frå bibliotek</string>
-    <string name="copied_to_clipboard">Kopiert til utklippstavla:
-\n%1$s</string>
+    <string name="copied_to_clipboard">Kopiert til utklippstavla: \n%1$s</string>
     <string name="display_mode_chapter">Kapittel %1$s</string>
     <string name="chapter_downloading_progress">Lastar ned (%1$d/%2$d)</string>
     <string name="set_chapter_settings_as_default">Sett som standard</string>

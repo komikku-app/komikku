@@ -39,7 +39,7 @@ abstract class HttpSource : CatalogueSource {
     // SY -->
     protected val network: NetworkHelper by lazy {
         val network = Injekt.get<NetworkHelper>()
-        object : NetworkHelper(Injekt.get<Application>(), Injekt.get(), network.isDebugBuild) {
+        object : NetworkHelper(Injekt.get<Application>(), Injekt.get()) {
             override val client: OkHttpClient
                 get() = delegate?.networkHttpClient ?: network.client
                     .newBuilder()
@@ -588,7 +588,7 @@ abstract class HttpSource : CatalogueSource {
 
     // EXH -->
     private var delegate: DelegatedHttpSource? = null
-        get() = if (Injekt.get<DelegateSourcePreferences>().delegateSources().get()) {
+        get() = if (Injekt.get<DelegateSourcePreferences>().delegateSources.get()) {
             field
         } else {
             null

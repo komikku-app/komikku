@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Actions -->
     <string name="action_skip_entry">Não migrar</string>
     <string name="action_search_manually">Pesquisar manualmente</string>
     <string name="action_migrate_now">Migrar agora</string>
@@ -63,7 +62,7 @@
     <string name="disable_favorites_uploading_summary">Os favoritos serão só baixados do ExHentai. Qualquer mudança nos favoritos no app não será enviada. Evita a perda acidental de favoritos no ExHentai. Note que remoções ainda serão baixadas (ao remover um favorito no ExHentai, também será removido no app).</string>
     <string name="show_favorite_sync_notes">Mostrar notas sobre a sincronização de favoritos</string>
     <string name="show_favorite_sync_notes_summary">Mostra alguns avisos sobre a função de sincronizar favoritos</string>
-    <string name="please_login">Por favor faça login</string>
+    <string name="please_login">Por favor, faça login!</string>
     <string name="ignore_sync_errors">Ignorar erros de sincronização quando possível</string>
     <string name="ignore_sync_errors_summary">Não aborta de imediato ao encontrar erros durante a sincronização. Erros ainda exibirão ao concluir a sincronização. Pode gerar perda de favoritos nalguns casos. Útil ao sincronizar grandes bibliotecas.</string>
     <string name="force_sync_state_reset">Forçar reinício do estado de sincronização</string>
@@ -206,15 +205,9 @@
     <string name="auto_webtoon_mode_summary">Use o modo webtoon automático para mangás provavelmente detectados na forma de pergaminho</string>
     <string name="enable_zoom_out">permitir zoom para fora</string>
     <string name="tap_scroll_page">Rolar página ao tocar</string>
-    <string name="tap_scroll_page_summary">A rolagem será feita por página em vez de por escala de tela ao ativar esta opção.</string>
+    <string name="tap_scroll_page_summary">A rolagem será feita por página em vez de por escala de tela ao ativar esta opção</string>
     <string name="reader_bottom_buttons">Botões no Inferior do Leitor</string>
     <string name="reader_bottom_buttons_summary">Muda que botões aparecem na parte inferior do leitor</string>
-    <string name="pref_show_vert_seekbar_landscape">Mostrar barra vertical em paisagem</string>
-    <string name="pref_show_vert_seekbar_landscape_summary">Ativa a barra de progresso vertical quando em paisagem</string>
-    <string name="pref_left_handed_vertical_seekbar">Barra vertical canhota</string>
-    <string name="pref_left_handed_vertical_seekbar_summary">Muda o lado que a barra está</string>
-    <string name="pref_force_horz_seekbar">Forçar barra horizontal</string>
-    <string name="pref_force_horz_seekbar_summary">Remove a barra de progresso vertical totalmente em favor da horizontal</string>
     <!-- Reader -->
     <!-- Reader Actions -->
     <string name="eh_autoscroll">Rolagem automática</string>
@@ -283,7 +276,6 @@
     <!-- Extension section -->
     <string name="ext_redundant">Redundante</string>
     <string name="redundant_extension_message">Esta extensão é redundante e não será usada nesta versão do Komikku.</string>
-    <!-- Migration -->
     <string name="select_sources">Selecionar fontes</string>
     <string name="select_none">Selecionar nenhum</string>
     <string name="migration">Migração</string>
@@ -325,19 +317,19 @@
     <string name="favorites_sync_verifying_library">Verificando biblioteca local</string>
     <string name="favorites_sync_gallery_multiple_categories_error">Mangá %1$d está em várias categorias!</string>
     <string name="favorites_sync_downloading">Baixando favoritos do servidor remoto</string>
-    <string name="favorites_sync_failed_to_featch">Falha ao buscar favoritos do servidor remoto</string>
-    <string name="favorites_sync_could_not_fetch">Não foi possível buscar favoritos</string>
+    <string name="favorites_sync_failed_to_featch">Falha ao buscar favoritos do servidor remoto!</string>
+    <string name="favorites_sync_could_not_fetch">Não foi possível buscar favoritos!</string>
     <string name="favorites_sync_calculating_remote_changes">Calculando mudanças remotas</string>
     <string name="favorites_sync_calculating_local_changes">Calculando mudanças locais</string>
     <string name="favorites_sync_syncing_category_names">Atualizando nomes de categorias</string>
     <string name="favorites_sync_cleaning_up">Limpando</string>
-    <string name="favorites_sync_complete">Sincronização concluída</string>
-    <string name="favorites_sync_ignoring_exception">Ignorando exceção</string>
-    <string name="favorites_sync_sync_error">Erro de sincronização</string>
+    <string name="favorites_sync_complete">Sincronização concluída!</string>
+    <string name="favorites_sync_ignoring_exception">Ignorando exceção!</string>
+    <string name="favorites_sync_sync_error">Erro de sincronização!</string>
     <string name="favorites_sync_unknown_error">Erro desconhecido: %1$s</string>
-    <string name="favorites_sync_network_error">Erro de sincronização de rede</string>
+    <string name="favorites_sync_network_error">Erro de sincronização de rede!</string>
     <string name="favorites_sync_removing_galleries">Removendo %1$d galerias do servidor remoto</string>
-    <string name="favorites_sync_unable_to_delete">Não foi possível excluir galerias dos servidores remotos</string>
+    <string name="favorites_sync_unable_to_delete">Não foi possível excluir galerias dos servidores remotos!</string>
     <string name="favorites_sync_adding_to_remote">Adicionando galeria %1$d de %2$d ao servidor remoto</string>
     <string name="favorites_sync_remove_from_local">Removendo galeria %1$d de %2$d da biblioteca local</string>
     <string name="favorites_sync_add_to_local">Adicionando galeria %1$d de %2$d à biblioteca local</string>
@@ -350,7 +342,7 @@
     <string name="favorites_sync_initializing">Iniciando sincronização</string>
     <string name="favorites_sync_processing_throttle">%1$s\n\nSincronização está sendo limitada (para evitar ser banido do ExHentai) e pode levar muito tempo para ser concluída.</string>
     <string name="favorites_sync_notes">NOTAS DE SINCRONIZAÇÃO DE FAVORITOS IMPORTANTES</string>
-    <string name="favorites_sync_notes_message"><![CDATA[1. Mudanças do nome de categorias no app <b>NÃO</b> são sincronizadas! Por favor <i>mude os nomes das categorias no ExHentai</i>. Os nomes das categorias serão copiados dos servidores ExHentai a cada sincronização.<br><br>2. As categorias favoritas no ExHentai correspondem às <b>primeiras 10 categorias no app</b> (excluindo a categoria \'Padrão\'). <i>Galerias em outras categorias <b>NÃO</b> serão sincronizadas!</i><br><br>3. <font color=\'red\'><b>GARANTA DE TER UMA CONEXÃO DE INTERNET ESTÁVEL DURANTE A SINCRONIZAÇÃO!</b></font> Se a Internet desconectar durante a sincronização, seus favoritos podem ser deixados num <i>estado parcialmente sincronizado</i>.<br><br>4. Mantenha o app aberto durante a sincronização dos favoritos. O Android fecha apps em segundo plano às vezes, o que pode ser ruim se ocorrer enquanto o app estiver sincronizando.<br><br>5. <b>NÃO coloque favoritos em várias categorias</b> (no app, que suporta isso). Isto pode confundir o algoritmo de sincronização, pois o ExHentai permite pôr os favoritos numa só categoria.<br><br>Este diálogo será exibido só uma vez. Você pode ler estas notas de novo em \'Configurações > E-Hentai > Mostrar notas de sincronização de favoritos\'.]]></string>
+    <string name="favorites_sync_notes_message"><![CDATA[1. Mudanças do nome de categorias no app <b>NÃO</b> são sincronizadas! Por favor <i>mude os nomes das categorias no ExHentai</i>. Os nomes das categorias serão copiados dos servidores ExHentai a cada sincronização.<br><br>2. As categorias favoritas no ExHentai correspondem às <b>primeiras 10 categorias no app</b> (excluindo a categoria \'Padrão\'). <i>Galerias em outras categorias <b>NÃO</b> serão sincronizadas!</i><br><br>3. <font color=\'red\'><b>GARANTA QUE TENHA UMA CONEXÃO DE INTERNET ESTÁVEL DURANTE A SINCRONIZAÇÃO!</b></font> Se a Internet desconectar durante a sincronização, seus favoritos podem ser deixados num <i>estado parcialmente sincronizado</i>.<br><br>4. Mantenha o app aberto durante a sincronização dos favoritos. O Android fecha apps em segundo plano às vezes, o que pode ser ruim se ocorrer enquanto o app estiver sincronizando.<br><br>5. <b>NÃO coloque favoritos em várias categorias</b> (o app suporta isso). Isto pode confundir o algoritmo de sincronização, pois o ExHentai permite pôr os favoritos numa só categoria.<br><br>Este diálogo será exibido só uma vez. Você pode ler estas notas de novo em \'Configurações > E-Hentai > Mostrar notas de sincronização de favoritos\'.]]></string>
     <string name="favorites_sync_reset">Tem certeza?</string>
     <string name="favorites_sync_reset_message">Reiniciar o estado de sincronização pode tornar sua próxima sincronização extremamente lenta.</string>
     <!-- Gallery Adder -->
@@ -412,7 +404,7 @@
     <string name="video">Vídeo</string>
     <!-- More Info Menu -->
     <string name="more_info">Mais info</string>
-    <string name="alt_title">Título alt.</string>
+    <string name="alt_title">Título alternativo</string>
     <string name="id">Id</string>
     <string name="token">Token</string>
     <string name="is_exhentai_gallery">Galeria Exhentai</string>
@@ -428,7 +420,7 @@
     <string name="total_ratings">Total avaliações</string>
     <string name="average_rating">Avaliação média</string>
     <string name="aged">Idoso</string>
-    <string name="last_update_check">Última atualiz.</string>
+    <string name="last_update_check">Última vez atualizado</string>
     <string name="path">Caminho</string>
     <string name="artist">Artista</string>
     <string name="characters">Personagens</string>
@@ -446,7 +438,7 @@
     <string name="collection">Coleção</string>
     <string name="parodies">Paródias</string>
     <string name="author">Autor</string>
-    <string name="last_chapter_number">ùltimo núm. de cap.</string>
+    <string name="last_chapter_number">Número do último de capítulo</string>
     <string name="follow_status">Status de follow</string>
     <string name="anilist_id">Id do Anilist</string>
     <string name="kitsu_id">Id do Kitsu</string>
@@ -454,14 +446,13 @@
     <string name="manga_updates_id">Id do Manga Updates</string>
     <string name="anime_planet_id">Id do Anime Planet</string>
     <string name="translated">Traduzido</string>
-    <!-- Extra gallery info -->
     <string name="is_visible">Visível: %1$s</string>
     <string name="language_translated">%1$s TR</string>
     <!-- Merged manga -->
     <string name="merge_settings">Configurações da junção</string>
     <string name="fetch_chapter_updates">Buscar atualizações de capítulo</string>
     <string name="delete_merged_entry">Tem certeza?</string>
-    <string name="delete_merged_entry_desc">Isto removerá o mangá da junção e também perderá mudanças não salvas aplicadas ao mangá juntado.</string>
+    <string name="delete_merged_entry_desc">Isto removerá o mangá da junção e também perderá mudanças não salvas aplicadas ao mangá unido</string>
     <string name="chapter_updates_merged_entry">Alternar atualizações de capítulo</string>
     <string name="chapter_updates_merged_entry_desc">Mudar isto (des)ativará atualizações de capítulo a este mangá juntado</string>
     <string name="download_merged_entry">Alternar downloads de capítulo novos</string>
@@ -483,7 +474,6 @@
     <string name="random">Aleatório</string>
     <string name="mangadex_push_favorites_to_mangadex">Sincronizar mangás da bilioteca ao MangaDex</string>
     <string name="mangadex_push_favorites_to_mangadex_summary">Sincroniza qualquer mangá não monitorado no MdList como Lendo.</string>
-    <!-- Scanlator filters -->
     <string name="select_scanlators">Grupos de scanlator a mostrar</string>
     <!-- Similar -->
     <string name="similar">Similar a %1$s</string>
@@ -540,7 +530,7 @@
     <string name="pref_sync_now_subtitle">Iniciar sincronização imediata de seus dados</string>
     <string name="pref_sync_automatic_category">Sincronização Automática</string>
     <string name="pref_sync_interval">Frequência de sincronização</string>
-    <string name="error_deleting_google_drive_lock_file">Error ao Deletar Ficheiro de Bloqueio no Google Drive</string>
+    <string name="error_deleting_google_drive_lock_file">Erro ao deletar arquivo bloqueado no Google Drive</string>
     <string name="pref_sync_options_summ">Pode ser usado para criar gatilhos de sincronização</string>
     <string name="sync_on_chapter_read">Sincronizar com a leitura do capítulo</string>
     <string name="pref_purge_confirmation_title">Confirmação de Limpeza</string>
@@ -607,7 +597,7 @@
     <string name="eh_boost_boosted">Página atual impulsionada!</string>
     <string name="wrong_cbz_archive_password">Senha de arquivo CBZ errada</string>
     <string name="feed_tab_empty">Você não tem nenhuma fonte em seu feed, navegue até o canto superior direito para adicionar uma</string>
-    <string name="data_saver_exclude">Excluir da proteção de dados</string>
+    <string name="data_saver_exclude">Excluir da economia de dados</string>
     <string name="relation_spin_off">Spin off</string>
     <string name="relation_adapted_from">Adaptado de</string>
     <string name="automatic_search_error">Erro ao executar pesquisa automática!</string>
@@ -633,8 +623,8 @@
     <string name="feed_delete">Excluir item do feed?</string>
     <string name="feed_add">Adicionar %1$s ao feed?</string>
     <string name="delete_tag">Excluir tag</string>
-    <string name="action_stop">Parar</string>
     <string name="rec_services_to_search">Serviços de recomendação para busca</string>
+    <string name="too_many_in_feed">Muitas fontes no seu feed, não é possível adicionar mais de 10</string>
     <string name="rec_hide_library_entries">Ocultar resultados já existentes em sua biblioteca</string>
     <string name="scan_qr_code">Escanear um código QR</string>
     <string name="rec_search">Encontre recomendações comuns</string>
@@ -662,4 +652,30 @@
     <string name="encrypt_database_message"><![CDATA[<font color=\'red\'>HABILITAR ESTA OPÇÃO CRIARÁ UM NOVO BANCO DE DADOS. SIGA ESTAS ETAPAS PARA MANTER SEUS DADOS SEGUROS<br>1. CONFIGURAÇÕES -> DADOS E ARMAZENAMENTO -> CRIAR BACKUP<br>2. CONFIGURAÇÕES DO SISTEMA -> LIMPAR DADOS DO APP<br>3. ABRA O APP E ATIVE ISSO<br>4. CONFIGURAÇÕES DO SISTEMA -> FORÇAR REINICIALIZAÇÃO<br>5. CONFIGURAÇÕES -> DADOS E ARMAZENAMENTO -> RESTAURAR BACKUP</font>]]></string>
     <string name="aes_256">AES 256</string>
     <string name="aes_128">AES 128</string>
+    <string name="eh_boost_invalid_loader">Esta página não pode ser impulsionada (carregador de página inválido)!</string>
+    <string name="pref_center_margin_summary">Insira um espaçador para preencher o espaço morto em dispositivos dobráveis.</string>
+    <string name="pref_archive_reader_mode_summary">A forma como as imagens dentro de arquivos, como CBZ ou CBR, são carregadas</string>
+    <string name="entry_not_tracked">A entrada não é rastreada.</string>
+    <string name="fill_from_tracker">Preencher a partir do rastreador</string>
+    <string name="favorites_sync_unable_to_add_to_remote">Não foi possível adicionar a galeria ao servidor remoto: \'%1$s\' (GID: %2$s)!</string>
+    <string name="filename">Nome do arquivo</string>
+    <string name="file_extension">Extensão de arquivo</string>
+    <string name="final_chapter">Capítulo final</string>
+    <string name="data_saver_stop_exclude">Parar de excluir da economia de dados</string>
+    <string name="rec_processing_state">Processando entrada %1$d de %2$d</string>
+    <string name="base_url">Url base</string>
+    <string name="action_stop">Pare</string>
+    <string name="eh_autoscroll_gestures_help_message">Rolagem automática ativada:\n• Toque para pausar ou retomar\n• Deslize para cima ou para baixo para ajustar a velocidade\n• Arraste com dois dedos para rolar manualmente\n• Deslize para os lados para parar\n\nRolagem automática desativada:\n• Deslize para os lados para iniciar\n\nFeche o menu de leitura para usar gestos.</string>
+    <string name="eh_autoscroll_gesture_toasts_help_message">Quando esta opção está ativada, o leitor exibe mensagens flutuantes (toast) após os gestos de rolagem automática executarem ações como iniciar, pausar, retomar, parar, alterar a velocidade ou navegar pelo capítulo. Quando esta opção está desativada, os gestos continuam funcionando da mesma forma, mas essas mensagens informativas não são exibidas.</string>
+    <string name="entry_description">Descrição</string>
+    <string name="entry_tags">Tags</string>
+    <string name="total_views">Visualizações totais</string>
+    <string name="total_downloads">Downloads totais</string>
+    <string name="merge_duplicate_chapters">Capítulos duplicados</string>
+    <string name="merge_dedupe_keep_all">Manter tudo</string>
+    <string name="merge_dedupe_priority">Prioridade</string>
+    <string name="merge_dedupe_most">Mais</string>
+    <string name="merge_dedupe_highest">Mais alto</string>
+    <string name="merge_dedupe_keep_all_summary">Mostre todos os capítulos de cada entrada, ordenados pela prioridade da entrada.</string>
+    <string name="merge_drag_to_set_priority">Segure para definir prioridade</string>
 </resources>

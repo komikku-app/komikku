@@ -42,7 +42,6 @@ class Lanraragi(delegate: HttpSource, val context: Context) :
     PagePreviewSource {
     override val metaClass = LanraragiSearchMetadata::class
     override fun newMetaInstance() = LanraragiSearchMetadata()
-    override val lang = delegate.lang
 
     private fun getApiUriBuilder(path: String): Uri.Builder {
         return LanraragiSearchMetadata.getApiUriBuilder(baseUrl, path)
@@ -76,6 +75,8 @@ class Lanraragi(delegate: HttpSource, val context: Context) :
 
         return GET(uri.toString(), headers)
     }
+
+    override val overridesMangaDetails = true
 
     @Deprecated("Use the combined suspend API instead", replaceWith = ReplaceWith("getMangaUpdate"))
     override fun fetchMangaDetails(manga: SManga): Observable<SManga> {
@@ -141,7 +142,6 @@ class Lanraragi(delegate: HttpSource, val context: Context) :
     @Serializable
     data class Archive(
         val arcid: String,
-        val isnew: String,
         val tags: String?,
         val summary: String?,
         val title: String,
