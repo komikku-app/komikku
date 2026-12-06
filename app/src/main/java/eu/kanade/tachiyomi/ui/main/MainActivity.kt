@@ -274,7 +274,9 @@ class MainActivity : BaseActivity() {
             val previewCurrentVersion = BuildConfig.COMMIT_COUNT.toInt()
             var isCheckingWhatsNew by remember { mutableStateOf(false) }
 
-            var showChangelog by remember {
+            // Saved so the just-updated dialog survives recreation (didMigration is false then), and a
+            // pending app update keeps waiting for it
+            var showChangelog by rememberSaveable {
                 mutableStateOf(
                     (isReleaseBuildType && didMigration) ||
                         (isPreviewBuildType && previewCurrentVersion > previewLastVersion.get()),
