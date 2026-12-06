@@ -138,6 +138,18 @@ class GetApplicationReleaseTest {
     )
 
     @Test
+    fun `When checking again right away expect another check`() = runTest {
+        val next = release("v1.1.0")
+        coEvery { releaseService.releaseNotes(any()) } returns listOf(next)
+
+        getApplicationRelease.await(stableArguments("v1.0.0"))
+        val result = getApplicationRelease.await(stableArguments("v1.0.0"))
+
+        coVerify(exactly = 2) { releaseService.releaseNotes(any()) }
+        result shouldBe GetApplicationRelease.Result.NewUpdate(listOf(next).getLatest()!!)
+    }
+
+    @Test
     fun `When several stable updates expect the smallest newer version only`() = runTest {
         val next = release("v1.1.0")
         coEvery { releaseService.releaseNotes(any()) } returns listOf(
