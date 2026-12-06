@@ -34,6 +34,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -129,6 +131,7 @@ import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.backup.service.BackupPreferences
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.release.interactor.GetApplicationRelease
+import tachiyomi.domain.release.model.Release
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -263,23 +266,20 @@ class MainActivity : BaseActivity() {
             }
 
             // KMK -->
+            // Moved above Navigator so CheckForUpdates can wait for the just-updated dialog
             val previewLastVersion = Injekt.get<PreferenceStore>().getInt(
                 Preference.appStateKey("preview_last_version_code"),
                 0,
             )
             val previewCurrentVersion = BuildConfig.COMMIT_COUNT.toInt()
             var isCheckingWhatsNew by remember { mutableStateOf(false) }
-            // KMK <--
 
             var showChangelog by remember {
                 mutableStateOf(
-                    // KMK -->
                     (isReleaseBuildType && didMigration) ||
                         (isPreviewBuildType && previewCurrentVersion > previewLastVersion.get()),
-                    // KMK <--
                 )
             }
-            // KMK -->
             previewLastVersion.set(previewCurrentVersion)
             // KMK <--
 
@@ -567,6 +567,14 @@ class MainActivity : BaseActivity() {
         val context = LocalContext.current
         val navigator = LocalNavigator.currentOrThrow
 
+        // KMK -->
+        // Saved so a found update is still shown if the activity is recreated while it waits,
+        // as the check run again by the recreated activity is throttled
+        var pendingUpdate by rememberSaveable(stateSaver = PendingReleaseSaver) {
+            mutableStateOf<Release?>(null)
+        }
+        // KMK <--
+
         // App updates
         LaunchedEffect(Unit) {
             if (updaterEnabled) {
@@ -577,23 +585,32 @@ class MainActivity : BaseActivity() {
                     val result = AppUpdateChecker().checkForUpdate(context)
                     if (result is GetApplicationRelease.Result.NewUpdate) {
                         // KMK -->
-                        // Show the new update after the just-updated dialog and What's new screen
-                        snapshotFlow { isShowingWhatsNew() || navigator.items.any { it is WhatsNewScreen } }
-                            .first { !it }
+                        // Pushed by the LaunchedEffect(pendingUpdate) below
+                        pendingUpdate = result.release
                         // KMK <--
-                        val updateScreen = NewUpdateScreen(
-                            versionName = result.release.version,
-                            changelogInfo = result.release.info,
-                            releaseLink = result.release.releaseLink,
-                            downloadLink = result.release.downloadLink,
-                        )
-                        navigator.push(updateScreen)
                     }
                 } catch (e: Exception) {
                     logcat(LogPriority.ERROR, e)
                 }
             }
         }
+
+        // KMK -->
+        LaunchedEffect(pendingUpdate) {
+            val release = pendingUpdate ?: return@LaunchedEffect
+            // Show the new update after the just-updated dialog and What's new screen
+            snapshotFlow { isShowingWhatsNew() || navigator.items.any { it is WhatsNewScreen } }
+                .first { !it }
+            val updateScreen = NewUpdateScreen(
+                versionName = release.version,
+                changelogInfo = release.info,
+                releaseLink = release.releaseLink,
+                downloadLink = release.downloadLink,
+            )
+            navigator.push(updateScreen)
+            pendingUpdate = null
+        }
+        // KMK <--
 
         // Extensions updates
         LaunchedEffect(Unit) {
@@ -758,3 +775,16 @@ class MainActivity : BaseActivity() {
 private const val SPLASH_MIN_DURATION = 500 // ms
 private const val SPLASH_MAX_DURATION = 5000 // ms
 private const val SPLASH_EXIT_ANIM_DURATION = 400L // ms
+
+// KMK -->
+private val PendingReleaseSaver = listSaver<Release?, String>(
+    save = { release ->
+        release?.let { listOf(it.version, it.info, it.releaseLink, it.downloadLink) }.orEmpty()
+    },
+    restore = { saved ->
+        saved.takeIf { it.size == 4 }?.let { (version, info, releaseLink, downloadLink) ->
+            Release(version = version, info = info, releaseLink = releaseLink, downloadLink = downloadLink)
+        }
+    },
+)
+// KMK <--

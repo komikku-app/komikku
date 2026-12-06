@@ -26,15 +26,17 @@ class GetApplicationRelease(
     }
     // KMK <--
 
+    // KMK -->
     /**
      * Checks for a release newer than the installed version.
      *
-     * KMK: an update is available when any release is newer than the installed version. With
+     * An update is available when any release is newer than the installed version. With
      * [Arguments.nextVersionOnly], the returned release is the smallest version above the installed
      * one, so the app updates one version at a time. Only the first page of releases (30) is
      * fetched: if the installed version is older than all of them, the oldest release in that page
      * is returned.
      */
+    // KMK <--
     suspend fun await(arguments: Arguments): Result {
         val now = Instant.now()
 
@@ -98,6 +100,8 @@ class GetApplicationRelease(
     }
 
     /**
+     * Replaces upstream's `isNewVersion`, see [parseReleaseVersion] and [compareReleaseVersions].
+     *
      * Preview (beta) version compares with current's [Arguments.commitCount] ("r1234").
      *
      * Release (stable) version compares with current's [Arguments.versionName] ("v0.1.2").

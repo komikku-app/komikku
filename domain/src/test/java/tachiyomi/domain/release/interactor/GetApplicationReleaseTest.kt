@@ -388,6 +388,18 @@ class GetApplicationReleaseTest {
     }
 
     @Test
+    fun `When getting release notes older than every fetched release expect no notes`() = runTest {
+        coEvery { releaseService.releaseNotes(any()) } returns listOf(
+            release("r1200"),
+            release("r1100"),
+        )
+
+        val result = getApplicationRelease.awaitReleaseNotes(previewArguments(commitCount = 900))
+
+        result shouldBe GetApplicationRelease.Result.NoNewUpdate
+    }
+
+    @Test
     fun `When parsing versions expect prefixes and debug suffix ignored`() {
         parseReleaseVersion(isPreview = false, versionTag = "v1.14.2") shouldBe listOf(1, 14, 2)
         parseReleaseVersion(isPreview = false, versionTag = "1.14.2-1234") shouldBe listOf(1, 14, 2)

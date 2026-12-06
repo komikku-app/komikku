@@ -344,6 +344,11 @@ class AboutScreen : Screen() {
                             onAvailableUpdate(result)
                         }
 
+                        // Installed version is older than every fetched release
+                        is GetApplicationRelease.Result.NoNewUpdate -> {
+                            context.toast(KMR.strings.whats_new_not_found)
+                        }
+
                         else -> {}
                     }
                 } catch (e: Exception) {
