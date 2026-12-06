@@ -1,5 +1,6 @@
 package tachiyomi.domain.release.interactor
 
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
@@ -418,6 +419,29 @@ class GetApplicationReleaseTest {
         val result = getApplicationRelease.awaitReleaseNotes(previewArguments(commitCount = 900))
 
         result shouldBe GetApplicationRelease.Result.NoNewUpdate
+    }
+
+    @Test
+    fun `When installed version name can't be parsed expect an error`() = runTest {
+        neverChecked()
+        coEvery { releaseService.releaseNotes(any()) } returns listOf(release("v1.1.0"))
+
+        val error = shouldThrow<IllegalStateException> {
+            getApplicationRelease.await(stableArguments("dev"))
+        }
+
+        error.message shouldContain "dev"
+        coVerify(exactly = 0) { releaseService.releaseNotes(any()) }
+    }
+
+    @Test
+    fun `When installed version name can't be parsed expect all release notes`() = runTest {
+        val releases = listOf(release("v1.2.0"), release("v1.1.0"))
+        coEvery { releaseService.releaseNotes(any()) } returns releases
+
+        val result = getApplicationRelease.awaitReleaseNotes(stableArguments("dev"))
+
+        result shouldBe GetApplicationRelease.Result.NewUpdate(releases.getLatest()!!)
     }
 
     @Test

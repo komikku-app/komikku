@@ -54,7 +54,9 @@ class GetApplicationRelease(
         }
 
         // KMK -->
-        val currentVersion = arguments.currentVersion() ?: return Result.NoNewUpdate
+        // Thrown so the callers' error handling reports it, instead of never finding an update
+        val currentVersion = arguments.currentVersion()
+            ?: throw IllegalStateException("Can't parse the installed version name: ${arguments.versionName}")
         val newerReleases = service.releaseNotes(arguments)
             .filter { !it.preRelease }
             .mapNotNull { release ->
