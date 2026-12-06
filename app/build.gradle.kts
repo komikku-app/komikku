@@ -1,11 +1,9 @@
+import mihon.buildlogic.applyAppSourceBorrowing
 import mihon.gradle.Config
 import mihon.gradle.getBuildTime
 import mihon.gradle.getLatestCommitCount
 import mihon.gradle.getLatestCommitSha
 import mihon.gradle.tasks.ReplaceShortcutsPlaceholderTask
-// KMK -->
-import mihon.buildlogic.applyAppSourceBorrowing
-// KMK <--
 
 plugins {
     alias(mihonx.plugins.android.application)
