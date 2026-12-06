@@ -409,7 +409,7 @@ class DesktopDomainModule(
             val select = get<DesktopReleaseAssets>().selector(get<DesktopUpdaterConfig>())
             ReleaseServiceImpl(get(), get(), downloadLinkSelector = { release, _ -> select(release) })
         }
-        addFactory { GetApplicationRelease(get(), get()) }
+        addFactory { GetApplicationRelease(get()) }
         addSingletonFactory { DesktopAppUpdateChecker(get(), get(), get(), releaseAssets = get()) }
         addSingletonFactory<DesktopFileDialogs> { AwtFileDialogs(get<DesktopAppLock>().locked) }
 

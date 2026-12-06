@@ -16,7 +16,6 @@ import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import tachiyomi.core.common.preference.DesktopPreferenceStore
-import tachiyomi.core.common.preference.Preference
 import tachiyomi.data.release.GitHubAsset
 import tachiyomi.data.release.GithubRelease
 import tachiyomi.domain.release.interactor.GetApplicationRelease
@@ -70,9 +69,6 @@ class DesktopAppUpdateCheckerTest {
     private val store by lazy { DesktopPreferenceStore(File(dir, "prefs.json")) }
     private val schedulerPreferences by lazy { DesktopSchedulerPreferences(store) }
 
-    /** Android's throttle key, read by [GetApplicationRelease]. */
-    private fun interactorLastCheck() = store.getLong(Preference.appStateKey("last_app_check"), 0L)
-
     private fun stable(
         version: String = "1.13.6",
         enabled: Boolean = true,
@@ -100,7 +96,7 @@ class DesktopAppUpdateCheckerTest {
 
     private fun checker(config: DesktopUpdaterConfig): Pair<DesktopAppUpdateChecker, FakeReleases> {
         val fake = FakeReleases { config }
-        return DesktopAppUpdateChecker(GetApplicationRelease(fake, store), config, schedulerPreferences, now = { clock }) to fake
+        return DesktopAppUpdateChecker(GetApplicationRelease(fake), config, schedulerPreferences, now = { clock }) to fake
     }
 
     @Test
@@ -185,9 +181,6 @@ class DesktopAppUpdateCheckerTest {
         fake.requested.size shouldBe 2
         schedulerPreferences.lastAppUpdateCheck().get() shouldBe clock
 
-        // (The throttles of the found update moved back)
-        schedulerPreferences.lastAppUpdateCheck().set(0L)
-        interactorLastCheck().set(0L)
         val (later, laterFake) = checker(stable("1.13.6"))
         laterFake.failure = IOException("offline")
         later.check().shouldBeInstanceOf<DesktopAppUpdateChecker.Check.Failed>()
@@ -199,41 +192,34 @@ class DesktopAppUpdateCheckerTest {
     }
 
     @Test
-    fun `an up-to-date app does not ask GitHub at every start`() = runTest {
+    fun `every start checks, like Android's cold start`() = runTest {
         val (checker, fake) = checker(stable("1.14.0"))
         fake.releases[DesktopUpdaterConfig.STABLE_REPOSITORY] = listOf(desktopRelease("v1.14.0"))
 
         checker.checkOnStart(CoroutineScope(Dispatchers.Unconfined))!!.join()
         fake.requested.size shouldBe 1
         schedulerPreferences.lastAppUpdateCheck().get() shouldBe clock
-        // The interactor's own throttle did not start (no update found)
-        interactorLastCheck().get() shouldBe 0L
 
-        // The next start a day later: not contacted
-        clock += 1.days.inWholeMilliseconds
+        // The next start a minute later: contacted again
+        clock += 1.minutes.inWholeMilliseconds
         val (nextStart, nextFake) = checker(stable("1.14.0"))
         nextFake.releases[DesktopUpdaterConfig.STABLE_REPOSITORY] = listOf(desktopRelease("v1.14.0"))
         nextStart.checkOnStart(CoroutineScope(Dispatchers.Unconfined))!!.join()
-        nextFake.requested.shouldBeEmpty()
-        nextStart.check() shouldBe DesktopAppUpdateChecker.Check.Throttled
-
-        // Two days after the last answer: contacted again
-        clock += 1.days.inWholeMilliseconds
-        nextStart.check() shouldBe DesktopAppUpdateChecker.Check.NoNewUpdate
         nextFake.requested.size shouldBe 1
+        schedulerPreferences.lastAppUpdateCheck().get() shouldBe clock
     }
 
     @Test
-    fun `automatic checks are throttled like Android, a forced check is not`() = runTest {
+    fun `automatic checks are not throttled, like Android's`() = runTest {
         val (checker, fake) = checker(stable("1.13.6"))
         fake.releases[DesktopUpdaterConfig.STABLE_REPOSITORY] = listOf(desktopRelease("v1.14.0"))
         checker.check().shouldBeInstanceOf<DesktopAppUpdateChecker.Check.NewUpdate>()
 
-        checker.check() shouldBe DesktopAppUpdateChecker.Check.Throttled
-        fake.requested.size shouldBe 1
+        checker.check().shouldBeInstanceOf<DesktopAppUpdateChecker.Check.NewUpdate>()
+        fake.requested.size shouldBe 2
 
         checker.check(forceCheck = true).shouldBeInstanceOf<DesktopAppUpdateChecker.Check.NewUpdate>()
-        fake.requested.size shouldBe 2
+        fake.requested.size shouldBe 3
     }
 
     @Test
@@ -267,18 +253,10 @@ class DesktopAppUpdateCheckerTest {
         task.lastRun() shouldBe clock
         checker.available.value?.version shouldBe "v1.14.0"
 
-        // Within the interactor's two days (its own clock, it found an update): an answer without contacting GitHub,
-        // recorded as a run
-        clock += 3.days.inWholeMilliseconds
-        fake.failure = IOException("offline")
-        task.run() shouldBe DesktopScheduler.Outcome.Done
-        task.lastRun() shouldBe clock
-        fake.requested.size shouldBe 1
-
-        // After the throttles (the interactor's key moved back): contacted, the failure is not a run and retries soon
-        interactorLastCheck().set(0L)
+        // Three days later: contacted again, the failure is not a run and retries soon
         val lastAnswer = clock
         clock += 3.days.inWholeMilliseconds
+        fake.failure = IOException("offline")
         task.run() shouldBe DesktopScheduler.Outcome.Busy
         fake.requested.size shouldBe 2
         task.lastRun() shouldBe lastAnswer
