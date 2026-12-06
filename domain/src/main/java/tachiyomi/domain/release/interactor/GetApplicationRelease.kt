@@ -67,13 +67,7 @@ class GetApplicationRelease(
         if (newerReleases.isEmpty()) return Result.NoNewUpdate
         if (arguments.peek) {
             // Checks another repository ("What's coming"), so it isn't recorded as an update check
-            return Result.NewUpdate(
-                newerReleases
-                    // GitHub lists releases by publish date, not version
-                    .sortedWith { a, b -> compareReleaseVersions(b.second, a.second) }
-                    .map { it.first }
-                    .getLatest()!!,
-            )
+            return Result.NewUpdate(newerReleases.sortedByVersionDescending().getLatest()!!)
         }
         // KMK <--
 
@@ -91,23 +85,16 @@ class GetApplicationRelease(
      * Release notes of the installed version and the releases before it.
      */
     suspend fun awaitReleaseNotes(arguments: Arguments): Result {
-        val releases = service.releaseNotes(arguments)
-            .filter { !it.preRelease }
-
         val currentVersion = arguments.currentVersion()
-        val installedReleases = if (currentVersion != null) {
-            releases.filter { release ->
-                parseReleaseVersion(arguments.isPreview, release.version)
-                    ?.let { compareReleaseVersions(it, currentVersion) <= 0 }
-                    ?: false
+        val latest = service.releaseNotes(arguments)
+            .filter { !it.preRelease }
+            .map { release -> release to parseReleaseVersion(arguments.isPreview, release.version) }
+            .filter { (_, version) ->
+                // Keep every release if the installed version can't be parsed
+                currentVersion == null ||
+                    (version != null && compareReleaseVersions(version, currentVersion) <= 0)
             }
-        } else {
-            releases
-        }
-
-        val latest = installedReleases
-            // GitHub lists releases by publish date, not version
-            .sortedByVersionDescending(arguments.isPreview)
+            .sortedByVersionDescending()
             .getLatest()
             ?: return Result.NoNewUpdate
         return Result.NewUpdate(latest)
@@ -190,19 +177,19 @@ internal fun parseReleaseVersion(isPreview: Boolean, versionTag: String): List<I
 }
 
 /**
- * Sorts releases from the highest version to the lowest, releases whose version can't be parsed
- * last (in their original order).
+ * Sorts releases paired with their [parseReleaseVersion] from the highest version to the lowest,
+ * as GitHub lists releases by publish date. Releases whose version can't be parsed go last, in
+ * their original order.
  */
-internal fun List<Release>.sortedByVersionDescending(isPreview: Boolean): List<Release> {
-    return map { it to parseReleaseVersion(isPreview, it.version) }
-        .sortedWith { (_, a), (_, b) ->
-            when {
-                a == null && b == null -> 0
-                a == null -> 1
-                b == null -> -1
-                else -> compareReleaseVersions(b, a)
-            }
+internal fun List<Pair<Release, List<Int>?>>.sortedByVersionDescending(): List<Release> {
+    return sortedWith { (_, a), (_, b) ->
+        when {
+            a == null && b == null -> 0
+            a == null -> 1
+            b == null -> -1
+            else -> compareReleaseVersions(b, a)
         }
+    }
         .map { it.first }
 }
 

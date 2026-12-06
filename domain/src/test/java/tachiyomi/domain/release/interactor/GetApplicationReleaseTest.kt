@@ -494,7 +494,8 @@ class GetApplicationReleaseTest {
     @Test
     fun `When sorting releases by version expect unparseable ones last`() {
         val sorted = listOf(release("nightly"), release("v1.2.0"), release("v1.10.0"), release("v1.9"))
-            .sortedByVersionDescending(isPreview = false)
+            .map { it to parseReleaseVersion(isPreview = false, versionTag = it.version) }
+            .sortedByVersionDescending()
 
         sorted.map { it.version } shouldBe listOf("v1.10.0", "v1.9", "v1.2.0", "nightly")
     }
