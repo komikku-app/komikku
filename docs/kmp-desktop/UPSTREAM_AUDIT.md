@@ -414,15 +414,32 @@ a declaration-level line, never behaviour (ANSWER 014).
       follows it.
     - `app` (1): `id("mihon.library.kmp.helpers")` (puts our build logic on the script classpath, applies nothing)
       for `applyAppSourceBorrowing()` (the borrowing allowlist, `:app:verifyBorrowedSources`) and its import.
+      The import (`import mihon.buildlogic.applyAppSourceBorrowing`, line 1) is the one unmarked line in a
+      `master`-owned file: ktlint forbids comments inside the import list. It conflicts with any `master` edit to the
+      first imports; keep it at a merge. (A plugin that applies the borrowing would remove both the import and the
+      call: open, REVIEW_MERGE_EF838.md finding 5.)
   - **Source-set and dependency blocks** in the same module scripts: what only the desktop or Android target may see
     (Android-only AARs such as `unifile`, `archive`, `xmlutil-core`, `coroutines-android` in `androidMain`; desktop
     libraries from `kmp` in `desktopMain`); `app`: `projects.appShared`, `projects.sourceJs`.
+  - **Hand-split bundles** in `core-metadata`, `domain`, `source-local`: they list the members of `master`'s
+    `libs.bundles.serialization` and `libs.bundles.kotlinx.coroutines` one by one instead of the bundle, because a
+    bundle on a top-level configuration reaches every target and one member is Android-only
+    (`kotlinx-coroutines-android`; `xmlutil-core` is the Android AAR). Nothing checks them: at each merge compare
+    the two bundles in `gradle/libs.versions.toml` with these lists (REVIEW_MERGE_EF838.md finding 7, open).
   - **`i18n`, `i18n-sy`, `i18n-kmk`:** `jvm("desktop")` (the desktop target for the moko resources).
   - **`settings.gradle.kts`:** `includeBuild("gradle/build-logic-multiplatform")`, the `kmp` catalog, and our modules'
     `include` lines.
   - Also: `app/proguard-rules.pro`.
 - **Moved files** (16 byte-identical moves to `androidMain` / `core/preference`, carried by rename detection).
 - **Small rest:** `i18n-kmk` base `strings.xml` (our block at the end), `AGENTS.md`, `.gitattributes`.
+- **`core/common/src/main/kotlin/exh/log/Logging.kt`** (`5a055cba6e`, `be9ef50240`): inside KMK markers, and
+  behaviour, not a declaration-level hook: a log line from a companion object is tagged with the class it belongs to
+  instead of `Companion`, on Android too. Kept for INSTRUCTION 021 (desktop lines logged from companions, e.g.
+  `MacOsNotifier`, `MangayomiSourceStore`, were all tagged "Companion"; `LogTagTest`); a candidate for a fix sent to
+  `master`, after which the file is `master`'s again.
+- **`.claude/settings.json`** (`85232d7822`): Claude Code tool permissions for the agents working on this branch
+  (allows `gh api` on the coordination issue's comments). Session tooling, not project configuration: remove it
+  before the port goes to `master`.
 - **Temporary differences** (a fix `master` gets as a patch, kept here until then; ANSWER 015):
   - (none left: `HttpPageLoader.kt`'s reader download race fix was dropped in the merge of `master` `ef838f3420`,
     which covers the race with its own per-page lock, DECISION 028; the file is `master`'s again.)
