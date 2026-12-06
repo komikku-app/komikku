@@ -67,7 +67,13 @@ class GetApplicationRelease(
         if (newerReleases.isEmpty()) return Result.NoNewUpdate
         if (arguments.peek) {
             // Checks another repository ("What's coming"), so it isn't recorded as an update check
-            return Result.NewUpdate(newerReleases.map { it.first }.getLatest()!!)
+            return Result.NewUpdate(
+                newerReleases
+                    // GitHub lists releases by publish date, not version
+                    .sortedWith { a, b -> compareReleaseVersions(b.second, a.second) }
+                    .map { it.first }
+                    .getLatest()!!,
+            )
         }
         // KMK <--
 
@@ -99,7 +105,11 @@ class GetApplicationRelease(
             releases
         }
 
-        val latest = installedReleases.getLatest() ?: return Result.NoNewUpdate
+        val latest = installedReleases
+            // GitHub lists releases by publish date, not version
+            .sortedByVersionDescending(arguments.isPreview)
+            .getLatest()
+            ?: return Result.NoNewUpdate
         return Result.NewUpdate(latest)
     }
 
@@ -177,6 +187,23 @@ internal fun parseReleaseVersion(isPreview: Boolean, versionTag: String): List<I
             .split(".")
             .map { it.toIntOrNull() ?: return null }
     }
+}
+
+/**
+ * Sorts releases from the highest version to the lowest, releases whose version can't be parsed
+ * last (in their original order).
+ */
+internal fun List<Release>.sortedByVersionDescending(isPreview: Boolean): List<Release> {
+    return map { it to parseReleaseVersion(isPreview, it.version) }
+        .sortedWith { (_, a), (_, b) ->
+            when {
+                a == null && b == null -> 0
+                a == null -> 1
+                b == null -> -1
+                else -> compareReleaseVersions(b, a)
+            }
+        }
+        .map { it.first }
 }
 
 /**

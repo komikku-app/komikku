@@ -445,6 +445,61 @@ class GetApplicationReleaseTest {
     }
 
     @Test
+    fun `When a backport was published last expect release notes in version order`() = runTest {
+        // GitHub lists releases by publish date: v1.13.5 was published after v1.14.0
+        coEvery { releaseService.releaseNotes(any()) } returns listOf(
+            release("v1.13.5"),
+            release("v1.14.0"),
+            release("v1.13.4"),
+        )
+
+        val result = getApplicationRelease.awaitReleaseNotes(stableArguments("v1.14.0"))
+
+        result shouldBe GetApplicationRelease.Result.NewUpdate(
+            listOf(release("v1.14.0"), release("v1.13.5"), release("v1.13.4")).getLatest()!!,
+        )
+    }
+
+    @Test
+    fun `When peeking at releases published out of order expect version order`() = runTest {
+        neverChecked()
+        coEvery { releaseService.releaseNotes(any()) } returns listOf(
+            release("r1100"),
+            release("r1200"),
+            release("r900"),
+        )
+
+        val result = getApplicationRelease.await(
+            previewArguments(commitCount = 1000).copy(forceCheck = true, peek = true),
+        )
+
+        result shouldBe GetApplicationRelease.Result.NewUpdate(
+            listOf(release("r1200"), release("r1100")).getLatest()!!,
+        )
+    }
+
+    @Test
+    fun `When fetching releases fails expect the check not recorded`() = runTest {
+        neverChecked()
+        coEvery { releaseService.releaseNotes(any()) } throws IllegalStateException("HTTP 403")
+
+        shouldThrow<IllegalStateException> {
+            getApplicationRelease.await(stableArguments("v1.0.0", commitCount = 120))
+        }
+
+        verify(exactly = 0) { preference.set(any()) }
+        verify(exactly = 0) { commitCountPreference.set(any()) }
+    }
+
+    @Test
+    fun `When sorting releases by version expect unparseable ones last`() {
+        val sorted = listOf(release("nightly"), release("v1.2.0"), release("v1.10.0"), release("v1.9"))
+            .sortedByVersionDescending(isPreview = false)
+
+        sorted.map { it.version } shouldBe listOf("v1.10.0", "v1.9", "v1.2.0", "nightly")
+    }
+
+    @Test
     fun `When parsing versions expect prefixes and debug suffix ignored`() {
         parseReleaseVersion(isPreview = false, versionTag = "v1.14.2") shouldBe listOf(1, 14, 2)
         parseReleaseVersion(isPreview = false, versionTag = "1.14.2-1234") shouldBe listOf(1, 14, 2)
