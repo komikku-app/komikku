@@ -14,7 +14,7 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
  * Compose is resolved **per target**, never through the shared `jvmSharedMain` dependencies:
  *
  * - `androidMain` gets `platform(compose.bom)` and the module declares the usual androidx
- *   coordinates of the `compose` catalog there (`compose.foundation`, `compose.material3.core`, …).
+ *   coordinates of master's catalog there (`libs.androidx.compose.foundation`, `libs.androidx.compose.material3`, …).
  *   The Android side of a converted module therefore resolves exactly what the androidx Compose BOM
  *   dictates, like the Android-only `mihon.library.compose` modules and the app do. JetBrains
  *   Compose Multiplatform coordinates are deliberately *not* used on Android: since CMP 1.12 their
@@ -23,7 +23,7 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
  *   while the BOM pins 1.11.4), so they would upgrade the app's Compose; a strict constraint would
  *   instead put JetBrains wrapper artifacts built against a newer androidx on the app's classpath.
  * - `desktopMain` gets the JetBrains runtime (`kmpLibs.compose.multiplatform.runtime`); modules add
- *   the other `libs.compose.multiplatform.*` coordinates (or the `libs.bundles.compose.multiplatform`
+ *   the other `kmp.compose.multiplatform.*` coordinates (or the `kmp.bundles.compose.multiplatform`
  *   bundle) there. Material 3 is pinned to the JetBrains build of the BOM's material3 version.
  *
  * Shared code in `jvmSharedMain` is compiled once per target (there is no shared metadata
@@ -35,7 +35,8 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
  *
  * The compose compiler plugin, the Android `buildFeatures.compose` flag and the optional compiler
  * metrics / reports (`-PenableComposeCompilerMetrics`, `-PenableComposeCompilerReports`) are set up
- * as in `configureCompose`.
+ * as the former `buildSrc`'s `configureCompose` did (master's `PluginComposeAndroid` no longer has the metrics /
+ * reports options).
  */
 internal fun Project.configureKmpCompose() {
     pluginManager.apply(libs.plugins.kotlin.compose.compiler.get().pluginId)

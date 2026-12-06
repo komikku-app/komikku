@@ -16,10 +16,10 @@ const val JVM_SHARED_GROUP = "jvmShared"
 
 /**
  * KMK: path-preserving Kotlin Multiplatform setup for an Android library module (PLAN.md, D1),
- * applied by the `mihon.library.kmp` convention plugin on top of `mihon.library` +
- * `kotlin("multiplatform")`.
+ * applied by the `mihon.library.kmp` convention plugin on top of master's `mihon.plugins.kotlin.multiplatform`
+ * (`mihonx.plugins.kotlin.multiplatform`), which adds the Android target and the default hierarchy template.
  *
- * Targets: `androidTarget()` + `jvm("desktop")`. Source sets:
+ * Targets: Android (from master's plugin) + `jvm("desktop")`. Source sets:
  *
  * ```
  * commonMain   (no sources: JDK APIs are not visible there and there is no non-JVM target)
