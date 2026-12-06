@@ -23,7 +23,7 @@ import java.io.File
 
 /**
  * The filter rows of the desktop catalogue (the desktop copy `SourceFilterItems.kt`), pinned to `master`'s
- * `SourceFilterDialog.FilterItem` (synced to 15610e67e4), including its fix for invalid filter states from extensions
+ * `SourceFilterDialog.FilterItem` (synced to 75966120e7), including its fix for invalid filter states from extensions
  * (a222d3a220): Android and the desktop show a source's filters the same way.
  */
 @OptIn(ExperimentalTestApi::class)

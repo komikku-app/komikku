@@ -63,7 +63,7 @@ import tachiyomi.domain.source.model.Source as DomainSource
 
 /*
  * KMK: desktop-only copy. Follows `master`'s app/src/main/java/eu/kanade/tachiyomi/ui/library/LibraryScreenModel.kt,
- * last synced to `master` 15610e67e4 (docs/kmp-desktop/UPSTREAM_AUDIT.md lists the desktop copies to re-sync at each
+ * last synced to `master` 75966120e7 (docs/kmp-desktop/UPSTREAM_AUDIT.md lists the desktop copies to re-sync at each
  * merge of `master`).
  *
  * The library's filter, grouping, sort and text-search logic, taken out of `LibraryScreenModel` for the desktop

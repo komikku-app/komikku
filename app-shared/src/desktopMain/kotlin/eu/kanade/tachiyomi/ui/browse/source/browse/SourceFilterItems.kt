@@ -16,7 +16,7 @@ import tachiyomi.presentation.core.components.TriStateItem
 
 /*
  * KMK: desktop-only copy. Follows `master`'s app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/browse/
- * SourceFilterDialog.kt (`FilterItem` and the tri-state conversions below it), last synced to `master` 15610e67e4
+ * SourceFilterDialog.kt (`FilterItem` and the tri-state conversions below it), last synced to `master` 75966120e7
  * (docs/kmp-desktop/UPSTREAM_AUDIT.md lists the desktop copies to re-sync at each merge of `master`).
  *
  * The rows of a source's filter list, for the desktop catalogue's filter panel. The body is `master`'s, markers
