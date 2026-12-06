@@ -1,6 +1,7 @@
 plugins {
-    alias(mihonx.plugins.android.library)
-    // KMK --> Android + desktop (JVM), path preserving (gradle/build-logic-multiplatform, KmpLibrary.kt)
+    // KMK --> Android + desktop (JVM): master's KMP plugin + ours (gradle/build-logic-multiplatform, KmpLibrary.kt)
+    // alias(mihonx.plugins.android.library)
+    alias(mihonx.plugins.kotlin.multiplatform)
     id("mihon.library.kmp")
     // KMK <--
     alias(mihonx.plugins.spotless)
@@ -17,11 +18,11 @@ android {
 kotlin {
     sourceSets {
         androidMain.dependencies {
-            implementation(kotlinx.serialization.xml.core)
+            implementation(libs.xmlutil.core)
         }
         named("desktopMain") {
             dependencies {
-                implementation(kotlinx.serialization.xml.core.jvm)
+                implementation(kmp.serialization.xml.core.jvm)
             }
         }
         // ComicInfo XML round trip on the JVM xmlutil artifact.

@@ -31,5 +31,9 @@ gradlePlugin {
             id = "mihon.library.kmp.compose"
             implementationClass = "mihon.buildlogic.PluginKmpCompose"
         }
+        register("kmp-helpers") {
+            id = "mihon.library.kmp.helpers"
+            implementationClass = "mihon.buildlogic.PluginKmpHelpers"
+        }
     }
 }

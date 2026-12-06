@@ -1,7 +1,7 @@
 # Merge of `master` (`ef838f3420`) into `multiplatform`: state
 
-Status: Upstream integrator — done: stage 1 build logic and catalogs (INSTRUCTION 029) — left: Gradle configuration
-of the module scripts, stages 2 to 4.
+Status: Upstream integrator — done: stage 1 (INSTRUCTION 029): build logic and catalogs; Gradle configures (all 26
+projects evaluate) — left: the OWED hunks below, stages 2 to 4.
 
 Branch `merge/master-ef838f3420`, from `origin/multiplatform` `7627795c10`, merged with `master` `ef838f3420`
 (`--no-ff`). `master` has since moved to `cef457effa` (5 updater commits); merge those in stage 3 with the updater
@@ -13,10 +13,13 @@ re-sync.
   `gradle/build-logic-multiplatform/` (catalogs `libs`, `mihonx`, `kmp`), registered with one `// KMK` block in
   `settings.gradle.kts` (`pluginManagement.includeBuild`). It compiles on its own
   (`:build-logic-multiplatform:compileKotlin`).
-  - Plugins (IDs kept so untouched modules keep their `plugins {}` lines): `mihon.library.kmp`
-    (`PluginKmpLibrary`: applies `mihon.plugins.android.library` + `org.jetbrains.kotlin.multiplatform`, then
-    `configureKmpLibrary()`) and `mihon.library.kmp.compose` (`PluginKmpCompose`: the above + `configureKmpCompose()`).
-    A module lists `alias(mihonx.plugins.android.library)` first, then `id("mihon.library.kmp")`.
+  - Plugins (IDs kept): `mihon.library.kmp` (`PluginKmpLibrary`: applies `master`'s `mihon.plugins.kotlin.multiplatform`,
+    then `configureKmpLibrary()`: desktop target, `jvmShared` hierarchy, path-preserving layout),
+    `mihon.library.kmp.compose` (the above + `configureKmpCompose()`), and `mihon.library.kmp.helpers` (applies nothing;
+    puts our helpers on a script's classpath, used by `:source-js`). A module lists
+    `alias(mihonx.plugins.kotlin.multiplatform)` then `id("mihon.library.kmp")` in one `// KMK` block, replacing
+    `master`'s `alias(mihonx.plugins.android.library)` (kept commented): `master`'s `android.library` plugin applies
+    `kotlin-android`, which cannot coexist with Kotlin Multiplatform ("Cannot add extension with name 'kotlin'").
   - Helpers moved unchanged except catalog accessors: `KmpLibrary.kt`, `KmpCompose.kt` (`compose.bom` →
     `libs.androidx.compose.bom`, `kotlinx.plugins.compose.compiler` → `libs.plugins.kotlin.compose.compiler`,
     desktop runtime from `kmp`), `QuickJsKt.kt` (`kmp.quickjs.kt.jvm`), `SourceBorrowing.kt`
@@ -28,6 +31,14 @@ re-sync.
   `gradle/multiplatform.versions.toml` (accessor `kmp`, `// KMK` block in `settings.gradle.kts`). Four versions there
   duplicate `libs` ones (marked `= libs`): `android-gradle`, `kotlinx-coroutines`, `xmlutil`, `okhttp`.
 - `settings.gradle.kts`: `master`'s plus the two `// KMK` blocks above and our module includes.
+- Module scripts re-pointed (second commit): removed catalogs mapped by library coordinates to `master`'s `libs` or our
+  `kmp` (`kotlinx.*` → `libs.kotlinx.*`, `androidx.*` / `compose.*` → `libs.androidx.*`, moved entries → `kmp.*`);
+  old plugin IDs → `mihonx.plugins.spotless` / `libs.plugins.*` (`kotlin("jvm")` stays without version: KGP is
+  already on the classpath); `mihon.buildlogic.Config` / `getCommitCount` → `master`'s `mihon.gradle.Config` /
+  `getLatestCommitCount`; the coroutines and coil BOMs (gone from `master`'s catalog) dropped from our scripts;
+  `desktopApp`: `@Suppress("DEPRECATION")` on `ComposePlugin.DesktopDependencies.currentOs` (script warnings are
+  errors now); `source-js`: `@OptIn` on its hierarchy template. `source-api` and `source-local` are `master`'s whole
+  file for now (OWED below).
 
 ## Conflicts (30) and their resolution
 
@@ -61,12 +72,14 @@ preference-property refactor): `SourcePreferences.kt`, `MigrateSourceScreen.kt`,
 
 ## Stage 2 must do
 
-1. Get Gradle to configure: in every module script re-point the removed catalogs (`kotlinx.*` → `libs.kotlinx.*`,
-   `androidx.*` → `libs.androidx.*`, `compose.*` → `libs.androidx.compose.*`; our moved entries `libs.X` → `kmp.X`),
-   replace old plugin IDs (`id("mihon.library")`, `id("mihon.library.compose")`, `id("mihon.android.application…")`,
-   `kotlin("…")`) by `master`'s `mihonx.plugins.*` / `libs.plugins.*`, and resolve the OWED hunks above. Untouched
-   desktop-only scripts too: `app-shared`, `desktopApp`, `desktop/*`, `core/preference`, `core/quickjs`, `source-js`.
+1. Resolve the OWED build-script hunks above (Gradle configures without them, but `:app` no longer borrows from
+   `:app-shared`, Android-only AARs are back in common code of `core:*`, `source-api` / `source-local` lost their
+   desktop target, `i18n-kmk` its source sets). Check that `master`'s `applyDefaultHierarchyTemplate()` (in its KMP
+   plugin) and our `jvmShared` template combine as intended (`compileKotlinDesktop` of `:core:common` first).
 2. Then the preference-property refactor until everything compiles, and the 7 Kotlin files above.
+3. Spotless: `master`'s root `build.gradle.kts` runs `spotlessApply` / `spotlessCheck` of `gradle/build-logic` only;
+   ours is not covered (needs a `// KMK` line in that `master`-owned file, or a spotless setup in our build run by CI:
+   a question for the Architect).
 
 ## Stage 3 must update (`buildSrc` paths)
 
@@ -80,5 +93,8 @@ Also: delete `docs/kmp-desktop/android-fixes/app-release-odd-tag.patch` and its 
 ## Check configuration
 
 ```bash
-FORGE_GRADLE_DIR=<worktree> .git/forge/gradlew-locked integrator help --max-workers=2
+FORGE_GRADLE_DIR=<worktree> .git/forge/gradlew-locked integrator help -Dorg.gradle.configureondemand=false --max-workers=2
 ```
+
+`master`'s `gradle.properties` turns on configure-on-demand, so plain `help` only configures the root project; with
+the flag off all 26 projects evaluate (add `--info` and look for "Evaluating project").

@@ -1,6 +1,7 @@
 plugins {
-    alias(mihonx.plugins.android.library)
-    // KMK --> Android + desktop (JVM), path preserving (gradle/build-logic-multiplatform, KmpLibrary.kt)
+    // KMK --> Android + desktop (JVM): master's KMP plugin + ours (gradle/build-logic-multiplatform, KmpLibrary.kt)
+    // alias(mihonx.plugins.android.library)
+    alias(mihonx.plugins.kotlin.multiplatform)
     id("mihon.library.kmp")
     // KMK <--
     alias(mihonx.plugins.spotless)
@@ -36,13 +37,13 @@ kotlin {
     sourceSets {
         named("desktopMain") {
             dependencies {
-                implementation(androidx.sqlite.bundled)
+                implementation(libs.androidx.sqlite.bundled)
             }
         }
         named("desktopTest") {
             dependencies {
                 implementation(libs.bundles.test)
-                implementation(kotlinx.coroutines.test)
+                implementation(libs.kotlinx.coroutines.test)
                 runtimeOnly(libs.junit.platform.launcher)
             }
         }

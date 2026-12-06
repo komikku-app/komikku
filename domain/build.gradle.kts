@@ -1,6 +1,7 @@
 plugins {
-    alias(mihonx.plugins.android.library)
-    // KMK --> Android + desktop (JVM), path preserving (gradle/build-logic-multiplatform, KmpLibrary.kt)
+    // KMK --> Android + desktop (JVM): master's KMP plugin + ours (gradle/build-logic-multiplatform, KmpLibrary.kt)
+    // alias(mihonx.plugins.android.library)
+    alias(mihonx.plugins.kotlin.multiplatform)
     id("mihon.library.kmp")
     // KMK <--
     alias(mihonx.plugins.spotless)
@@ -25,15 +26,15 @@ kotlin {
     sourceSets {
         androidMain.dependencies {
             implementation(libs.unifile)
-            implementation(kotlinx.serialization.xml.core)
-            implementation(kotlinx.coroutines.android)
+            implementation(libs.xmlutil.core)
+            implementation(libs.kotlinx.coroutines.android)
         }
         named("desktopMain") {
             dependencies {
-                implementation(kotlinx.serialization.xml.core.jvm)
+                implementation(kmp.serialization.xml.core.jvm)
                 // Version of the compileOnly `runtime-annotation` (`@Immutable`); on Android it comes
                 // from consistent resolution with the runtime classpath.
-                compileOnly(project.dependencies.platform(compose.bom))
+                compileOnly(project.dependencies.platform(libs.androidx.compose.bom))
             }
         }
     }

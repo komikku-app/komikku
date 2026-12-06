@@ -1,6 +1,7 @@
 plugins {
-    alias(mihonx.plugins.android.library)
-    // KMK --> Android + desktop (JVM), path preserving (gradle/build-logic-multiplatform, KmpLibrary.kt)
+    // KMK --> Android + desktop (JVM): master's KMP plugin + ours (gradle/build-logic-multiplatform, KmpLibrary.kt)
+    // alias(mihonx.plugins.android.library)
+    alias(mihonx.plugins.kotlin.multiplatform)
     id("mihon.library.kmp.compose")
     // KMK <--
     alias(mihonx.plugins.compose)
@@ -31,20 +32,20 @@ kotlin {
     // :desktop:compose-compat / :desktop:android-compat on desktop.
     sourceSets {
         androidMain.dependencies {
-            implementation(compose.activity)
-            implementation(compose.foundation)
-            implementation(compose.material3.core)
-            implementation(compose.material.icons)
-            implementation(compose.animation)
-            implementation(compose.animation.graphics)
-            implementation(compose.ui.tooling.preview)
-            implementation(compose.ui.util)
+            implementation(libs.androidx.activity.compose)
+            implementation(libs.androidx.compose.foundation)
+            implementation(libs.androidx.compose.material3)
+            implementation(libs.androidx.compose.materialIcons)
+            implementation(libs.androidx.compose.animation)
+            implementation(libs.androidx.compose.animationGraphics)
+            implementation(libs.androidx.compose.uiToolingPreview)
+            implementation(libs.androidx.compose.uiUtil)
 
-            implementation(androidx.paging.runtime)
+            implementation(libs.androidx.paging.runtime)
         }
         named("desktopMain") {
             dependencies {
-                implementation(libs.bundles.compose.multiplatform)
+                implementation(kmp.bundles.compose.multiplatform)
                 implementation(projects.desktop.composeCompat)
             }
         }

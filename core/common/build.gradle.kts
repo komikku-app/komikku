@@ -1,6 +1,7 @@
 plugins {
-    alias(mihonx.plugins.android.library)
-    // KMK --> Android + desktop (JVM), path preserving (gradle/build-logic-multiplatform, KmpLibrary.kt)
+    // KMK --> Android + desktop (JVM): master's KMP plugin + ours (gradle/build-logic-multiplatform, KmpLibrary.kt)
+    // alias(mihonx.plugins.android.library)
+    alias(mihonx.plugins.kotlin.multiplatform)
     id("mihon.library.kmp")
     // KMK <--
     alias(mihonx.plugins.spotless)
@@ -28,13 +29,13 @@ kotlin {
     // KMK --> Android-only libraries (AARs); desktop gets the same FQNs from :desktop:android-compat.
     sourceSets {
         androidMain.dependencies {
-            api(libs.preferencektx)
-            implementation(androidx.webkit)
+            api(libs.androidx.preference)
+            implementation(libs.androidx.webkit)
 
             implementation(libs.image.decoder)
 
             implementation(libs.unifile)
-            implementation(libs.libarchive)
+            implementation(libs.archive)
 
             // JavaScript engine: `app.cash.quickjs.QuickJs` comes from :core:quickjs (both targets, I2b)
             // implementation(libs.bundles.js.engine)

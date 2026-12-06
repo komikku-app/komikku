@@ -1,6 +1,4 @@
-// KMK -->
-// import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
-// KMK <--
+import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 
 plugins {
     alias(mihonx.plugins.kotlin.multiplatform)
@@ -37,39 +35,9 @@ kotlin {
                 implementation(libs.bundles.serialization)
             }
         }
-        // KMK --> desktop compiles the same platform files as Android (src/androidMain/kotlin: the
-        // `actual` LocalCoverManager / LocalSourceFileSystem, LocalSource, OrderBy, epub metadata)
-        // against the compat layer (Context, UniFile, AndroidXmlReader) and core:archive's desktop
-        // API, plus desktop-only files from src/desktopMain/kotlin.
-        named("desktopMain") {
-            kotlin.srcDir("src/androidMain/kotlin")
-            dependencies {
-                implementation(projects.core.archive)
-                implementation(projects.core.common)
-                implementation(projects.coreMetadata)
-                implementation(projects.domain)
-
-                // `kotlinx.bundles.serialization` minus the Android-only xmlutil core
-                implementation(kotlinx.serialization.json)
-                implementation(kotlinx.serialization.json.okio)
-                implementation(kotlinx.serialization.protobuf)
-                implementation(kotlinx.serialization.xml)
-                implementation(kotlinx.serialization.xml.core.jvm)
-            }
-        }
-        named("desktopTest") {
-            dependencies {
-                implementation(libs.bundles.test)
-                implementation(kotlinx.coroutines.test)
-                runtimeOnly(libs.junit.platform.launcher)
-            }
-        }
-        // KMK <--
     }
 
-    // KMK --> `@OptIn` no longer needed (the plugin configures the targets)
-    // @OptIn(ExperimentalKotlinGradlePluginApi::class)
-    // KMK <--
+    @OptIn(ExperimentalKotlinGradlePluginApi::class)
     compilerOptions {
         freeCompilerArgs.addAll(
             "-Xexpect-actual-classes",

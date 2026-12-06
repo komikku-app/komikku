@@ -13,7 +13,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
  * Never a dependency of the Android app.
  */
 plugins {
-    id("mihon.code.lint")
+    alias(mihonx.plugins.spotless)
     kotlin("jvm")
     // Fixture builders (binary manifest / resource table writers, signed APKs, generated classes)
     // shared with the desktop app's extension manager tests.
@@ -36,17 +36,17 @@ dependencies {
     api(projects.sourceApi)
     // dex → class files. Brings ASM (core from d2j-external, tree/util/commons from org.ow2.asm),
     // used by the link checker as well.
-    implementation(libs.dex2jar.translator)
+    implementation(kmp.dex2jar.translator)
 
     // Test fixtures: APKs are signed by apksig (an independent implementation of the schemes the
     // runtime verifies) with BouncyCastle-made certificates; classes are generated with ASM and dexed
     // with the AOSP dx that dex2jar bundles.
-    testFixturesApi(androidx.apksig)
-    testFixturesApi(libs.bouncycastle.pkix)
-    testFixturesImplementation(libs.dex2jar.translator)
+    testFixturesApi(kmp.apksig)
+    testFixturesApi(kmp.bouncycastle.pkix)
+    testFixturesImplementation(kmp.dex2jar.translator)
 
     testImplementation(libs.bundles.test)
-    testImplementation(kotlinx.coroutines.core)
+    testImplementation(libs.kotlinx.coroutines.core)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
