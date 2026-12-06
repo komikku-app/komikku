@@ -151,14 +151,14 @@ Test runs (this source state): `:desktopApp:test` 650 tests, 0 failed, 1 skipped
 `spotlessCheck` (`master`'s, all modules + `:build-logic`), `:build-logic-multiplatform:spotlessCheck`,
 `:build-logic-multiplatform:checkMultiplatformCatalog`, `:app:verifyBorrowedSources`, `:app:compileDebugKotlin`,
 `:app:testReleaseUnitTest` (86 tests, 0 failed, 1 skipped), `:desktopApp:test` (650 tests, 0 failed, 1 skipped).
-Earlier in stage 2 (before the stage 3 merge): the desktop tests of 9 library modules (386, 0 failed) and
-`testReleaseUnitTest` of all modules (333, 0 failed).
+After the gates, same tree: the desktop tests of 9 library modules (`:core:common`, `:core:archive`, `:core-metadata`,
+`:source-local`, `:source-js`, `:core:preference`, `:data`, `:desktop:android-compat`, `:desktop:extension-runtime`:
+386 tests, 0 failed, 2 skipped) and `testReleaseUnitTest` of all modules (354 tests, 0 failed, 3 skipped).
 
 ## Left
 
-1. Not run locally after the stage 3 merge: the library modules' desktop tests and the other modules'
-   `testReleaseUnitTest` (stage 3 touched `source-api`'s `HttpSource` / delegated sources and `domain`'s
-   `GetApplicationRelease`); the iOS compile of `:source-js` (CI `build_ios_check.yml`); a packaged-app run.
+1. Not run locally: the iOS compile of `:source-js` (CI `build_ios_check.yml`); a packaged-app run (the update check
+   on start is visible behaviour, but only in builds with `-Penable-updater`).
 2. Review by the Reviewer role; then the push / pull request into `multiplatform` (Forge's call).
 3. Android builds need `local.properties` (git-ignored) in the worktree for the SDK path.
 
