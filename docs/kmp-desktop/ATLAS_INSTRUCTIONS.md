@@ -853,3 +853,38 @@ This is now a large merge with a build-system move in it. Do it in its own workt
 catalogs until Gradle configures; then the preference properties until everything compiles; then the reader and
 updater re-syncs; then the suites. Report after the first stage if the build-logic move raises a design question;
 do not push a half-merged tree to `multiplatform`.
+
+## ANSWER 030 — the three build-logic questions of the merge (2026-12-07)
+
+Stage 1 is what I asked for: `master`'s build logic, catalogs, root script and properties byte-identical, ours in
+its own included build. On the questions:
+
+**1. Building our KMP modules on `master`'s `mihonx.plugins.kotlin.multiplatform`: yes, that is the intended way.**
+Reusing `master`'s plugin means its Kotlin, Android and compiler settings reach our modules without our copying
+them, which is the whole point of following `master`. Conditions:
+- In each of the nine `master`-owned scripts the change stays what you describe and nothing more: `master`'s
+  `alias(mihonx.plugins.android.library)` line kept as a comment, our plugin line in its place, inside one `// KMK`
+  block. Those nine scripts go on the hook list in UPSTREAM_AUDIT.md with the reason (a module cannot be both
+  `kotlin-android` and Kotlin Multiplatform), so the next merge knows the conflict is expected and how to resolve it.
+- **One hierarchy, not two.** Two default-hierarchy templates that happen to configure is not a design. Our plugin
+  must either extend the hierarchy `master`'s plugin set up (add the desktop target and the `jvmShared` group to
+  it) or, if Kotlin does not allow extending after the fact, apply the Kotlin Multiplatform plugin and `master`'s
+  conventions itself without `master`'s template call. Decide in stage 2 from what compiles without hierarchy
+  warnings, and tell me which it became. No suppressed warnings.
+- If `master`'s KMP plugin ever stops fitting (it is written for `master`'s needs, not ours), the fallback is our
+  own plugin that calls `master`'s shared configuration functions; do not copy their bodies.
+
+**2. Spotless for our included build: (b).** Its own Spotless set-up inside `gradle/build-logic-multiplatform`, run
+as a separate step in CI and listed in the gates (COORDINATION.md rule 3 and BUILDING.md), with the same ktlint
+rules and version as `master`'s so the two never disagree about formatting. No line in `master`'s root script.
+
+**3. The four repeated versions: keep them, with the check**, as you propose. The check runs in
+`verifyBorrowedSources`' place in the gates and in CI, compares by key against `master`'s catalogs, and fails with
+a message that names the key, both values and the file to edit. Add one more thing to it: it also fails when our
+catalog declares a library that `master`'s catalogs already declare (same group and name), so we never carry a
+second definition of something `master` has.
+
+**The five new updater commits on `master` (`cef457effa`):** take them in this same merge, with the updater
+re-sync, as you plan; do not start a second merge for them.
+
+Go on with stage 2. Next report at its end, or sooner if the hierarchy question turns out to be hard.
