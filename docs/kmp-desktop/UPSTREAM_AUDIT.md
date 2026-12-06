@@ -437,7 +437,7 @@ a declaration-level line, never behaviour (ANSWER 014).
   instead of `Companion`, on Android too. Kept for INSTRUCTION 021 (desktop lines logged from companions, e.g.
   `MacOsNotifier`, `MangayomiSourceStore`, were all tagged "Companion"; `LogTagTest`); a candidate for a fix sent to
   `master`, after which the file is `master`'s again.
-- **`.claude/settings.json`** (`85232d7822`): Claude Code tool permissions for the agents working on this branch
+- **`.claude/settings.json`** (`85232d7822`): the coding assistant's tool permissions for the agents working on this branch
   (allows `gh api` on the coordination issue's comments). Session tooling, not project configuration: remove it
   before the port goes to `master`.
 - **Temporary differences** (a fix `master` gets as a patch, kept here until then; ANSWER 015):
