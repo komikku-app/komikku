@@ -1,13 +1,12 @@
 # Merge of `master` (`ef838f3420`) into `multiplatform`: state
 
-Status: Upstream integrator — done: stage 1 (build logic and catalogs, Gradle configures); stage 2: compiles
-(`:app-shared`, `:desktopApp` main and tests, `:app:compileDebugKotlin`), one Kotlin hierarchy everywhere, all 7
-conflicted Kotlin files resolved, desktop and Android test suites green (incl. `testReleaseUnitTest`) — left: ANSWER 030 items (2) and (3), stages 3
-and 4.
+Status: Upstream integrator — done: stages 1–3 (build logic and catalogs; preference properties, one Kotlin
+hierarchy, the 7 conflicted Kotlin files; ANSWER 030 items 1–3; merge of `master` `75966120e7` with the updater
+re-sync, `buildSrc` paths, retired patches); all gates green at `4681259c6a` — left: see "Left" below.
 
 Branch `merge/master-ef838f3420`, from `origin/multiplatform` `7627795c10`, merged with `master` `ef838f3420`
-(`--no-ff`). `master` has since moved to `cef457effa` (5 updater commits); merge those in stage 3 with the updater
-re-sync.
+(`--no-ff`, stage 1) and then with `master` `75966120e7` (`--no-ff`, stage 3: the 5 updater commits up to
+`cef457effa` and 9 later fixes; no conflicts). Not pushed.
 
 ## Done (stage 1)
 
@@ -102,23 +101,66 @@ Test runs (this source state): `:desktopApp:test` 650 tests, 0 failed, 1 skipped
 (`app`, `core:common`, `core:quickjs`, `domain`, `source-js`) 333 tests, 0 failed, 3 skipped; `testReleaseUnitTest`
 (the CI gate, `:app:compileReleaseKotlin` executed) the same 333 tests, 0 failed, 3 skipped.
 
-## Stage 2 must do next
+## ANSWER 030 items
 
-1. ANSWER 030 (2) and (3): Spotless set-up inside `gradle/build-logic-multiplatform` (same ktlint rules / version as
-   `master`'s, separate CI step and gate), and the catalog check (repeated versions equal to `master`'s, no library
-   `master` already declares) in `verifyBorrowedSources`' place; the nine `master`-owned scripts on
-   UPSTREAM_AUDIT.md's hook list.
-2. Stage 3: merge `cef457effa` with the updater re-sync.
+- **(1) Hook list:** UPSTREAM_AUDIT.md 7.2 "Build files" lists the `master`-owned build files with hooks: the nine
+  module scripts with a plugin hook (6 swap `master`'s `android.library` for `master`'s KMP plugin + ours; `source-api`,
+  `source-local` add ours; `app` adds the helpers plugin), `presentation-core`'s commented `mihonx.plugins.compose`,
+  each with its reason; also the `i18n` scripts' `jvm("desktop")` and `settings.gradle.kts`.
+- **(2) Spotless:** `gradle/build-logic-multiplatform/build.gradle.kts` applies Spotless with `master`'s
+  `gradle/build-logic` configuration (ktlint rules via `.editorconfig`, trim, end with newline), the Spotless plugin
+  and ktlint versions read from `master`'s catalog (`libs.plugins.spotless`, `libs.ktlint.bom`). One command:
+  `./gradlew :build-logic-multiplatform:spotlessCheck` (and `spotlessApply`). In COORDINATION.md rule 3, BUILDING.md
+  "Formatting and the catalog check", and a step in `build_desktop.yml`'s `pr-check` job. Proven: a deliberate
+  violation in `Plugins.kt` failed it (reverted). `master`'s root script is untouched. `app/build.gradle.kts`: our
+  import moved into ktlint's order (comments are not allowed in the import list, so it is unmarked like other imports).
+- **(3) Catalog check:** `:build-logic-multiplatform:checkMultiplatformCatalog` (also in that build's `check`), on
+  Gradle's resolved catalogs (`libs`, `mihonx`, and `sylibs` added to our included build's settings for it): fails
+  when a version key of `gradle/multiplatform.versions.toml` that `master`'s catalogs also have has another value,
+  and when our catalog declares a library (group:name) `master`'s catalogs declare; each line names the key, both
+  values or the `master` alias, and the file to edit. Proven with a temporary edit (reverted): `okhttp = "5.3.1"` gave
+  `version "okhttp": "5.3.1" in gradle/multiplatform.versions.toml, "5.3.2" in master's gradle/libs.versions.toml.
+  Edit gradle/multiplatform.versions.toml to master's value.`, and a `my-okhttp` library gave `library "my-okhttp"
+  (com.squareup.okhttp3:okhttp) … is already in master's gradle/libs.versions.toml as "okhttp.core". Edit …: remove it
+  and use libs.okhttp.core.` Alongside `:app:verifyBorrowedSources` (which still guards the borrowing allowlist) in
+  the gates, and a step in `build_desktop.yml`. Note: that job is `continue-on-error: true` (the desktop port is
+  experimental), so on a pull request both new steps report but do not block.
+
+## Stage 3
+
+- Merge of `master` `75966120e7`: no conflicts. `exh/md/utils/MdPreferredTitle.kt` (new, platform-neutral, used by the
+  borrowed MangaDex files) added to the same `desktopCopy` group.
+- **Updater re-sync:** `master`'s `GetApplicationRelease` takes no preference store and no longer throttles; Android
+  checks on every cold start (`79c978898f`, mihonapp/mihon#3658). The desktop checker drops its own two-day throttle
+  (`Check.Throttled`): every start checks, like Android. Kept: one version at a time through the interactor, the reuse
+  of a fresh failure for 10 minutes (the start-up check and the scheduler's catch-up don't both contact GitHub), the
+  three-day scheduled check, the per-OS / per-architecture installer choice and the RPM note. Tests rewritten to
+  `master`'s behaviour; updater + scheduler tests 39, 0 failed. The desktop has no "What's new" screen, so the
+  release-notes / "not found" path of `master`'s rewrite has no desktop counterpart to re-sync.
+- **`buildSrc` paths** now point at `gradle/build-logic-multiplatform` (BUILDING.md, PLAN.md, IOS_CI.md,
+  UPSTREAM_AUDIT.md, `build_ios_check.yml` path filters (`gradle/**` covers both build logics), and the comments in
+  `core/preference`, `desktop/compose-compat`, `desktopApp`, `app-shared` scripts). Left as written on purpose: dated
+  records (PROGRESS.md rows and notes, REVIEW_A4.md, ATLAS_INSTRUCTIONS.md, IOS_OPTIONS.md's report of a past run,
+  PLAN.md's finished step 0.2). CI_TEST_RELEASE.md and `build_desktop.yml` had none.
+- **Retired patches (DECISION 028):** `app-release-odd-tag.patch` and `httppageloader-race.patch` deleted with their
+  README sections; UPSTREAM_AUDIT.md 4.1 and 7.2 and HANDOVER.md's known gaps updated.
+- `AGENTS.md`: `master`'s file plus one paragraph (the `multiplatform` branch, with the BUILDING.md pointer folded in).
+
+## Gates (once at the end, `4681259c6a`, one run with `--continue`, BUILD SUCCESSFUL)
+
+`spotlessCheck` (`master`'s, all modules + `:build-logic`), `:build-logic-multiplatform:spotlessCheck`,
+`:build-logic-multiplatform:checkMultiplatformCatalog`, `:app:verifyBorrowedSources`, `:app:compileDebugKotlin`,
+`:app:testReleaseUnitTest` (86 tests, 0 failed, 1 skipped), `:desktopApp:test` (650 tests, 0 failed, 1 skipped).
+Earlier in stage 2 (before the stage 3 merge): the desktop tests of 9 library modules (386, 0 failed) and
+`testReleaseUnitTest` of all modules (333, 0 failed).
+
+## Left
+
+1. Not run locally after the stage 3 merge: the library modules' desktop tests and the other modules'
+   `testReleaseUnitTest` (stage 3 touched `source-api`'s `HttpSource` / delegated sources and `domain`'s
+   `GetApplicationRelease`); the iOS compile of `:source-js` (CI `build_ios_check.yml`); a packaged-app run.
+2. Review by the Reviewer role; then the push / pull request into `multiplatform` (Forge's call).
 3. Android builds need `local.properties` (git-ignored) in the worktree for the SDK path.
-
-## Stage 3 must update (`buildSrc` paths)
-
-`docs/kmp-desktop/BUILDING.md`, `PLAN.md`, `IOS_OPTIONS.md`, `IOS_CI.md`, `UPSTREAM_AUDIT.md` (also record the new
-`settings.gradle.kts` lines under "Changes to files owned by master"), `app-shared/borrowed-app-sources.gradle.kts`,
-`app-shared/build.gradle.kts`, `desktopApp/build.gradle.kts`, `desktop/compose-compat/build.gradle.kts`,
-`core/preference/build.gradle.kts`, `.github/workflows/build_ios_check.yml` (and check `build_desktop.yml`).
-Also: delete `docs/kmp-desktop/android-fixes/app-release-odd-tag.patch` and its README section; `AGENTS.md` =
-`master`'s + our `multiplatform` paragraph; updater re-sync; merge `cef457effa`.
 
 ## Check configuration
 
