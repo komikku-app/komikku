@@ -2,7 +2,8 @@
 
 Status: Upstream integrator — done: stages 1–3 (build logic and catalogs; preference properties, one Kotlin
 hierarchy, the 7 conflicted Kotlin files; ANSWER 030 items 1–3; merge of `master` `75966120e7` with the updater
-re-sync, `buildSrc` paths, retired patches); all gates green at `4681259c6a` — left: see "Left" below.
+re-sync, `buildSrc` paths, retired patches); the review (REVIEW_MERGE_EF838.md): High, 3 Mediums and 5 Lows
+fixed or listed, gates green — left: see "Left" below.
 
 Branch `merge/master-ef838f3420`, from `origin/multiplatform` `7627795c10`, merged with `master` `ef838f3420`
 (`--no-ff`, stage 1) and then with `master` `75966120e7` (`--no-ff`, stage 3: the 5 updater commits up to
@@ -155,7 +156,20 @@ After the gates, same tree: the desktop tests of 9 library modules (`:core:commo
 `:source-local`, `:source-js`, `:core:preference`, `:data`, `:desktop:android-compat`, `:desktop:extension-runtime`:
 386 tests, 0 failed, 2 skipped) and `testReleaseUnitTest` of all modules (354 tests, 0 failed, 3 skipped).
 
+## Review fixes (REVIEW_MERGE_EF838.md, "Response" at its end)
+
+`origin/multiplatform` merged (`364de511e6`). Spotless on the four uncovered modules (`a579953b53`); one GitHub request
+when the start-up check and the scheduler's catch-up meet (`9c95e344b6`, new test); catalog check fails on a renamed or
+removed mirrored key (`5c14ec08be`); both build-logic checks in the blocking `build_logic_check.yml` (`6440326ca4`);
+KDoc (`d5aa7a7da8`); synced-to headers (`9d26085505`); 7.2 hook list (`c30f256142`). Gates after them, one run:
+`spotlessCheck` (25 tasks), `:build-logic-multiplatform:spotlessCheck`, `checkMultiplatformCatalog`, `:desktopApp:test`
+(651 tests, 0 failed): BUILD SUCCESSFUL.
+
 ## Left
+
+0. Review findings still open: 5 (plugin instead of the unmarked import), 6 (`presentation-core` Compose plugin
+   notes, metrics / reports block), 7 (bundle check), 10 (move this file), 11 (send `Logging.kt` to `master`), and the
+   review's "Not covered" list.
 
 1. Not run locally: the iOS compile of `:source-js` (CI `build_ios_check.yml`); a packaged-app run (the update check
    on start is visible behaviour, but only in builds with `-Penable-updater`).

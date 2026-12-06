@@ -258,3 +258,29 @@ stops at INSTRUCTION 029. `git merge-tree` of `HEAD` with `origin/multiplatform`
 - Whether the files `master` added since `15610e67e4` and that borrowed `app` files now use are all on the borrowing
   list (the integrator's `:app:verifyBorrowedSources` passed; not re-checked).
 - The iOS compile of `:source-js`, a packaged-app run, and any build or test run beyond the one dry run.
+
+## Response
+
+Integrator, on `merge/master-ef838f3420` after merging `origin/multiplatform` (`364de511e6`, no conflicts).
+
+| # | Status | Commit | Notes |
+|---|--------|--------|-------|
+| 1 | Fixed | `a579953b53` | `alias(mihonx.plugins.spotless)` in the four scripts (all ours; `master`'s scripts and plugins untouched). The dry run (configure-on-demand off) now lists 25 `spotlessCheck` tasks, including `:app-shared`, `:core:preference`, `:core:quickjs`, `:source-js`. The one violation was `source-js/build.gradle.kts`'s double blank line. BUILDING.md: every module must show the task. |
+| 2 | Fixed | `9c95e344b6` | An automatic check reuses any result of this process from the last `FAILURE_RETRY_DELAY` (answer or failure), so whichever of the start-up check and the catch-up gets the answer first, the other does not ask. New test (start-up request held open while the catch-up starts): 2 requests before, 1 after. The "not throttled" test now checks a reuse right after and a new request 10 minutes later. Comments in `Main.kt` and `checkOnStart` changed to match. |
+| 3 | Fixed | `5c14ec08be` | The check reads the `# = <catalog> <key>` marks: the marked key must exist in that `master` catalog with the same value ("master renamed or removed": names our key, `master`'s key and file, and the file to edit), and a version named like one of `master`'s must carry a mark. Proved with a temporary edit (a mark pointing to a missing key, a mark removed): both reported, reverted, green. |
+| 4 | Fixed | `6440326ca4` | Both checks moved out of `pr-check` (its `continue-on-error` unchanged) into `.github/workflows/build_logic_check.yml`, without `continue-on-error`, on pull requests into `multiplatform` and pushes to it touching `gradle/**`, `settings.gradle.kts`, `.editorconfig`. A workflow of its own rather than a job of `build_desktop.yml`: that workflow's push trigger only fires on its marker file, and widening it would also start the packaging and Windows jobs on every such push. The desktop compile and tests no longer depend on the checks. |
+| 5 | Open (listed) | `c30f256142` | The plugin that would remove the import was not done (needs `app`'s hook to change; not quick). The 7.2 entry now says why the import is unmarked and what to do at a merge. |
+| 6 | Open | | Not in this round. The KDoc now says `master`'s `PluginComposeAndroid` no longer has the metrics / reports options (`d5aa7a7da8`); dropping them and documenting (a) / (b) in 7.2 is left. |
+| 7 | Open (listed) | `c30f256142` | Listed in 7.2 with the check to do at each merge; extending the catalog check to bundles is left. |
+| 8 | Fixed | `d5aa7a7da8` | `master`'s plugin and catalog names in `KmpLibrary.kt` / `KmpCompose.kt`. |
+| 9 | Fixed | `9d26085505` | Four headers, the two tests' KDoc and the 7.1 table moved to `75966120e7` with "property refactor only" (checked: only `c8aa208df1` / `a882e032ec` touched the followed files). |
+| 10 | Open | | `MERGE_STATE.md` stays at the root for now, as Forge asked; to move or fold before the pull request. |
+| 11 | Open (listed) | `c30f256142` | On 7.2 with its reason (INSTRUCTION 021); sending it to `master` is left. |
+| 12 | Open (listed) | `c30f256142` | On 7.2 as session tooling to remove before the port goes to `master`. |
+| 13 | Fixed | `364de511e6` | `origin/multiplatform` (`45e0cb33e9`) merged. |
+| 14, 15 | Info | | Nothing to do. "Not covered" items unchanged. |
+
+Gates after these commits (one run, configure-on-demand off): `spotlessCheck` (now 25 tasks),
+`:build-logic-multiplatform:spotlessCheck`, `:build-logic-multiplatform:checkMultiplatformCatalog`, `:desktopApp:test`
+(651 tests, 0 failed): all green. Not re-run: `:app:compileDebugKotlin`, `:app:testReleaseUnitTest`,
+`:app:verifyBorrowedSources` (no Android source or borrowing list changed since their last green run).
