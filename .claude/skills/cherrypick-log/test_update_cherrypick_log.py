@@ -1,9 +1,12 @@
-"""Unit tests for update_cherrypick_log.py (stdlib only, no git repository needed).
+"""Unit tests for update_cherrypick_log.py (stdlib only; one test builds a throwaway git repository).
 
 Run: python3 -m unittest discover -s .claude/skills/cherrypick-log -p 'test_*.py'
 """
 
+import re
+import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from collections import Counter
@@ -208,6 +211,33 @@ class CarryOverTest(unittest.TestCase):
         self.assertEqual(m.carry_over("X", "Omitted (script): x [was: empty]", "?"), ("?", ""))
 
 
+class KeptRowTest(unittest.TestCase):
+    """Rows dated before `since` change only on strong evidence, or to '?' when they are a partial pick."""
+
+    PARTIAL = "master `abc` [hash of mihon (partial: 1 of 3 files not picked)]"
+
+    def cells(self, status, details="pre-2024-01-01", notes=""):
+        return [status, "[c](link)", "mihon", "2023-05-01", "Title", "a", details, notes]
+
+    def test_partial_citation_makes_an_empty_row_maybe(self):
+        cells = m.recheck_kept_row(self.cells(""), "?", [self.PARTIAL])
+        self.assertEqual((cells[0], cells[6]), ("?", f"pre-2024-01-01; {self.PARTIAL}"))
+
+    def test_other_maybe_evidence_leaves_it_empty(self):
+        cells = m.recheck_kept_row(self.cells(""), "?", ["master `abc` [title]"])
+        self.assertEqual((cells[0], cells[6]), ("", "pre-2024-01-01"))
+
+    def test_maybe_and_ai_verdicts_are_kept(self):
+        self.assertEqual(m.recheck_kept_row(self.cells("?"), "?", [self.PARTIAL])[6], "pre-2024-01-01")
+        self.assertEqual(m.recheck_kept_row(self.cells("X"), "?", [self.PARTIAL])[0], "X")
+
+    def test_done_evidence_still_wins(self):
+        cells = m.recheck_kept_row(self.cells(""), "O", ["master `abc` [hash of mihon]"])
+        self.assertEqual((cells[0], cells[6]), ("O", "pre-2024-01-01; master `abc` [hash of mihon]"))
+        partial = self.cells("?", notes="Partial 2026-01-01: picked without x")
+        self.assertEqual(m.recheck_kept_row(partial, "O", ["master `abc` [hash of mihon]"])[0], "?")
+
+
 class ExcludeOnlyPathsTest(unittest.TestCase):
     PREFIXES = ["src", "lib-multisrc"]
 
@@ -288,6 +318,8 @@ def fake_target_git(log, changes, files):
     """`git` for TargetIndex: the target branch's `log`, commits' (status, path) `changes`, and `rev:path` files."""
 
     def run(*args, cwd, check=True, stdin=None):
+        if args[0] == "rev-parse":
+            return args[-1].removesuffix("^{commit}") + "\n"
         if args[0] == "rev-list":
             return ""
         if args[0] == "cat-file":  # a rev exists when it has some file
@@ -299,9 +331,29 @@ def fake_target_git(log, changes, files):
             return "".join(f"{p}\0" for p in paths if any(p == r or p.startswith(f"{r}/") for r in roots))
         if "--name-status" in args:
             return "".join(f"\x1e{h}\n\n" + "".join(f"{st}\t{p}\n" for st, p in changes.get(h, [])) for h in stdin.split())
-        return "".join(f"{c.full}\x1f{c.date}\x1fa\x1fa@x\x1fa\x1fa@x\x1f{c.message}\x1e" for c in log)
+        return "".join(
+            f"{c.full}\x1f{c.date}\x1f{c.author}\x1f{c.author_email}\x1fa\x1fa@x\x1f{c.message}\x1e" for c in log
+        )
 
     return run
+
+
+class TargetPinTest(unittest.TestCase):
+    def test_target_branch_is_read_at_one_commit(self):
+        """History, citations and declarations all come from the tip read at the start, even if the branch moves."""
+        calls = []
+
+        def git(*args, cwd, check=True, stdin=None):
+            calls.append(args)
+            if args[0] == "rev-parse":
+                return "f" * 40 + "\n"
+            return ""
+
+        with mock.patch.object(m, "git", side_effect=git):
+            target = m.TargetIndex(Path("."), "master", [])
+            target.dependency_versions()
+        self.assertEqual(target.ref, "f" * 40)
+        self.assertFalse([a for a in calls[1:] if "master" in a])
 
 
 class PartialPickTest(unittest.TestCase):
@@ -691,6 +743,443 @@ class MarkTest(unittest.TestCase):
         check.assert_not_called()
         self.assertEqual(row.status, "O")
         self.assertEqual(row.cells[-1], "Plan 2026-12-03: later")
+
+
+class ExcludeIdentityTest(unittest.TestCase):
+    """Only commits authored solely by the excluded identity are dropped."""
+
+    def setUp(self):
+        cfg = m.Config("master", "2026-01-01", "out.md", "renovate", UP, [])
+        self.builder = m.Builder(Path("."), cfg)
+
+    def commit(self, author, email, message, committer="GitHub"):
+        return m.Commit("a" * 40, "2026-01-01", author, email, committer, "noreply@github.com", message, repo=UP.name)
+
+    def test_bot_alone_is_excluded(self):
+        self.assertTrue(self.builder.excluded(self.commit("Mend Renovate", "bot@renovateapp.com", "Update x")))
+
+    def test_bot_with_only_bot_co_authors_is_excluded(self):
+        msg = "Update x\n\nCo-authored-by: renovate[bot] <29139614+renovate[bot]@users.noreply.github.com>"
+        self.assertTrue(self.builder.excluded(self.commit("renovate[bot]", "bot@x", msg)))
+
+    def test_bot_with_a_person_co_author_is_listed(self):
+        msg = "Update x (#1)\n\nCo-authored-by: AntsyLich <59261191+AntsyLich@users.noreply.github.com>"
+        self.assertFalse(self.builder.excluded(self.commit("Mend Renovate", "bot@renovateapp.com", msg)))
+
+    def test_person_with_a_bot_co_author_is_listed(self):
+        msg = "Update x\n\nCo-authored-by: Mend Renovate <bot@renovateapp.com>"
+        self.assertFalse(self.builder.excluded(self.commit("AntsyLich", "a@x", msg)))
+
+    def test_bot_committer_alone_does_not_exclude(self):
+        self.assertFalse(self.builder.excluded(self.commit("AntsyLich", "a@x", "Fix y", committer="renovate[bot]")))
+
+    def test_empty_regex_excludes_nothing(self):
+        builder = m.Builder(Path("."), m.Config("master", "2026-01-01", "out.md", "", UP, []))
+        self.assertFalse(builder.excluded(self.commit("Mend Renovate", "bot@renovateapp.com", "Update x")))
+
+
+class DependencyVersionTest(unittest.TestCase):
+    """A dependency-bot commit that only changes versions is picked when the target declares each dependency the same way."""
+
+    OLD = '[versions]\ncoil = "3.4.0"\n[libraries]\ncoil-core = { module = "io.coil-kt.coil3:coil", version.ref = "coil" }\n'
+    NEW = OLD.replace("3.4.0", "3.5.0")
+    COIL = "io.coil-kt.coil3:coil"
+    REF = "version.ref in gradle/libs.versions.toml"
+    INLINE = "inline in gradle/libs.versions.toml"
+
+    def bumps(self, files):
+        changes = [("M", p) for p in files]
+        return m.dependency_bumps(changes, lambda side, path: files[path][0 if side == "old" else 1])
+
+    def test_version_order(self):
+        self.assertTrue(m.version_at_least("1.10.0", "1.9.1"))
+        self.assertTrue(m.version_at_least("v4.2.2", "4.2"))
+        self.assertTrue(m.version_at_least("1.0.0", "1.0.0-rc13"))
+        self.assertTrue(m.version_at_least("1.2.0-beta01", "1.2.0-alpha05"))
+        self.assertFalse(m.version_at_least("1.0.0-rc13", "1.0.0"))
+        self.assertFalse(m.version_at_least("2026.06.01", "2026.11.00"))
+        self.assertTrue(m.version_at_least("547f5b1597", "547f5b1597"))
+        self.assertFalse(m.version_at_least("547f5b1597", "e0def6b3dc"))
+
+    def test_catalog_forms(self):
+        text = (
+            '[versions]\nk = "2.0"\n[libraries]\na = "g:a:1.0"\nb = { group = "g", name = "b", version.ref = "k" }\n'
+            'bom-managed = { module = "g:c" }\nr = { module = "g:r", version = { strictly = "3.0" } }\n'
+            '[plugins]\np = { id = "x.y", version.ref = "k" }\n'
+        )
+        self.assertEqual(m.catalog_versions(text), {"g:a": "1.0", "g:b": "2.0", "g:r": "3.0", "plugin:x.y": "2.0"})
+        self.assertEqual(
+            m.catalog_entries(text),
+            {
+                "g:a": [("1.0", m.FORM_INLINE)],
+                "g:b": [("2.0", m.FORM_REF)],
+                "g:r": [("3.0", f"{m.FORM_RICH} (strictly)")],
+                "plugin:x.y": [("2.0", m.FORM_REF)],
+            },
+        )
+
+    def test_catalog_bump(self):
+        bumps, other = self.bumps({"gradle/libs.versions.toml": (self.OLD, self.NEW)})
+        self.assertEqual((bumps, other), ({self.COIL: ("3.5.0", self.REF)}, []))
+        coil = self.COIL
+        self.assertEqual(m.compare_bumps(bumps, {coil: [("3.5.0", self.REF)]}), ([], [], []))
+        self.assertEqual(m.compare_bumps(bumps, {coil: [("3.6.0", self.REF)]}), ([], [], []))
+        # Older here: still present, declared the same way, only counted.
+        self.assertEqual(m.compare_bumps(bumps, {coil: [("3.4.0", self.REF)]}), ([], [], [coil]))
+        self.assertEqual(m.compare_bumps(bumps, {coil: [("3.6.0", self.REF), ("3.4.0", self.REF)]}), ([], [], [coil]))
+        self.assertEqual(m.compare_bumps(bumps, {}), ([coil], [], []))  # a dependency the target lacks
+
+    def test_declared_differently(self):
+        coil = self.COIL
+        bumps = {coil: ("3.5.0", self.REF)}
+        self.assertEqual(m.compare_bumps(bumps, {coil: [("3.6.0", self.INLINE)]}), ([], [coil], []))
+        self.assertEqual(m.compare_bumps(bumps, {coil: [("3.5.0", m.FORM_SCRIPT)]}), ([], [coil], []))
+        self.assertEqual(m.compare_bumps(bumps, {coil: [("3.4.0", self.INLINE)]}), ([], [coil], []))  # the form decides
+        # The same form in another catalog file is another way too.
+        other_file = "version.ref in gradle/androidx.versions.toml"
+        self.assertEqual(m.compare_bumps(bumps, {coil: [("3.5.0", other_file)]}), ([], [coil], []))
+
+    def test_form_change_is_a_bump(self):
+        inline = '[libraries]\ncoil-core = "io.coil-kt.coil3:coil:3.5.0"\n'
+        self.assertEqual(self.bumps({"gradle/libs.versions.toml": (inline, self.NEW)}), ({self.COIL: ("3.5.0", self.REF)}, []))
+
+    def test_catalog_change_beyond_versions(self):
+        problem = ({}, ["aliases, bundles or tables changed in gradle/libs.versions.toml"])
+        renamed = self.NEW.replace("coil-core =", "coil =")
+        self.assertEqual(self.bumps({"gradle/libs.versions.toml": (self.OLD, renamed)}), problem)
+        added = self.NEW + 'coil-gif = { module = "io.coil-kt.coil3:coil-gif", version.ref = "coil" }\n'
+        self.assertEqual(self.bumps({"gradle/libs.versions.toml": (self.OLD, added)}), problem)
+        self.assertEqual(self.bumps({"gradle/libs.versions.toml": ("", self.NEW)}), problem)  # a new catalog
+
+    def test_unused_version_key(self):
+        # android-ndk is read by build logic, not by a library: the version check can't tell whether the fork has it.
+        old = self.OLD.replace("[libraries]", 'android-ndk = "27.0"\njava = "17"\n[libraries]')
+        new = old.replace("3.4.0", "3.5.0").replace('"27.0"', '"28.0"')
+        bumps, other = self.bumps({"gradle/mihon.versions.toml": (old, new)})
+        self.assertEqual(bumps, {self.COIL: ("3.5.0", "version.ref in gradle/mihon.versions.toml")})
+        self.assertEqual(other, ["versions no library or plugin uses changed in gradle/mihon.versions.toml: android-ndk"])
+        added = old.replace('java = "17"', 'java = "17"\nkotlin-jvm = "21"')
+        self.assertEqual(
+            self.bumps({"gradle/mihon.versions.toml": (old, added)}),
+            ({}, ["versions no library or plugin uses changed in gradle/mihon.versions.toml: kotlin-jvm"]),
+        )
+
+    def test_script_entries(self):
+        text = 'implementation("com.squareup.okhttp3:okhttp:5.1.0")\nplugins { id("com.x.y") version "1.2.3" }\n'
+        self.assertEqual(
+            m.script_entries(text),
+            {"com.squareup.okhttp3:okhttp": [("5.1.0", m.FORM_SCRIPT)], "plugin:com.x.y": [("1.2.3", m.FORM_SCRIPT)]},
+        )
+
+    def test_code_change_is_not_a_bump(self):
+        files = {"gradle/libs.versions.toml": (self.OLD, self.NEW), "app/src/main/java/Installer.kt": ("a", "b")}
+        self.assertEqual(self.bumps(files), ({}, ["other files changed: app/src/main/java/Installer.kt"]))
+
+    def test_ktx_twin(self):
+        core, ktx = "androidx.core:core", "androidx.core:core-ktx"
+        self.assertEqual(m.compare_bumps({core: ("1.17.0", self.REF)}, {ktx: [("1.17.0", self.REF)]}), ([], [], []))
+        self.assertEqual(m.compare_bumps({core: ("1.19.0", self.REF)}, {ktx: [("1.17.0", self.REF)]}), ([], [], [core]))
+
+    def test_ktx_twin_is_only_androidx(self):
+        """Another group's ``-ktx`` artifact is a library of its own, not a twin."""
+        lib, ktx = "io.coil-kt:coil", "io.coil-kt:coil-ktx"
+        self.assertEqual(m.compare_bumps({lib: ("1.0", self.REF)}, {ktx: [("1.0", self.REF)]}), ([lib], [], []))
+
+    def test_rich_version_fields_differ(self):
+        catalog = '[libraries]\na = {{ module = "g:a", version = {{ {} = "1.0" }} }}\n'
+        strictly = m.catalog_entries(catalog.format("strictly"))["g:a"]
+        require = m.catalog_entries(catalog.format("require"))["g:a"]
+        self.assertEqual((strictly, require), ([("1.0", "rich version (strictly)")], [("1.0", "rich version (require)")]))
+        self.assertEqual(m.compare_bumps({"g:a": strictly[0]}, {"g:a": require}), ([], ["g:a"], []))
+
+    def test_catalog_form_names_the_whole_path(self):
+        """Two catalogs with the same file name in different folders are different catalogs."""
+        here = m.in_catalog({"g:a": [("1.0", m.FORM_REF)]}, "gradle/build-logic/gradle/libs.versions.toml")
+        self.assertEqual(m.compare_bumps({"g:a": ("1.0", self.REF)}, here), ([], ["g:a"], []))
+
+    def test_version_left_to_a_bom_is_not_a_bump(self):
+        """A commit that bumps one library and leaves another's version to a BOM changed how that one is declared."""
+        old = self.OLD + 'coil-gif = { module = "io.coil-kt.coil3:coil-gif", version = "1.0" }\n'
+        new = self.NEW + 'coil-gif = { module = "io.coil-kt.coil3:coil-gif" }\n'
+        path = "gradle/libs.versions.toml"
+        bumps, problems = self.bumps({path: (old, new)})
+        self.assertEqual(problems, [f"versions removed in {path}: io.coil-kt.coil3:coil-gif"])
+
+    def test_bom_not_met_by_pinned_libraries(self):
+        bumps = {"io.coil-kt.coil3:coil-bom": ("3.5.0", self.REF)}
+        have = {self.COIL: [("3.5.0", self.REF)]}
+        self.assertEqual(m.compare_bumps(bumps, have), (["io.coil-kt.coil3:coil-bom"], [], []))
+
+    def test_wrapper_and_workflow(self):
+        props = "distributionUrl=https\\://services.gradle.org/distributions/gradle-{}-bin.zip\n"
+        wrapper = "gradle/wrapper/gradle-wrapper.properties"
+        files = {
+            wrapper: (props.format("8.12"), props.format("8.13")),
+            "gradlew": ("a", "b"),
+            ".github/workflows/build.yml": ("      - uses: actions/checkout@aaa # v4.2.1\n", "      - uses: actions/checkout@bbb # v4.2.2\n"),
+        }
+        self.assertEqual(
+            self.bumps(files), ({"gradle": ("8.13", m.FORM_WRAPPER), "action:actions/checkout": ("v4.2.2", m.FORM_PIN)}, [])
+        )
+        # the scripts alone don't say which version
+        self.assertEqual(self.bumps({"gradlew": ("a", "b")}), ({}, ["other files changed: gradlew"]))
+        # Adding a checksum, or changing a workflow step, is more than a version.
+        sha = props.format("8.13") + "distributionSha256Sum=abc\n"
+        self.assertEqual(self.bumps({wrapper: (props.format("8.12"), sha)}), ({}, [f"wrapper settings changed in {wrapper}"]))
+        step = ("      - uses: actions/checkout@v4\n", "      - uses: actions/checkout@v5\n        with:\n          fetch-depth: 0\n")
+        self.assertEqual(
+            self.bumps({".github/workflows/build.yml": step}), ({}, ["workflow steps changed in .github/workflows/build.yml"])
+        )
+
+    def test_workflow_tag_and_pin(self):
+        text = "  - uses: actions/checkout@v4\n  - uses: actions/cache@0123abcd # v4.2.2\n  - uses: x/y@0123abcd\n"
+        self.assertEqual(
+            m.workflow_entries(text),
+            {"action:actions/checkout": [("v4", m.FORM_TAG)], "action:actions/cache": [("v4.2.2", m.FORM_PIN)]},
+        )
+        pin, _ = self.bumps({".github/workflows/b.yml": ("  - uses: actions/checkout@v4\n", "  - uses: actions/checkout@0123abcd # v4\n")})
+        self.assertEqual(pin, {"action:actions/checkout": ("v4", m.FORM_PIN)})
+        self.assertEqual(
+            m.compare_bumps(pin, {"action:actions/checkout": [("v4", m.FORM_TAG)]}), ([], ["action:actions/checkout"], [])
+        )
+
+    def test_no_readable_version(self):
+        unpinned = ("  - uses: x/y@0123abcd\n", "  - uses: x/y@4567cdef\n")
+        self.assertEqual(self.bumps({".github/workflows/b.yml": unpinned}), ({}, ["no readable version changed"]))
+
+    def test_bot_made(self):
+        builder = m.Builder(Path("."), m.Config("master", "2026-01-01", "out.md", "renovate", UP, []))
+        bot = m.Commit("a" * 40, "2026-01-01", "Mend Renovate", "bot@renovateapp.com", "GitHub", "x", "Update x", repo=UP.name)
+        person = m.Commit("b" * 40, "2026-01-01", "AntsyLich", "a@x", "GitHub", "x", "Fix y", repo=UP.name)
+        self.assertTrue(builder.bot_made(bot))
+        self.assertFalse(builder.bot_made(person))
+
+
+class VersionsPresentTest(unittest.TestCase):
+    """`versions_present` always has a verdict for a dependency commit: O, or ? with the reason."""
+
+    OLD = DependencyVersionTest.OLD
+    NEW = DependencyVersionTest.NEW
+    COIL = DependencyVersionTest.COIL
+    REF = DependencyVersionTest.REF
+
+    def verdict(self, files, have, added=None, rows=None, reachable=(), listed=()):
+        """`added` maps a searched name to the upstream commits `git log -G` finds, oldest first; `rows` are row statuses."""
+        builder = m.Builder(Path("."), m.Config("master", "2026-01-01", "out.md", "renovate", UP, []))
+        builder.row_status = rows or {}
+        builder.listed = set(listed)
+        c = m.Commit("a" * 40, "2026-01-01", "Mend Renovate", "bot@x", "GitHub", "x", "Update coil", repo=UP.name)
+        target = mock.Mock(changes={c.full: [("M", p) for p in files]}, reachable=set(reachable))
+        target.dependency_versions.return_value = have
+        self.searches = []
+
+        def git(*args, cwd, check=True, stdin=None):
+            if args[0] == "log":
+                pattern = next(a[2:] for a in args if a.startswith("-G"))
+                prefix, suffix = m.name_pattern("\0").split("\0")
+                self.assertTrue(pattern.startswith(prefix) and pattern.endswith(suffix))
+                needle = re.sub(r"\\(.)", r"\1", pattern[len(prefix) : -len(suffix)])
+                self.searches.append((needle, args[args.index("--") + 1 :]))
+                return "".join(f"{h}\n" for h in (added or {}).get(needle, []))
+            rev, path = args[1].split(":", 1)
+            return files[path][0 if rev.endswith("^") else 1]
+
+        with mock.patch.object(m, "git", side_effect=git):
+            return builder.versions_present(c, target)
+
+    def test_same_declaration_is_o_whatever_the_version(self):
+        files = {"gradle/libs.versions.toml": (self.OLD, self.NEW)}
+        self.assertEqual(self.verdict(files, {self.COIL: [("3.6.0", self.REF)]}), ("O", "versions: same declaration"))
+        self.assertEqual(
+            self.verdict(files, {self.COIL: [("3.4.0", self.REF)]}),
+            ("O", f"versions: same declaration, 1 older here: {self.COIL} (3.4.0 here, 3.5.0 upstream)"),
+        )
+
+    def test_missing_or_declared_differently_is_maybe(self):
+        files = {"gradle/libs.versions.toml": (self.OLD, self.NEW)}
+        self.assertEqual(self.verdict(files, {}), ("?", f"versions: missing here: {self.COIL} (added by: not found)"))
+        self.assertEqual(
+            self.verdict(files, {self.COIL: [("3.5.0", "inline in gradle/libs.versions.toml")]}),
+            ("?", f"versions: declared differently here: {self.COIL} ({self.REF} upstream, inline in gradle/libs.versions.toml here)"),
+        )
+
+    def test_missing_names_the_commit_that_adds_it(self):
+        old = self.OLD + 'coil-gif = { module = "io.coil-kt.coil3:coil-gif", version.ref = "coil" }\n'
+        files = {"gradle/libs.versions.toml": (old, old.replace("3.4.0", "3.5.0"))}
+        adder, later = "b" * 40, "c" * 40
+        added = {self.COIL: [adder, later], "io.coil-kt.coil3:coil-gif": [adder]}
+        # Not picked yet: both libraries come with the same commit, grouped under it.
+        verdict = self.verdict(files, {}, added, rows={adder: ""})
+        self.assertEqual(
+            verdict, ("?", f"versions: missing here: {self.COIL}, io.coil-kt.coil3:coil-gif (added by {adder[:10]}, not picked)")
+        )
+        self.assertEqual(self.searches[0], (self.COIL, ("gradle/", "*.gradle.kts", "*.gradle")))
+        # Its row is X: the dependency won't come, and the review can mark the bump done.
+        verdict = self.verdict(files, {"io.coil-kt.coil3:coil-gif": [("3.5.0", self.REF)]}, added, rows={adder: "X"})
+        self.assertEqual(verdict, ("?", f"versions: missing here: {self.COIL} (added by {adder[:10]}, X)"))
+        # In the target's history: Komikku had it and removed it. No row: added before `since`.
+        verdict = self.verdict(files, {"io.coil-kt.coil3:coil-gif": [("3.5.0", self.REF)]}, added, reachable={adder})
+        self.assertEqual(verdict, ("?", f"versions: missing here: {self.COIL} (added by {adder[:10]}, picked)"))
+        verdict = self.verdict(files, {"io.coil-kt.coil3:coil-gif": [("3.5.0", self.REF)]}, added)
+        self.assertEqual(verdict, ("?", f"versions: missing here: {self.COIL} (added by {adder[:10]}, no row)"))
+
+    def test_adding_commit_is_found_by_the_whole_name(self):
+        """A longer name containing the dependency's (``compose-bom-beta``, ``core-ktx``) isn't the commit that adds it."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            def run(*args):
+                subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+
+            run("init", "-q")
+            run("config", "user.email", "t@x")
+            run("config", "user.name", "t")
+            run("config", "commit.gpgsign", "false")
+            catalog = root / "gradle" / "libs.versions.toml"
+            catalog.parent.mkdir()
+            lines = [
+                'bom = { module = "androidx.compose:compose-bom-beta", version = "1" }',
+                'core = { module = "androidx.core:core-ktx", version = "1" }',
+                'bom-stable = { module = "androidx.compose:compose-bom", version = "1" }',
+                'core-plain = "androidx.core:core:1.2.0"',
+            ]
+            hashes = []
+            for i in range(len(lines)):
+                catalog.write_text("[libraries]\n" + "\n".join(lines[: i + 1]) + "\n")
+                run("add", "-A")
+                run("commit", "-q", "-m", f"c{i}")
+                hashes.append(subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True).stdout.strip())
+            run("update-ref", "refs/remotes/up/main", "HEAD")
+            up = m.Upstream("up", "up", "main", "owner/repo")
+            builder = m.Builder(root, m.Config("master", "2026-01-01", "out.md", "renovate", up, []))
+            self.assertEqual(builder.added_by("up", "androidx.compose:compose-bom"), hashes[2])
+            self.assertEqual(builder.added_by("up", "androidx.core:core"), hashes[3])
+            self.assertEqual(builder.added_by("up", "androidx.core:core-ktx"), hashes[1])
+            self.assertIsNone(builder.added_by("up", "androidx.core:core-splashscreen"))
+
+    def test_adder_listed_in_this_run_is_a_new_row(self):
+        """An adding commit listed for the first time has no old row yet, but it isn't from before ``since``."""
+        files = {"gradle/libs.versions.toml": (self.OLD, self.NEW)}
+        adder = "e" * 40
+        verdict = self.verdict(files, {}, {self.COIL: [adder]}, listed={adder})
+        self.assertEqual(verdict, ("?", f"versions: missing here: {self.COIL} (added by {adder[:10]}, new row)"))
+
+    def test_missing_action_is_searched_in_workflows(self):
+        files = {".github/workflows/b.yml": ("  - uses: x/y@v1\n", "  - uses: x/y@v2\n")}
+        verdict = self.verdict(files, {}, {"x/y": ["d" * 40]}, rows={"d" * 40: "?"})
+        self.assertEqual(verdict, ("?", f"versions: missing here: action:x/y (added by {'d' * 10}, ?)"))
+        self.assertEqual(self.searches, [("x/y", (".github/workflows/",))])
+
+    def test_other_changes_are_maybe(self):
+        files = {"gradle/libs.versions.toml": (self.OLD, self.NEW), "app/A.kt": ("a", "b")}
+        self.assertEqual(self.verdict(files, {self.COIL: [("3.5.0", self.REF)]}), ("?", "versions: other files changed: app/A.kt"))
+
+
+class BotDetectionTest(unittest.TestCase):
+    """How detection treats a dependency commit's title, its citations, and commit links."""
+
+    def setUp(self):
+        self.prim = m.Upstream("prim", "prim", "main", "o/prim")
+        self.cfg = m.Config("master", "2026-01-01", "out.md", "renovate", self.prim, [])
+
+    def detect(self, up, log, changes):
+        builder = fake_builder(self.cfg, {"prim": [up]})
+        entries = builder.build()
+        files = {f"{t.full}^:app/A.kt" for t in log}
+        with mock.patch.object(m, "git", side_effect=fake_target_git(log, changes, files)):
+            builder.detect(entries)
+        return entries[0]
+
+    @staticmethod
+    def bot(ch, msg, date):
+        return m.Commit(ch * 40, date, "renovate[bot]", "bot@renovateapp.com", "GitHub", "x", msg, repo="prim")
+
+    def upstream(self):
+        """A Renovate update a maintainer co-authored, so it is listed."""
+        msg = "Update dependency io.coil-kt to v3.5.0 (#5)\n\nCo-authored-by: AntsyLich <a@x>"
+        return self.bot("1", msg, "2026-01-02")
+
+    def test_co_authored_copy_of_a_bot_only_commit_is_listed(self):
+        """An SY Renovate commit a person co-authored stays listed even when it copies a mihon commit by Renovate alone,
+        which isn't listed. A person's pick of that commit (no bot in it) is dropped with it."""
+        sec = m.Upstream("sec", "sec", "main", "o/sec")
+        cfg = m.Config("master", "2026-01-01", "out.md", "renovate", self.prim, [sec])
+        only_bot = self.bot("1", "Update dependency io.coil-kt to v3.5.0 (#5)", "2026-01-02")
+        co_authored = m.Commit(
+            "2" * 40, "2026-01-03", "renovate[bot]", "bot@renovateapp.com", "GitHub", "x",
+            "Update dependency io.coil-kt to v3.5.0 (#9)\n\nCo-authored-by: jobobby04 <j@x>", repo="sec",
+        )
+        person_pick = mk("3", f"Update coil\n\n(cherry picked from commit {only_bot.full})", "2026-01-04", "sec")
+        entries = fake_builder(cfg, {"prim": [only_bot], "sec": [person_pick, co_authored]}).build()
+        self.assertEqual([e.commit.full for e in entries], [co_authored.full])
+        e = entries[0]
+        self.assertEqual(e.kind, "own")
+        self.assertEqual(
+            e.details, [f"pick of prim `{only_bot.short}` (not listed: authored only by `renovate`) [title+author]"]
+        )
+        self.assertFalse(e.pre_pick)  # its `#9` is SY's own PR, not mihon's
+
+    def test_o_row_keeps_its_versions_proof(self):
+        """A row already O by its versions runs the check again, so its Details keep the proof; a '?' verdict isn't
+        shown beside an O."""
+        up = self.upstream()
+        builder = fake_builder(self.cfg, {"prim": [up]})
+        entries = builder.build()
+        for verdict, details in (
+            (("O", "versions: same declaration"), ["master [versions: same declaration]"]),
+            (("?", "versions: missing here: x"), []),
+        ):
+            with mock.patch.object(m, "git", side_effect=fake_target_git([], {up.full: []}, set())), \
+                    mock.patch.object(m.Builder, "versions_present", return_value=verdict):
+                builder.detect(entries, done={up.full})
+            self.assertEqual(entries[0].details, details)
+            entries[0].details = []
+
+    def test_partial_pick_is_not_made_o_by_versions(self):
+        up = self.upstream()
+        cited = mk("a", f"Update coil\n\n(cherry picked from commit {up.full})", "2026-01-03", "t")
+        changes = {up.full: [("M", "app/A.kt"), ("M", "app/B.kt")], cited.full: [("M", "app/A.kt")]}
+        files = {f"{cited.full}^:app/A.kt", f"{cited.full}^:app/B.kt"}
+        builder = fake_builder(self.cfg, {"prim": [up]})
+        entries = builder.build()
+        with mock.patch.object(m, "git", side_effect=fake_target_git([cited], changes, files)), \
+                mock.patch.object(m.Builder, "versions_present", return_value=("O", "versions: same declaration")) as vp:
+            builder.detect(entries)
+        self.assertEqual(entries[0].status, "?")
+        self.assertIn("partial:", entries[0].details[0])
+        vp.assert_not_called()
+
+    def test_bot_title_and_author_is_only_maybe(self):
+        up = self.upstream()
+        own = self.bot("a", "Update dependency io.coil-kt to v3.5.0", "2026-01-03")
+        e = self.detect(up, [own], {up.full: [("M", "app/A.kt")]})
+        self.assertEqual(e.status, "?")
+        self.assertEqual(e.details, [f"master `{own.short}` [title]", "master [versions: other files changed: app/A.kt]"])
+
+    def test_bot_cited_or_pr_matched_is_o(self):
+        up = self.upstream()
+        changes = {up.full: [("M", "app/A.kt")]}
+        cited = self.bot("a", f"Update coil\n\n(cherry picked from commit {up.full})", "2026-01-03")
+        changes[cited.full] = [("M", "app/A.kt")]
+        e = self.detect(up, [cited], changes)
+        self.assertEqual((e.status, e.details), ("O", [f"master `{cited.short}` [hash of prim]"]))
+        by_pr = self.bot("b", "Update dependency io.coil-kt to v3.5.0 (o/prim#5)", "2026-01-03")
+        e = self.detect(up, [by_pr], changes)
+        self.assertEqual(e.status, "O")
+        self.assertEqual(e.details, [f"master `{by_pr.short}` [pr+title o/prim#5]"])  # the `?` title match is left out
+
+    def test_person_title_and_author_is_still_o(self):
+        up = mk("1", "Fix the reader crash on start", "2026-01-02", "prim")
+        own = mk("a", "Fix the reader crash on start", "2026-01-03", "t")
+        e = self.detect(up, [own], {})
+        self.assertEqual((e.status, e.details), ("O", [f"master `{own.short}` [title+author]"]))
+
+    def test_commit_link_is_not_a_pick(self):
+        up = mk("1", "Fix the reader crash on start", "2026-01-02", "prim")
+        link = mk("a", f"Port a fix\n\nSee https://github.com/o/prim/commit/{up.full}", "2026-01-03", "t")
+        changes = {up.full: [("M", "app/A.kt")], link.full: [("M", "app/A.kt")]}
+        e = self.detect(up, [link], changes)
+        self.assertEqual((e.status, e.details), ("", []))
 
 
 if __name__ == "__main__":

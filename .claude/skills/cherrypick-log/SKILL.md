@@ -82,6 +82,39 @@ saying why it doesn't apply here (X stays the maintainer's call, step 4).
 
 ## 3. Review each row
 
+A dependency commit (Renovate) gets no `O` from a title match (`title` stays `?`), so its Details also carry the
+version check's verdict, ``master [versions: …]`` (README "Dependency commits"). For a `?`, the reason decides what
+to check:
+- `other files changed`, `aliases, bundles or tables changed`, `versions no library or plugin uses changed`, `wrapper
+  settings changed`, `workflow steps changed`: review that part of the commit like any other change (code that comes
+  with the update, an NDK or SDK version build logic reads, a new library, a workflow step), and check each version
+  it sets; a Komikku version that is the same or newer counts as done.
+- `missing here`: Komikku doesn't declare that dependency. Details name the upstream commit that first added it and its
+  row (``missing here: <dependency> (added by <hash>, <its status>)``). Search the dependency by its whole name,
+  `<whole name>` = `(^|[^[:alnum:]_.-])<group:artifact>([^[:alnum:]_.-]|$)` with each `.` in the name escaped as `\.`:
+  a plain `-S'<group:artifact>'` also finds a longer name that contains it (`compose-bom-beta` for `compose-bom`,
+  `core-ktx` for `androidx.core:core`). To check it by hand, find that commit with
+  `git log --reverse --format=%h -G'<whole name>' <upstream> -- gradle/ '*.gradle.kts' '*.gradle' | head -1`, then
+  read its row:
+  - **empty or `?`** (not picked yet): the row is not done. Leave it `?` with the note `AI checked <date>: not yet -
+    needs <hash> (<subject>); pick with or after it`, and add a note to the adding commit's row listing the bumps that
+    follow it (`mark <hash> --note 'Plan <date>: later bumps to pick with it: <hash> (<subject>), …'`).
+  - **`X`, or Komikku removed the dependency on purpose** (`git log master --oneline -G'<whole name>' -- gradle/
+    '*.gradle.kts' '*.gradle'` shows the removal, or a `Plan` / `X` note says so): done. Mark it **O** and name the
+    reason and that commit in the note.
+  - **new row** (listed for the first time in this run): read that row after the update, as above.
+  - **no row** (added before `since`): check `master`'s history the same way, by the whole name. If Komikku had it and
+    removed it, as above; if Komikku never had it, ask the user instead of marking.
+
+  "Komikku uses something else for this" (Injekt instead of Metro, another driver) is never a reason on its own: an
+  open upstream commit that adds the dependency means it is still on its way.
+- `declared differently here`: Komikku has the dependency, declared another way (inline instead of `version.ref`,
+  another catalog file, a build script, a tag instead of a pinned hash). Mark it **O** only when the difference
+  doesn't matter for that commit, and say why in the note; otherwise leave it `?` and name the difference.
+
+An `O` with `older here` has every dependency declared the same way, at an older version on Komikku's side: Komikku's
+own Renovate update for it is still to come, so it needs no review.
+
 A row with a `Cancels out (script):` note is part of a revert pair or chain: review all of its rows together
 (the hashes in the notes) and give them consistent verdicts. Leave them `?` with an `AI checked` note when the
 pair cancels out and the fork has neither side, since dropping the pair (X) is the maintainer's decision.
