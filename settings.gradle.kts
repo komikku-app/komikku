@@ -1,33 +1,24 @@
 pluginManagement {
-    resolutionStrategy {
-        eachPlugin {
-            val regex = "com.android.(library|application)".toRegex()
-            if (regex matches requested.id.id) {
-                useModule("com.android.tools.build:gradle:${requested.version}")
-            }
-        }
-    }
+    includeBuild("gradle/build-logic")
+    // KMK --> Multiplatform convention plugins (`mihon.library.kmp`), kept out of master's build logic
+    includeBuild("gradle/build-logic-multiplatform")
+    // KMK <--
     repositories {
-        gradlePluginPortal()
         google()
         mavenCentral()
+        gradlePluginPortal()
         maven(url = "https://www.jitpack.io")
     }
 }
 
 dependencyResolutionManagement {
     versionCatalogs {
-        create("kotlinx") {
-            from(files("gradle/kotlinx.versions.toml"))
+        create("mihonx") {
+            from(files("gradle/mihon.versions.toml"))
         }
-        create("androidx") {
-            from(files("gradle/androidx.versions.toml"))
-        }
-        // KMK --> Named `composeLibs` (not `compose`) so the `org.jetbrains.compose` plugin can register its
-        // own `compose` extension. Build scripts keep using `compose.*` through the `Project.compose`
-        // accessor in buildSrc (ComposeCatalogAccessor.kt).
-        create("composeLibs") {
-            from(files("gradle/compose.versions.toml"))
+        // KMK --> Catalog of the non-Android platforms (docs/kmp-desktop/ATLAS_INSTRUCTIONS.md, ANSWER 010)
+        create("kmp") {
+            from(files("gradle/multiplatform.versions.toml"))
         }
         // KMK <--
         create("sylibs") {
@@ -36,8 +27,8 @@ dependencyResolutionManagement {
     }
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
-        mavenCentral()
         google()
+        mavenCentral()
         maven(url = "https://www.jitpack.io")
     }
 }

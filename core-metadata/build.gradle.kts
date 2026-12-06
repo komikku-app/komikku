@@ -1,20 +1,15 @@
 plugins {
-    // KMK --> Android + desktop (JVM), path preserving: shared sources stay in src/main/java
-    // (compiled through `jvmSharedMain`), see buildSrc mihon/buildlogic/KmpLibrary.kt.
+    alias(mihonx.plugins.android.library)
+    // KMK --> Android + desktop (JVM), path preserving (gradle/build-logic-multiplatform, KmpLibrary.kt)
     id("mihon.library.kmp")
-    // id("mihon.library")
-    // kotlin("android")
     // KMK <--
-    kotlin("plugin.serialization")
+    alias(mihonx.plugins.spotless)
+
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
     namespace = "tachiyomi.core.metadata"
-
-    defaultConfig {
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        consumerProguardFiles("consumer-rules.pro")
-    }
 }
 
 // KMK --> xmlutil core: Android keeps `core-android` (adds Android's XML parser), desktop uses
@@ -43,11 +38,5 @@ kotlin {
 dependencies {
     implementation(projects.sourceApi)
 
-    // KMK --> bundle split: `serialization-xml-core` is Android-only (see kotlin.sourceSets above)
-    // implementation(kotlinx.bundles.serialization)
-    implementation(kotlinx.serialization.json)
-    implementation(kotlinx.serialization.json.okio)
-    implementation(kotlinx.serialization.protobuf)
-    implementation(kotlinx.serialization.xml)
-    // KMK <--
+    implementation(libs.bundles.serialization)
 }

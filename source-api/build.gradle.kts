@@ -1,56 +1,46 @@
 import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 
 plugins {
-    // KMK --> Android + desktop (JVM), path preserving: shared sources stay in src/commonMain/kotlin
-    // (compiled through `jvmSharedMain`), see buildSrc mihon/buildlogic/KmpLibrary.kt.
-    id("mihon.library.kmp")
-    // id("mihon.library")
-    // kotlin("multiplatform")
-    // KMK <--
-    kotlin("plugin.serialization")
+    alias(mihonx.plugins.kotlin.multiplatform)
+    alias(mihonx.plugins.spotless)
+
+    alias(libs.plugins.kotlin.serialization)
+
     id("com.github.ben-manes.versions")
 }
 
 kotlin {
-    // KMK -->
-    // androidTarget()
-    // KMK <--
+    android {
+        namespace = "eu.kanade.tachiyomi.source"
+
+        defaultConfig {
+            consumerProguardFile("consumer-proguard.pro")
+        }
+    }
+
+    @OptIn(ExperimentalKotlinGradlePluginApi::class)
+    @Suppress("UnstableApiUsage")
+    dependencies {
+        api(libs.kotlinx.serialization.json)
+        api(libs.injekt)
+        api(libs.rxJava)
+        api(libs.jsoup)
+
+        implementation(platform(libs.androidx.compose.bom))
+        implementation(libs.androidx.compose.runtime)
+
+        // SY -->
+        api(projects.i18n)
+        api(projects.i18nSy)
+        api(libs.kotlin.reflect)
+        // SY <--
+    }
+
     sourceSets {
-        val commonMain by getting {
+        androidMain {
             dependencies {
-                api(kotlinx.serialization.json)
-                api(libs.injekt)
-                api(libs.rxjava)
-                api(libs.jsoup)
-
-                // SY -->
-                api(projects.i18n)
-                api(projects.i18nSy)
-                api(kotlinx.reflect)
-                // SY <--
-
-                implementation(project.dependencies.platform(compose.bom))
-                implementation(compose.runtime)
-            }
-        }
-        // KMK --> core:common is shared (network, Context helpers, logging); on desktop it also
-        // re-exports :desktop:android-compat (Application, SharedPreferences, Uri, androidx.preference).
-        named("jvmSharedMain") {
-            dependencies {
-                api(projects.core.common)
-            }
-        }
-        // KMK <--
-        val androidMain by getting {
-            dependencies {
-                // KMK -->
-                // implementation(projects.core.common)
-                // KMK <--
-                api(libs.preferencektx)
-
-                // Workaround for https://youtrack.jetbrains.com/issue/KT-57605
-                implementation(kotlinx.coroutines.android)
-                implementation(project.dependencies.platform(kotlinx.coroutines.bom))
+                implementation(projects.core.common)
+                api(libs.androidx.preference)
             }
         }
     }
@@ -58,13 +48,5 @@ kotlin {
     @OptIn(ExperimentalKotlinGradlePluginApi::class)
     compilerOptions {
         freeCompilerArgs.add("-Xexpect-actual-classes")
-    }
-}
-
-android {
-    namespace = "eu.kanade.tachiyomi.source"
-
-    defaultConfig {
-        consumerProguardFile("consumer-proguard.pro")
     }
 }

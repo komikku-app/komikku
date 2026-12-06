@@ -1,26 +1,22 @@
 plugins {
-    // KMK --> Android + desktop (JVM), path preserving: shared sources stay in src/main/java
-    // (compiled through `jvmSharedMain`), see buildSrc mihon/buildlogic/KmpLibrary.kt.
+    alias(mihonx.plugins.android.library)
+    // KMK --> Android + desktop (JVM), path preserving (gradle/build-logic-multiplatform, KmpLibrary.kt)
     id("mihon.library.kmp")
-    // id("mihon.library")
-    // kotlin("android")
     // KMK <--
-    kotlin("plugin.serialization")
+    alias(mihonx.plugins.spotless)
+
+    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.sqldelight)
 }
 
 android {
     namespace = "tachiyomi.data"
 
-    defaultConfig {
-        consumerProguardFiles("consumer-rules.pro")
-    }
-
     sqldelight {
         databases {
             create("Database") {
                 packageName.set("tachiyomi.data")
-                dialect(libs.sqldelight.dialects.sql)
+                dialect(libs.sqldelight.sqliteDialect338)
                 schemaOutputDirectory.set(project.file("./src/main/sqldelight"))
                 // KMK --> in a Kotlin Multiplatform module SQLDelight defaults to src/commonMain/sqldelight
                 srcDirs("src/main/sqldelight")
@@ -68,9 +64,9 @@ dependencies {
     implementation(projects.domain)
     implementation(projects.core.common)
 
-    implementation(kotlinx.serialization.json)
-    implementation(kotlinx.serialization.json.okio)
-    implementation(kotlinx.serialization.protobuf)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.kotlinx.serialization.jsonOkio)
+    implementation(libs.kotlinx.serialization.protobuf)
 
     api(libs.bundles.sqldelight)
 }

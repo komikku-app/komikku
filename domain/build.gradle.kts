@@ -1,20 +1,15 @@
 plugins {
-    // KMK --> Android + desktop (JVM), path preserving: shared sources stay in src/main/java
-    // (compiled through `jvmSharedMain`), see buildSrc mihon/buildlogic/KmpLibrary.kt.
+    alias(mihonx.plugins.android.library)
+    // KMK --> Android + desktop (JVM), path preserving (gradle/build-logic-multiplatform, KmpLibrary.kt)
     id("mihon.library.kmp")
-    // id("mihon.library")
-    // kotlin("android")
     // KMK <--
-    kotlin("plugin.serialization")
+    alias(mihonx.plugins.spotless)
+
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
     namespace = "tachiyomi.domain"
-
-    defaultConfig {
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        consumerProguardFiles("consumer-rules.pro")
-    }
 }
 
 kotlin {
@@ -49,29 +44,18 @@ dependencies {
     implementation(projects.sourceApi)
     implementation(projects.core.common)
 
-    implementation(platform(kotlinx.coroutines.bom))
-    // KMK --> bundle split: `coroutines-android` (Android main dispatcher) is in androidMain
-    // implementation(kotlinx.bundles.coroutines)
-    implementation(kotlinx.coroutines.core)
-    implementation(kotlinx.coroutines.guava)
-    // KMK <--
-    // KMK --> bundle split: `serialization-xml-core` is Android-only (see kotlin.sourceSets above)
-    // implementation(kotlinx.bundles.serialization)
-    implementation(kotlinx.serialization.json)
-    implementation(kotlinx.serialization.json.okio)
-    implementation(kotlinx.serialization.protobuf)
-    implementation(kotlinx.serialization.xml)
-    // KMK <--
+    implementation(libs.bundles.kotlinx.coroutines)
+    implementation(libs.bundles.serialization)
 
     // KMK --> moved to androidMain (Android-only AAR)
     // implementation(libs.unifile)
     // KMK <--
 
-    api(libs.sqldelight.android.paging)
+    api(libs.sqldelight.androidxPaging)
 
-    compileOnly(compose.runtime.annotation)
+    compileOnly(libs.androidx.compose.runtimeAnnotation)
 
     testImplementation(libs.bundles.test)
-    testImplementation(kotlinx.coroutines.test)
+    testImplementation(libs.kotlinx.coroutines.test)
     testRuntimeOnly(libs.junit.platform.launcher)
 }

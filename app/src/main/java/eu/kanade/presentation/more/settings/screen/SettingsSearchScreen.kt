@@ -175,7 +175,10 @@ private fun SearchResult(
     }
     // KMK <--
 
-    Crossfade(targetState = result) {
+    Crossfade(
+        targetState = result,
+        label = "results",
+    ) {
         when {
             it == null -> {}
             it.isEmpty() -> {

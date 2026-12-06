@@ -3,35 +3,29 @@
 // KMK <--
 
 plugins {
-    // KMK --> Android + desktop (JVM) through the path-preserving convention plugin: src/commonMain/kotlin
-    // is compiled through `jvmSharedMain`, src/androidMain/kotlin stays the Android source set (and is
-    // also compiled for desktop, see `desktopMain` below). See buildSrc mihon/buildlogic/KmpLibrary.kt.
-    id("mihon.library.kmp")
-    // id("mihon.library")
-    // kotlin("multiplatform")
-    // KMK <--
+    alias(mihonx.plugins.kotlin.multiplatform)
+    alias(mihonx.plugins.spotless)
 }
 
 kotlin {
-    // KMK --> targets come from mihon.library.kmp
-    // androidTarget()
-    // KMK <--
-    sourceSets {
-        val commonMain by getting {
-            dependencies {
-                implementation(projects.sourceApi)
-                api(projects.i18n)
-                // SY -->
-                api(projects.i18nSy)
-                // SY <--
+    android {
+        namespace = "tachiyomi.source.local"
+    }
 
-                // KMK --> moved to androidMain (Android-only AAR); desktop gets UniFile from
-                // :desktop:android-compat through core:common
-                // implementation(libs.unifile)
-                // KMK <--
-            }
-        }
-        val androidMain by getting {
+    @OptIn(ExperimentalKotlinGradlePluginApi::class)
+    @Suppress("UnstableApiUsage")
+    dependencies {
+        implementation(projects.sourceApi)
+        api(projects.i18n)
+        // SY -->
+        api(projects.i18nSy)
+        // SY <--
+
+        implementation(libs.unifile)
+    }
+
+    sourceSets {
+        androidMain {
             dependencies {
                 implementation(projects.core.archive)
                 implementation(projects.core.common)
@@ -40,11 +34,7 @@ kotlin {
                 // Move ChapterRecognition to separate module?
                 implementation(projects.domain)
 
-                implementation(kotlinx.bundles.serialization)
-
-                // KMK -->
-                implementation(libs.unifile)
-                // KMK <--
+                implementation(libs.bundles.serialization)
             }
         }
         // KMK --> desktop compiles the same platform files as Android (src/androidMain/kotlin: the
@@ -87,18 +77,3 @@ kotlin {
         )
     }
 }
-
-android {
-    namespace = "tachiyomi.source.local"
-
-    defaultConfig {
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        consumerProguardFiles("consumer-rules.pro")
-    }
-}
-
-// KMK --> desktop tests keep their files under build/, not in the user's data dir.
-tasks.named<Test>("desktopTest") {
-    systemProperty("komikku.dataDir", layout.buildDirectory.dir("tmp/test-data").get().asFile.absolutePath)
-}
-// KMK <--

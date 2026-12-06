@@ -1,11 +1,11 @@
 plugins {
-    // KMK --> Android + desktop (JVM), path preserving: shared sources stay in src/main/kotlin
-    // (compiled through `jvmSharedMain`), see buildSrc mihon/buildlogic/KmpLibrary.kt.
+    alias(mihonx.plugins.android.library)
+    // KMK --> Android + desktop (JVM), path preserving (gradle/build-logic-multiplatform, KmpLibrary.kt)
     id("mihon.library.kmp")
-    // id("mihon.library")
-    // kotlin("android")
     // KMK <--
-    kotlin("plugin.serialization")
+    alias(mihonx.plugins.spotless)
+
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
@@ -46,10 +46,8 @@ tasks.named<Test>("desktopTest") {
 
 dependencies {
     implementation(libs.jsoup)
-    // KMK --> moved to androidMain (Android-only AARs)
-    // implementation(libs.libarchive)
-    // implementation(libs.unifile)
-    // KMK <--
+    implementation(libs.archive)
+    implementation(libs.unifile)
     // KMK -->
     implementation(projects.core.common)
     implementation(libs.injekt)

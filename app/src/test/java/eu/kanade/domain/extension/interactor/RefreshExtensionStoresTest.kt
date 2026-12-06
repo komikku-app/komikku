@@ -18,7 +18,7 @@ class RefreshExtensionStoresTest {
 
     private val disabledRepos = InMemoryPreference<Set<String>>("disabled_repos", null, emptySet())
     private val sourcePreferences = mockk<SourcePreferences> {
-        every { disabledRepos() } returns this@RefreshExtensionStoresTest.disabledRepos
+        every { disabledRepos } returns this@RefreshExtensionStoresTest.disabledRepos
     }
     private val updateExtensionStores = mockk<UpdateExtensionStores>()
     private val refreshExtensionStores = RefreshExtensionStores(updateExtensionStores, sourcePreferences)

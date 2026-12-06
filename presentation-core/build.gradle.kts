@@ -1,21 +1,15 @@
 plugins {
-    // KMK --> Android + desktop (JVM), path preserving: sources stay in src/main/java (compiled through
-    // `jvmSharedMain`); Compose resolved per target (androidx + BOM on Android, JetBrains on desktop), see
-    // buildSrc mihon/buildlogic/KmpLibrary.kt and KmpCompose.kt.
+    alias(mihonx.plugins.android.library)
+    // KMK --> Android + desktop (JVM), path preserving (gradle/build-logic-multiplatform, KmpLibrary.kt)
     id("mihon.library.kmp.compose")
-    // id("mihon.library")
-    // id("mihon.library.compose")
-    // kotlin("android")
     // KMK <--
+    alias(mihonx.plugins.compose)
+
+    alias(mihonx.plugins.spotless)
 }
 
 android {
     namespace = "tachiyomi.presentation.core"
-
-    defaultConfig {
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        consumerProguardFiles("consumer-rules.pro")
-    }
 }
 
 kotlin {
@@ -67,20 +61,17 @@ dependencies {
 
     // KMK --> Compose libraries moved to kotlin.sourceSets (androidMain / desktopMain) above
     // Compose
-    // implementation(compose.activity)
-    // implementation(compose.foundation)
-    // implementation(compose.material3.core)
-    // implementation(compose.material.icons)
-    // implementation(compose.animation)
-    // implementation(compose.animation.graphics)
-    // KMK <--
-    debugImplementation(compose.ui.tooling)
-    // KMK -->
-    // implementation(compose.ui.tooling.preview)
-    // implementation(compose.ui.util)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.compose.foundation)
+    implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.compose.materialIcons)
+    implementation(libs.androidx.compose.animation)
+    implementation(libs.androidx.compose.animationGraphics)
+    debugImplementation(libs.androidx.compose.uiTooling)
+    implementation(libs.androidx.compose.uiToolingPreview)
+    implementation(libs.androidx.compose.uiUtil)
 
-    // implementation(androidx.paging.runtime)
-    // KMK <--
-    implementation(androidx.paging.compose)
-    implementation(kotlinx.immutables)
+    implementation(libs.androidx.paging.runtime)
+    implementation(libs.androidx.paging.compose)
+    implementation(libs.kotlinx.collections.immutable)
 }

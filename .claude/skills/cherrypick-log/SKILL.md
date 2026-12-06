@@ -1,6 +1,7 @@
 ---
 name: cherrypick-log
 description: Update and review cherrypick_log.md, the todo list of upstream commits not yet cherry-picked into the fork's target branch. The upstreams are set in config.json (one main upstream plus one or more additional ones; in Komikku, main mihon/main, additional tachiyomiSY/master). Use when asked to refresh/update the cherry-pick log, list new upstream commits, resolve '?' (uncertain) entries by checking whether an upstream change is already in master, or clean the log by omitting (marking X) commits that only bump the app version.
+argument-hint: "[no fetch] [dry run] [recheck copies] [since <date>] [on branch <branch>] [review [mihon|tachiyomiSY] [limit <n>] [include empty] [include reviewed] [partial] [grep <regex>]] [clean] [mark <hash> <O|?|X|none> [note <text>]]"
 ---
 
 # Cherry-pick log: update + AI review
@@ -21,6 +22,28 @@ a commit and its revert (or a longer revert chain) that the fork has none of get
 an `AI checked` note or a status set by hand (see README "Revert chains"). The AI's job is narrow:
 - decide the rows the script could not (`?`, and empty rows only if the user asks) by comparing the code itself (sections 2-4);
 - when asked to clean the log, omit the commits that only bump the app version (section 5).
+
+## Arguments
+
+With no arguments, update the list (section 1) and stop. Otherwise each phrase maps to a step and flags; combine them
+as given. README "Skill arguments" explains each one for users, with when to use it; keep both tables in step.
+
+| Phrase | Does |
+|--------|------|
+| `no fetch` | `update --no-fetch` |
+| `dry run` | `update --dry-run`: print the summary without writing the file |
+| `recheck copies` | `update --recheck-copies`: also recheck SY rows already `O` (without Notes) against their mihon originals |
+| `since <YYYY-MM-DD>` | `--since <date>` on every command: list commits from that date instead of `since` in `config.json` |
+| `on branch <branch>` | `--target <branch>` on every command (section 1) |
+| `review` | review the `?` rows (sections 2-4, then 6) |
+| `mihon` / `tachiyomiSY` | with `review`: `uncertain --repo <name>` |
+| `limit <n>` | with `review`: `uncertain --limit <n>` |
+| `include empty` | with `review`: `uncertain --include-empty`, also review empty rows |
+| `include reviewed` | with `review`: `uncertain --include-reviewed`, redo rows that already have an `AI checked` note |
+| `partial` | with `review`: `uncertain --details 'partial:'`, only the partial picks |
+| `grep <regex>` | with `review`: `uncertain --grep <regex>`, only rows whose title matches |
+| `clean` | omit the version-bump-only commits (section 5, then 6) |
+| `mark <hash> <O\|?\|X\|none> [note <text>]` | `mark <hash> --status … --note …` with the user's own note: no `AI checked` prefix, since it is the user's decision. `--force` (an `O` / `X` row) and `--no-verify` (an SY copy that differs) only when the user says so |
 
 ## 1. Update the list
 
@@ -48,10 +71,49 @@ python3 $P uncertain --json --details 'partial:'  # only the partial picks (READ
 ```
 
 Rows whose Notes already contain `AI checked` are skipped (use `--include-reviewed` to redo them).
-A `↳ tachiyomiSY` row is SY's copy of the mihon row directly below it. Both share one status, so
-review the mihon commit once and mark both rows.
+A `↳ tachiyomiSY` row is SY's copy of the mihon row directly below it (or, when the mihon row is `O` / `X` and the copy
+isn't, of the mihon commit its Details name, `pick of mihon …`: such a copy is placed like SY-only commits). Both share one status, so
+review the mihon commit once and mark both rows. The exception: an SY copy that makes a different change (SY
+adaptations, Details ``differs from mihon `abc` …``) stays `?` even when the mihon row is `O`. `mark --status O`
+checks this and leaves such a row `?` (README "SY copies that differ from the original"). Review that row on its own:
+compare `git show <sy>` with `git show <mihon>`, and mark it `O --no-verify` only when `master` has SY's extra lines
+too (often in a `// KMK` or `// SY` block). Otherwise leave it `?` with an `AI checked` note naming what's missing, or
+saying why it doesn't apply here (X stays the maintainer's call, step 4).
 
 ## 3. Review each row
+
+A dependency commit (Renovate) gets no `O` from a title match (`title` stays `?`), so its Details also carry the
+version check's verdict, ``master [versions: …]`` (README "Dependency commits"). For a `?`, the reason decides what
+to check:
+- `other files changed`, `aliases, bundles or tables changed`, `versions no library or plugin uses changed`, `wrapper
+  settings changed`, `workflow steps changed`: review that part of the commit like any other change (code that comes
+  with the update, an NDK or SDK version build logic reads, a new library, a workflow step), and check each version
+  it sets; a Komikku version that is the same or newer counts as done.
+- `missing here`: Komikku doesn't declare that dependency. Details name the upstream commit that first added it and its
+  row (``missing here: <dependency> (added by <hash>, <its status>)``). Search the dependency by its whole name,
+  `<whole name>` = `(^|[^[:alnum:]_.-])<group:artifact>([^[:alnum:]_.-]|$)` with each `.` in the name escaped as `\.`:
+  a plain `-S'<group:artifact>'` also finds a longer name that contains it (`compose-bom-beta` for `compose-bom`,
+  `core-ktx` for `androidx.core:core`). To check it by hand, find that commit with
+  `git log --reverse --format=%h -G'<whole name>' <upstream> -- gradle/ '*.gradle.kts' '*.gradle' | head -1`, then
+  read its row:
+  - **empty or `?`** (not picked yet): the row is not done. Leave it `?` with the note `AI checked <date>: not yet -
+    needs <hash> (<subject>); pick with or after it`, and add a note to the adding commit's row listing the bumps that
+    follow it (`mark <hash> --note 'Plan <date>: later bumps to pick with it: <hash> (<subject>), …'`).
+  - **`X`, or Komikku removed the dependency on purpose** (`git log master --oneline -G'<whole name>' -- gradle/
+    '*.gradle.kts' '*.gradle'` shows the removal, or a `Plan` / `X` note says so): done. Mark it **O** and name the
+    reason and that commit in the note.
+  - **new row** (listed for the first time in this run): read that row after the update, as above.
+  - **no row** (added before `since`): check `master`'s history the same way, by the whole name. If Komikku had it and
+    removed it, as above; if Komikku never had it, ask the user instead of marking.
+
+  "Komikku uses something else for this" (Injekt instead of Metro, another driver) is never a reason on its own: an
+  open upstream commit that adds the dependency means it is still on its way.
+- `declared differently here`: Komikku has the dependency, declared another way (inline instead of `version.ref`,
+  another catalog file, a build script, a tag instead of a pinned hash). Mark it **O** only when the difference
+  doesn't matter for that commit, and say why in the note; otherwise leave it `?` and name the difference.
+
+An `O` with `older here` has every dependency declared the same way, at an older version on Komikku's side: Komikku's
+own Renovate update for it is still to come, so it needs no review.
 
 A row with a `Cancels out (script):` note is part of a revert pair or chain: review all of its rows together
 (the hashes in the notes) and give them consistent verdicts. Leave them `?` with an `AI checked` note when the

@@ -70,7 +70,7 @@ class MigrateMangaUseCase(
         // KMK <--
         val targetSource = sourceManager.get(target.source) ?: return /* KMK --> */ false /* KMK <-- */
         val currentSource = sourceManager.get(current.source)
-        val flags = /* KMK --> */ presetFlags ?: /* KMK <-- */ sourcePreferences.migrationFlags().get()
+        val flags = /* KMK --> */ presetFlags ?: /* KMK <-- */ sourcePreferences.migrationFlags.get()
 
         try {
             updateMangaFromRemote(

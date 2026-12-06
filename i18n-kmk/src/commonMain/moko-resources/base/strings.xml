@@ -166,6 +166,7 @@
     <string name="update_check_notification_preview_available">Coming (soon) updates!</string>
     <!-- About -->
     <string name="changelogs">Change Logs</string>
+    <string name="whats_new_not_found">No release notes found for this version</string>
     <string name="action_manual_install">Manual install</string>
     <string name="manual_download">Manual download</string>
     <!-- Browse settings -->
