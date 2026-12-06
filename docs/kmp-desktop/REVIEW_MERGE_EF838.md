@@ -284,3 +284,39 @@ Gates after these commits (one run, configure-on-demand off): `spotlessCheck` (n
 `:build-logic-multiplatform:spotlessCheck`, `:build-logic-multiplatform:checkMultiplatformCatalog`, `:desktopApp:test`
 (651 tests, 0 failed): all green. Not re-run: `:app:compileDebugKotlin`, `:app:testReleaseUnitTest`,
 `:app:verifyBorrowedSources` (no Android source or borrowing list changed since their last green run).
+
+## Re-review
+
+Reviewer, on the fixes `364de511e6`..`93fd4b8def` only. Runs (shared Gradle lock, this worktree, tree clean after
+each): the new updater test with `9c95e344b6`'s production change reverted, then with it restored; the four modules'
+`spotlessCheck`; `checkMultiplatformCatalog` on the current catalogs and on a temporary edit (reverted).
+
+| # | Verdict | Notes |
+|---|---------|-------|
+| 1 | Approved | `a579953b53` adds `alias(mihonx.plugins.spotless)` to `app-shared`, `core/preference`, `core/quickjs`, `source-js` only (all ours) and removes the double blank line. No `master`-owned script or plugin changed in `b692a4bfd4..HEAD`. `:app-shared`, `:core:preference`, `:core:quickjs`, `:source-js` `spotlessCheck`: green. In CI they are gated by `build_pull_request.yml`'s `spotlessCheck`, which runs on every pull request (no branch filter). |
+| 2 | Approved | `9c95e344b6`: an automatic check reuses the last result of this process for 10 minutes. A manual check (About, `forceCheck = true`) never reuses, so it cannot be hidden; the scheduled task runs every 3 days, so only the start-up / catch-up pair falls in the window. A reused result does not republish `available`, so a dismissed dialog does not come back. Failure reuse is as long as before (10 minutes). New test `the scheduler's catch-up while the start-up check waits for GitHub does not ask it again`: with the production change reverted it fails (`expected:<1> but was:<2>`), restored it passes. |
+| 3 | Approved | `5c14ec08be`: with a temporary edit (`# = libs xmlutil-gone`, and the mark removed from `okhttp`) one run reported both: "mirrors "xmlutil-gone" ... which master renamed or removed" and "has the name of a version in master's ... but no "# = libs okhttp" mark". Reverted. On the current catalogs the check is green (no false positive). |
+| 4 | Approved, one Low (R2) | `build_logic_check.yml`: pull requests into `multiplatform` and pushes to it; `contents: read` only; the same pinned checkout / setup-java / setup-gradle SHAs and the same JDK set-up (`.github/.java-version`, temurin, `verify-signature`) as `build_desktop.yml`'s `pr-check`; no `continue-on-error`; the catalog step runs after a formatting failure. Paths: `gradle/**` covers `gradle/*.versions.toml`, both build logics and the wrapper; `settings.gradle.kts` is in. The four module scripts need not be: neither check reads them, and their formatting is `build_pull_request.yml`'s. The steps removed from `pr-check` leave its compile and tests unconditional. |
+| 5, 7, 11, 12 | Accepted as recorded | Listed in UPSTREAM_AUDIT.md 7.2 with reason and what to do at a merge (`c30f256142`); one wording issue in 12's entry (R1). |
+| 8 | Approved | `d5aa7a7da8`: `master`'s plugin and catalog names in `KmpLibrary.kt` / `KmpCompose.kt`. |
+| 9 | Approved | `9d26085505`: no `15610e67e4` left in the four headers or the two tests' KDoc; 7.1 table at `75966120e7`. |
+| 6, 10 | Open | As the Response says; not re-reviewed. |
+| 13 | Approved | `364de511e6` merged `origin/multiplatform` (ANSWER 030 and HANDOVER.md now on the branch). |
+
+### New findings
+
+**R1. Low — an assistant product name in UPSTREAM_AUDIT.md.** `docs/kmp-desktop/UPSTREAM_AUDIT.md:440` describes
+`.claude/settings.json` as "Claude Code tool permissions for the agents working on this branch". The team rules forbid
+assistant or model names in files. Suggested fix: "a tool permission file for the agents working on this branch".
+
+**R2. Low — `build_logic_check.yml` misses two inputs of its own run.** `.github/workflows/build_logic_check.yml:12-16`
+and `:21-25`: a change to the root `gradle.properties` (JVM arguments, configure-on-demand; read by every Gradle run,
+including these two tasks) or to `.github/.java-version` (the JDK of the run) does not start the workflow. Suggested
+fix: add both paths to the two `paths` lists.
+
+**R3. Info — the constant's name no longer says what it does.** `desktopApp/.../DesktopAppUpdateChecker.kt:135`:
+`FAILURE_RETRY_DELAY` now also bounds the reuse of answers (its KDoc says so). A rename (e.g. `RESULT_REUSE_WINDOW`,
+keeping the scheduler's retry delay separate or aliased) would read better; no behaviour change.
+
+**Verdict:** the High and the three Mediums are fixed and approved; R1 and R2 are small follow-ups that need not block
+the pull request.
