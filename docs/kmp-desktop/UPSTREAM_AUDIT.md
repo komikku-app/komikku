@@ -434,8 +434,35 @@ a declaration-level line, never behaviour (ANSWER 014).
 - **Borrowed-source enablement hooks** (5.2): `DownloadCache`, `ReleaseServiceImpl`, `CbzCrypto`, `StorageManager`,
   `SourcePreferences`, `SetReadStatus`, `SearchScreenModel`, `CustomColorScheme`; and `MigrateMangaDialog` (public,
   `onFailure`).
-- **Build files** (1.3): `settings.gradle.kts`, `buildSrc` (3), `app/build.gradle.kts`, `app/proguard-rules.pro`, the
-  shared modules' `build.gradle.kts` (11), `gradle/*.versions.toml` (3).
+- **Build files** (since the merge of `master` `ef838f3420`, ANSWER 030). `master`'s build logic
+  (`gradle/build-logic/`), its catalogs (`gradle/libs.versions.toml`, `mihon.versions.toml`, `sy.versions.toml`), root
+  `build.gradle.kts` and `gradle.properties` are byte-identical to `master`. Ours is apart: the included build
+  `gradle/build-logic-multiplatform/` and the catalog `gradle/multiplatform.versions.toml` (accessor `kmp`). The
+  `master`-owned build files with hooks, each inside `// KMK` markers:
+  - **Plugin hooks in nine module scripts.** Reason: a module cannot be both `kotlin-android` and Kotlin
+    Multiplatform. `master`'s `mihonx.plugins.android.library` applies `kotlin-android` ("Cannot add extension with
+    name 'kotlin'" next to KMP), so a module that also builds for desktop uses `master`'s
+    `mihonx.plugins.kotlin.multiplatform` (its Kotlin, Android and compiler settings) plus our `mihon.library.kmp`
+    (desktop target, the `jvmShared` source sets on top of `master`'s hierarchy, path-preserving layout).
+    - Swap (6): `core-metadata`, `core/archive`, `core/common`, `data`, `domain`, `presentation-core`. `master`'s
+      `alias(mihonx.plugins.android.library)` stays as a comment; `alias(mihonx.plugins.kotlin.multiplatform)` and
+      `id("mihon.library.kmp")` (`presentation-core`: `id("mihon.library.kmp.compose")`) take its place. At a merge
+      this block conflicts with any `master` edit to the plugins block: keep `master`'s new lines and this block.
+    - `presentation-core` also comments out `master`'s `alias(mihonx.plugins.compose)` (same block). That plugin adds
+      the androidx Compose BOM and ui-tooling-preview to the top-level configurations, which `mihon.library.kmp`
+      mirrors to the desktop target, where androidx Compose does not resolve; `mihon.library.kmp.compose` gives the
+      Compose compiler and Android `buildFeatures` instead, with Compose Multiplatform for desktop.
+    - Add only (2): `source-api`, `source-local` are on `master`'s KMP plugin already; `id("mihon.library.kmp")`
+      follows it.
+    - `app` (1): `id("mihon.library.kmp.helpers")` (puts our build logic on the script classpath, applies nothing)
+      for `applyAppSourceBorrowing()` (the borrowing allowlist, `:app:verifyBorrowedSources`) and its import.
+  - **Source-set and dependency blocks** in the same module scripts: what only the desktop or Android target may see
+    (Android-only AARs such as `unifile`, `archive`, `xmlutil-core`, `coroutines-android` in `androidMain`; desktop
+    libraries from `kmp` in `desktopMain`); `app`: `projects.appShared`, `projects.sourceJs`.
+  - **`i18n`, `i18n-sy`, `i18n-kmk`:** `jvm("desktop")` (the desktop target for the moko resources).
+  - **`settings.gradle.kts`:** `includeBuild("gradle/build-logic-multiplatform")`, the `kmp` catalog, and our modules'
+    `include` lines.
+  - Also: `app/proguard-rules.pro`.
 - **Moved files** (16 byte-identical moves to `androidMain` / `core/preference`, carried by rename detection).
 - **Small rest:** `i18n-kmk` base `strings.xml` (our block at the end), `AGENTS.md`, `.gitattributes`.
 - **Temporary differences** (a fix `master` gets as a patch, kept here until then; ANSWER 015):
