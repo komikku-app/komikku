@@ -344,6 +344,12 @@ class AboutScreen : Screen() {
                             onAvailableUpdate(result)
                         }
 
+                        // No usable release at or below the installed version (it is older than every fetched
+                        // release, or the fetched releases have no APK for this build)
+                        is GetApplicationRelease.Result.NoNewUpdate -> {
+                            context.toast(KMR.strings.whats_new_not_found)
+                        }
+
                         else -> {}
                     }
                 } catch (e: Exception) {
