@@ -11,10 +11,10 @@ plugins {
 kotlin {
     android {
         namespace = "tachiyomi.i18n.kmk"
+    }
     // KMK --> Desktop (JVM) target for Compose Multiplatform builds
     jvm("desktop")
     // KMK <--
-    }
 
     @OptIn(ExperimentalKotlinGradlePluginApi::class)
     @Suppress("UnstableApiUsage")

@@ -39,5 +39,11 @@ kotlin {
 dependencies {
     implementation(projects.sourceApi)
 
-    implementation(libs.bundles.serialization)
+    // KMK --> bundle split: `xmlutil-core` is Android-only (see kotlin.sourceSets above)
+    // implementation(libs.bundles.serialization)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.kotlinx.serialization.jsonOkio)
+    implementation(libs.kotlinx.serialization.protobuf)
+    implementation(libs.xmlutil.serialization)
+    // KMK <--
 }

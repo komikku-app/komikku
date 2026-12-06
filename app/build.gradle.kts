@@ -3,6 +3,9 @@ import mihon.gradle.getBuildTime
 import mihon.gradle.getLatestCommitCount
 import mihon.gradle.getLatestCommitSha
 import mihon.gradle.tasks.ReplaceShortcutsPlaceholderTask
+// KMK -->
+import mihon.buildlogic.applyAppSourceBorrowing
+// KMK <--
 
 plugins {
     alias(mihonx.plugins.android.application)
@@ -15,6 +18,9 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 
     id("com.github.ben-manes.versions")
+    // KMK --> `applyAppSourceBorrowing()` (gradle/build-logic-multiplatform)
+    id("mihon.library.kmp.helpers")
+    // KMK <--
 }
 
 if (Config.includeTelemetry) {
@@ -23,6 +29,11 @@ if (Config.includeTelemetry) {
         apply(libs.plugins.firebase.crashlytics.get().pluginId)
     }
 }
+
+// KMK --> Files listed in app-shared/borrowed-app-sources.gradle.kts are compiled by :app-shared (Android + desktop)
+// instead of here (docs/kmp-desktop/PLAN.md, D5); `:app:verifyBorrowedSources` (part of `check`) guards it.
+applyAppSourceBorrowing()
+// KMK <--
 
 android {
     namespace = "eu.kanade.tachiyomi"

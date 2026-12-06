@@ -81,24 +81,28 @@ dependencies {
 
     // KMK --> moved to androidMain (Android-only AARs)
     // implementation(libs.image.decoder)
-
-    implementation(libs.unifile)
-    implementation(libs.archive)
+    // implementation(libs.unifile)
+    // implementation(libs.archive)
+    // KMK <--
 
     api(libs.kotlinx.coroutines.core)
     api(libs.kotlinx.serialization.json)
     api(libs.kotlinx.serialization.jsonOkio)
 
-    api(libs.androidx.preference)
-    implementation(libs.androidx.webkit)
+    // KMK --> moved to androidMain (Android-only AARs)
+    // api(libs.androidx.preference)
+    // implementation(libs.androidx.webkit)
+    // KMK <--
 
     implementation(libs.jsoup)
 
     // Sort
     implementation(libs.natural.comparator)
 
-    // JavaScript engine
-    implementation(libs.quickJs)
+    // KMK --> JavaScript engine: `app.cash.quickjs.QuickJs` on quickjs-kt for Android and desktop (I2b),
+    // replacing the zhanghai quickjs-android AAR (libs.quickJs)
+    implementation(projects.core.quickjs)
+    // KMK <--
 
     testImplementation(libs.bundles.test)
     testRuntimeOnly(libs.junit.platform.launcher)

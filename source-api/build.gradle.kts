@@ -2,6 +2,10 @@ import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 
 plugins {
     alias(mihonx.plugins.kotlin.multiplatform)
+    // KMK --> Android + desktop (JVM), path preserving: shared sources stay in src/commonMain/kotlin
+    // (compiled through `jvmSharedMain`), see gradle/build-logic-multiplatform KmpLibrary.kt.
+    id("mihon.library.kmp")
+    // KMK <--
     alias(mihonx.plugins.spotless)
 
     alias(libs.plugins.kotlin.serialization)
@@ -37,9 +41,19 @@ kotlin {
     }
 
     sourceSets {
+        // KMK --> core:common is shared (network, Context helpers, logging); on desktop it also
+        // re-exports :desktop:android-compat (Application, SharedPreferences, Uri, androidx.preference).
+        named("jvmSharedMain") {
+            dependencies {
+                api(projects.core.common)
+            }
+        }
+        // KMK <--
         androidMain {
             dependencies {
-                implementation(projects.core.common)
+                // KMK -->
+                // implementation(projects.core.common)
+                // KMK <--
                 api(libs.androidx.preference)
             }
         }

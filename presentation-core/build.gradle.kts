@@ -3,8 +3,10 @@ plugins {
     // alias(mihonx.plugins.android.library)
     alias(mihonx.plugins.kotlin.multiplatform)
     id("mihon.library.kmp.compose")
+    // Compose compiler and Android buildFeatures come from mihon.library.kmp.compose; master's compose plugin adds
+    // androidx Compose to the top-level configurations, which are mirrored to the desktop target.
+    // alias(mihonx.plugins.compose)
     // KMK <--
-    alias(mihonx.plugins.compose)
 
     alias(mihonx.plugins.spotless)
 }
@@ -62,17 +64,19 @@ dependencies {
 
     // KMK --> Compose libraries moved to kotlin.sourceSets (androidMain / desktopMain) above
     // Compose
-    implementation(libs.androidx.activity.compose)
-    implementation(libs.androidx.compose.foundation)
-    implementation(libs.androidx.compose.material3)
-    implementation(libs.androidx.compose.materialIcons)
-    implementation(libs.androidx.compose.animation)
-    implementation(libs.androidx.compose.animationGraphics)
+    // implementation(libs.androidx.activity.compose)
+    // implementation(libs.androidx.compose.foundation)
+    // implementation(libs.androidx.compose.material3)
+    // implementation(libs.androidx.compose.materialIcons)
+    // implementation(libs.androidx.compose.animation)
+    // implementation(libs.androidx.compose.animationGraphics)
+    // KMK <--
     debugImplementation(libs.androidx.compose.uiTooling)
-    implementation(libs.androidx.compose.uiToolingPreview)
-    implementation(libs.androidx.compose.uiUtil)
-
-    implementation(libs.androidx.paging.runtime)
+    // KMK -->
+    // implementation(libs.androidx.compose.uiToolingPreview)
+    // implementation(libs.androidx.compose.uiUtil)
+    // implementation(libs.androidx.paging.runtime)
+    // KMK <--
     implementation(libs.androidx.paging.compose)
     implementation(libs.kotlinx.collections.immutable)
 }

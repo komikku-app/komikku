@@ -47,8 +47,10 @@ tasks.named<Test>("desktopTest") {
 
 dependencies {
     implementation(libs.jsoup)
-    implementation(libs.archive)
-    implementation(libs.unifile)
+    // KMK --> moved to androidMain (Android-only AARs)
+    // implementation(libs.archive)
+    // implementation(libs.unifile)
+    // KMK <--
     // KMK -->
     implementation(projects.core.common)
     implementation(libs.injekt)

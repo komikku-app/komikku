@@ -45,8 +45,18 @@ dependencies {
     implementation(projects.sourceApi)
     implementation(projects.core.common)
 
-    implementation(libs.bundles.kotlinx.coroutines)
-    implementation(libs.bundles.serialization)
+    // KMK --> bundle split: `coroutines-android` (Android main dispatcher) is in androidMain
+    // implementation(libs.bundles.kotlinx.coroutines)
+    implementation(libs.kotlinx.coroutines.core)
+    implementation(libs.kotlinx.coroutines.guava)
+    // KMK <--
+    // KMK --> bundle split: `xmlutil-core` is Android-only (see kotlin.sourceSets above)
+    // implementation(libs.bundles.serialization)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.kotlinx.serialization.jsonOkio)
+    implementation(libs.kotlinx.serialization.protobuf)
+    implementation(libs.xmlutil.serialization)
+    // KMK <--
 
     // KMK --> moved to androidMain (Android-only AAR)
     // implementation(libs.unifile)
