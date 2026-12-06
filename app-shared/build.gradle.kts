@@ -9,6 +9,7 @@ import mihon.buildlogic.applyAppSourceBorrowing
 plugins {
     alias(mihonx.plugins.kotlin.multiplatform)
     id("mihon.library.kmp.compose")
+    alias(mihonx.plugins.spotless)
     // Borrowed @Serializable classes (download store / pending deleter / cache index, backups, trackers)
     alias(libs.plugins.kotlin.serialization)
 }

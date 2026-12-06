@@ -43,6 +43,10 @@ ktlint versions (read from `master`'s catalog). Run both:
 ./gradlew spotlessCheck :build-logic-multiplatform:spotlessCheck   # check (CI runs both)
 ```
 
+Spotless reaches a module only when its script lists `alias(mihonx.plugins.spotless)` (neither `master`'s KMP plugin
+nor ours applies it). A new module must list it; `./gradlew spotlessCheck --dry-run
+-Dorg.gradle.configureondemand=false` must show a `spotlessCheck` task for every module.
+
 Our catalog `gradle/multiplatform.versions.toml` (accessor `kmp`) holds what only the other platforms use. It may
 repeat a version `master`'s catalogs have (a catalog cannot reference another one's), but only with `master`'s value,
 and it never declares a library `master`'s catalogs declare. The check names the key, both values and the file to

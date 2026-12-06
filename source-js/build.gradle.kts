@@ -29,6 +29,7 @@ plugins {
     alias(mihonx.plugins.kotlin.multiplatform)
     alias(libs.plugins.kotlin.serialization)
     id("mihon.library.kmp.helpers")
+    alias(mihonx.plugins.spotless)
 }
 
 val isMacOsHost = providers.systemProperty("os.name").get().startsWith("Mac", ignoreCase = true)
@@ -47,7 +48,6 @@ kotlin {
     }
     // One hierarchy: the `jvmShared` group (Android + desktop) on top of master's default template.
     addJvmSharedGroup()
-
 
     compilerOptions {
         freeCompilerArgs.addAll(

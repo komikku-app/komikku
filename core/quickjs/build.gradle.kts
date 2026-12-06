@@ -14,6 +14,7 @@ import mihon.buildlogic.useQuickJsKtJvmInAndroidHostTests
 plugins {
     alias(mihonx.plugins.kotlin.multiplatform)
     id("mihon.library.kmp")
+    alias(mihonx.plugins.spotless)
 }
 
 android {

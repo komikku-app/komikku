@@ -3,6 +3,7 @@ plugins {
     // Shared sources stay in src/commonMain/kotlin (compiled through `jvmSharedMain`).
     alias(mihonx.plugins.kotlin.multiplatform)
     id("mihon.library.kmp")
+    alias(mihonx.plugins.spotless)
 }
 
 android {
