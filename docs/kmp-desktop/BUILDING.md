@@ -48,13 +48,18 @@ nor ours applies it). A new module must list it; `./gradlew spotlessCheck --dry-
 -Dorg.gradle.configureondemand=false` must show a `spotlessCheck` task for every module.
 
 Our catalog `gradle/multiplatform.versions.toml` (accessor `kmp`) holds what only the other platforms use. It may
-repeat a version `master`'s catalogs have (a catalog cannot reference another one's), but only with `master`'s value,
-and it never declares a library `master`'s catalogs declare. The check names the key, both values and the file to
-edit (always ours; `master`'s catalogs stay as `master` has them):
+repeat a version `master`'s catalogs have (a catalog cannot reference another one's), but only marked
+`# = libs <key>`, while that key exists in `master`'s catalog and with `master`'s value; and it never declares a
+library `master`'s catalogs declare. The check names the key, both values and the file to edit (always ours;
+`master`'s catalogs stay as `master` has them):
 
 ```bash
 ./gradlew :build-logic-multiplatform:checkMultiplatformCatalog
 ```
+
+CI runs this check and `:build-logic-multiplatform:spotlessCheck` in `.github/workflows/build_logic_check.yml`, on
+pull requests into `multiplatform` and pushes to it that touch `gradle/**`; unlike the desktop `pr-check`, a failure
+fails the run.
 
 ## `:source-js` (Mangayomi JavaScript sources)
 

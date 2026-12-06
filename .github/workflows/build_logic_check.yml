@@ -1,0 +1,61 @@
+name: Multiplatform build logic check
+# KMK: the two checks of the multiplatform build logic (ATLAS_INSTRUCTIONS.md ANSWER 030): the formatting of
+# gradle/build-logic-multiplatform (an included build, which master's spotlessCheck does not reach; same ktlint rules
+# and versions as master's) and gradle/multiplatform.versions.toml against master's catalogs. Unlike build_desktop.yml's
+# experimental `pr-check`, a failure here fails the run. Its own workflow, not a job of build_desktop.yml: that
+# workflow starts on pushes only for its marker file, and widening it would package the installers on every push.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - multiplatform
+    paths:
+      - 'gradle/**'
+      - 'settings.gradle.kts'
+      - '.editorconfig'
+      - '.github/workflows/build_logic_check.yml'
+  push:
+    branches:
+      - multiplatform
+    paths:
+      - 'gradle/**'
+      - 'settings.gradle.kts'
+      - '.editorconfig'
+      - '.github/workflows/build_logic_check.yml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Build logic (formatting + catalog)
+    runs-on: 'ubuntu-24.04'
+
+    steps:
+      - name: Clone repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+          verify-signature: true
+
+      - name: Set up gradle
+        uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6
+
+      - name: Check the multiplatform build logic's formatting
+        run: ./gradlew :build-logic-multiplatform:spotlessCheck --max-workers=2
+
+      # Runs even when the formatting failed, so one run reports both
+      - name: Check the multiplatform catalog
+        if: ${{ !cancelled() }}
+        run: ./gradlew :build-logic-multiplatform:checkMultiplatformCatalog --max-workers=2
