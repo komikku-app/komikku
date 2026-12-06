@@ -31,6 +31,18 @@ site, tracker or extension repository is contacted.
 When a change touches `app` files that the desktop borrows (`app-shared/borrowed-app-sources.gradle.kts`),
 also run `./gradlew :app:verifyBorrowedSources :app:compileDebugKotlin`.
 
+## Formatting
+
+`master`'s `./gradlew spotlessApply` / `spotlessCheck` format every module and `master`'s build logic
+(`gradle/build-logic`), but not ours: the multiplatform build logic is its own included build
+(`gradle/build-logic-multiplatform`) with its own Spotless set-up, the same ktlint rules and the same Spotless and
+ktlint versions (read from `master`'s catalog). Run both:
+
+```bash
+./gradlew spotlessApply :build-logic-multiplatform:spotlessApply   # fix
+./gradlew spotlessCheck :build-logic-multiplatform:spotlessCheck   # check (CI runs both)
+```
+
 ## `:source-js` (Mangayomi JavaScript sources)
 
 Host for Mangayomi's JavaScript manga extensions ([`PLAN.md`](PLAN.md) section 8, specification

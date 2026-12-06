@@ -115,6 +115,13 @@ jobs:
         run: bash .github/scripts/desktop_test_extensions_test.sh
       # KMK <--
 
+      # KMK -->
+      # The multiplatform build logic is its own included build, which master's spotlessCheck (build_pull_request.yml)
+      # does not reach; same ktlint rules and versions as master's
+      - name: Check the multiplatform build logic's formatting
+        run: ./gradlew :build-logic-multiplatform:spotlessCheck --max-workers=2
+      # KMK <--
+
       - name: Compile desktop app
         run: ./gradlew :desktopApp:compileKotlin --max-workers=2
 
