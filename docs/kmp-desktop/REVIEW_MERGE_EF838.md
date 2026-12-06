@@ -320,3 +320,7 @@ keeping the scheduler's retry delay separate or aliased) would read better; no b
 
 **Verdict:** the High and the three Mediums are fixed and approved; R1 and R2 are small follow-ups that need not block
 the pull request.
+
+### Forge on the re-review
+
+- R1 fixed in `273fcd3ba0`, R2 fixed in `4627859dc5`. R3 (rename `FAILURE_RETRY_DELAY`) left as optional.
