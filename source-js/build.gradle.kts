@@ -1,3 +1,4 @@
+import mihon.buildlogic.addJvmSharedGroup
 import mihon.buildlogic.useQuickJsKtJvmInAndroidHostTests
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -44,16 +45,9 @@ kotlin {
         iosArm64()
         iosSimulatorArm64()
     }
+    // One hierarchy: the `jvmShared` group (Android + desktop) on top of master's default template.
+    addJvmSharedGroup()
 
-    @OptIn(org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi::class)
-    applyDefaultHierarchyTemplate {
-        common {
-            group("jvmShared") {
-                withAndroidTarget()
-                withJvm()
-            }
-        }
-    }
 
     compilerOptions {
         freeCompilerArgs.addAll(

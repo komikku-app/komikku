@@ -86,14 +86,7 @@ internal fun Project.configureKmpLibrary() {
         }
     }
 
-    // One hierarchy: master's KMP plugin applies the default template; the `jvmShared` group (Android + desktop)
-    // extends it between `common` and the two targets.
-    listOf("Main" to "androidMain", "Test" to "androidUnitTest").forEach { (suffix, android) ->
-        val jvmShared = kmp.sourceSets.maybeCreate("$JVM_SHARED_GROUP$suffix")
-        jvmShared.dependsOn(kmp.sourceSets.getByName("common$suffix"))
-        kmp.sourceSets.getByName(android).dependsOn(jvmShared)
-        kmp.sourceSets.getByName("$DESKTOP_TARGET$suffix").dependsOn(jvmShared)
-    }
+    addJvmSharedGroup()
 
     kmp.sourceSets.configureEach {
         when (name) {
@@ -142,3 +135,18 @@ private fun Project.mirrorDependencies(vararg mapping: Pair<String, String>) {
 }
 
 private fun Project.existingDirs(vararg paths: String) = paths.map(::file).filter { it.isDirectory }
+
+/**
+ * KMK: one hierarchy (ATLAS_INSTRUCTIONS.md, ANSWER 030). master's KMP plugin applies the default template; this
+ * extends it with the `jvmShared` group (Android + desktop) between `common` and the two targets, for main and test.
+ * Needs the Android target and the [DESKTOP_TARGET] JVM target.
+ */
+fun Project.addJvmSharedGroup() {
+    val kmp = extensions.getByType<KotlinMultiplatformExtension>()
+    listOf("Main" to "androidMain", "Test" to "androidUnitTest").forEach { (suffix, android) ->
+        val jvmShared = kmp.sourceSets.maybeCreate("$JVM_SHARED_GROUP$suffix")
+        jvmShared.dependsOn(kmp.sourceSets.getByName("common$suffix"))
+        kmp.sourceSets.getByName(android).dependsOn(jvmShared)
+        kmp.sourceSets.getByName("$DESKTOP_TARGET$suffix").dependsOn(jvmShared)
+    }
+}
