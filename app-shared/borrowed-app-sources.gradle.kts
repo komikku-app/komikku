@@ -463,6 +463,7 @@ run {
         "exh/md/utils/MdConstants.kt",
         "exh/md/utils/MdExtensions.kt",
         "exh/md/utils/MdLang.kt",
+        "exh/md/utils/MdPreferredTitle.kt",
         "exh/md/utils/MdUtil.kt",
         "exh/util/Boolean.kt",
         "exh/util/Math.kt",
