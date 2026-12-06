@@ -481,6 +481,29 @@ mark the residual path in both modules.
 
 ## Next session (start here)
 
+- **2026-12-07 ~00:15 (UTC+7): break during the `master` merge** (INSTRUCTION 027 / 029, ANSWER 030). No team
+  member is running. `multiplatform` itself is unchanged by the merge: it is on the **local** branch
+  `merge/master-ef838f3420` in the worktree `.git/forge/wt-merge` (not pushed; a half-merged tree never reaches
+  `multiplatform`). Its commits: `cc52db5039` (merge, stage 1: `master`'s `gradle/build-logic`, catalogs, root script
+  and properties byte-identical; ours in the included build `gradle/build-logic-multiplatform`, catalog
+  `gradle/multiplatform.versions.toml` as `kmp`), `1aa11b6def`, `83747bacfc` (owed build-script hunks restored),
+  `91370e4116`, `f886a11399` (one Kotlin hierarchy: our plugin adds the `jvmShared` source sets to the hierarchy
+  `master`'s plugin applies, by `dependsOn`; no warning, nothing suppressed), `9b990bcce4` (default-languages hook in
+  `SourcePreferences.kt`), `9512f921a8`. The worktree's `MERGE_STATE.md` is the detailed state.
+  - **Compiles for desktop:** `:core:preference`, `:core:quickjs`, `:core:common` (also Android), `:core:archive`,
+    `:core-metadata`, `:source-api`, `:domain`, `:source-local`, `:presentation-core`, `:data`, `:source-js`.
+  - **Next, in order:** (1) `:app-shared:compileKotlinDesktop`: 197 errors in 9 files, all from `master`'s
+    preference getter-to-property refactor (`a882e032ec`); then `:desktopApp`, then `:app:compileDebugKotlin`.
+    (2) Our hooks in the other 6 `master`-owned Kotlin files listed in `MERGE_STATE.md`. (3) The same one-hierarchy
+    change in `:source-js`'s own script. (4) ANSWER 030: own Spotless set-up inside the included build (same ktlint
+    rules and version as `master`, separate CI step, listed in COORDINATION.md rule 3 and BUILDING.md); the catalog
+    check in `verifyBorrowedSources`' place (repeated versions by key, plus a library `master` already declares); the
+    nine `master`-owned scripts on UPSTREAM_AUDIT.md's hook list. (5) The five updater commits (`cef457effa`) with the
+    updater re-sync, in this same merge. (6) Stage 3: `buildSrc` references in the docs and workflows, delete
+    `android-fixes/httppageloader-race.patch` and `app-release-odd-tag.patch`. Then the gates and suites; report to
+    Atlas at the end of stage 2.
+  - The worktree needs the main checkout's git-ignored `local.properties` (copied) for Android compiles.
+
 - **2026-12-02 ~23:45 (UTC+7): pause** (the maintainer's weekly usage limit). Everything is committed and pushed; no
   team member is running. Resume from this entry.
   - **Run 46922660260** (`30cd0edf36`, "run 19") is green on every job: packages, smoke and self-test with real
