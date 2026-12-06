@@ -33,6 +33,7 @@ import okio.Source
 import okio.buffer
 import okio.sink
 import okio.source
+import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaCover
@@ -68,6 +69,9 @@ class MangaCoverFetcher(
     private val sourceLazy: Lazy<HttpSource?>,
     private val callFactoryLazy: Lazy<Call.Factory>,
     private val imageLoader: ImageLoader,
+    // KMK -->
+    private val coverCache: CoverCache = Injekt.get(),
+    // KMK <--
 ) : Fetcher {
 
     // KMK -->
@@ -88,6 +92,12 @@ class MangaCoverFetcher(
         val useCustomCover = options.extras.getOrDefault(USE_CUSTOM_COVER_KEY)
         if (useCustomCover) {
             val customCoverFile = customCoverFileLazy.value
+            // KMK -->
+            if (!customCoverFile.exists()) {
+                // The cover may only be in the storage folder, e.g. after restoring a backup
+                withIOContext { coverCache.hydrateCustomCover(mangaCover) }
+            }
+            // KMK <--
             if (customCoverFile.exists()) {
                 return fileLoader(customCoverFile)
             }

@@ -101,6 +101,9 @@ internal fun BrowseSourceComfortableGridItem(
             sourceId = manga.source,
             isMangaFavorite = manga.favorite,
             ogUrl = manga.thumbnailUrl,
+            // KMK -->
+            ogMangaUrl = manga.url,
+            // KMK <--
             lastModified = manga.coverLastModified,
         ),
         // KMK -->

@@ -51,6 +51,9 @@ internal fun LibraryList(
                     sourceId = manga.source,
                     isMangaFavorite = manga.favorite,
                     ogUrl = manga.thumbnailUrl,
+                    // KMK -->
+                    ogMangaUrl = manga.url,
+                    // KMK <--
                     lastModified = manga.coverLastModified,
                 ),
                 badge = {

@@ -165,7 +165,11 @@ class MigrateMangaUseCase(
 
             // Update custom cover (recheck if custom cover exists)
             if (MigrationFlag.CUSTOM_COVER in flags && current.hasCustomCover()) {
-                coverCache.setCustomCoverToCache(target, coverCache.getCustomCoverFile(current.id).inputStream())
+                // KMK --> The custom cover may only be in the storage folder, e.g. after a restore
+                coverCache.openCustomCover(current)?.use { stream ->
+                    coverCache.setCustomCoverToCache(target, stream)
+                }
+                // KMK <--
             }
 
             val currentMangaUpdate = MangaUpdate(
