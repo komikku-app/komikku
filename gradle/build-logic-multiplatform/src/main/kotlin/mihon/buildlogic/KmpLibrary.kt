@@ -6,7 +6,6 @@ import org.gradle.api.Project
 import org.gradle.api.artifacts.Dependency
 import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.getByType
-import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 
 /** Name of the desktop (JVM) target; its source sets are `desktopMain` / `desktopTest`. */
@@ -87,14 +86,13 @@ internal fun Project.configureKmpLibrary() {
         }
     }
 
-    @OptIn(ExperimentalKotlinGradlePluginApi::class)
-    kmp.applyDefaultHierarchyTemplate {
-        common {
-            group(JVM_SHARED_GROUP) {
-                withAndroidTarget()
-                withJvm()
-            }
-        }
+    // One hierarchy: master's KMP plugin applies the default template; the `jvmShared` group (Android + desktop)
+    // extends it between `common` and the two targets.
+    listOf("Main" to "androidMain", "Test" to "androidUnitTest").forEach { (suffix, android) ->
+        val jvmShared = kmp.sourceSets.maybeCreate("$JVM_SHARED_GROUP$suffix")
+        jvmShared.dependsOn(kmp.sourceSets.getByName("common$suffix"))
+        kmp.sourceSets.getByName(android).dependsOn(jvmShared)
+        kmp.sourceSets.getByName("$DESKTOP_TARGET$suffix").dependsOn(jvmShared)
     }
 
     kmp.sourceSets.configureEach {
