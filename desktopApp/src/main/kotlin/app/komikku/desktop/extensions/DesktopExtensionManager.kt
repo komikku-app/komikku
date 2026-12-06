@@ -126,7 +126,7 @@ class DesktopExtensionManager(
     @Volatile
     private var lastAvailableExtensions: List<Extension.Available>? = null
 
-    private var subLanguagesEnabledOnFirstRun = preferences.enabledLanguages().isSet()
+    private var subLanguagesEnabledOnFirstRun = preferences.enabledLanguages.isSet()
 
     /**
      * APK hash per installed package, to prune the converted-jar cache. Declared before `init`: the initial load
@@ -200,7 +200,7 @@ class DesktopExtensionManager(
             )
         }
 
-        if (!preferences.showNsfwSource().get() && extension.isNsfw) {
+        if (!preferences.showNsfwSource.get() && extension.isNsfw) {
             logcat(LogPriority.WARN) { "NSFW extension ${extension.pkgName} not allowed" }
             failed(extension.pkgName, "NSFW extension ${extension.pkgName} not allowed")
             return LoadResult.Error
@@ -265,7 +265,7 @@ class DesktopExtensionManager(
         if (KOMIKKU_SIGNATURE in fingerprints) return true
         val trustedFingerprints = stores.map { it.signingKey }.toHashSet()
         val key = "$pkgName:$versionCode:${fingerprints.last()}"
-        return trustedFingerprints.any { it in fingerprints } || key in preferences.trustedExtensions().get()
+        return trustedFingerprints.any { it in fingerprints } || key in preferences.trustedExtensions.get()
     }
 
     // ---- queries -----------------------------------------------------------------------------------
@@ -279,7 +279,7 @@ class DesktopExtensionManager(
 
     override suspend fun findAvailableExtensions() {
         val fetched = try {
-            withContext(Dispatchers.IO) { storeRepository.fetchExtensions(preferences.disabledRepos().get()) }
+            withContext(Dispatchers.IO) { storeRepository.fetchExtensions(preferences.disabledRepos.get()) }
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e)
             context.toast(MR.strings.extension_api_error)
@@ -322,7 +322,7 @@ class DesktopExtensionManager(
             .map(Extension.Available.Source::lang)
             .distinct()
             .filter { it != deviceLanguage && it.startsWith(deviceLanguage) }
-        preferences.enabledLanguages().set(preferences.enabledLanguages().defaultValue() + languagesToEnable)
+        preferences.enabledLanguages.set(preferences.enabledLanguages.defaultValue() + languagesToEnable)
         subLanguagesEnabledOnFirstRun = true
     }
 
@@ -542,7 +542,7 @@ class DesktopExtensionManager(
     override suspend fun trust(extension: Extension.Untrusted) {
         mutex.withLock {
             untrustedMap.value[extension.pkgName] ?: return
-            preferences.trustedExtensions().getAndSet { trusted ->
+            preferences.trustedExtensions.getAndSet { trusted ->
                 trusted.filterNot { it.startsWith("${extension.pkgName}:") }.toMutableSet()
                     .also { it += "${extension.pkgName}:${extension.versionCode}:${extension.signatureHash}" }
             }
@@ -576,8 +576,8 @@ class DesktopExtensionManager(
     /** SY: the E-Hentai extension is replaced by the built-in source when the hentai features are on. */
     private fun Extension.isBlacklisted(): Boolean =
         pkgName in BlacklistedSources.BLACKLISTED_EXTENSIONS &&
-            preferences.enableSourceBlacklist().get() &&
-            exhPreferences.isHentaiEnabled().get()
+            preferences.enableSourceBlacklist.get() &&
+            exhPreferences.isHentaiEnabled.get()
 
     private fun setUntrusted(map: Map<String, Extension.Untrusted>) = updateUntrusted { map }
 
@@ -595,7 +595,7 @@ class DesktopExtensionManager(
                 installedMap.value = next
                 installedList.value = next.values.toList()
             }
-            preferences.extensionUpdatesCount().set(next.values.count { it.hasUpdate })
+            preferences.extensionUpdatesCount.set(next.values.count { it.hasUpdate })
         }
     }
 
@@ -619,7 +619,7 @@ class DesktopExtensionManager(
 
     private fun setAvailable(map: Map<String, Extension.Available>) {
         availableMap.value = map
-        val blacklistEnabled = preferences.enableSourceBlacklist().get()
+        val blacklistEnabled = preferences.enableSourceBlacklist.get()
         availableList.update { map.values.filterNot { blacklistEnabled && it.isBlacklisted() } }
     }
 

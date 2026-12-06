@@ -169,9 +169,9 @@ class TrackingSettingsScreenModel(
         screenModelScope.launch {
             combine(
                 sourceManager.sources,
-                sourcePreferences.enabledLanguages().changes(),
-                sourcePreferences.disabledSources().changes(),
-                delegateSourcePreferences.delegateSources().changes(),
+                sourcePreferences.enabledLanguages.changes(),
+                sourcePreferences.disabledSources.changes(),
+                delegateSourcePreferences.delegateSources.changes(),
             ) { _, _, _, _ -> }
                 .collectLatest {
                     val missing = withIOContext {
@@ -498,8 +498,8 @@ class TrackingSettingsScreen : Screen() {
         val navigator = LocalNavigator.currentOrThrow
         val model = rememberScreenModel { TrackingSettingsScreenModel() }
         val state by model.state.collectAsState()
-        val autoUpdate by model.trackPreferences.autoUpdateTrack().collectAsState()
-        val onMarkRead by model.trackPreferences.autoUpdateTrackOnMarkRead().collectAsState()
+        val autoUpdate by model.trackPreferences.autoUpdateTrack.collectAsState()
+        val onMarkRead by model.trackPreferences.autoUpdateTrackOnMarkRead.collectAsState()
 
         BrowseScaffold(title = stringResource(MR.strings.pref_category_tracking), onBack = navigator::pop) {
             LazyColumn(Modifier.fillMaxSize().testTag("tracking-settings"), contentPadding = PaddingValues(vertical = 8.dp)) {
@@ -510,7 +510,7 @@ class TrackingSettingsScreen : Screen() {
                         subtitle = null,
                         checked = autoUpdate,
                         tag = "tracking-auto-update",
-                        onChange = { model.trackPreferences.autoUpdateTrack().set(it) },
+                        onChange = { model.trackPreferences.autoUpdateTrack.set(it) },
                     )
                 }
                 item {
@@ -519,7 +519,7 @@ class TrackingSettingsScreen : Screen() {
                         value = onMarkRead,
                         values = AutoTrackState.entries,
                         label = { stringResource(it.titleRes) },
-                        onChange = { model.trackPreferences.autoUpdateTrackOnMarkRead().set(it) },
+                        onChange = { model.trackPreferences.autoUpdateTrackOnMarkRead.set(it) },
                     )
                 }
                 items(model.trackerManager.trackers, key = { it.id }) { tracker ->

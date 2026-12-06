@@ -92,8 +92,8 @@ class FeedUiTest {
         feedRepository.failSubscriptions.set(0)
         sourceManager.failingIds = emptySet()
         (baseSources + laterSource).forEach { it.calls.set(0) }
-        Injekt.get<UiPreferences>().hideFeedTab().set(false)
-        Injekt.get<UiPreferences>().feedTabInFront().set(false)
+        Injekt.get<UiPreferences>().hideFeedTab.set(false)
+        Injekt.get<UiPreferences>().feedTabInFront.set(false)
         Injekt.get<GetFeedSavedSearchGlobal>().await().forEach { Injekt.get<DeleteFeedSavedSearchById>().await(it.id) }
         listOf(ID_A, ID_B, ID_C, ID_D).forEach { id ->
             Injekt.get<GetSavedSearchBySourceId>().await(id).forEach { Injekt.get<DeleteSavedSearchById>().await(it.id) }
@@ -398,7 +398,7 @@ class FeedUiTest {
             latestSource.calls.get() shouldBe 1
 
             // Feed first (Android's "feed tab in front")
-            Injekt.get<UiPreferences>().feedTabInFront().set(true)
+            Injekt.get<UiPreferences>().feedTabInFront.set(true)
             waitUntil(timeoutMillis = 5_000) {
                 val feed = feedTabs().map { it.boundsInRoot.left }
                 val sources = onAllNodesWithText(MR.strings.label_sources.text()).fetchSemanticsNodes().map { it.boundsInRoot.left }
@@ -406,7 +406,7 @@ class FeedUiTest {
             }
 
             // Hidden (Android's "hide feed tab")
-            Injekt.get<UiPreferences>().hideFeedTab().set(true)
+            Injekt.get<UiPreferences>().hideFeedTab.set(true)
             waitUntil(timeoutMillis = 5_000) { feedTabs().isEmpty() }
             waitForText(MR.strings.label_extensions.text())
         }

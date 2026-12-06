@@ -70,8 +70,8 @@ data object MoreHomeScreen : Screen() {
         val navigator = LocalNavigator.currentOrThrow
         val basePreferences = Injekt.get<BasePreferences>()
         val downloadManager = Injekt.get<DownloadManager>()
-        val downloadedOnly by basePreferences.downloadedOnly().collectAsState()
-        val incognito by basePreferences.incognitoMode().collectAsState()
+        val downloadedOnly by basePreferences.downloadedOnly.collectAsState()
+        val incognito by basePreferences.incognitoMode.collectAsState()
         val queue by downloadManager.queueState.collectFlowAsState()
 
         LazyColumn(Modifier.fillMaxSize().testTag("more-list")) {
@@ -82,7 +82,7 @@ data object MoreHomeScreen : Screen() {
                     subtitle = stringResource(MR.strings.downloaded_only_summary),
                     checked = downloadedOnly,
                     tag = "more-downloaded-only",
-                    onChange = { basePreferences.downloadedOnly().set(it) },
+                    onChange = { basePreferences.downloadedOnly.set(it) },
                 )
             }
             item {
@@ -92,7 +92,7 @@ data object MoreHomeScreen : Screen() {
                     subtitle = stringResource(MR.strings.pref_incognito_mode_summary),
                     checked = incognito,
                     tag = "more-incognito",
-                    onChange = { basePreferences.incognitoMode().set(it) },
+                    onChange = { basePreferences.incognitoMode.set(it) },
                 )
             }
             item { HorizontalDivider() }

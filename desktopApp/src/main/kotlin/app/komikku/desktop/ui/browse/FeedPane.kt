@@ -179,7 +179,7 @@ class FeedPaneModel(
     // Same as Android: the rows' sources are asked one at a time, on Dispatchers.IO's threads
     private val coroutineDispatcher = Dispatchers.IO.limitedParallelism(1)
 
-    private val hideInLibraryFeedItems = sourcePreferences.hideInLibraryFeedItems()
+    private val hideInLibraryFeedItems = sourcePreferences.hideInLibraryFeedItems
 
     /** The running load of each row, by feed row id. Only touched on the model's (main) dispatcher. */
     private val rowJobs = mutableMapOf<Long, Job>()

@@ -63,7 +63,7 @@ class SourcesUiTest {
         }
         preferences = Injekt.get()
         // Independent of the machine's locale (whose language is enabled by default)
-        preferences.enabledLanguages().set(setOf("all", "en"))
+        preferences.enabledLanguages.set(setOf("all", "en"))
     }
 
     private fun ComposeUiTest.waitForText(text: String, timeoutMillis: Long = 10_000) {
@@ -86,7 +86,7 @@ class SourcesUiTest {
         // Pin "Beta source": it moves to the pinned group
         onNode(hasContentDescription(MR.strings.action_pin.localized()) and hasAnyAncestor(hasTestTag("source-$SECOND")))
             .performClick()
-        waitUntil(timeoutMillis = 5_000) { "$SECOND" in preferences.pinnedSources().get() }
+        waitUntil(timeoutMillis = 5_000) { "$SECOND" in preferences.pinnedSources.get() }
         waitForText(MR.strings.pinned_sources.localized())
         onNode(hasContentDescription(MR.strings.action_unpin.localized()) and hasAnyAncestor(hasTestTag("source-$SECOND")))
             .assertExists()
@@ -95,7 +95,7 @@ class SourcesUiTest {
         onNodeWithTag("source-$FIRST").performTouchInput { longClick() }
         waitForText(MR.strings.action_disable.localized())
         onNodeWithText(MR.strings.action_disable.localized()).performClick()
-        waitUntil(timeoutMillis = 5_000) { "$FIRST" in preferences.disabledSources().get() }
+        waitUntil(timeoutMillis = 5_000) { "$FIRST" in preferences.disabledSources.get() }
         waitForNoText("Alpha source")
 
         // Source filter: enable French, re-enable "Alpha source"
@@ -104,16 +104,16 @@ class SourcesUiTest {
             onAllNodesWithText("Alpha source").fetchSemanticsNodes().isNotEmpty()
         }
         onNodeWithTag("language-fr").performClick()
-        waitUntil(timeoutMillis = 5_000) { "fr" in preferences.enabledLanguages().get() }
+        waitUntil(timeoutMillis = 5_000) { "fr" in preferences.enabledLanguages.get() }
         waitForText("Source française")
         onNodeWithTag("filter-source-$FIRST").performClick()
-        waitUntil(timeoutMillis = 5_000) { "$FIRST" !in preferences.disabledSources().get() }
+        waitUntil(timeoutMillis = 5_000) { "$FIRST" !in preferences.disabledSources.get() }
 
         // "All sources" switch of English disables both English sources, a second click enables them again
         onNodeWithTag("language-all-en").performClick()
-        waitUntil(timeoutMillis = 5_000) { preferences.disabledSources().get() == setOf("$FIRST", "$SECOND") }
+        waitUntil(timeoutMillis = 5_000) { preferences.disabledSources.get() == setOf("$FIRST", "$SECOND") }
         onNodeWithTag("language-all-en").performClick()
-        waitUntil(timeoutMillis = 5_000) { preferences.disabledSources().get().isEmpty() }
+        waitUntil(timeoutMillis = 5_000) { preferences.disabledSources.get().isEmpty() }
 
         // Back on the sources tab: all three sources, French under its language
         onNodeWithContentDescription(MR.strings.action_bar_up_description.localized()).performClick()
@@ -123,14 +123,14 @@ class SourcesUiTest {
         // Unpin again
         onNode(hasContentDescription(MR.strings.action_unpin.localized()) and hasAnyAncestor(hasTestTag("source-$SECOND")))
             .performClick()
-        waitUntil(timeoutMillis = 5_000) { preferences.pinnedSources().get().isEmpty() }
+        waitUntil(timeoutMillis = 5_000) { preferences.pinnedSources.get().isEmpty() }
     }
 
     @Test
     fun `a failure reading the sources shows an error and a later preference change recovers`() =
         runDesktopComposeUiTest(width = 1280, height = 900) {
             // A malformed SY source category entry (no "|") makes GetEnabledSources throw
-            preferences.sourcesTabSourcesInCategories().set(setOf("malformed"))
+            preferences.sourcesTabSourcesInCategories.set(setOf("malformed"))
             setContent { KomikkuApp(context = app) }
 
             onNodeWithText(MR.strings.browse.localized()).performClick()
@@ -138,14 +138,14 @@ class SourcesUiTest {
             onAllNodesWithText(KMR.strings.desktop_no_sources.localized()).fetchSemanticsNodes().isEmpty() shouldBe true
             onAllNodesWithText("Alpha source").fetchSemanticsNodes().isEmpty() shouldBe true
 
-            preferences.sourcesTabSourcesInCategories().set(emptySet())
+            preferences.sourcesTabSourcesInCategories.set(emptySet())
             waitForText("Alpha source")
             waitForNoText(KMR.strings.desktop_source_error.localized().substringBefore("%"))
         }
 
     @Test
     fun `only an installed source becomes the last used source`() {
-        val lastUsed = preferences.lastUsedSource()
+        val lastUsed = preferences.lastUsedSource
         val before = lastUsed.get()
         try {
             lastUsed.set(SECOND)

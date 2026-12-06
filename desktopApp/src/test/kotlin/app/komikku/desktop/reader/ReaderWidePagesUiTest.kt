@@ -74,9 +74,9 @@ class ReaderWidePagesUiTest {
     /** Single pages unless a test says otherwise (the default, automatic, means double pages in a landscape window). */
     @BeforeEach
     fun reset() {
-        preferences.pageLayout().set(PagerConfig.PageLayout.SINGLE_PAGE)
-        preferences.dualPageSplitPaged().set(false)
-        preferences.dualPageRotateToFit().set(false)
+        preferences.pageLayout.set(PagerConfig.PageLayout.SINGLE_PAGE)
+        preferences.dualPageSplitPaged.set(false)
+        preferences.dualPageRotateToFit.set(false)
         runBlocking { Injekt.get<ChapterRepository>().update(ChapterUpdate(id = chapter.id, read = false, lastPageRead = 0)) }
     }
 
@@ -131,7 +131,7 @@ class ReaderWidePagesUiTest {
 
     @Test
     fun `double pages show a wide page alone`() = runDesktopComposeUiTest(width = 1000, height = 700) {
-        preferences.pageLayout().set(PagerConfig.PageLayout.DOUBLE_PAGES)
+        preferences.pageLayout.set(PagerConfig.PageLayout.DOUBLE_PAGES)
         open()
         waitForTag("page-tile-0")
         shown("page-0") shouldBe true
@@ -165,7 +165,7 @@ class ReaderWidePagesUiTest {
 
     @Test
     fun `double pages mark the chapter read on a last two-page spread`() = runDesktopComposeUiTest(width = 1000, height = 700) {
-        preferences.pageLayout().set(PagerConfig.PageLayout.DOUBLE_PAGES)
+        preferences.pageLayout.set(PagerConfig.PageLayout.DOUBLE_PAGES)
         open()
         waitForTag("page-tile-0")
         next()
@@ -184,7 +184,7 @@ class ReaderWidePagesUiTest {
     @Test
     fun `double pages opened on a spread's second page show that spread, backwards the forward spreads`() =
         runDesktopComposeUiTest(width = 1000, height = 700) {
-            preferences.pageLayout().set(PagerConfig.PageLayout.DOUBLE_PAGES)
+            preferences.pageLayout.set(PagerConfig.PageLayout.DOUBLE_PAGES)
             // Page 5 is the second page of the spread 4 + 5 (after the wide page 3 shown alone)
             open(page = 4, indicator = "4 / 5")
             waitUntil(timeoutMillis = 15_000) { shown("page-3") && shown("page-4") }
@@ -200,7 +200,7 @@ class ReaderWidePagesUiTest {
 
     @Test
     fun `split wide pages shows both halves in turn`() = runDesktopComposeUiTest(width = 1000, height = 700) {
-        preferences.dualPageSplitPaged().set(true)
+        preferences.dualPageSplitPaged.set(true)
         open()
         next()
         waitForText("2 / 5")
@@ -228,7 +228,7 @@ class ReaderWidePagesUiTest {
 
     @Test
     fun `rotate wide pages to fit turns the wide page upright`() = runDesktopComposeUiTest(width = 1000, height = 700) {
-        preferences.dualPageRotateToFit().set(true)
+        preferences.dualPageRotateToFit.set(true)
         open()
         next()
         waitForText("2 / 5")

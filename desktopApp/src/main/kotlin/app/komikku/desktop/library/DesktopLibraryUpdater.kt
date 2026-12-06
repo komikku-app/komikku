@@ -49,7 +49,7 @@ fun desktopLibraryUpdateRunner(
         val update = updateMangaFromRemote(
             source = sourceManager.getOrStub(manga.source),
             manga = manga,
-            fetchDetails = libraryPreferences.autoUpdateMetadata().get(),
+            fetchDetails = libraryPreferences.autoUpdateMetadata.get(),
             fetchChapters = true,
             fetchWindow = fetchInterval.getWindow(ZonedDateTime.now()),
         ).getOrThrow()
@@ -59,7 +59,7 @@ fun desktopLibraryUpdateRunner(
     // updates tab); a single entry's refresh (the manga screen) does not. The scheduler has its own due time
     // (`DesktopSchedulerPreferences`), so a partial update does not postpone the scheduled one.
     onStarted = { target ->
-        if (target !is LibraryUpdateRunner.Target.Single) libraryPreferences.lastUpdatedTimestamp().set(now())
+        if (target !is LibraryUpdateRunner.Target.Single) libraryPreferences.lastUpdatedTimestamp.set(now())
     },
     // An update started at launch (the scheduler's catch-up, an early click) waits for the extension and JavaScript
     // sources, so its entries do not resolve to stubs and fail; bounded, in case a source never finishes loading.

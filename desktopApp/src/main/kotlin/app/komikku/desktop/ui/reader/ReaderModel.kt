@@ -241,10 +241,10 @@ class ReaderModel(
             val source = sourceManager.getOrStub(manga.source)
             val incognito = getIncognitoState.await(manga.source)
             val options = ReaderChapterList.Options(
-                skipRead = readerPreferences.skipRead().get(),
-                skipFiltered = readerPreferences.skipFiltered().get(),
-                skipDupe = readerPreferences.skipDupe().get(),
-                downloadedOnly = basePreferences.downloadedOnly().get(),
+                skipRead = readerPreferences.skipRead.get(),
+                skipFiltered = readerPreferences.skipFiltered.get(),
+                skipDupe = readerPreferences.skipDupe.get(),
+                downloadedOnly = basePreferences.downloadedOnly.get(),
             )
             val chapters = ReaderChapterList.build(
                 manga = manga,
@@ -278,7 +278,7 @@ class ReaderModel(
             }
             progressSaver.restartReadTimer()
             scope.launch {
-                combine(readerPreferences.dualPageSplitPaged().changes(), readerPreferences.dualPageRotateToFit().changes()) { _, _ -> }
+                combine(readerPreferences.dualPageSplitPaged.changes(), readerPreferences.dualPageRotateToFit.changes()) { _, _ -> }
                     .drop(1)
                     .collect { resplitPages() }
             }
@@ -297,7 +297,7 @@ class ReaderModel(
     private fun resolveReadingMode(manga: Manga): ReadingMode {
         val mode = ReadingMode.fromPreference(manga.readingMode.toInt())
         return if (mode == ReadingMode.DEFAULT) {
-            ReadingMode.fromPreference(readerPreferences.defaultReadingMode().get()).takeIf { it != ReadingMode.DEFAULT }
+            ReadingMode.fromPreference(readerPreferences.defaultReadingMode.get()).takeIf { it != ReadingMode.DEFAULT }
                 ?: ReadingMode.RIGHT_TO_LEFT
         } else {
             mode
@@ -409,7 +409,7 @@ class ReaderModel(
     private fun forceTransition(current: ReaderItem?): Boolean =
         current is ChapterTransition || alwaysShowTransition()
 
-    private fun alwaysShowTransition(): Boolean = readerPreferences.alwaysShowChapterTransition().get()
+    private fun alwaysShowTransition(): Boolean = readerPreferences.alwaysShowChapterTransition.get()
 
     /** The items for [chapters] ([ReaderViewerItems.build]) with the second half of each of the [split] pages after it. */
     private fun itemsFor(chapters: ViewerChapters, split: Set<String>, forceTransition: Boolean): List<ReaderItem> =
@@ -645,7 +645,7 @@ class ReaderModel(
 
     /** Android `ReaderViewModel.deleteChapterIfNeeded` + `enqueueDeleteReadChapters`. */
     private suspend fun deleteChapterIfNeeded(manga: Manga, currentChapter: ReaderChapter) {
-        val removeAfterReadSlots = downloadPreferences.removeAfterReadSlots().get()
+        val removeAfterReadSlots = downloadPreferences.removeAfterReadSlots.get()
         if (removeAfterReadSlots == -1) return
         val position = chapterList.indexOf(currentChapter)
         val chapterToDelete = chapterList.getOrNull(position - removeAfterReadSlots) ?: return
@@ -665,7 +665,7 @@ class ReaderModel(
      * was made: a check that fails (current / next chapter not downloaded yet) is retried on the next page.
      */
     private fun downloadNextChapters(manga: Manga) {
-        val amount = downloadPreferences.autoDownloadWhileReading().get()
+        val amount = downloadPreferences.autoDownloadWhileReading.get()
         if (amount == 0 || manga.isLocal()) return
         val current = _state.value.currentChapter ?: return
         val nextChapter = _state.value.viewerChapters?.nextChapter?.chapter ?: return
@@ -691,7 +691,7 @@ class ReaderModel(
             )
             if (!isNextChapterDownloaded) return@launch
             val chapters = getNextChapters.await(manga.id, nextChapter.id!!).run {
-                if (readerPreferences.skipDupe().get()) removeDuplicates(nextChapter.toDomainChapter()!!) else this
+                if (readerPreferences.skipDupe.get()) removeDuplicates(nextChapter.toDomainChapter()!!) else this
             }.take(amount)
             downloadManager.downloadChapters(manga, chapters)
             downloadAheadRequestedFor = nextChapter.id
@@ -758,8 +758,8 @@ class ReaderModel(
     }
 
     private fun splitWidePages(): Boolean =
-        readerPreferences.dualPageSplitPaged().get() &&
-            !readerPreferences.dualPageRotateToFit().get() &&
+        readerPreferences.dualPageSplitPaged.get() &&
+            !readerPreferences.dualPageRotateToFit.get() &&
             _state.value.readingMode.type != ReadingMode.ViewerType.Webtoon
 
     /**

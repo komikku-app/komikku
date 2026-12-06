@@ -92,7 +92,7 @@ class DesktopAppLock(
     suspend fun disable(current: String): Attempt {
         val attempt = check(current)
         if (attempt == Attempt.Accepted) {
-            securityPreferences.lastAppClosed().delete()
+            securityPreferences.lastAppClosed.delete()
             secret.delete()
             _enabled.value = false
             _locked.value = false
@@ -119,21 +119,21 @@ class DesktopAppLock(
     fun onWindowHidden() {
         if (!_enabled.value || _locked.value) return
         hidden = true
-        if (securityPreferences.lockAppAfter().get() > 0) securityPreferences.lastAppClosed().set(clock())
+        if (securityPreferences.lockAppAfter.get() > 0) securityPreferences.lastAppClosed.set(clock())
     }
 
     /** Android's `onApplicationStart`: the window is shown again; locks when "Lock when idle" says so. */
     fun onWindowShown() {
         if (!_enabled.value) return
-        val lastClosed = securityPreferences.lastAppClosed()
+        val lastClosed = securityPreferences.lastAppClosed
         if (hidden && !_locked.value) {
             _locked.value = AppLockRules.canLockNow(
-                timeRanges = securityPreferences.authenticatorTimeRanges().get(),
-                lockedDays = securityPreferences.authenticatorDays().get(),
+                timeRanges = securityPreferences.authenticatorTimeRanges.get(),
+                lockedDays = securityPreferences.authenticatorDays.get(),
                 now = calendar(),
             ) &&
                 AppLockRules.isLockDue(
-                    lockAppAfter = securityPreferences.lockAppAfter().get(),
+                    lockAppAfter = securityPreferences.lockAppAfter.get(),
                     lastClosed = lastClosed.get(),
                     nowMillis = clock(),
                 )

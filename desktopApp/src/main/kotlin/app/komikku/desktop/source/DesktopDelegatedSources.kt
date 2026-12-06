@@ -28,7 +28,7 @@ import kotlinx.coroutines.CancellationException
  * installed extension source whose class is one of [delegates] is wrapped in an [EnhancedHttpSource] over the
  * borrowed delegate (metadata, namespace tags, URL import, page previews where the delegate has them), with the same
  * id, name and language, so library entries, backups and the "use the enhanced source" setting
- * (`DelegateSourcePreferences.delegateSources()`) behave as on Android.
+ * (`DelegateSourcePreferences.delegateSources`) behave as on Android.
  *
  * MangaDex works without an account; its MDList login (Android's `MangaDexLoginActivity`) is the desktop's Settings →
  * Tracking OAuth paste (`DesktopTrackerLogin`). Not on desktop yet: MangaDex's settings, follows and similar screens,

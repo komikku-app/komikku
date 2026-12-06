@@ -166,7 +166,7 @@ data object UpdatesScreen : Screen() {
             )
         }
         val updates by updatesFlow.collectAsState(initial = null)
-        val lastUpdated by remember { Injekt.get<LibraryPreferences>().lastUpdatedTimestamp() }.collectAsState()
+        val lastUpdated by remember { Injekt.get<LibraryPreferences>().lastUpdatedTimestamp }.collectAsState()
         Column(Modifier.fillMaxSize()) {
             TopAppBar(
                 title = { SingleLineText(stringResource(MR.strings.label_recent_updates)) },

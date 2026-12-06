@@ -62,8 +62,8 @@ class ReaderDownloadsTest {
             "/chapter/2" to "Chapter 2",
             "/chapter/1" to "Chapter 1",
         )
-        preferences.saveChaptersAsCBZ().set(false)
-        preferences.splitTallImages().set(false)
+        preferences.saveChaptersAsCBZ.set(false)
+        preferences.splitTallImages.set(false)
     }
 
     @AfterAll
@@ -90,8 +90,8 @@ class ReaderDownloadsTest {
     @Test
     @Order(1)
     fun `delete after reading also for a chapter that was already read`() = runBlocking<Unit> {
-        preferences.removeAfterReadSlots().set(0)
-        preferences.autoDownloadWhileReading().set(0)
+        preferences.removeAfterReadSlots.set(0)
+        preferences.autoDownloadWhileReading.set(0)
         download(chapter(1))
         Injekt.get<ChapterRepository>().update(ChapterUpdate(id = chapter(1).id, read = true))
 
@@ -106,9 +106,9 @@ class ReaderDownloadsTest {
     @Test
     @Order(2)
     fun `download ahead is retried after a failed check`() = runBlocking<Unit> {
-        preferences.removeAfterReadSlots().set(-1)
+        preferences.removeAfterReadSlots.set(-1)
         // Android takes the next chapters from the next one on: 2 = chapter 3 (already downloaded) + chapter 4
-        preferences.autoDownloadWhileReading().set(2)
+        preferences.autoDownloadWhileReading.set(2)
         download(chapter(2))
 
         val reader = ReaderModel(manga.id, chapter(2).id, initialPage = 0)

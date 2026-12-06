@@ -45,7 +45,7 @@ class ScheduleSettingsUiTest {
     fun `library update interval and automatic backup frequency`() = runDesktopComposeUiTest(width = 1200, height = 1000) {
         val library = Injekt.get<LibraryPreferences>()
         val backup = Injekt.get<BackupPreferences>()
-        backup.lastAutoBackupTimestamp().set(0)
+        backup.lastAutoBackupTimestamp.set(0)
         setContent { KomikkuApp(context = app) }
         onNodeWithText(MR.strings.label_more.localized()).performClick()
         waitForTag("more-settings")
@@ -58,11 +58,11 @@ class ScheduleSettingsUiTest {
         onNodeWithText(MR.strings.pref_library_update_interval.localized()).performClick()
         waitForText(MR.strings.update_12hour.localized())
         onNodeWithText(MR.strings.update_12hour.localized()).performClick()
-        waitUntil(timeoutMillis = 5_000) { library.autoUpdateInterval().get() == 12 }
+        waitUntil(timeoutMillis = 5_000) { library.autoUpdateInterval.get() == 12 }
         onNodeWithText(SYMR.strings.library_group_updates.localized()).performClick()
         waitForText(SYMR.strings.library_group_updates_all.localized())
         onNodeWithText(SYMR.strings.library_group_updates_all.localized()).performClick()
-        waitUntil(timeoutMillis = 5_000) { library.groupLibraryUpdateType().get() == GroupLibraryMode.ALL }
+        waitUntil(timeoutMillis = 5_000) { library.groupLibraryUpdateType.get() == GroupLibraryMode.ALL }
         back()
 
         // Settings → Data and storage: automatic backups every 6 hours; "last automatically backed up"
@@ -73,8 +73,8 @@ class ScheduleSettingsUiTest {
         onNodeWithText(MR.strings.pref_backup_interval.localized()).performClick()
         waitForText(MR.strings.update_6hour.localized())
         onNodeWithText(MR.strings.update_6hour.localized()).performClick()
-        waitUntil(timeoutMillis = 5_000) { backup.backupInterval().get() == 6 }
-        runOnIdle { backup.lastAutoBackupTimestamp().set(System.currentTimeMillis()) }
+        waitUntil(timeoutMillis = 5_000) { backup.backupInterval.get() == 6 }
+        runOnIdle { backup.lastAutoBackupTimestamp.set(System.currentTimeMillis()) }
         waitForText(lastBackup(MR.strings.updates_last_update_info_just_now.localized()), substring = true)
     }
 

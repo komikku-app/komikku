@@ -139,8 +139,8 @@ class DesktopWebViewTest {
 
         saved shouldBe DesktopWebView.SaveResult.Saved(cookies = 2, userAgentChanged = true)
         // Sent to this host at once (P7 review); the app's default is only changed when asked.
-        services.networkPreferences.defaultUserAgent().get() shouldBe services.network.defaultUserAgentProvider()
-        services.networkPreferences.defaultUserAgent().isSet() shouldBe false
+        services.networkPreferences.defaultUserAgent.get() shouldBe services.network.defaultUserAgentProvider()
+        services.networkPreferences.defaultUserAgent.isSet() shouldBe false
         client.newCall(GET(url)).execute().use { response ->
             response.code shouldBe 200
             response.body.string() shouldBe "ok"
@@ -158,7 +158,7 @@ class DesktopWebViewTest {
         // Asked explicitly, it becomes the default too (sources pick that up after a restart).
         webView.saveManual(entry, "", BROWSER_UA, alsoDefault = true) shouldBe
             DesktopWebView.SaveResult.Saved(cookies = 0, userAgentChanged = true, defaultUserAgentChanged = true)
-        services.networkPreferences.defaultUserAgent().get() shouldBe BROWSER_UA
+        services.networkPreferences.defaultUserAgent.get() shouldBe BROWSER_UA
     }
 
     @Test
@@ -182,7 +182,7 @@ class DesktopWebViewTest {
 
         // The source's request (its own User-Agent header, built once) passes without a restart.
         services.network.client.newCall(GET(url, source.headers)).execute().use { it.code shouldBe 200 }
-        services.networkPreferences.defaultUserAgent().isSet() shouldBe false
+        services.networkPreferences.defaultUserAgent.isSet() shouldBe false
         // Kept in a desktop preference, without the cookie's value.
         val stored = services.preferenceStore.getString(DesktopCloudflare.USER_AGENTS_KEY, "").get()
         (server.hostName in stored && BROWSER_UA in stored && "abc" !in stored) shouldBe true
@@ -217,14 +217,14 @@ class DesktopWebViewTest {
         val url = server.url("/").toString()
         val webView = webView()
         val entry = webView.open(url, SOURCE_ID).shouldBeInstanceOf<DesktopWebView.Opened.Manual>().entry
-        val uaBefore = services.networkPreferences.defaultUserAgent().get()
+        val uaBefore = services.networkPreferences.defaultUserAgent.get()
 
         webView.saveManual(entry, "broken; also broken", BROWSER_UA) shouldBe
             DesktopWebView.SaveResult.InvalidCookie("broken, also broken")
         webView.saveManual(entry, "cf_clearance=abc", "Mozilla\u0007") shouldBe DesktopWebView.SaveResult.UserAgentInvalid
 
         services.network.cookieJar.get(url.toHttpUrl()).shouldBeEmpty()
-        services.networkPreferences.defaultUserAgent().get() shouldBe uaBefore
+        services.networkPreferences.defaultUserAgent.get() shouldBe uaBefore
     }
 
     @Test

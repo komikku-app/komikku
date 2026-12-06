@@ -63,8 +63,8 @@ class ReaderNeighbourChaptersTest {
     fun closeReaders() {
         readers.forEach { it.close() }
         readers.clear()
-        preferences.skipRead().set(false)
-        preferences.alwaysShowChapterTransition().set(true)
+        preferences.skipRead.set(false)
+        preferences.alwaysShowChapterTransition.set(true)
         // Each test starts from unread chapters
         runBlocking {
             Injekt.get<ChapterRepository>().updateAll(chapters.map { ChapterUpdate(id = it.id, read = false, lastPageRead = 0) })
@@ -152,7 +152,7 @@ class ReaderNeighbourChaptersTest {
     @Test
     fun `skip read decides the next chapter, its pages follow`() = runBlocking<Unit> {
         Injekt.get<ChapterRepository>().update(ChapterUpdate(id = chapter(2).id, read = true))
-        preferences.skipRead().set(true)
+        preferences.skipRead.set(true)
         try {
             val reader = open(1)
             reader.state.value.viewerChapters!!.nextChapter!!.chapter.url shouldBe "/chapter/3"
@@ -164,7 +164,7 @@ class ReaderNeighbourChaptersTest {
 
     @Test
     fun `without forced transitions loaded neighbours follow each other directly`() = runBlocking<Unit> {
-        preferences.alwaysShowChapterTransition().set(false)
+        preferences.alwaysShowChapterTransition.set(false)
         val reader = open(1)
         awaitCondition("chapter 2 preloaded") { reader.layout() == listOf("P1", "1.1", "1.2", "1.3", "2.1", "2.2", "2.3") }
         reader.moveTo(3)
@@ -179,7 +179,7 @@ class ReaderNeighbourChaptersTest {
 
     @Test
     fun `the transition stays while it is shown when the neighbour finishes loading`() = runBlocking<Unit> {
-        preferences.alwaysShowChapterTransition().set(false)
+        preferences.alwaysShowChapterTransition.set(false)
         val reader = open(3)
         // Chapter 3 is the last one; its previous chapter (2) is loaded once its transition is reached
         reader.layout() shouldBe listOf("P3", "3.1", "3.2", "3.3", "N3")

@@ -175,8 +175,8 @@ class DesktopWebView(
         // A new manual attempt: the interceptor tries this host again at once.
         hosts.clearFailure(entry.host)
 
-        val defaultChanged = alsoDefault && userAgent != networkPreferences.defaultUserAgent().get()
-        if (defaultChanged) networkPreferences.defaultUserAgent().set(userAgent)
+        val defaultChanged = alsoDefault && userAgent != networkPreferences.defaultUserAgent.get()
+        if (defaultChanged) networkPreferences.defaultUserAgent.set(userAgent)
         return SaveResult.Saved(
             cookies = cookies.size,
             userAgentChanged = userAgent != entry.userAgent,

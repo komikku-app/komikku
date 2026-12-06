@@ -86,7 +86,7 @@ class WebViewUiTest {
         server.start()
         app = DesktopInjekt.init(dataDir)
         // A source opens its catalogue directly here (the source feed is SourceFeedUiTest's)
-        Injekt.get<UiPreferences>().useNewSourceNavigation().set(false)
+        Injekt.get<UiPreferences>().useNewSourceNavigation.set(false)
         Injekt.addSingletonFactory<SourceManager> { FixedSourceManager(listOf(ProtectedSource())) }
         // The system browser cannot be opened in a headless test: the dialog shows the address instead.
         Injekt.addSingletonFactory {

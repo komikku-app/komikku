@@ -187,7 +187,7 @@ private fun appearancePreferences(): List<Preference> {
             title = stringResource(MR.strings.pref_category_theme),
             preferenceItems = persistentListOf(
                 Preference.PreferenceItem.ListPreference(
-                    preference = ui.themeMode(),
+                    preference = ui.themeMode,
                     entries = persistentMapOf(
                         ThemeMode.SYSTEM to stringResource(MR.strings.theme_system),
                         ThemeMode.LIGHT to stringResource(MR.strings.theme_light),
@@ -196,7 +196,7 @@ private fun appearancePreferences(): List<Preference> {
                     title = stringResource(MR.strings.pref_category_theme),
                 ),
                 Preference.PreferenceItem.ListPreference(
-                    preference = ui.appTheme(),
+                    preference = ui.appTheme,
                     entries = AppTheme.entries
                         .filter { it.titleRes != null }
                         .associateWith { stringResource(it.titleRes!!) }
@@ -204,7 +204,7 @@ private fun appearancePreferences(): List<Preference> {
                     title = stringResource(MR.strings.pref_app_theme),
                 ),
                 Preference.PreferenceItem.SwitchPreference(
-                    preference = ui.themeDarkAmoled(),
+                    preference = ui.themeDarkAmoled,
                     title = stringResource(MR.strings.pref_dark_theme_pure_black),
                 ),
             ),
@@ -213,7 +213,7 @@ private fun appearancePreferences(): List<Preference> {
             title = stringResource(MR.strings.pref_category_display),
             preferenceItems = persistentListOf(
                 Preference.PreferenceItem.SwitchPreference(
-                    preference = ui.relativeTime(),
+                    preference = ui.relativeTime,
                     title = stringResource(MR.strings.pref_relative_format),
                 ),
                 // P17: the system tray icon (desktop only)
@@ -255,7 +255,7 @@ private fun libraryPreferences(navigator: Navigator): List<Preference> {
                     onClick = { navigator.push(CategoriesScreen()) },
                 ),
                 Preference.PreferenceItem.ListPreference(
-                    preference = library.defaultCategory(),
+                    preference = library.defaultCategory,
                     entries = (listOf(-1 to stringResource(MR.strings.default_category_summary)) + categoryNames.map { it.first.toInt() to it.second })
                         .toMap().toImmutableMap(),
                     title = stringResource(MR.strings.default_category),
@@ -268,7 +268,7 @@ private fun libraryPreferences(navigator: Navigator): List<Preference> {
                 // P3: Android's update interval, run by the desktop scheduler while the app is open (Android's device
                 // restrictions — Wi-Fi, unmetered, charging — have no desktop counterpart and are not offered)
                 Preference.PreferenceItem.ListPreference(
-                    preference = library.autoUpdateInterval(),
+                    preference = library.autoUpdateInterval,
                     entries = persistentMapOf(
                         0 to stringResource(MR.strings.update_never),
                         12 to stringResource(MR.strings.update_12hour),
@@ -280,12 +280,12 @@ private fun libraryPreferences(navigator: Navigator): List<Preference> {
                     title = stringResource(MR.strings.pref_library_update_interval),
                 ),
                 Preference.PreferenceItem.MultiSelectListPreference(
-                    preference = library.updateCategories(),
+                    preference = library.updateCategories,
                     entries = categoryNames.associate { it.first.toString() to it.second }.toImmutableMap(),
                     title = stringResource(MR.strings.categories),
                 ),
                 Preference.PreferenceItem.MultiSelectListPreference(
-                    preference = library.autoUpdateMangaRestrictions(),
+                    preference = library.autoUpdateMangaRestrictions,
                     entries = persistentMapOf(
                         MANGA_HAS_UNREAD to stringResource(MR.strings.pref_update_only_completely_read),
                         MANGA_NON_READ to stringResource(MR.strings.pref_update_only_started),
@@ -296,7 +296,7 @@ private fun libraryPreferences(navigator: Navigator): List<Preference> {
                 ),
                 // Android SY: what "update" on a page of a library grouped by something other than category updates
                 Preference.PreferenceItem.ListPreference(
-                    preference = library.groupLibraryUpdateType(),
+                    preference = library.groupLibraryUpdateType,
                     entries = persistentMapOf(
                         GroupLibraryMode.GLOBAL to stringResource(SYMR.strings.library_group_updates_global),
                         GroupLibraryMode.ALL_BUT_UNGROUPED to stringResource(SYMR.strings.library_group_updates_all_but_ungrouped),
@@ -305,7 +305,7 @@ private fun libraryPreferences(navigator: Navigator): List<Preference> {
                     title = stringResource(SYMR.strings.library_group_updates),
                 ),
                 Preference.PreferenceItem.SwitchPreference(
-                    preference = library.autoUpdateMetadata(),
+                    preference = library.autoUpdateMetadata,
                     title = stringResource(MR.strings.pref_library_update_refresh_metadata),
                 ),
             ),
@@ -322,17 +322,17 @@ private fun readerPreferences(): List<Preference> {
             title = stringResource(MR.strings.pref_category_general),
             preferenceItems = persistentListOf(
                 Preference.PreferenceItem.ListPreference(
-                    preference = reader.defaultReadingMode(),
+                    preference = reader.defaultReadingMode,
                     entries = ReadingMode.entries.drop(1).associate { it.flagValue to stringResource(it.stringRes) }.toImmutableMap(),
                     title = stringResource(MR.strings.pref_viewer_type),
                 ),
                 Preference.PreferenceItem.ListPreference(
-                    preference = reader.imageScaleType(),
+                    preference = reader.imageScaleType,
                     entries = ReaderPreferences.ImageScaleType.mapIndexed { index, it -> index + 1 to stringResource(it) }.toMap().toImmutableMap(),
                     title = stringResource(MR.strings.pref_image_scale_type),
                 ),
                 Preference.PreferenceItem.ListPreference(
-                    preference = reader.readerTheme(),
+                    preference = reader.readerTheme,
                     entries = persistentMapOf(
                         1 to stringResource(MR.strings.black_background),
                         2 to stringResource(MR.strings.gray_background),
@@ -341,15 +341,15 @@ private fun readerPreferences(): List<Preference> {
                     ),
                     title = stringResource(MR.strings.pref_reader_theme),
                 ),
-                Preference.PreferenceItem.SwitchPreference(reader.showPageNumber(), stringResource(MR.strings.pref_show_page_number)),
+                Preference.PreferenceItem.SwitchPreference(reader.showPageNumber, stringResource(MR.strings.pref_show_page_number)),
             ),
         ),
         Preference.PreferenceGroup(
             title = stringResource(MR.strings.chapters),
             preferenceItems = persistentListOf(
-                Preference.PreferenceItem.SwitchPreference(reader.skipRead(), stringResource(MR.strings.pref_skip_read_chapters)),
-                Preference.PreferenceItem.SwitchPreference(reader.skipFiltered(), stringResource(MR.strings.pref_skip_filtered_chapters)),
-                Preference.PreferenceItem.SwitchPreference(reader.skipDupe(), stringResource(MR.strings.pref_skip_dupe_chapters)),
+                Preference.PreferenceItem.SwitchPreference(reader.skipRead, stringResource(MR.strings.pref_skip_read_chapters)),
+                Preference.PreferenceItem.SwitchPreference(reader.skipFiltered, stringResource(MR.strings.pref_skip_filtered_chapters)),
+                Preference.PreferenceItem.SwitchPreference(reader.skipDupe, stringResource(MR.strings.pref_skip_dupe_chapters)),
             ),
         ),
     )
@@ -359,7 +359,7 @@ private fun readerPreferences(): List<Preference> {
 @Composable
 private fun downloadPreferences(): List<Preference> {
     val downloads = remember { Injekt.get<DownloadPreferences>() }
-    val storageDir by remember { Injekt.get<StoragePreferences>().baseStorageDirectory() }.collectAsState()
+    val storageDir by remember { Injekt.get<StoragePreferences>().baseStorageDirectory }.collectAsState()
     return listOf(
         Preference.PreferenceGroup(
             title = stringResource(MR.strings.pref_category_general),
@@ -368,16 +368,16 @@ private fun downloadPreferences(): List<Preference> {
                     title = stringResource(MR.strings.pref_storage_location) + ": " +
                         (FileUris.file(storageDir)?.let { File(it, "downloads").path } ?: "$storageDir/downloads"),
                 ),
-                Preference.PreferenceItem.SwitchPreference(downloads.saveChaptersAsCBZ(), stringResource(MR.strings.save_chapter_as_cbz)),
-                Preference.PreferenceItem.SwitchPreference(downloads.splitTallImages(), stringResource(MR.strings.split_tall_images)),
+                Preference.PreferenceItem.SwitchPreference(downloads.saveChaptersAsCBZ, stringResource(MR.strings.save_chapter_as_cbz)),
+                Preference.PreferenceItem.SwitchPreference(downloads.splitTallImages, stringResource(MR.strings.split_tall_images)),
             ),
         ),
         Preference.PreferenceGroup(
             title = stringResource(MR.strings.pref_category_delete_chapters),
             preferenceItems = persistentListOf(
-                Preference.PreferenceItem.SwitchPreference(downloads.removeAfterMarkedAsRead(), stringResource(MR.strings.pref_remove_after_marked_as_read)),
+                Preference.PreferenceItem.SwitchPreference(downloads.removeAfterMarkedAsRead, stringResource(MR.strings.pref_remove_after_marked_as_read)),
                 Preference.PreferenceItem.ListPreference(
-                    preference = downloads.removeAfterReadSlots(),
+                    preference = downloads.removeAfterReadSlots,
                     entries = persistentMapOf(
                         -1 to stringResource(MR.strings.disabled),
                         0 to stringResource(MR.strings.last_read_chapter),
@@ -388,14 +388,14 @@ private fun downloadPreferences(): List<Preference> {
                     ),
                     title = stringResource(MR.strings.pref_remove_after_read),
                 ),
-                Preference.PreferenceItem.SwitchPreference(downloads.removeBookmarkedChapters(), stringResource(MR.strings.pref_remove_bookmarked_chapters)),
+                Preference.PreferenceItem.SwitchPreference(downloads.removeBookmarkedChapters, stringResource(MR.strings.pref_remove_bookmarked_chapters)),
             ),
         ),
         Preference.PreferenceGroup(
             title = stringResource(MR.strings.download_ahead),
             preferenceItems = persistentListOf(
                 Preference.PreferenceItem.ListPreference(
-                    preference = downloads.autoDownloadWhileReading(),
+                    preference = downloads.autoDownloadWhileReading,
                     entries = listOf(0, 2, 3, 5, 10)
                         .associateWith { if (it == 0) stringResource(MR.strings.disabled) else pluralStringResource(MR.plurals.next_unread_chapters, it, it) }
                         .toImmutableMap(),
@@ -412,33 +412,33 @@ private fun browsePreferences(): List<Preference> {
     val sources = remember { Injekt.get<SourcePreferences>() }
     val base = remember { Injekt.get<BasePreferences>() }
     val ui = remember { Injekt.get<UiPreferences>() }
-    val hideFeedTab by ui.hideFeedTab().collectAsState()
+    val hideFeedTab by ui.hideFeedTab.collectAsState()
     val navigator = LocalNavigator.currentOrThrow
     // P21: SY's source categories (Android's place: right after the sources' other entries)
-    val sourceCategories by sources.sourcesTabCategories().collectAsState()
+    val sourceCategories by sources.sourcesTabCategories.collectAsState()
     return listOf(
         Preference.PreferenceGroup(
             title = stringResource(MR.strings.label_sources),
             preferenceItems = persistentListOf(
-                Preference.PreferenceItem.SwitchPreference(sources.hideInLibraryItems(), stringResource(MR.strings.pref_hide_in_library_items)),
+                Preference.PreferenceItem.SwitchPreference(sources.hideInLibraryItems, stringResource(MR.strings.pref_hide_in_library_items)),
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(MR.strings.action_edit_categories),
                     subtitle = pluralStringResource(MR.plurals.num_categories, sourceCategories.size, sourceCategories.size),
                     onClick = { navigator.push(SourceCategoriesScreen()) },
                 ),
                 Preference.PreferenceItem.SwitchPreference(
-                    sources.sourcesTabCategoriesFilter(),
+                    sources.sourcesTabCategoriesFilter,
                     stringResource(SYMR.strings.pref_source_source_filtering),
                     subtitle = stringResource(SYMR.strings.pref_source_source_filtering_summery),
                 ),
                 // P13: SY's "new source navigation": a source opens its feed (landing page) instead of its catalogue
                 Preference.PreferenceItem.SwitchPreference(
-                    ui.useNewSourceNavigation(),
+                    ui.useNewSourceNavigation,
                     stringResource(SYMR.strings.pref_source_navigation),
                     subtitle = stringResource(SYMR.strings.pref_source_navigation_summery),
                 ),
                 Preference.PreferenceItem.SwitchPreference(
-                    base.incognitoMode(),
+                    base.incognitoMode,
                     stringResource(MR.strings.pref_incognito_mode),
                     subtitle = stringResource(MR.strings.pref_incognito_mode_summary),
                 ),
@@ -449,15 +449,15 @@ private fun browsePreferences(): List<Preference> {
         Preference.PreferenceGroup(
             title = stringResource(SYMR.strings.feed),
             preferenceItems = persistentListOf(
-                Preference.PreferenceItem.SwitchPreference(ui.hideFeedTab(), stringResource(SYMR.strings.pref_hide_feed)),
+                Preference.PreferenceItem.SwitchPreference(ui.hideFeedTab, stringResource(SYMR.strings.pref_hide_feed)),
                 Preference.PreferenceItem.SwitchPreference(
-                    ui.feedTabInFront(),
+                    ui.feedTabInFront,
                     stringResource(SYMR.strings.pref_feed_position),
                     subtitle = stringResource(SYMR.strings.pref_feed_position_summery),
                     enabled = !hideFeedTab,
                 ),
                 Preference.PreferenceItem.SwitchPreference(
-                    sources.hideInLibraryFeedItems(),
+                    sources.hideInLibraryFeedItems,
                     stringResource(MR.strings.pref_hide_in_library_items),
                 ),
             ),
@@ -466,7 +466,7 @@ private fun browsePreferences(): List<Preference> {
             title = stringResource(MR.strings.pref_category_nsfw_content),
             preferenceItems = persistentListOf(
                 Preference.PreferenceItem.SwitchPreference(
-                    sources.showNsfwSource(),
+                    sources.showNsfwSource,
                     stringResource(MR.strings.pref_show_nsfw_source),
                     subtitle = stringResource(MR.strings.requires_app_restart),
                 ),

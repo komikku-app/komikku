@@ -101,7 +101,7 @@ class LibraryFilterSortTest {
         sort(LibrarySort.Type.UnreadCount, ascending = true) shouldContainExactly listOf(2L, 3L, 1L, 4L)
         sort(LibrarySort.Type.UnreadCount, ascending = false) shouldContainExactly listOf(3L, 2L, 1L, 4L)
         // Random: seeded by the preference, stable for the same seed
-        Injekt.get<LibraryPreferences>().randomSortSeed().set(42)
+        Injekt.get<LibraryPreferences>().randomSortSeed.set(42)
         val random = sort(LibrarySort.Type.Random, ascending = true)
         random shouldContainExactlyInAnyOrder listOf(1L, 2L, 3L, 4L)
         sort(LibrarySort.Type.Random, ascending = true) shouldContainExactly random

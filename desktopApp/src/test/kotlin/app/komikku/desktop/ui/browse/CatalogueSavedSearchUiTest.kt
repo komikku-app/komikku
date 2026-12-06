@@ -62,7 +62,7 @@ class CatalogueSavedSearchUiTest {
     fun boot(@TempDir dataDir: File) {
         app = DesktopInjekt.init(dataDir)
         // A source opens its catalogue directly here (the source feed is SourceFeedUiTest's)
-        Injekt.get<UiPreferences>().useNewSourceNavigation().set(false)
+        Injekt.get<UiPreferences>().useNewSourceNavigation.set(false)
         Injekt.addSingletonFactory<SourceManager> { FixedSourceManager(listOf(FilterSource())) }
     }
 

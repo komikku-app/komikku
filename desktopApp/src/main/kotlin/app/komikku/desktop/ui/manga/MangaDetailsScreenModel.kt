@@ -262,7 +262,7 @@ class MangaDetailsScreenModel(
     fun runDownloadAction(action: DownloadAction) {
         val state = state.value
         val manga = state.manga ?: return
-        val source = if (readerPreferences.skipFiltered().get()) state.chapters else state.allChapters
+        val source = if (readerPreferences.skipFiltered.get()) state.chapters else state.allChapters
         val chapters = ChapterListActions.chaptersToDownload(manga, source, action) {
             state.downloadState(it.id) == Download.State.NOT_DOWNLOADED
         }
@@ -375,7 +375,7 @@ class MangaDetailsScreenModel(
                     }
                 }
                 val categories = getCategories.await().filterNot { it.isSystemCategory }
-                val defaultCategoryId = libraryPreferences.defaultCategory().get().toLong()
+                val defaultCategoryId = libraryPreferences.defaultCategory.get().toLong()
                 val defaultCategory = categories.find { it.id == defaultCategoryId }
                 when {
                     defaultCategory != null -> {

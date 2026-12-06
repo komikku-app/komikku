@@ -75,8 +75,8 @@ class LibraryUiTest {
     @Test
     fun `search, tab counts and unread badges`() = runDesktopComposeUiTest(width = 1200, height = 800) {
         val preferences = Injekt.get<LibraryPreferences>()
-        preferences.unreadBadge().set(true)
-        preferences.categoryNumberOfItems().set(false)
+        preferences.unreadBadge.set(true)
+        preferences.categoryNumberOfItems.set(false)
         setContent { KomikkuApp(context = app, shortcuts = DesktopShortcuts(isMacOs = false)) }
         waitForText("Blue Period")
 
@@ -86,7 +86,7 @@ class LibraryUiTest {
 
         // Tab counts follow the preference
         onAllNodesWithText("Reading (2)").assertCountEquals(0)
-        runOnIdle { preferences.categoryNumberOfItems().set(true) }
+        runOnIdle { preferences.categoryNumberOfItems.set(true) }
         waitForText("Reading (2)")
         waitForText("Later (1)")
 
@@ -104,16 +104,16 @@ class LibraryUiTest {
         // Global "downloaded only" with nothing downloaded: "no match" with the search field, not the
         // empty-library screen (the library itself is not empty)
         onNodeWithTag("library-search").performTextClearance()
-        runOnIdle { Injekt.get<BasePreferences>().downloadedOnly().set(true) }
+        runOnIdle { Injekt.get<BasePreferences>().downloadedOnly.set(true) }
         waitForText(MR.strings.error_no_match.text())
         onAllNodesWithText(MR.strings.information_empty_library.text()).assertCountEquals(0)
         onNodeWithTag("library-search").assertExists()
-        runOnIdle { Injekt.get<BasePreferences>().downloadedOnly().set(false) }
+        runOnIdle { Injekt.get<BasePreferences>().downloadedOnly.set(false) }
 
         // Cleared search shows everything again; badges follow the unread badge preference
         onNodeWithTag("library-search").performTextClearance()
         waitForText("Blue Period")
-        runOnIdle { preferences.unreadBadge().set(false) }
+        runOnIdle { preferences.unreadBadge.set(false) }
         waitUntil(timeoutMillis = 5_000) {
             onAllNodesWithTag("unread-badge-${blue.id}", useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
         }
@@ -122,7 +122,7 @@ class LibraryUiTest {
     @Test
     fun `settings dialog sorts, filters and switches the display mode`() = runDesktopComposeUiTest(width = 1200, height = 800) {
         val preferences = Injekt.get<LibraryPreferences>()
-        preferences.unreadBadge().set(true)
+        preferences.unreadBadge.set(true)
         setContent { KomikkuApp(context = app, shortcuts = DesktopShortcuts(isMacOs = false)) }
         waitForText("Frieren")
 
@@ -136,23 +136,23 @@ class LibraryUiTest {
         onNodeWithText(MR.strings.action_sort_total.text()).performClick()
         val second = waitForCategorySort(LibrarySort.Type.TotalChapters, direction = !first.isAscending)
         assertOrder(ascending = second.isAscending)
-        preferences.sortingMode().get() shouldBe second
+        preferences.sortingMode.get() shouldBe second
 
         // Filter: unread only (tri-state, Android preference)
         onNodeWithTag("library-settings-tab-0").performClick()
         onNodeWithText(MR.strings.action_filter_unread.text()).performClick()
-        preferences.filterUnread().get() shouldBe TriState.ENABLED_IS
+        preferences.filterUnread.get() shouldBe TriState.ENABLED_IS
         waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Frieren").fetchSemanticsNodes().isEmpty() }
 
         // Display: list mode
         onNodeWithTag("library-settings-tab-2").performClick()
         onNodeWithTag("display-mode-LIST").performClick()
-        preferences.displayMode().get() shouldBe LibraryDisplayMode.List
+        preferences.displayMode.get() shouldBe LibraryDisplayMode.List
         onNodeWithText(MR.strings.action_close.text()).performClick()
         waitUntil(timeoutMillis = 5_000) { onAllNodesWithTag("library-list").fetchSemanticsNodes().isNotEmpty() }
         onNodeWithTag("library-item-${blue.id}").assertExists()
 
-        runOnIdle { preferences.filterUnread().set(TriState.DISABLED) }
+        runOnIdle { preferences.filterUnread.set(TriState.DISABLED) }
         waitForText("Frieren")
     }
 

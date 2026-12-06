@@ -100,7 +100,7 @@ class AdvancedSettingsUiTest {
     }
 
     private fun ComposeUiTest.runAdvancedChecks(jar: eu.kanade.tachiyomi.network.AndroidCookieJar, url: okhttp3.HttpUrl, hosts: CloudflareHostState) {
-        val userAgent = Injekt.get<NetworkPreferences>().defaultUserAgent()
+        val userAgent = Injekt.get<NetworkPreferences>().defaultUserAgent
         userAgent.set("Custom/1.0")
 
         openSettings("advanced")
@@ -113,7 +113,7 @@ class AdvancedSettingsUiTest {
         waitForText(MR.strings.cookies_cleared.localized())
 
         // DNS over HTTPS: Android's list (applied by the shared network client at the next start)
-        val doh = Injekt.get<NetworkPreferences>().dohProvider()
+        val doh = Injekt.get<NetworkPreferences>().dohProvider
         clickInAdvanced(MR.strings.pref_dns_over_https.localized())
         waitForText("Quad9")
         onNodeWithText("Quad9").performClick()

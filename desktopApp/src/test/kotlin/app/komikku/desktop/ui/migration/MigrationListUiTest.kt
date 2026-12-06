@@ -75,7 +75,7 @@ class MigrationListUiTest {
     fun boot(@TempDir dir: File) {
         app = DesktopInjekt.init(dir)
         Injekt.addSingletonFactory<SourceManager> { sourceManager }
-        preferences.migrationFlags().set(MigrationFlag.entries.toSet())
+        preferences.migrationFlags.set(MigrationFlag.entries.toSet())
     }
 
     @BeforeEach
@@ -83,7 +83,7 @@ class MigrationListUiTest {
         sourceManager.setSources(allSources)
         sourceManager.initialized.value = true
         // No migration sources yet: the configuration preselects the enabled sources
-        preferences.migrationSources().delete()
+        preferences.migrationSources.delete()
     }
 
     /** Extensions still loading: no sources yet. */
@@ -156,7 +156,7 @@ class MigrationListUiTest {
             // Both sources preselected; the new one moved to the front
             waitForTag("migration-config-up-$NEW")
             onNodeWithTag("migration-config-up-$NEW").performClick()
-            waitUntil(timeoutMillis = 5_000) { preferences.migrationSources().get() == listOf(NEW, OLD) }
+            waitUntil(timeoutMillis = 5_000) { preferences.migrationSources.get() == listOf(NEW, OLD) }
             continueToList()
 
             // The old source finds each entry itself (no match), the new one finds the known titles
@@ -251,7 +251,7 @@ class MigrationListUiTest {
     fun `the list waits for the sources to be loaded before it matches`() = runDesktopComposeUiTest(width = 1280, height = 900) {
         val monster = libraryEntry("monster", "Monster")
         val akira = libraryEntry("akira", "Akira")
-        preferences.migrationSources().set(listOf(NEW))
+        preferences.migrationSources.set(listOf(NEW))
         sourcesLoading()
         show(MigrationListScreen(listOf(monster.id, akira.id), extraSearchQuery = null))
         settle()

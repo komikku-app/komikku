@@ -78,7 +78,7 @@ class DesktopSourceManager(
                 combine(
                     extensionManager?.installedExtensionsFlow ?: flowOf(emptyList()),
                     extensionManager?.isInitialized ?: flowOf(true),
-                    exhPreferences?.isHentaiEnabled()?.changes() ?: flowOf(false),
+                    exhPreferences?.isHentaiEnabled?.changes() ?: flowOf(false),
                     jsSources ?: flowOf(emptyList()),
                 ) { extensions, initialized, isHentaiEnabled, js -> Loaded(extensions, initialized, isHentaiEnabled, js) }
                     .collectLatest { (extensions, initialized, isHentaiEnabled, js) ->

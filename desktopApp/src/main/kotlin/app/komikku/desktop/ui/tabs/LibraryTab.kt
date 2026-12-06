@@ -146,9 +146,9 @@ private fun LibraryPages(
     val context = remember { Injekt.get<Application>() }
     val navigator = LocalNavigator.currentOrThrow
     val libraryPreferences = remember { Injekt.get<LibraryPreferences>() }
-    val showCounts by libraryPreferences.categoryNumberOfItems().collectAsState()
-    val displayMode by libraryPreferences.displayMode().collectAsState()
-    val showContinueReading by libraryPreferences.showContinueReadingButton().collectAsState()
+    val showCounts by libraryPreferences.categoryNumberOfItems.collectAsState()
+    val displayMode by libraryPreferences.displayMode.collectAsState()
+    val showContinueReading by libraryPreferences.showContinueReadingButton.collectAsState()
     val readerLauncher = remember { Injekt.get<ReaderLauncher>() }
     val scope = rememberCoroutineScope()
     var showSettings by remember { mutableStateOf(false) }
@@ -164,7 +164,7 @@ private fun LibraryPages(
             )
         }
         val columns by remember(landscape) {
-            if (landscape) libraryPreferences.landscapeColumns() else libraryPreferences.portraitColumns()
+            if (landscape) libraryPreferences.landscapeColumns else libraryPreferences.portraitColumns
         }.collectAsState()
         Column(modifier = Modifier.fillMaxSize()) {
             if (state.selectionMode) {

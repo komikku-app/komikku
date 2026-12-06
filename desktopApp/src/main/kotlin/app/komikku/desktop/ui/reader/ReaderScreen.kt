@@ -181,7 +181,7 @@ fun ReaderScreen(request: ReaderLauncher.Request, onClose: () -> Unit) {
             }
         }
 
-        if (preferences.showPageNumber().collectAsState().value && state.pages.isNotEmpty() && !menuVisible) {
+        if (preferences.showPageNumber.collectAsState().value && state.pages.isNotEmpty() && !menuVisible) {
             Text(
                 text = "${state.currentPageNumber} / ${state.pages.size}",
                 color = Color.White,
@@ -285,21 +285,21 @@ data class ReaderDisplaySettings(
 
 @Composable
 private fun rememberReaderDisplay(preferences: ReaderPreferences): ReaderDisplaySettings {
-    val theme by preferences.readerTheme().collectAsState()
-    val scale by preferences.imageScaleType().collectAsState()
-    val padding by preferences.webtoonSidePadding().collectAsState()
-    val pageLayout by preferences.pageLayout().collectAsState()
-    val splitWide by preferences.dualPageSplitPaged().collectAsState()
-    val invertSplit by preferences.dualPageInvertPaged().collectAsState()
-    val rotateWide by preferences.dualPageRotateToFit().collectAsState()
-    val invertRotation by preferences.dualPageRotateToFitInvert().collectAsState()
-    val grayscale by preferences.grayscale().collectAsState()
-    val inverted by preferences.invertedColors().collectAsState()
-    val customBrightness by preferences.customBrightness().collectAsState()
-    val brightness by preferences.customBrightnessValue().collectAsState()
-    val colorFilter by preferences.colorFilter().collectAsState()
-    val colorValue by preferences.colorFilterValue().collectAsState()
-    val colorMode by preferences.colorFilterMode().collectAsState()
+    val theme by preferences.readerTheme.collectAsState()
+    val scale by preferences.imageScaleType.collectAsState()
+    val padding by preferences.webtoonSidePadding.collectAsState()
+    val pageLayout by preferences.pageLayout.collectAsState()
+    val splitWide by preferences.dualPageSplitPaged.collectAsState()
+    val invertSplit by preferences.dualPageInvertPaged.collectAsState()
+    val rotateWide by preferences.dualPageRotateToFit.collectAsState()
+    val invertRotation by preferences.dualPageRotateToFitInvert.collectAsState()
+    val grayscale by preferences.grayscale.collectAsState()
+    val inverted by preferences.invertedColors.collectAsState()
+    val customBrightness by preferences.customBrightness.collectAsState()
+    val brightness by preferences.customBrightnessValue.collectAsState()
+    val colorFilter by preferences.colorFilter.collectAsState()
+    val colorValue by preferences.colorFilterValue.collectAsState()
+    val colorMode by preferences.colorFilterMode.collectAsState()
     val dark = isSystemInDarkTheme()
     val background = when (theme) {
         0 -> Color.White

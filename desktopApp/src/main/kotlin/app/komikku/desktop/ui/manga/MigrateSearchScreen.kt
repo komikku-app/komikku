@@ -172,7 +172,7 @@ class MigrateSearchScreenModel(
     private val sourcePreferences: SourcePreferences = Injekt.get(),
 ) : SearchScreenModel() {
 
-    private val migrationSources by lazy { sourcePreferences.migrationSources().get() }
+    private val migrationSources by lazy { sourcePreferences.migrationSources.get() }
 
     /** Review fix (P19): whether any of the migration sources is installed (else the search has no rows at all). */
     val hasMigrationSources: Boolean by lazy { getEnabledSources().isNotEmpty() }

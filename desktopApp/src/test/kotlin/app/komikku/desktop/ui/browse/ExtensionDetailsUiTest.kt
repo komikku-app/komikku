@@ -69,17 +69,17 @@ class ExtensionDetailsUiTest {
         }
         Injekt.addSingletonFactory<PlatformExtensionManager> { extensions }
         // Independent of the machine's locale (whose language is enabled by default)
-        preferences.enabledLanguages().set(setOf("all", "en"))
+        preferences.enabledLanguages.set(setOf("all", "en"))
     }
 
     @BeforeEach
     fun reset() {
         Injekt.get<ReaderLauncher>().close()
         extensions.installed.value = listOf(extension())
-        preferences.disabledSources().delete()
-        preferences.incognitoExtensions().delete()
-        preferences.sourcesTabCategories().delete()
-        preferences.sourcesTabSourcesInCategories().delete()
+        preferences.disabledSources.delete()
+        preferences.incognitoExtensions.delete()
+        preferences.sourcesTabCategories.delete()
+        preferences.sourcesTabSourcesInCategories.delete()
     }
 
     private fun extension() = Extension.Installed(
@@ -119,19 +119,19 @@ class ExtensionDetailsUiTest {
 
             // A source's switch, then all off and all on (Android's disabled sources)
             onNodeWithTag("extension-details-source-$SECOND").performClick()
-            waitUntil(timeoutMillis = 5_000) { preferences.disabledSources().get() == setOf("$SECOND") }
+            waitUntil(timeoutMillis = 5_000) { preferences.disabledSources.get() == setOf("$SECOND") }
             waitUntil(timeoutMillis = 5_000) {
                 runCatching { onNodeWithTag("extension-details-source-switch-$SECOND").assertIsOff() }.isSuccess
             }
             onNodeWithTag("extension-details-source-switch-$FIRST").assertIsOn()
             onNodeWithTag("extension-details-disable-all").performClick()
-            waitUntil(timeoutMillis = 5_000) { preferences.disabledSources().get() == setOf("$FIRST", "$SECOND") }
+            waitUntil(timeoutMillis = 5_000) { preferences.disabledSources.get() == setOf("$FIRST", "$SECOND") }
             onNodeWithTag("extension-details-enable-all").performClick()
-            waitUntil(timeoutMillis = 5_000) { preferences.disabledSources().get().isEmpty() }
+            waitUntil(timeoutMillis = 5_000) { preferences.disabledSources.get().isEmpty() }
 
             // The extension's incognito mode
             onNodeWithTag("extension-details-incognito").performClick()
-            waitUntil(timeoutMillis = 5_000) { preferences.incognitoExtensions().get() == setOf(PKG) }
+            waitUntil(timeoutMillis = 5_000) { preferences.incognitoExtensions.get() == setOf(PKG) }
 
             // Uninstall asks first (P22 review); cancelled, the extension stays
             onNodeWithTag("extension-details-uninstall").performClick()
@@ -156,7 +156,7 @@ class ExtensionDetailsUiTest {
     @Test
     fun `the right-click menu has the categories and the extension info`() =
         runDesktopComposeUiTest(width = 1200, height = 1000) {
-            preferences.sourcesTabCategories().set(setOf("Later"))
+            preferences.sourcesTabCategories.set(setOf("Later"))
             openBrowse()
             onNodeWithTag("source-$FIRST").performMouseInput { rightClick(center) }
             waitForText(MR.strings.categories.localized())
@@ -164,7 +164,7 @@ class ExtensionDetailsUiTest {
             waitForTag("source-categories-Later")
             onNodeWithTag("source-categories-Later").performClick()
             onNodeWithTag("source-categories-ok").performClick()
-            waitUntil(timeoutMillis = 5_000) { preferences.sourcesTabSourcesInCategories().get() == setOf("$FIRST|Later") }
+            waitUntil(timeoutMillis = 5_000) { preferences.sourcesTabSourcesInCategories.get() == setOf("$FIRST|Later") }
 
             waitForTag("source-$FIRST")
             onAllNodesWithTag("source-$FIRST")[0].performMouseInput { rightClick(center) }

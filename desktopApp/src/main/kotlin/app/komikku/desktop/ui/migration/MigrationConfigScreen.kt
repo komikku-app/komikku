@@ -200,7 +200,7 @@ class MigrationConfigScreen(internal val mangaIds: Collection<Long>) : Screen() 
                         MigrationListScreen(
                             mangaIds = mangaIds,
                             extraSearchQuery = extraSearchQuery,
-                            isSmartSearchSingleEntry = model.sourcePreferences.migrationSmartSearchSingleEntry().get(),
+                            isSmartSearchSingleEntry = model.sourcePreferences.migrationSmartSearchSingleEntry.get(),
                         ),
                     )
                 },

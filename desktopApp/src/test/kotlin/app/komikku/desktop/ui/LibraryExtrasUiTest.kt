@@ -77,8 +77,8 @@ class LibraryExtrasUiTest {
     @Test
     fun `continue reading opens the next unread chapter, in the grid and the list`() = runDesktopComposeUiTest(width = 1200, height = 800) {
         val preferences = Injekt.get<LibraryPreferences>()
-        preferences.showContinueReadingButton().set(true)
-        preferences.displayMode().set(LibraryDisplayMode.CompactGrid)
+        preferences.showContinueReadingButton.set(true)
+        preferences.displayMode.set(LibraryDisplayMode.CompactGrid)
         val launcher = Injekt.get<ReaderLauncher>()
         launcher.close()
         setContent { KomikkuApp(context = app, shortcuts = DesktopShortcuts(isMacOs = false)) }
@@ -93,12 +93,12 @@ class LibraryExtrasUiTest {
         runOnIdle { launcher.close() }
 
         // The list has it too; the preference off hides it
-        runOnIdle { preferences.displayMode().set(LibraryDisplayMode.List) }
+        runOnIdle { preferences.displayMode.set(LibraryDisplayMode.List) }
         waitForTag("library-list")
         waitForTag("continue-reading-${unread.id}")
-        runOnIdle { preferences.showContinueReadingButton().set(false) }
+        runOnIdle { preferences.showContinueReadingButton.set(false) }
         waitForTag("continue-reading-${unread.id}", present = false)
-        preferences.displayMode().set(LibraryDisplayMode.CompactGrid)
+        preferences.displayMode.set(LibraryDisplayMode.CompactGrid)
     }
 
     @Test
@@ -126,15 +126,15 @@ class LibraryExtrasUiTest {
     @Test
     fun `the source badge follows its preference`() = runDesktopComposeUiTest(width = 1200, height = 800) {
         val preferences = Injekt.get<LibraryPreferences>()
-        preferences.sourceBadge().set(true)
+        preferences.sourceBadge.set(true)
         Injekt.get<ReaderLauncher>().close()
         setContent { KomikkuApp(context = app, shortcuts = DesktopShortcuts(isMacOs = false)) }
         waitForText("Unread entry")
         // The test source is not installed: Android's warning badge for a missing source
         waitForTag("source-badge-${unread.id}")
-        runOnIdle { preferences.sourceBadge().set(false) }
+        runOnIdle { preferences.sourceBadge.set(false) }
         waitForTag("source-badge-${unread.id}", present = false)
-        preferences.sourceBadge().set(true)
+        preferences.sourceBadge.set(true)
     }
 
     @Test

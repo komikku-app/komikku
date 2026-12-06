@@ -18,7 +18,7 @@ import uy.kohesive.injekt.api.get
 
 /**
  * The app theme on desktop: the shared [TachiyomiTheme] (app theme, AMOLED, custom / cover-based
- * colors from `UiPreferences`) with the light / dark choice of `UiPreferences.themeMode()` applied
+ * colors from `UiPreferences`) with the light / dark choice of `UiPreferences.themeMode` applied
  * through Compose's system theme (Android applies it through `AppCompatDelegate`). Also provides the app's
  * `LocalUriHandler` ([DesktopBrowser.uriHandler]).
  *
@@ -33,9 +33,9 @@ fun DesktopTheme(
     uiPreferences: UiPreferences = remember { Injekt.get() },
     content: @Composable () -> Unit,
 ) {
-    val themeMode by uiPreferences.themeMode().collectAsState()
-    val appTheme by uiPreferences.appTheme().collectAsState()
-    val amoled by uiPreferences.themeDarkAmoled().collectAsState()
+    val themeMode by uiPreferences.themeMode.collectAsState()
+    val appTheme by uiPreferences.appTheme.collectAsState()
+    val amoled by uiPreferences.themeDarkAmoled.collectAsState()
     val systemTheme = when (themeMode) {
         ThemeMode.LIGHT -> SystemTheme.Light
         ThemeMode.DARK -> SystemTheme.Dark

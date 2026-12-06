@@ -301,7 +301,7 @@ class DesktopDomainModule(
                 fileSystem = get(),
                 coverManager = get(),
                 stubSourceRepository = get(),
-                allowHiddenFiles = get<SourcePreferences>().allowLocalSourceHiddenFolders()::get,
+                allowHiddenFiles = get<SourcePreferences>().allowLocalSourceHiddenFolders::get,
                 extensionManager = get(),
                 exhPreferences = get(),
                 jsSources = MangayomiSourceStore.sourcesOrEmpty { get() },

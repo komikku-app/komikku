@@ -155,8 +155,8 @@ class BrowseMigrateUiTest {
             waitForOrder("migrate-source-$STUB", "migrate-source-$BETA", "migrate-source-$ALPHA")
             onNodeWithTag("migrate-sources-sort-direction").performClick()
             waitForOrder("migrate-source-$STUB", "migrate-source-$ALPHA", "migrate-source-$BETA")
-            preferences.migrationSortingMode().get() shouldBe SetMigrateSorting.Mode.TOTAL
-            preferences.migrationSortingDirection().get() shouldBe SetMigrateSorting.Direction.DESCENDING
+            preferences.migrationSortingMode.get() shouldBe SetMigrateSorting.Mode.TOTAL
+            preferences.migrationSortingDirection.get() shouldBe SetMigrateSorting.Direction.DESCENDING
 
             // Android's source search: by name, by id
             onNodeWithTag("migrate-sources-search").performTextInput("beta")

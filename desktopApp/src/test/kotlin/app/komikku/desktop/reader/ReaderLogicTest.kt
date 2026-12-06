@@ -91,7 +91,7 @@ class ReaderLogicTest {
     fun `progress, completion, duplicates, incognito, bookmark and history are stored`() = runBlocking {
         val repo = Injekt.get<ChapterRepository>()
         val prefs = Injekt.get<LibraryPreferences>()
-        prefs.markDuplicateReadChapterAsRead().set(setOf(LibraryPreferences.MARK_DUPLICATE_CHAPTER_READ_EXISTING))
+        prefs.markDuplicateReadChapterAsRead.set(setOf(LibraryPreferences.MARK_DUPLICATE_CHAPTER_READ_EXISTING))
         val stored = TestLibrary.insertManga(1234, "/m/progress", "Progress manga")
         val (c2, c2dup, c1) = TestLibrary.insertChapters(stored, "/c/2" to "Chapter 2", "/c/2b" to "Chapter 2 (B)", "/c/1" to "Chapter 1")
         // insertChapters numbers them 3, 2, 1: make the second one a duplicate of the first

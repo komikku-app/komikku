@@ -111,10 +111,10 @@ class DataStorageScreenModel(
     }
 
     fun chooseStorageLocation(title: String) {
-        val current = FileUris.file(storagePreferences.baseStorageDirectory().get())
+        val current = FileUris.file(storagePreferences.baseStorageDirectory.get())
         val dir = fileDialogs.chooseDirectory(title, current) ?: return
         dir.mkdirs()
-        storagePreferences.baseStorageDirectory().set(Uri.fromFile(dir).toString())
+        storagePreferences.baseStorageDirectory.set(Uri.fromFile(dir).toString())
     }
 
     fun showCreateDialog() = mutableState.update { it.copy(dialog = Dialog.CreateOptions(BackupOptions())) }
@@ -172,8 +172,8 @@ class DataStorageScreen : Screen() {
         val state by model.state.collectAsState()
         val job by model.backupJobs.status.collectAsState()
         val running = job is DesktopBackupJobs.Status.Running
-        val storageDir by model.storagePreferences.baseStorageDirectory().collectAsState()
-        val lastAutoBackup by model.backupPreferences.lastAutoBackupTimestamp().collectAsState()
+        val storageDir by model.storagePreferences.baseStorageDirectory.collectAsState()
+        val lastAutoBackup by model.backupPreferences.lastAutoBackupTimestamp.collectAsState()
         val storageTitle = stringResource(MR.strings.pref_storage_location)
         val createTitle = stringResource(MR.strings.pref_create_backup)
         val restoreTitle = stringResource(MR.strings.pref_restore_backup)
@@ -209,7 +209,7 @@ class DataStorageScreen : Screen() {
                 item {
                     PreferenceRow(
                         Preference.PreferenceItem.ListPreference(
-                            preference = model.backupPreferences.backupInterval(),
+                            preference = model.backupPreferences.backupInterval,
                             entries = persistentMapOf(
                                 0 to stringResource(MR.strings.off),
                                 1 to stringResource(MR.strings.update_1hour),
@@ -334,7 +334,7 @@ private fun StorageUsage() {
         )
         PreferenceRow(
             Preference.PreferenceItem.SwitchPreference(
-                preference = libraryPreferences.autoClearChapterCache(),
+                preference = libraryPreferences.autoClearChapterCache,
                 title = stringResource(MR.strings.pref_auto_clear_chapter_cache),
             ),
         )

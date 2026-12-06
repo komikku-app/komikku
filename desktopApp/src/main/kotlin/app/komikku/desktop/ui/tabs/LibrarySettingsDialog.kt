@@ -124,8 +124,8 @@ fun LibrarySettingsDialog(
 @Composable
 private fun FilterPage(screenModel: LibrarySettingsScreenModel, categories: List<Category>) {
     val prefs = screenModel.libraryPreferences
-    val downloadedOnly by screenModel.preferences.downloadedOnly().collectAsState()
-    val filterDownloaded by prefs.filterDownloaded().collectAsState()
+    val downloadedOnly by screenModel.preferences.downloadedOnly.collectAsState()
+    val filterDownloaded by prefs.filterDownloaded.collectAsState()
     TriStateItem(
         label = stringResource(MR.strings.label_downloaded),
         state = if (downloadedOnly) TriState.ENABLED_IS else filterDownloaded,
@@ -136,7 +136,7 @@ private fun FilterPage(screenModel: LibrarySettingsScreenModel, categories: List
     FilterItem(screenModel, stringResource(MR.strings.label_started), LibraryPreferences::filterStarted)
     FilterItem(screenModel, stringResource(MR.strings.action_filter_bookmarked), LibraryPreferences::filterBookmarked)
     FilterItem(screenModel, stringResource(MR.strings.completed), LibraryPreferences::filterCompleted)
-    val restrictions by prefs.autoUpdateMangaRestrictions().collectAsState()
+    val restrictions by prefs.autoUpdateMangaRestrictions.collectAsState()
     if (LibraryPreferences.MANGA_OUTSIDE_RELEASE_PERIOD in restrictions) {
         FilterItem(screenModel, stringResource(MR.strings.action_filter_interval_custom), LibraryPreferences::filterIntervalCustom)
     }
@@ -168,9 +168,9 @@ private fun FilterItem(
 /** KMK category include / exclude filter (Android `CategoriesFilter`). */
 @Composable
 private fun CategoriesFilter(prefs: LibraryPreferences, categories: List<Category>) {
-    val enabled by prefs.filterCategories().collectAsState()
-    val included by prefs.filterCategoriesInclude().collectAsState()
-    val excluded by prefs.filterCategoriesExclude().collectAsState()
+    val enabled by prefs.filterCategories.collectAsState()
+    val included by prefs.filterCategoriesInclude.collectAsState()
+    val excluded by prefs.filterCategoriesExclude.collectAsState()
     var showDialog by remember { mutableStateOf(false) }
     if (showDialog) {
         // Like Android: user categories only (the filter ignores the default category, id 0).
@@ -184,15 +184,15 @@ private fun CategoriesFilter(prefs: LibraryPreferences, categories: List<Categor
             itemLabel = { it.name },
             onDismissRequest = { showDialog = false },
             onValueChanged = { newIncluded, newExcluded ->
-                prefs.filterCategoriesInclude().set(newIncluded.map { it.id.toString() }.toSet())
-                prefs.filterCategoriesExclude().set(newExcluded.map { it.id.toString() }.toSet())
+                prefs.filterCategoriesInclude.set(newIncluded.map { it.id.toString() }.toSet())
+                prefs.filterCategoriesExclude.set(newExcluded.map { it.id.toString() }.toSet())
                 showDialog = false
             },
         )
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(modifier = Modifier.weight(1f)) {
-            CheckboxItem(label = stringResource(MR.strings.categories), checked = enabled, onClick = { prefs.filterCategories().set(!enabled) })
+            CheckboxItem(label = stringResource(MR.strings.categories), checked = enabled, onClick = { prefs.filterCategories.set(!enabled) })
         }
         TextButton(onClick = { showDialog = true }, modifier = Modifier.padding(end = 16.dp)) {
             Text(stringResource(MR.strings.action_edit))
@@ -204,12 +204,12 @@ private fun CategoriesFilter(prefs: LibraryPreferences, categories: List<Categor
 private fun SortPage(screenModel: LibrarySettingsScreenModel, category: Category?) {
     val prefs = screenModel.libraryPreferences
     val trackers by screenModel.trackersFlow.collectAsState()
-    val grouping by prefs.groupLibraryBy().collectAsState()
-    val globalSort by prefs.sortingMode().collectAsState()
+    val grouping by prefs.groupLibraryBy.collectAsState()
+    val globalSort by prefs.sortingMode.collectAsState()
     // Android SortPage: the category's sort when grouped by category, else the global sort.
     val current = if (grouping == LibraryGroup.BY_DEFAULT) category.sort else globalSort
     val sortDescending = !current.isAscending
-    val hasSortTags by prefs.sortTagsForLibrary().collectAsState()
+    val hasSortTags by prefs.sortTagsForLibrary.collectAsState()
     val options = listOfNotNull(
         MR.strings.action_sort_alpha to LibrarySort.Type.Alphabetical,
         MR.strings.action_sort_total to LibrarySort.Type.TotalChapters,
@@ -252,7 +252,7 @@ private fun SortPage(screenModel: LibrarySettingsScreenModel, category: Category
 @Composable
 private fun GroupPage(screenModel: LibrarySettingsScreenModel, hasCategories: Boolean) {
     val trackers by screenModel.trackersFlow.collectAsState()
-    val grouping by screenModel.libraryPreferences.groupLibraryBy().collectAsState()
+    val grouping by screenModel.libraryPreferences.groupLibraryBy.collectAsState()
     val groups = buildList {
         add(LibraryGroup.BY_DEFAULT)
         add(LibraryGroup.BY_SOURCE)
@@ -296,7 +296,7 @@ private val displayModes = listOf(
 @Composable
 private fun DisplayPage(screenModel: LibrarySettingsScreenModel, landscape: Boolean) {
     val prefs = screenModel.libraryPreferences
-    val displayMode by prefs.displayMode().collectAsState()
+    val displayMode by prefs.displayMode.collectAsState()
     SettingsChipRow(MR.strings.action_display_mode) {
         displayModes.forEach { (title, mode) ->
             FilterChip(
@@ -309,7 +309,7 @@ private fun DisplayPage(screenModel: LibrarySettingsScreenModel, landscape: Bool
     }
     if (displayMode != LibraryDisplayMode.List) {
         val columnPreference = remember(landscape) {
-            if (landscape) prefs.landscapeColumns() else prefs.portraitColumns()
+            if (landscape) prefs.landscapeColumns else prefs.portraitColumns
         }
         val columns by columnPreference.collectAsState()
         SliderItem(
@@ -322,16 +322,16 @@ private fun DisplayPage(screenModel: LibrarySettingsScreenModel, landscape: Bool
         )
     }
     HeadingItem(MR.strings.overlay_header)
-    CheckboxItem(label = stringResource(MR.strings.action_display_download_badge), pref = prefs.downloadBadge())
-    CheckboxItem(label = stringResource(MR.strings.action_display_unread_badge), pref = prefs.unreadBadge())
-    CheckboxItem(label = stringResource(MR.strings.action_display_local_badge), pref = prefs.localBadge())
-    CheckboxItem(label = stringResource(MR.strings.action_display_language_badge), pref = prefs.languageBadge())
-    CheckboxItem(label = stringResource(KMR.strings.action_display_source_badge), pref = prefs.sourceBadge())
+    CheckboxItem(label = stringResource(MR.strings.action_display_download_badge), pref = prefs.downloadBadge)
+    CheckboxItem(label = stringResource(MR.strings.action_display_unread_badge), pref = prefs.unreadBadge)
+    CheckboxItem(label = stringResource(MR.strings.action_display_local_badge), pref = prefs.localBadge)
+    CheckboxItem(label = stringResource(MR.strings.action_display_language_badge), pref = prefs.languageBadge)
+    CheckboxItem(label = stringResource(KMR.strings.action_display_source_badge), pref = prefs.sourceBadge)
     CheckboxItem(
         label = stringResource(MR.strings.action_display_show_continue_reading_button),
-        pref = prefs.showContinueReadingButton(),
+        pref = prefs.showContinueReadingButton,
     )
     HeadingItem(MR.strings.tabs_header)
-    CheckboxItem(label = stringResource(KMR.strings.action_show_hidden_categories), pref = prefs.showHiddenCategories())
-    CheckboxItem(label = stringResource(MR.strings.action_display_show_number_of_items), pref = prefs.categoryNumberOfItems())
+    CheckboxItem(label = stringResource(KMR.strings.action_show_hidden_categories), pref = prefs.showHiddenCategories)
+    CheckboxItem(label = stringResource(MR.strings.action_display_show_number_of_items), pref = prefs.categoryNumberOfItems)
 }

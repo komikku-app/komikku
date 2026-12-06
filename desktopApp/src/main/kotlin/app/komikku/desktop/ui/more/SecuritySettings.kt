@@ -58,7 +58,7 @@ internal fun securityPreferences(): List<Preference> {
                     onClick = lock::lockNow,
                 ),
                 Preference.PreferenceItem.ListPreference(
-                    preference = security.lockAppAfter(),
+                    preference = security.lockAppAfter,
                     entries = LockAfterValues
                         .associateWith {
                             when (it) {
@@ -73,7 +73,7 @@ internal fun securityPreferences(): List<Preference> {
                 ),
                 // P17: Android's switch; the desktop also leaves entry titles out of notifications while locked
                 Preference.PreferenceItem.SwitchPreference(
-                    preference = security.hideNotificationContent(),
+                    preference = security.hideNotificationContent,
                     title = stringResource(MR.strings.hide_notification_content),
                 ),
                 Preference.PreferenceItem.InfoPreference(stringResource(KMR.strings.desktop_app_lock_info)),

@@ -82,17 +82,17 @@ class DesktopScheduledJobsTest {
         val runner = updateRunner()
         val scheduler = DesktopScheduler(scope, listOf(libraryUpdateTask(libraryPreferences, schedulerPreferences, runner) { clock }), now = { clock })
         // "Never" (Android's default): nothing runs
-        libraryPreferences.autoUpdateInterval().set(0)
+        libraryPreferences.autoUpdateInterval.set(0)
         scheduler.checkNow() shouldBe emptyList()
 
         // Every 12 hours, never updated: runs the whole library at once and stores the start as "last updated" and as
         // the scheduler's own last run
-        libraryPreferences.autoUpdateInterval().set(12)
+        libraryPreferences.autoUpdateInterval.set(12)
         scheduler.checkNow() shouldBe listOf(LIBRARY_UPDATE_TASK)
         withTimeout(10_000) { scheduler.awaitRunning() }
         runner.progress.value?.target shouldBe LibraryUpdateRunner.Target.All
         runner.progress.value?.finished shouldBe true
-        libraryPreferences.lastUpdatedTimestamp().get() shouldBe clock
+        libraryPreferences.lastUpdatedTimestamp.get() shouldBe clock
         schedulerPreferences.lastScheduledLibraryUpdate().get() shouldBe clock
         scheduler.checkNow() shouldBe emptyList()
 
@@ -101,7 +101,7 @@ class DesktopScheduledJobsTest {
         clock += 11 * HOUR
         runner.start(LibraryUpdateRunner.Target.Category(0)) shouldBe true
         withTimeout(10_000) { runner.progress.first { it?.finished == true } }
-        libraryPreferences.lastUpdatedTimestamp().get() shouldBe clock
+        libraryPreferences.lastUpdatedTimestamp.get() shouldBe clock
         clock += 1 * HOUR
         val nextLaunch = DesktopScheduler(scope, listOf(libraryUpdateTask(libraryPreferences, schedulerPreferences, runner) { clock }), now = { clock })
         nextLaunch.checkNow() shouldBe listOf(LIBRARY_UPDATE_TASK)
@@ -120,7 +120,7 @@ class DesktopScheduledJobsTest {
         clock += 10 * MINUTE
         busyScheduler.checkNow() shouldBe listOf(LIBRARY_UPDATE_TASK)
         busyScheduler.awaitRunning()
-        libraryPreferences.autoUpdateInterval().set(0)
+        libraryPreferences.autoUpdateInterval.set(0)
     }
 
     @Test
@@ -141,18 +141,18 @@ class DesktopScheduledJobsTest {
     fun `the automatic backup writes into the automatic backups folder and stores its time`() = runBlocking<Unit> {
         val jobs = DesktopBackupJobs(Injekt.get<DesktopBackupService>())
         val scheduler = DesktopScheduler(scope, listOf(automaticBackupTask(backupPreferences, jobs)), now = { clock })
-        backupPreferences.backupInterval().set(0)
+        backupPreferences.backupInterval.set(0)
         scheduler.checkNow() shouldBe emptyList()
 
         val folder = File(Injekt.get<DesktopStorageFolderProvider>().directory(), "autobackup")
         folder.listFiles().orEmpty().forEach { it.deleteRecursively() }
-        backupPreferences.backupInterval().set(6)
-        backupPreferences.lastAutoBackupTimestamp().set(0)
+        backupPreferences.backupInterval.set(6)
+        backupPreferences.lastAutoBackupTimestamp.set(0)
         scheduler.checkNow() shouldBe listOf(AUTOMATIC_BACKUP_TASK)
         withTimeout(30_000) { scheduler.awaitRunning() }
         folder.listFiles().orEmpty().count { it.name.endsWith(".tachibk") } shouldBe 1
         // Set by the backup service (real time), so the next one is not due on the injected clock either way
-        (backupPreferences.lastAutoBackupTimestamp().get() > 0) shouldBe true
+        (backupPreferences.lastAutoBackupTimestamp.get() > 0) shouldBe true
         jobs.status.value shouldBe DesktopBackupJobs.Status.Idle
 
         // While a restore runs, the automatic backup waits ("busy")
@@ -165,7 +165,7 @@ class DesktopScheduledJobsTest {
         restoring.restore(File("backup.tachibk"), RestoreOptions()) shouldBe true
         restoring.createAutomatic() shouldBe null
         gate.complete(Unit)
-        backupPreferences.backupInterval().set(0)
+        backupPreferences.backupInterval.set(0)
     }
 
     @Test
@@ -177,8 +177,8 @@ class DesktopScheduledJobsTest {
             createAutomaticBackup = { awaitCancellation() },
         )
         val scheduler = DesktopScheduler(scope, listOf(automaticBackupTask(backupPreferences, jobs)), now = { clock })
-        backupPreferences.backupInterval().set(6)
-        backupPreferences.lastAutoBackupTimestamp().set(0)
+        backupPreferences.backupInterval.set(6)
+        backupPreferences.lastAutoBackupTimestamp.set(0)
         scheduler.checkNow() shouldBe listOf(AUTOMATIC_BACKUP_TASK)
         withTimeout(5_000) { jobs.status.first { it is DesktopBackupJobs.Status.Running } }
         // The data screen's cancel
@@ -191,7 +191,7 @@ class DesktopScheduledJobsTest {
         withTimeout(5_000) { jobs.status.first { it is DesktopBackupJobs.Status.Running } }
         jobs.cancel()
         withTimeout(5_000) { scheduler.awaitRunning() }
-        backupPreferences.backupInterval().set(0)
+        backupPreferences.backupInterval.set(0)
     }
 
     @Test
@@ -214,8 +214,8 @@ class DesktopScheduledJobsTest {
         )
         val runner = updateRunner()
         val scheduler = DesktopScheduler(scope, listOf(automaticBackupTask(backupPreferences, jobs)), now = { clock })
-        backupPreferences.backupInterval().set(6)
-        backupPreferences.lastAutoBackupTimestamp().set(0)
+        backupPreferences.backupInterval.set(6)
+        backupPreferences.lastAutoBackupTimestamp.set(0)
         scheduler.checkNow() shouldBe listOf(AUTOMATIC_BACKUP_TASK)
         withTimeout(5_000) { jobs.status.first { it is DesktopBackupJobs.Status.Running } }
         stopDesktopWork(scheduler, jobs, runner) shouldBe true
@@ -224,7 +224,7 @@ class DesktopScheduledJobsTest {
         // Stopped: no new check starts it
         clock += 100 * HOUR
         scheduler.awaitRunning()
-        backupPreferences.backupInterval().set(0)
+        backupPreferences.backupInterval.set(0)
     }
 
     @Test
@@ -235,13 +235,13 @@ class DesktopScheduledJobsTest {
         val applicationId = BackupCreator.getFilename().removeSuffix(".tachibk").dropLast("_yyyy-MM-dd_HH-mm".length)
         val old = (1..5).map { File(folder, "${applicationId}_2020-01-0${it}_00-00.tachibk").apply { writeText("old $it") } }
         val unrelated = File(folder, "notes.txt").apply { writeText("keep") }
-        backupPreferences.lastAutoBackupTimestamp().set(0)
+        backupPreferences.lastAutoBackupTimestamp.set(0)
 
         val created = service.createAutomatic()
         created.parentFile shouldBe folder
         val left = folder.listFiles().orEmpty().map { it.name }.toSet()
         left shouldBe setOf(created.name, old[4].name, old[3].name, old[2].name, unrelated.name)
-        (backupPreferences.lastAutoBackupTimestamp().get() > 0) shouldBe true
+        (backupPreferences.lastAutoBackupTimestamp.get() > 0) shouldBe true
 
         // A failing run (an unwritable target: a directory with the new file's name) keeps every old backup
         created.delete()

@@ -82,8 +82,8 @@ class GlobalSearchUiTest {
             )
         }
         preferences = Injekt.get()
-        preferences.enabledLanguages().set(setOf("all", "en"))
-        preferences.disabledSources().set(setOf("$DISABLED"))
+        preferences.enabledLanguages.set(setOf("all", "en"))
+        preferences.disabledSources.set(setOf("$DISABLED"))
     }
 
     @AfterAll
@@ -110,7 +110,7 @@ class GlobalSearchUiTest {
         onNodeWithContentDescription(MR.strings.action_global_search.localized()).performClick()
         waitForText(MR.strings.has_results.localized())
         // No pinned source: Android switches to all sources and hides the pinned chip
-        waitUntil(timeoutMillis = 5_000) { preferences.globalSearchPinnedState().get() == SourceFilter.All }
+        waitUntil(timeoutMillis = 5_000) { preferences.globalSearchPinnedState.get() == SourceFilter.All }
         hasNoText(MR.strings.pinned_sources.localized()) shouldBe true
 
         onNode(hasSetTextAction()).performTextInput("abc")
@@ -128,7 +128,7 @@ class GlobalSearchUiTest {
         waitForNoText("Failing source")
         waitForNoText("Empty source")
         waitForText("JS hit abc")
-        preferences.globalSearchFilterState().get() shouldBe true
+        preferences.globalSearchFilterState.get() shouldBe true
         onNodeWithText(MR.strings.has_results.localized()).performClick()
         waitForText("Failing source")
 
@@ -150,7 +150,7 @@ class GlobalSearchUiTest {
 
     @Test
     fun `only pinned sources are searched with the pinned filter`() = runDesktopComposeUiTest(width = 1280, height = 1000) {
-        preferences.pinnedSources().set(setOf("${jsSource.id}"))
+        preferences.pinnedSources.set(setOf("${jsSource.id}"))
         setContent { KomikkuApp(context = app) }
 
         onNodeWithText(MR.strings.browse.localized()).performClick()
@@ -158,7 +158,7 @@ class GlobalSearchUiTest {
         onNodeWithContentDescription(MR.strings.action_global_search.localized()).performClick()
         waitForText(MR.strings.pinned_sources.localized())
         onNodeWithText(MR.strings.pinned_sources.localized()).performClick()
-        waitUntil(timeoutMillis = 5_000) { preferences.globalSearchPinnedState().get() == SourceFilter.PinnedOnly }
+        waitUntil(timeoutMillis = 5_000) { preferences.globalSearchPinnedState.get() == SourceFilter.PinnedOnly }
 
         onNode(hasSetTextAction()).performTextInput("xyz")
         onNodeWithContentDescription(MR.strings.action_search.localized()).performClick()
@@ -168,18 +168,18 @@ class GlobalSearchUiTest {
 
         // All sources again: the chip alone searches the other sources with the same query
         onNodeWithText(MR.strings.all.localized()).performClick()
-        waitUntil(timeoutMillis = 5_000) { preferences.globalSearchPinnedState().get() == SourceFilter.All }
+        waitUntil(timeoutMillis = 5_000) { preferences.globalSearchPinnedState.get() == SourceFilter.All }
         waitForText("Result for xyz")
         waitForText("Boom from the source")
-        preferences.pinnedSources().set(emptySet())
+        preferences.pinnedSources.set(emptySet())
     }
 
     @Test
     fun `a search opened with a query runs on all sources while the stored filter is pinned only`() =
         runDesktopComposeUiTest(width = 1280, height = 1000) {
             // The preference default: pinned only, and no source is pinned
-            preferences.pinnedSources().set(emptySet())
-            preferences.globalSearchPinnedState().set(SourceFilter.PinnedOnly)
+            preferences.pinnedSources.set(emptySet())
+            preferences.globalSearchPinnedState.set(SourceFilter.PinnedOnly)
             setContent { KomikkuApp(context = app) }
 
             onNodeWithText(MR.strings.browse.localized()).performClick()
@@ -192,7 +192,7 @@ class GlobalSearchUiTest {
             onNodeWithTag("details-title").performClick()
             waitForText("Result for Popular manga 1")
             waitForText("JS hit Popular manga 1")
-            preferences.globalSearchPinnedState().get() shouldBe SourceFilter.All
+            preferences.globalSearchPinnedState.get() shouldBe SourceFilter.All
         }
 
     private companion object {

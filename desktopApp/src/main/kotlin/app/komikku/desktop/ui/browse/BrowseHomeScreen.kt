@@ -40,8 +40,8 @@ data object BrowseHomeScreen : Screen() {
     @Composable
     override fun Content() {
         val uiPreferences = remember { Injekt.get<UiPreferences>() }
-        val hideFeedTab by uiPreferences.hideFeedTab().collectAsState()
-        val feedTabInFront by uiPreferences.feedTabInFront().collectAsState()
+        val hideFeedTab by uiPreferences.hideFeedTab.collectAsState()
+        val feedTabInFront by uiPreferences.feedTabInFront.collectAsState()
         val extensionsModel = rememberScreenModel { ExtensionsScreenModel() }
         val sourcesModel = rememberScreenModel { SourcesPaneModel() }
         // Android's order: the Migrate tab after Extensions
