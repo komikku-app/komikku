@@ -2,7 +2,7 @@
 
 Status: Upstream integrator — done: stage 1 (INSTRUCTION 029): build logic and catalogs, Gradle configures (all 26
 projects evaluate); stage 2 started: the owed build-script hunks are restored and the desktop targets of every module
-below `:app-shared` compile — left: the preference-property refactor (`:app-shared` first), the 7 Kotlin files,
+below `:app-shared` compile — left: the preference-property refactor (`:app-shared` first), 6 Kotlin files,
 stages 3 and 4.
 
 Branch `merge/master-ef838f3420`, from `origin/multiplatform` `7627795c10`, merged with `master` `ef838f3420`
@@ -75,26 +75,39 @@ preference-property refactor): `SourcePreferences.kt`, `MigrateSourceScreen.kt`,
 
 ## Stage 2 state
 
+Kotlin hierarchy (ANSWER 030, one hierarchy): our plugin now EXTENDS the hierarchy `master`'s KMP plugin sets up
+(`KmpLibrary.kt`): `master`'s plugin applies the default template; ours adds the `jvmShared{Main,Test}` source sets
+between `common{Main,Test}` and the Android / desktop ones with explicit `dependsOn`, and no longer applies a second
+template. Before this change (two templates) and after it, `:core:common` and `:source-api` (`--rerun-tasks`) show no
+hierarchy warning, and nothing is suppressed. `:core:common` compiles on both targets with the shared files
+(`compileKotlinDesktop`, `compileTestKotlinDesktop`, `compileDebugKotlinAndroid`). Still OWED: `:source-js` (not on
+`mihon.library.kmp`; it has its own targets incl. iOS) calls `applyDefaultHierarchyTemplate { jvmShared }` on top of
+`master`'s template in its own script; move it to the same `dependsOn` extension.
+
 Desktop compiles that pass (`compileKotlinDesktop`): `:core:preference`, `:core:quickjs`, `:core:common`,
 `:core:archive`, `:core-metadata`, `:source-api`, `:domain`, `:source-local`, `:presentation-core`, `:data`,
 `:source-js` (plus `:desktop:android-compat`'s `compileKotlin`). `master`'s default hierarchy template and our
 `jvmShared` one work together (`src/main` files of `:core:common` are in its desktop output).
 
-First failure: `:app-shared:compileKotlinDesktop`, 199 errors, all from the preference-property refactor
+First failure: `:app-shared:compileKotlinDesktop`, 197 errors (199 before `SourcePreferences.kt`'s hook was
+re-applied), all from the preference-property refactor
 (`prefs.x().get()` where `master` now has properties) and our dropped hooks: `LibraryFilterSort.kt` (desktop, 86),
 borrowed `MigrationConfigScreenModel.kt` (36), `LibraryUpdateRunner.kt` (26), borrowed `FeedItems.kt` (18),
 `GetPlatformExtensionsByType.kt` (12), `DesktopSourceExtensions.kt` (9), `ReaderProgress.kt` (6),
-`MangayomiSourceStore.kt` (4), borrowed `SourcePreferences.kt` (2, our hooks in it are OWED).
+`MangayomiSourceStore.kt` (4). Borrowed `SourcePreferences.kt`: our hook (default languages without `LocaleHelper`)
+re-applied on `master`'s property style; its 2 errors are gone.
 
 ## Stage 2 must do next
 
 1. The preference-property refactor in `:app-shared` (list above), then `:desktopApp`, then the Android side
    (`:app:compileDebugKotlin`).
-2. The 7 Kotlin files above: re-apply our hooks on `master`'s new code (`SourcePreferences.kt` first, `:app-shared`
-   borrows it).
-3. (Waiting for the Architect) Spotless: `master`'s root `build.gradle.kts` runs `spotlessApply` / `spotlessCheck` of `gradle/build-logic` only;
-   ours is not covered (needs a `// KMK` line in that `master`-owned file, or a spotless setup in our build run by CI:
-   a question for the Architect).
+2. The other 6 Kotlin files above: re-apply our hooks on `master`'s new code (`SourcePreferences.kt` is done).
+3. `:source-js`: the one-hierarchy change (see above).
+4. ANSWER 030 (2) and (3): Spotless set-up inside `gradle/build-logic-multiplatform` (same ktlint rules / version as
+   `master`'s, separate CI step and gate), and the catalog check (repeated versions equal to `master`'s, no library
+   `master` already declares) in `verifyBorrowedSources`' place; the nine `master`-owned scripts on
+   UPSTREAM_AUDIT.md's hook list; merge `cef457effa` with the updater re-sync.
+5. Android builds need `local.properties` (git-ignored) in the worktree for the SDK path.
 
 ## Stage 3 must update (`buildSrc` paths)
 
