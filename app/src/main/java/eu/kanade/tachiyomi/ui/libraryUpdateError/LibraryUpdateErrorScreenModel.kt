@@ -203,6 +203,9 @@ data class LibraryUpdateErrorItem(
         sourceId = error.mangaSource,
         isMangaFavorite = error.favorite,
         ogUrl = error.mangaThumbnail,
+        // KMK -->
+        ogMangaUrl = error.mangaUrl,
+        // KMK <--
         lastModified = error.coverLastModified,
     )
 }
