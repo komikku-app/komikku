@@ -28,6 +28,60 @@ spotless {
     }
 }
 
+// The catalog check (ANSWER 030 item 3): our catalog may repeat a version master's catalogs have (a catalog cannot
+// reference another's), but only with master's value; and it never declares a library master's catalogs declare.
+// ./gradlew :build-logic-multiplatform:checkMultiplatformCatalog (also part of this build's `check`)
+val ourCatalog = "kmp" to "gradle/multiplatform.versions.toml"
+val masterCatalogs = listOf(
+    "libs" to "gradle/libs.versions.toml",
+    "mihonx" to "gradle/mihon.versions.toml",
+    "sylibs" to "gradle/sy.versions.toml",
+)
+val catalogProblems: List<String> = run {
+    val catalogs = the<VersionCatalogsExtension>()
+    fun VersionCatalog.versions() = versionAliases.associateWith { findVersion(it).get().displayName }
+    fun VersionCatalog.modules() = libraryAliases.associateWith { findLibrary(it).get().get().module.toString() }
+
+    // Gradle normalizes `-` and `_` in keys to `.`; name the key as it is written in our file
+    val ourFile = rootProject.file("../../${ourCatalog.second}")
+    val writtenKeys = ourFile.readLines()
+        .mapNotNull { Regex("""^\s*([A-Za-z0-9_.-]+)\s*=""").find(it)?.groupValues?.get(1) }
+        .associateBy { it.replace('-', '.').replace('_', '.') }
+    fun written(alias: String) = writtenKeys[alias] ?: alias
+
+    val ours = catalogs.named(ourCatalog.first)
+    val ourVersions = ours.versions()
+    val ourModules = ours.modules()
+    masterCatalogs.flatMap { (name, file) ->
+        val master = catalogs.named(name)
+        val masterVersions = master.versions()
+        val masterModules = master.modules().entries.associate { (alias, module) -> module to alias }
+        ourVersions.mapNotNull { (alias, value) ->
+            val masterValue = masterVersions[alias] ?: return@mapNotNull null
+            if (value == masterValue) return@mapNotNull null
+            "version \"${written(alias)}\": \"$value\" in ${ourCatalog.second}, \"$masterValue\" in master's $file. " +
+                "Edit ${ourCatalog.second} to master's value."
+        } + ourModules.mapNotNull { (alias, module) ->
+            val masterAlias = masterModules[module] ?: return@mapNotNull null
+            "library \"${written(alias)}\" ($module) in ${ourCatalog.second} is already in master's $file as " +
+                "\"$masterAlias\". Edit ${ourCatalog.second}: remove it and use $name.$masterAlias."
+        }
+    }
+}
+
+val checkMultiplatformCatalog by tasks.registering {
+    group = "verification"
+    description = "Checks gradle/multiplatform.versions.toml against master's catalogs."
+    inputs.files((masterCatalogs + ourCatalog).map { rootProject.file("../../${it.second}") })
+    val problems = catalogProblems
+    doLast {
+        check(problems.isEmpty()) {
+            "The multiplatform catalog disagrees with master's catalogs:\n" + problems.joinToString("\n") { "- $it" }
+        }
+    }
+}
+tasks.named("check") { dependsOn(checkMultiplatformCatalog) }
+
 dependencies {
     compileOnly(gradleKotlinDsl())
     compileOnly(libs.android.gradle)

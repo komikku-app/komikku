@@ -15,6 +15,10 @@ dependencyResolutionManagement {
         create("kmp") {
             from(files("../multiplatform.versions.toml"))
         }
+        // Only for the catalog check (build.gradle.kts): it compares `kmp` with all three of master's catalogs
+        create("sylibs") {
+            from(files("../sy.versions.toml"))
+        }
     }
 }
 

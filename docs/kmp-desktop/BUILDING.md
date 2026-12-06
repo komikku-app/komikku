@@ -31,7 +31,7 @@ site, tracker or extension repository is contacted.
 When a change touches `app` files that the desktop borrows (`app-shared/borrowed-app-sources.gradle.kts`),
 also run `./gradlew :app:verifyBorrowedSources :app:compileDebugKotlin`.
 
-## Formatting
+## Formatting and the catalog check
 
 `master`'s `./gradlew spotlessApply` / `spotlessCheck` format every module and `master`'s build logic
 (`gradle/build-logic`), but not ours: the multiplatform build logic is its own included build
@@ -41,6 +41,15 @@ ktlint versions (read from `master`'s catalog). Run both:
 ```bash
 ./gradlew spotlessApply :build-logic-multiplatform:spotlessApply   # fix
 ./gradlew spotlessCheck :build-logic-multiplatform:spotlessCheck   # check (CI runs both)
+```
+
+Our catalog `gradle/multiplatform.versions.toml` (accessor `kmp`) holds what only the other platforms use. It may
+repeat a version `master`'s catalogs have (a catalog cannot reference another one's), but only with `master`'s value,
+and it never declares a library `master`'s catalogs declare. The check names the key, both values and the file to
+edit (always ours; `master`'s catalogs stay as `master` has them):
+
+```bash
+./gradlew :build-logic-multiplatform:checkMultiplatformCatalog
 ```
 
 ## `:source-js` (Mangayomi JavaScript sources)

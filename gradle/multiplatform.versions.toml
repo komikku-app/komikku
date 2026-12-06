@@ -1,7 +1,8 @@
 # KMK: entries only the non-Android platforms (desktop, iOS) and their tests use, kept out of master's catalogs
 # (docs/kmp-desktop/ATLAS_INSTRUCTIONS.md, ANSWER 010 design point 5). Accessor: `kmp`.
 # A catalog cannot reference another catalog's versions: the versions marked "= libs" must stay equal to the
-# named entry of gradle/libs.versions.toml.
+# named entry of gradle/libs.versions.toml, and no library here may be one master's catalogs declare (same group and
+# name). `./gradlew :build-logic-multiplatform:checkMultiplatformCatalog` checks both (a gate, and run in CI).
 
 [versions]
 android-gradle = "8.13.2" # = libs android-gradle

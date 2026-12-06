@@ -120,6 +120,10 @@ jobs:
       # does not reach; same ktlint rules and versions as master's
       - name: Check the multiplatform build logic's formatting
         run: ./gradlew :build-logic-multiplatform:spotlessCheck --max-workers=2
+
+      # gradle/multiplatform.versions.toml against master's catalogs: shared versions equal, no library master declares
+      - name: Check the multiplatform catalog
+        run: ./gradlew :build-logic-multiplatform:checkMultiplatformCatalog --max-workers=2
       # KMK <--
 
       - name: Compile desktop app
