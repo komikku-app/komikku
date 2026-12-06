@@ -12,6 +12,7 @@ import exh.source.MERGED_SOURCE_ID
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import tachiyomi.domain.manga.interactor.GetManga
+import tachiyomi.domain.manga.interactor.GetMergedReferencesById
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.i18n.MR
@@ -21,6 +22,7 @@ import tachiyomi.domain.track.model.Track as DomainTrack
 class Komga(id: Long) : BaseTracker(id, "Komga"), EnhancedTracker {
     // KMK -->
     private val getManga: Lazy<GetManga> = injectLazy()
+    private val getMergedReferencesById: Lazy<GetMergedReferencesById> = injectLazy()
     private val sourceManager: Lazy<SourceManager> = injectLazy()
     // KMK <--
 
@@ -121,7 +123,15 @@ class Komga(id: Long) : BaseTracker(id, "Komga"), EnhancedTracker {
         val sourceId = getManga.value.await(track.manga_id)!!.source
         // KMK -->
         if (sourceId == MERGED_SOURCE_ID) {
-            // A merged entry's track belongs to one of its Komga entries: use the Komga source the track points at
+            // A merged entry's track belongs to one of its Komga entries: use the source of the entry the track
+            // points at, found by its API path, which stays the same when the server's address changes
+            val trackPath = track.tracking_url.komgaPath()
+            getMergedReferencesById.value.await(track.manga_id)
+                .firstOrNull { trackPath != null && it.mangaUrl.komgaPath() == trackPath }
+                ?.let { sourceManager.value.get(it.mangaSourceId) as? HttpSource }
+                ?.takeIf { accept(it) }
+                ?.let { return it }
+            // Otherwise the Komga source the track's address points at
             val komgaSources = sourceManager.value.getOnlineSources().filter { accept(it) }
             return komgaSources
                 .firstOrNull { it.baseUrl.isNotBlank() && track.tracking_url.startsWith(it.baseUrl.trimEnd('/') + "/") }
