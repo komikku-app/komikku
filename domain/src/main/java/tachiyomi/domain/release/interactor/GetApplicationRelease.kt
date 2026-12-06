@@ -30,11 +30,13 @@ class GetApplicationRelease(
     /**
      * Checks for a release newer than the installed version.
      *
-     * An update is available when any release is newer than the installed version. With
-     * [Arguments.nextVersionOnly], the returned release is the smallest version above the installed
-     * one, so the app updates one version at a time. Only the first page of releases (30) is
-     * fetched: if the installed version is older than all of them, the oldest release in that page
-     * is returned.
+     * An update is available when any release is newer than the installed version. The returned
+     * release is the smallest version above the installed one, so the app updates one version at a
+     * time. Only the first page of releases (30) is fetched: if the installed version is older than
+     * all of them, the oldest release in that page is returned.
+     *
+     * With [Arguments.peek], all newer releases are returned combined and the check isn't recorded,
+     * so it doesn't throttle the real update checks.
      */
     // KMK <--
     suspend fun await(arguments: Arguments): Result {
@@ -61,18 +63,18 @@ class GetApplicationRelease(
                     ?.let { release to it }
             }
         if (newerReleases.isEmpty()) return Result.NoNewUpdate
+        if (arguments.peek) {
+            // Checks another repository ("What's coming"), so it isn't recorded as an update check
+            return Result.NewUpdate(newerReleases.map { it.first }.getLatest()!!)
+        }
         // KMK <--
 
         lastChecked.set(now.toEpochMilli())
 
         // KMK -->
         lastCheckedCommitCount.set(arguments.commitCount)
-        val releases = if (arguments.nextVersionOnly) {
-            listOf(newerReleases.minWith { a, b -> compareReleaseVersions(a.second, b.second) }.first)
-        } else {
-            newerReleases.map { it.first }
-        }
-        return Result.NewUpdate(releases.getLatest()!!)
+        val next = newerReleases.minWith { a, b -> compareReleaseVersions(a.second, b.second) }.first
+        return Result.NewUpdate(listOf(next).getLatest()!!)
         // KMK <--
     }
 
@@ -128,8 +130,11 @@ class GetApplicationRelease(
         /** Force check for new update */
         val forceCheck: Boolean = false,
         // KMK -->
-        /** Return only the smallest version above the current one, instead of all newer ones combined */
-        val nextVersionOnly: Boolean = true,
+        /**
+         * Only peeking at upcoming releases ("What's coming"): return all newer releases combined
+         * instead of the next one, and don't record the check
+         */
+        val peek: Boolean = false,
         // KMK <--
     )
 

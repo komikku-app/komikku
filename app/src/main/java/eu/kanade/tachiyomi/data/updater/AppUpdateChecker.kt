@@ -43,7 +43,7 @@ class AppUpdateChecker(
                     forceCheck = forceCheck,
                     // KMK -->
                     // "What's coming" lists all upcoming changes, real updates go one version at a time
-                    nextVersionOnly = !peekIntoPreview,
+                    peek = peekIntoPreview,
                     // KMK <--
                 ),
             )

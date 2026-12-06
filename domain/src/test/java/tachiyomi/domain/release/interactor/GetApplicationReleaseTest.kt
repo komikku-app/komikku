@@ -177,14 +177,14 @@ class GetApplicationReleaseTest {
     private fun stableArguments(
         versionName: String,
         commitCount: Int = 0,
-        nextVersionOnly: Boolean = true,
+        peek: Boolean = false,
     ) = GetApplicationRelease.Arguments(
         isFoss = false,
         isPreview = false,
         commitCount = commitCount,
         versionName = versionName,
         repository = "test",
-        nextVersionOnly = nextVersionOnly,
+        peek = peek,
     )
 
     private fun previewArguments(commitCount: Int) = GetApplicationRelease.Arguments(
@@ -304,14 +304,35 @@ class GetApplicationReleaseTest {
     }
 
     @Test
-    fun `When not next version only expect all newer versions combined`() = runTest {
+    fun `When peeking expect all newer versions combined`() = runTest {
         neverChecked()
         val newer = listOf(release("v1.2.0"), release("v1.1.0"))
         coEvery { releaseService.releaseNotes(any()) } returns newer + release("v1.0.0")
 
-        val result = getApplicationRelease.await(stableArguments("v1.0.0", nextVersionOnly = false))
+        val result = getApplicationRelease.await(stableArguments("v1.0.0", peek = true))
 
         result shouldBe GetApplicationRelease.Result.NewUpdate(newer.getLatest()!!)
+    }
+
+    @Test
+    fun `When peeking expect the check not recorded`() = runTest {
+        neverChecked()
+        coEvery { releaseService.releaseNotes(any()) } returns listOf(release("v1.1.0"))
+
+        getApplicationRelease.await(stableArguments("v1.0.0", commitCount = 120, peek = true))
+
+        verify(exactly = 0) { preference.set(any()) }
+        verify(exactly = 0) { commitCountPreference.set(any()) }
+    }
+
+    @Test
+    fun `When peeking finds nothing newer expect no new update`() = runTest {
+        neverChecked()
+        coEvery { releaseService.releaseNotes(any()) } returns listOf(release("v1.0.0"))
+
+        val result = getApplicationRelease.await(stableArguments("v1.0.0", peek = true))
+
+        result shouldBe GetApplicationRelease.Result.NoNewUpdate
     }
 
     @Test
