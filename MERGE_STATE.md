@@ -1,9 +1,9 @@
 # Merge of `master` (`ef838f3420`) into `multiplatform`: state
 
-Status: Upstream integrator — done: stage 1 (build logic and catalogs, Gradle configures); stage 2 compiles:
-`:app-shared` and `:desktopApp` (main and tests) for desktop, `:app:compileDebugKotlin` for Android, one Kotlin
-hierarchy everywhere, 6 of the 7 conflicted Kotlin files carry our hooks again — left: `HttpPageLoader.kt` (reader
-re-sync), test runs, ANSWER 030 items (2) and (3), stages 3 and 4.
+Status: Upstream integrator — done: stage 1 (build logic and catalogs, Gradle configures); stage 2: compiles
+(`:app-shared`, `:desktopApp` main and tests, `:app:compileDebugKotlin`), one Kotlin hierarchy everywhere, all 7
+conflicted Kotlin files resolved, desktop and Android debug test suites green — left: ANSWER 030 items (2) and (3),
+`testReleaseUnitTest`, stages 3 and 4.
 
 Branch `merge/master-ef838f3420`, from `origin/multiplatform` `7627795c10`, merged with `master` `ef838f3420`
 (`--no-ff`). `master` has since moved to `cef457effa` (5 updater commits); merge those in stage 3 with the updater
@@ -71,8 +71,11 @@ Kotlin sources (7), all `master`-owned, first resolved to `master`'s version. In
 only the preference-property style (checked: `master`'s file == the merge base with the property rewrite applied), so
 their resolution is our version with the same rewrite: `MigrateSourceScreen.kt`, `SecureActivityDelegate.kt`,
 `FeedScreenModel.kt`, `MigrateSourceScreenModel.kt`, `MigrationConfigScreen.kt` (done). `SourcePreferences.kt`: our
-hook re-applied by hand on `master`'s property style (done). OWED: `HttpPageLoader.kt`: `master` reworked the page
-queue (Mutex / Semaphore, reader threads); our hook goes back on top of it in the reader re-sync (stage 3).
+hook re-applied by hand on `master`'s property style (done). `HttpPageLoader.kt`: `master`'s file, our race hook dropped
+(DECISION 028: `master`'s `6b5e905755` per-page lock covers the race); `android-fixes/httppageloader-race.patch` and
+its README section deleted, `UPSTREAM_AUDIT.md`'s temporary difference removed. Our desktop `HttpPageLoaderRaceTest`
+passes on `master`'s file. The Android `HttpPageLoaderTest` lives in #2023, not on `master`; it comes with a later
+merge of `master`.
 
 ## Stage 2 state
 
@@ -93,14 +96,20 @@ Compiles that pass: desktop (`compileKotlinDesktop`) of every KMP module incl. `
 tests and Android too); `:desktopApp:compileKotlin` and `:desktopApp:compileTestKotlin`; `:app:compileDebugKotlin`
 (with `:app-shared:compileDebugKotlinAndroid`); `:app:verifyBorrowedSources`.
 
+Test runs (this source state): `:desktopApp:test` 650 tests, 0 failed, 1 skipped; desktop tests of `:core:common`,
+`:core:archive`, `:core-metadata`, `:source-local`, `:source-js`, `:core:preference`, `:data`,
+`:desktop:android-compat`, `:desktop:extension-runtime` 386 tests, 0 failed, 2 skipped; Android `testDebugUnitTest`
+(`app`, `core:common`, `core:quickjs`, `domain`, `source-js`) 333 tests, 0 failed, 3 skipped. Not run yet:
+`testReleaseUnitTest` (the CI gate; release variant not compiled yet).
+
 ## Stage 2 must do next
 
-1. Run the suites: `:desktopApp:test`, the desktop tests of the KMP modules, `testReleaseUnitTest` for Android.
+1. `testReleaseUnitTest` (or let CI run it).
 2. ANSWER 030 (2) and (3): Spotless set-up inside `gradle/build-logic-multiplatform` (same ktlint rules / version as
    `master`'s, separate CI step and gate), and the catalog check (repeated versions equal to `master`'s, no library
    `master` already declares) in `verifyBorrowedSources`' place; the nine `master`-owned scripts on
    UPSTREAM_AUDIT.md's hook list.
-3. Stage 3: `HttpPageLoader.kt` with the reader re-sync; merge `cef457effa` with the updater re-sync.
+3. Stage 3: merge `cef457effa` with the updater re-sync.
 4. Android builds need `local.properties` (git-ignored) in the worktree for the SDK path.
 
 ## Stage 3 must update (`buildSrc` paths)
