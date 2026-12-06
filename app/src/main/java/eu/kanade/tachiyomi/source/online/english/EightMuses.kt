@@ -58,8 +58,11 @@ class EightMuses(delegate: HttpSource, val context: Context) :
         val gc = doc.select(".gallery .c-tile")
 
         // Check if any in self
-        val selfAlbums = gc.filter { element -> element.attr("href").startsWith("/comics/album") }
-        val selfImages = gc.filter { element -> element.attr("href").startsWith("/comics/picture") }
+        // KMK -->
+        // 8muses moved its albums from /comics to /porn
+        val selfAlbums = gc.filter { element -> ALBUM_PATH_REGEX.containsMatchIn(element.attr("href")) }
+        val selfImages = gc.filter { element -> PICTURE_PATH_REGEX.containsMatchIn(element.attr("href")) }
+        // KMK <--
 
         return SelfContents(selfAlbums, selfImages)
     }
@@ -105,6 +108,15 @@ class EightMuses(delegate: HttpSource, val context: Context) :
         if (uri.pathSegments[1].lowercase() == "picture") {
             path = path.dropLast(1)
         }
-        return "/comics/album/${path.joinToString("/")}"
+        // KMK -->
+        return "/${uri.pathSegments[0]}/album/${path.joinToString("/")}"
+        // KMK <--
     }
+
+    // KMK -->
+    private companion object {
+        val ALBUM_PATH_REGEX = Regex("^/(comics|porn)/album")
+        val PICTURE_PATH_REGEX = Regex("^/(comics|porn)/picture")
+    }
+    // KMK <--
 }
