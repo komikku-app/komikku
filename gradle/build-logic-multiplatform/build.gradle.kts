@@ -29,7 +29,8 @@ spotless {
 }
 
 // The catalog check (ANSWER 030 item 3): our catalog may repeat a version master's catalogs have (a catalog cannot
-// reference another's), but only with master's value; and it never declares a library master's catalogs declare.
+// reference another's), but only marked `# = <catalog> <key>` (e.g. `# = libs okhttp`), only while master's catalog
+// still has that key and only with master's value; and it never declares a library master's catalogs declare.
 // ./gradlew :build-logic-multiplatform:checkMultiplatformCatalog (also part of this build's `check`)
 val ourCatalog = "kmp" to "gradle/multiplatform.versions.toml"
 val masterCatalogs = listOf(
@@ -48,19 +49,38 @@ val catalogProblems: List<String> = run {
         .mapNotNull { Regex("""^\s*([A-Za-z0-9_.-]+)\s*=""").find(it)?.groupValues?.get(1) }
         .associateBy { it.replace('-', '.').replace('_', '.') }
     fun written(alias: String) = writtenKeys[alias] ?: alias
+    fun normalized(key: String) = key.replace('-', '.').replace('_', '.')
+
+    // Our key (normalized) to the master catalog and key it mirrors
+    val mirrors = ourFile.readLines()
+        .mapNotNull { Regex("""^\s*([A-Za-z0-9_.-]+)\s*=.*#\s*=\s*(\w+)\s+([A-Za-z0-9_.-]+)""").find(it)?.groupValues }
+        .associate { (_, key, catalog, masterKey) -> normalized(key) to (catalog to masterKey) }
 
     val ours = catalogs.named(ourCatalog.first)
     val ourVersions = ours.versions()
     val ourModules = ours.modules()
-    masterCatalogs.flatMap { (name, file) ->
+    val masterFiles = masterCatalogs.toMap()
+    val mirrorProblems = ourVersions.mapNotNull { (alias, value) ->
+        val (name, masterKey) = mirrors[alias] ?: return@mapNotNull null
+        val file = masterFiles[name]
+            ?: return@mapNotNull "version \"${written(alias)}\" in ${ourCatalog.second} is marked \"= $name\", " +
+                "not one of master's catalogs (${masterFiles.keys.joinToString()}). Edit its mark."
+        val masterValue = catalogs.named(name).versions()[normalized(masterKey)]
+            ?: return@mapNotNull "version \"${written(alias)}\" in ${ourCatalog.second} mirrors \"$masterKey\" of " +
+                "master's $file, which master renamed or removed. Edit ${ourCatalog.second}: mark the new key, or " +
+                "remove the mark if the version is ours now."
+        if (value == masterValue) return@mapNotNull null
+        "version \"${written(alias)}\": \"$value\" in ${ourCatalog.second}, \"$masterValue\" in master's $file " +
+            "(\"$masterKey\"). Edit ${ourCatalog.second} to master's value."
+    }
+    mirrorProblems + masterCatalogs.flatMap { (name, file) ->
         val master = catalogs.named(name)
         val masterVersions = master.versions()
         val masterModules = master.modules().entries.associate { (alias, module) -> module to alias }
-        ourVersions.mapNotNull { (alias, value) ->
-            val masterValue = masterVersions[alias] ?: return@mapNotNull null
-            if (value == masterValue) return@mapNotNull null
-            "version \"${written(alias)}\": \"$value\" in ${ourCatalog.second}, \"$masterValue\" in master's $file. " +
-                "Edit ${ourCatalog.second} to master's value."
+        ourVersions.keys.filter { it in masterVersions && it !in mirrors }.map { alias ->
+            "version \"${written(alias)}\" in ${ourCatalog.second} has the name of a version in master's $file but no " +
+                "\"# = $name ${written(alias)}\" mark. Edit ${ourCatalog.second}: mark it (it must then have master's " +
+                "value) or rename it."
         } + ourModules.mapNotNull { (alias, module) ->
             val masterAlias = masterModules[module] ?: return@mapNotNull null
             "library \"${written(alias)}\" ($module) in ${ourCatalog.second} is already in master's $file as " +
