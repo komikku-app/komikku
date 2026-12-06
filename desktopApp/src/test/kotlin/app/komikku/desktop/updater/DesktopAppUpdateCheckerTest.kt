@@ -8,6 +8,7 @@ import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.types.shouldBeInstanceOf
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -42,10 +43,14 @@ class DesktopAppUpdateCheckerTest {
         var failure: Exception? = null
         val requested = mutableListOf<String>()
 
+        /** When set, a request waits for it: the answer is still on its way. */
+        var answer: CompletableDeferred<Unit>? = null
+
         override suspend fun latest(arguments: GetApplicationRelease.Arguments): Release? = error("not used by the app")
 
         override suspend fun releaseNotes(arguments: GetApplicationRelease.Arguments): List<Release> {
             requested += arguments.repository
+            answer?.await()
             failure?.let { throw it }
             return releases[arguments.repository].orEmpty().mapNotNull { release ->
                 val link = config().downloadLink(release) ?: return@mapNotNull null
@@ -210,11 +215,16 @@ class DesktopAppUpdateCheckerTest {
     }
 
     @Test
-    fun `automatic checks are not throttled, like Android's`() = runTest {
+    fun `automatic checks are not throttled, like Android's, apart from reusing a result of the last minutes`() = runTest {
         val (checker, fake) = checker(stable("1.13.6"))
         fake.releases[DesktopUpdaterConfig.STABLE_REPOSITORY] = listOf(desktopRelease("v1.14.0"))
         checker.check().shouldBeInstanceOf<DesktopAppUpdateChecker.Check.NewUpdate>()
 
+        // Right after it (the scheduler's catch-up after the start-up check): the same answer, nothing contacted
+        checker.check().shouldBeInstanceOf<DesktopAppUpdateChecker.Check.NewUpdate>()
+        fake.requested.size shouldBe 1
+
+        clock += DesktopAppUpdateChecker.FAILURE_RETRY_DELAY.inWholeMilliseconds
         checker.check().shouldBeInstanceOf<DesktopAppUpdateChecker.Check.NewUpdate>()
         fake.requested.size shouldBe 2
 
@@ -263,6 +273,30 @@ class DesktopAppUpdateCheckerTest {
 
         val (off, _) = checker(stable(enabled = false))
         appUpdateCheckTask(off, schedulerPreferences).intervalMillis() shouldBe 0L
+    }
+
+    @Test
+    fun `the scheduler's catch-up while the start-up check waits for GitHub does not ask it again`() = runBlocking<Unit> {
+        val (checker, fake) = checker(stable("1.13.6"))
+        fake.releases[DesktopUpdaterConfig.STABLE_REPOSITORY] = listOf(desktopRelease("v1.14.0"))
+        fake.answer = CompletableDeferred()
+        val scheduler = DesktopScheduler(
+            scope = CoroutineScope(Dispatchers.Unconfined),
+            tasks = listOf(appUpdateCheckTask(checker, schedulerPreferences)),
+            now = { clock },
+        )
+
+        // First start (the task never ran): the start-up check asks GitHub, and before the answer is there the
+        // scheduler's catch-up finds the task due
+        val start = checker.checkOnStart(CoroutineScope(Dispatchers.Unconfined))!!
+        scheduler.checkNow() shouldBe listOf(APP_UPDATE_CHECK_TASK)
+        fake.answer!!.complete(Unit)
+        start.join()
+        withTimeout(10_000) { scheduler.awaitRunning() }
+
+        fake.requested.size shouldBe 1
+        checker.available.value?.version shouldBe "v1.14.0"
+        schedulerPreferences.lastAppUpdateCheck().get() shouldBe clock
     }
 
     @Test

@@ -27,10 +27,11 @@ import kotlin.time.Duration.Companion.minutes
  * throttles the checks.
  *
  * The last check that got an answer (update or not) is the scheduled task's last run
- * ([DesktopSchedulerPreferences.lastAppUpdateCheck]); a failure is not recorded. After a failure (e.g. offline) an
- * automatic check within [FAILURE_RETRY_DELAY] reports that failure again without contacting GitHub, so the start-up
- * check and the scheduler's catch-up right after it do not both try; the scheduled task retries after its short delay.
- * Checks never run at the same time.
+ * ([DesktopSchedulerPreferences.lastAppUpdateCheck]); a failure is not recorded. An automatic check within
+ * [FAILURE_RETRY_DELAY] of the last check of this process returns that check's result (answer or failure) without
+ * contacting GitHub, so the start-up check and the scheduler's catch-up right after it never both ask, whichever of the
+ * two gets the answer first; after a failure the scheduled task retries after its short delay. Checks never run at the
+ * same time.
  *
  * A found update is published in [available]; the window shows it (release notes, "Open on GitHub" opens the release
  * page in the browser). There is no in-app download / install on desktop: installers are per OS and per package format
@@ -56,8 +57,8 @@ class DesktopAppUpdateChecker(
 
     private val mutex = Mutex()
 
-    /** The last failed check of this process (time, failure), for [FAILURE_RETRY_DELAY]; guarded by [mutex]. */
-    private var lastFailure: Pair<Long, Check.Failed>? = null
+    /** The last check of this process that contacted GitHub (time, result), for [FAILURE_RETRY_DELAY]; guarded by [mutex]. */
+    private var lastResult: Pair<Long, Check>? = null
 
     private val _available = MutableStateFlow<Release?>(null)
 
@@ -71,17 +72,13 @@ class DesktopAppUpdateChecker(
         return mutex.withLock {
             if (!forceCheck) {
                 val at = now()
-                lastFailure?.let { (failedAt, failed) ->
-                    if (failedAt in (at - FAILURE_RETRY_DELAY.inWholeMilliseconds + 1)..at) return@withLock failed
+                lastResult?.let { (checkedAt, result) ->
+                    if (checkedAt in (at - FAILURE_RETRY_DELAY.inWholeMilliseconds + 1)..at) return@withLock result
                 }
             }
             contactGitHub(forceCheck).also { result ->
-                if (result is Check.Failed) {
-                    lastFailure = now() to result
-                } else {
-                    lastFailure = null
-                    schedulerPreferences.lastAppUpdateCheck().set(now())
-                }
+                lastResult = now() to result
+                if (result !is Check.Failed) schedulerPreferences.lastAppUpdateCheck().set(now())
             }
         }
     }
@@ -121,9 +118,9 @@ class DesktopAppUpdateChecker(
     }
 
     /**
-     * Android's start-up check (`MainActivity.CheckForUpdates`, on every cold start). Must be called before the scheduler
-     * starts: the scheduler's catch-up then waits for it (checks never run at the same time) and finds the task's last
-     * run already updated, or the fresh failure.
+     * Android's start-up check (`MainActivity.CheckForUpdates`, on every cold start). Called before the scheduler starts;
+     * when the scheduler's catch-up finds the update check due too, it waits for this one (checks never run at the same
+     * time) and returns its result without asking GitHub again ([FAILURE_RETRY_DELAY]).
      */
     fun checkOnStart(scope: CoroutineScope): Job? {
         if (!isEnabled) return null
@@ -131,7 +128,10 @@ class DesktopAppUpdateChecker(
     }
 
     companion object {
-        /** How long an automatic check reuses a failure of this process; the scheduler's `Busy` retry delay. */
+        /**
+         * How long an automatic check reuses the last result of this process (answer or failure); also the scheduler's
+         * `Busy` retry delay.
+         */
         val FAILURE_RETRY_DELAY = 10.minutes
     }
 }
