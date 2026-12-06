@@ -1,4 +1,5 @@
-Status: Upstream integrator — done: release tag, library category filter, MdList and companion log tag patches — left: nothing
+Status: Upstream integrator — done: library category filter, MdList and companion log tag patches (the release tag and
+page loader patches are retired, DECISION 028) — left: nothing
 
 # Android fixes for `master`
 
@@ -22,24 +23,6 @@ space, so the `.editorconfig` here keeps editors from trimming them.
 
 Gates for each patch, run in a separate `master` checkout: `spotlessApply`, `spotlessCheck`, `:app:compileDebugKotlin`
 and the patch's tests. The new tests were written before the fix.
-
-## `app-release-odd-tag.patch`
-
-`fix(updater): Skip a release whose tag is not a version instead of failing the update check`
-
-- **Bug:** `GetApplicationRelease.isNewVersion` turns a tag into numbers with `toInt()` and indexes the new version's
-  parts by the old version's. A tag without a number (`nightly`), a preview tag with a dot (`r12.4`) or a shorter tag
-  that is equal so far (`v1.0` against `v1.0.1`) throws (`NumberFormatException`, `IndexOutOfBoundsException`).
-  `isNewVersion` runs over every fetched release, so one such release makes the whole check fail.
-- **On Android:** while such a release is among the fetched ones, no update is ever offered. "Check for updates" in
-  About shows the exception's message as a toast; the automatic check at startup only logs it.
-- **Reproduced on `master`:** by the unit tests only (no odd tag is published at the moment).
-- **Fix:** such a tag counts as not newer; a missing version part counts as 0. Valid tags compare as before.
-- **Test:** three new cases in `domain/src/test/.../release/interactor/GetApplicationReleaseTest.kt`: a `nightly` tag
-  next to a valid `v2.0.0`, a `v1.0` tag against `v1.0.1`, a preview `r12.4` tag next to `r2000`. Before the fix all
-  three failed with the exceptions above; the four existing cases passed.
-- **Gates:** `:domain:testDebugUnitTest --tests '…GetApplicationReleaseTest'` 7 tests, 0 failed; `spotlessApply`,
-  `spotlessCheck`, `:app:compileDebugKotlin` successful.
 
 ## `library-update-category-filter.patch`
 
@@ -89,7 +72,10 @@ and the patch's tests. The new tests were written before the fix.
 ## Local branches
 
 The commits are on local branches of the `master` checkout used for the gates (never pushed):
-`fix/app-release-odd-tag`, `fix/library-update-category-filter`, `fix/mdlist-missing-source`.
+`fix/library-update-category-filter`, `fix/mdlist-missing-source` (and `fix/app-release-odd-tag`, retired).
+
+`app-release-odd-tag.patch` is retired (DECISION 028): `master`'s updater rewrite (`ef838f3420`) skips a release whose
+tag cannot be compared; the merge of `master` took `master`'s `GetApplicationRelease.kt` and deleted the patch.
 
 `httppageloader-race.patch` is retired (DECISION 028): `master`'s `6b5e905755` loads a page only under that page's
 lock, which covers the race; the merge of `master` `ef838f3420` took `master`'s `HttpPageLoader.kt` and deleted the

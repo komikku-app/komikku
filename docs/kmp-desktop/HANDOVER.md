@@ -797,8 +797,7 @@ mark the residual path in both modules.
    test of the CI `.dmg` on a Mac (TESTING_MAC.md; `build_desktop.yml` has run artifacts-only in M1), then a release
    run (`existing` from the tag on the Android draft, PROGRESS P9) and certificates for signing, and the
    first real run of the app (item 7). Known gaps: P6's (no real request against `api.github.com`, the dialog not
-   shown in a real window, no build with `-Penable-updater` / `-Pdesktop-preview` run; Android's own
-   `GetApplicationRelease.isNewVersion` still throws on an odd tag), P5's (macOS / Windows
+   shown in a real window, no build with `-Penable-updater` / `-Pdesktop-preview` run), P5's (macOS / Windows
    Skia behaviour for AVIF / JPEG XL unverified, see the CI test output; no real AVIF cover loaded), P4's
    (no metadata view / page previews / MangaDex settings, follows and similar screens / batch add on desktop; not run
    against real extension APKs or servers), and: no SY data-saver exclusion; no merge / recommendations /

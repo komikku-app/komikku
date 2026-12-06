@@ -90,7 +90,8 @@ before the rule "nothing is implemented for Android on this branch" existed.
   Every APK extension that uses `app.cash.quickjs.QuickJs` runs on the new engine in an Android build of this branch.
 
 **Build files — 20 files.**
-- `settings.gradle.kts`; `buildSrc/build.gradle.kts`, `buildSrc/settings.gradle.kts`, `ProjectExtensions.kt`
+- `settings.gradle.kts`; `buildSrc/build.gradle.kts`, `buildSrc/settings.gradle.kts`, `ProjectExtensions.kt` (gone since the
+  merge of `master` `ef838f3420`: `master` deleted `buildSrc`, ours is `gradle/build-logic-multiplatform`, see 7.2)
 - `app/build.gradle.kts` (source borrowing, `:app-shared`, `:source-js`), `app/proguard-rules.pro` (quickjs-kt,
   `app.komikku.**` serializers)
 - Desktop targets: `core-metadata`, `core/archive`, `core/common`, `data`, `domain`, `i18n`, `i18n-sy`, `i18n-kmk`,
@@ -222,57 +223,11 @@ must be fixed by hand: `CustomMangaRepositoryImpl.kt` ends up with both versions
 
 ## 4. The two items not yet checked on `master`
 
-### 4.1 `GetApplicationRelease` with an odd tag — a latent bug on `master`
+### 4.1 `GetApplicationRelease` with an odd tag — fixed on `master`, patch retired
 
-`domain/.../release/interactor/GetApplicationRelease.kt` on `master`:
-
-```kotlin
-val newVersion = versionTag.replace("[^\\d.]".toRegex(), "")
-return if (isPreview) {
-    newVersion.toInt() > commitCount
-} else {
-    val oldVersion = versionName.replace("[^\\d.]".toRegex(), "")
-    val newSemVer = newVersion.split(".").map { it.toInt() }
-    val oldSemVer = oldVersion.split(".").map { it.toInt() }
-    oldSemVer.mapIndexed { index, i ->
-        if (newSemVer[index] > i) { return true }
-        if (newSemVer[index] < i) return false
-    }
-    false
-}
-```
-
-- A tag without digits (`nightly`) or a preview tag with a dot (`r12.4`) throws `NumberFormatException`; a stable tag
-  with fewer parts that matches the current version so far (`v1.14` against `1.14.1`) throws
-  `IndexOutOfBoundsException`.
-- `await` runs `isNewVersion` inside `filter` over every release of the first page (KMK `releaseNotes`), so **one** such
-  release makes the whole check fail, valid newer releases included. Callers catch it (`MainActivity` logs it,
-  `AppUpdateJob` returns failure, About shows an error): no crash, but no update is offered.
-- Only releases with a matching download link get that far, but `getDownloadLink` falls back to `map[null]`, which is
-  any asset without an ABI suffix: a desktop installer attached to a release would qualify.
-- Today it does not happen: the latest `komikku` tags are all `vX.Y.Z` and the preview tags `rNNNNN`. It becomes real the
-  day an odd tag is published in either repository, for example a desktop release in the same repository.
-
-**Fix sketch (patch, one commit):** parse each part with `toIntOrNull()`, treat a tag that does not parse as "not new"
-(skip it), and compare the parts with a missing part counting as 0:
-
-```kotlin
-val newParts = newVersion.split(".").map { it.toIntOrNull() ?: return false }
-val oldParts = oldVersion.split(".").map { it.toIntOrNull() ?: return false }
-for (index in 0 until maxOf(newParts.size, oldParts.size)) {
-    val new = newParts.getOrElse(index) { 0 }
-    val old = oldParts.getOrElse(index) { 0 }
-    if (new != old) return new > old
-}
-return false
-```
-
-and `newVersion.toIntOrNull()?.let { it > commitCount } ?: false` for previews. **Test:** `master` has
-`domain/src/test/.../GetApplicationReleaseTest.kt` (MockK `ReleaseService`); add cases "a release with an odd tag next to
-a newer valid one gives the valid one" (`nightly`, `v2.0.0`), "a shorter tag equal so far is not new" (`v1.0` against
-`v1.0.1`), and "a preview tag with a dot is skipped" (`r12.4`, `r2000`). Fails today with the exceptions above. The
-`map[null]` fallback is a separate question for the maintainer (only relevant once desktop releases are published next to
-the APKs); not part of this patch.
+`master`'s updater rewrite (`ef838f3420`, "Update the app one version at a time") skips a release whose tag cannot
+be compared, which this section's `android-fixes/app-release-odd-tag.patch` did. DECISION 028 retired the patch; the
+merge of `master` `ef838f3420` / `75966120e7` deleted it and took `master`'s `GetApplicationRelease.kt` unchanged.
 
 ### 4.2 `LibraryScreenModel` group type under a category filter — a real bug on `master`
 
@@ -350,7 +305,7 @@ hand anyway; a desktop-only copy needs the same port without the conflict and le
 
 ### 5.2 What stays, and why
 
-- **The KMP conversion of the shared modules** (20 build files, `settings.gradle.kts`, `buildSrc`): the desktop and iOS
+- **The KMP conversion of the shared modules** (20 build files, `settings.gradle.kts`, our build logic, now `gradle/build-logic-multiplatform`): the desktop and iOS
   builds rest on it. `core/common/build.gradle.kts` will conflict whenever `master` adds an Android dependency there; it
   is resolved by hand (into `androidMain`). Teaching `mihon.library.kmp` to route a list of Android-only artifacts so the
   top-level `dependencies {}` block can stay as on `master` is possible but a build-convention change, not worth it yet.
@@ -387,7 +342,7 @@ hand anyway; a desktop-only copy needs the same port without the conflict and le
 
 - M1–M6 reverse earlier decisions to share code with Android (PROGRESS.md "Shared with Android"); that is a structure
   decision for Atlas, hence the question rather than doing it.
-- The patch files for 4.1, 4.2 and `MdList` need a checkout of `master` (`spotlessCheck`, `:app:compileDebugKotlin`, the
+- The patch files for 4.2 and `MdList` need a checkout of `master` (`spotlessCheck`, `:app:compileDebugKotlin`, the
   tests); not prepared here.
 - Not verified by a build: that the 14 other changed borrowed files compile for the desktop, and that `master`'s new
   `core/common` test compiles in our `jvmSharedTest`. The merge's gates will show it.
