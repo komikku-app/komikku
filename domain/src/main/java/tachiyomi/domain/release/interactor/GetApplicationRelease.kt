@@ -16,94 +16,100 @@ class GetApplicationRelease(
         preferenceStore.getLong(Preference.appStateKey("last_app_check"), 0)
     }
 
+    // KMK -->
+    /**
+     * Commit count of the build which made the last check, so a freshly updated app checks for
+     * the next update right away instead of waiting for [lastChecked] to expire.
+     */
+    private val lastCheckedCommitCount: Preference<Int> by lazy {
+        preferenceStore.getInt(Preference.appStateKey("last_app_check_commit_count"), 0)
+    }
+    // KMK <--
+
+    /**
+     * Checks for a release newer than the installed version.
+     *
+     * KMK: an update is available when any release is newer than the installed version. With
+     * [Arguments.nextVersionOnly], the returned release is the smallest version above the installed
+     * one, so the app updates one version at a time. Only the first page of releases (30) is
+     * fetched: if the installed version is older than all of them, the oldest release in that page
+     * is returned.
+     */
     suspend fun await(arguments: Arguments): Result {
         val now = Instant.now()
 
         // Limit checks to once every 3 days at most
         val nextCheckTime = Instant.ofEpochMilli(lastChecked.get()).plus(2, ChronoUnit.DAYS)
-        if (!arguments.forceCheck && now.isBefore(nextCheckTime)) {
+        if (!arguments.forceCheck && now.isBefore(nextCheckTime) &&
+            // KMK -->
+            // Check right away after the app was updated
+            lastCheckedCommitCount.get() == arguments.commitCount
+            // KMK <--
+        ) {
             return Result.NoNewUpdate
         }
 
         // KMK -->
-        val releases = service.releaseNotes(arguments)
-            .filter {
-                !it.preRelease &&
-                    isNewVersion(
-                        arguments.isPreview,
-                        arguments.commitCount,
-                        arguments.versionName,
-                        it.version,
-                    )
+        val currentVersion = arguments.currentVersion() ?: return Result.NoNewUpdate
+        val newerReleases = service.releaseNotes(arguments)
+            .filter { !it.preRelease }
+            .mapNotNull { release ->
+                parseReleaseVersion(arguments.isPreview, release.version)
+                    ?.takeIf { compareReleaseVersions(it, currentVersion) > 0 }
+                    ?.let { release to it }
             }
-
-        val latest = releases.getLatest() ?: return Result.NoNewUpdate
+        if (newerReleases.isEmpty()) return Result.NoNewUpdate
         // KMK <--
 
         lastChecked.set(now.toEpochMilli())
 
-        // Check if latest version is different from current version
-        val isNewVersion = isNewVersion(
-            isPreview = arguments.isPreview,
-            commitCount = arguments.commitCount,
-            versionName = arguments.versionName,
-            versionTag = latest.version,
-        )
-        return when {
-            isNewVersion -> Result.NewUpdate(latest)
-            else -> Result.NoNewUpdate
+        // KMK -->
+        lastCheckedCommitCount.set(arguments.commitCount)
+        val releases = if (arguments.nextVersionOnly) {
+            listOf(newerReleases.minWith { a, b -> compareReleaseVersions(a.second, b.second) }.first)
+        } else {
+            newerReleases.map { it.first }
         }
+        return Result.NewUpdate(releases.getLatest()!!)
+        // KMK <--
     }
 
     // KMK -->
+    /**
+     * Release notes of the installed version and the releases before it.
+     */
     suspend fun awaitReleaseNotes(arguments: Arguments): Result {
         val releases = service.releaseNotes(arguments)
             .filter { !it.preRelease }
 
-        val latest = releases.getLatest() ?: return Result.NoNewUpdate
+        val currentVersion = arguments.currentVersion()
+        val installedReleases = if (currentVersion != null) {
+            releases.filter { release ->
+                parseReleaseVersion(arguments.isPreview, release.version)
+                    ?.let { compareReleaseVersions(it, currentVersion) <= 0 }
+                    ?: false
+            }
+        } else {
+            releases
+        }
+
+        val latest = installedReleases.getLatest() ?: return Result.NoNewUpdate
         return Result.NewUpdate(latest)
     }
-    // KMK <--
 
     /**
-     * [isPreview] is if current version is Preview (beta) build
+     * Preview (beta) version compares with current's [Arguments.commitCount] ("r1234").
      *
-     * [versionTag] is the version of new release
-     *
-     * Release (stable) version will compare with current's [versionName] ("v0.1.2")
-     *
-     * Preview (beta) version will compare with current's [commitCount] ("r1234")
+     * Release (stable) version compares with current's [Arguments.versionName] ("v0.1.2").
      */
-    private fun isNewVersion(
-        isPreview: Boolean,
-        commitCount: Int,
-        versionName: String,
-        versionTag: String,
-    ): Boolean {
-        // Removes prefixes like "r" or "v"
-        val newVersion = versionTag.replace("[^\\d.]".toRegex(), "")
+    private fun Arguments.currentVersion(): List<Int>? {
         return if (isPreview) {
-            // Preview builds: based on releases in "komikku-app/komikku-preview" repo
-            // tagged as something like "r1234"
-            newVersion.toInt() > commitCount
+            listOf(commitCount)
         } else {
-            // Release builds: based on releases in "komikku-app/komikku" repo
-            // tagged as something like "v0.1.2"
-            val oldVersion = versionName.replace("[^\\d.]".toRegex(), "")
-
-            val newSemVer = newVersion.split(".").map { it.toInt() }
-            val oldSemVer = oldVersion.split(".").map { it.toInt() }
-
-            oldSemVer.mapIndexed { index, i ->
-                if (newSemVer[index] > i) {
-                    return true
-                }
-                if (newSemVer[index] < i) return false
-            }
-
-            false
+            parseReleaseVersion(isPreview = false, versionTag = versionName)
         }
     }
+    // KMK <--
 
     data class Arguments(
         val isFoss: Boolean,
@@ -117,6 +123,10 @@ class GetApplicationRelease(
         val repository: String,
         /** Force check for new update */
         val forceCheck: Boolean = false,
+        // KMK -->
+        /** Return only the smallest version above the current one, instead of all newer ones combined */
+        val nextVersionOnly: Boolean = true,
+        // KMK <--
     )
 
     sealed interface Result {
@@ -126,7 +136,7 @@ class GetApplicationRelease(
     }
 }
 
-// KMK --.
+// KMK -->
 internal fun List<Release>.getLatest(): Release? {
     return firstOrNull()
         ?.copy(
@@ -135,5 +145,38 @@ internal fun List<Release>.getLatest(): Release? {
                     it.info
             },
         )
+}
+
+/**
+ * Parses a version tag into comparable numbers, or null if it can't be parsed.
+ *
+ * Preview (beta) builds: releases in "komikku-app/komikku-preview" repo, tagged like "r1234".
+ *
+ * Release (stable) builds: releases in "komikku-app/komikku" repo, tagged like "v0.1.2". A suffix
+ * after "-" (like the commit count of debug builds, "0.1.2-1234") is ignored.
+ */
+internal fun parseReleaseVersion(isPreview: Boolean, versionTag: String): List<Int>? {
+    return if (isPreview) {
+        // Removes prefixes like "r"
+        versionTag.replace("[^\\d.]".toRegex(), "").toIntOrNull()?.let(::listOf)
+    } else {
+        // Removes prefixes like "v"
+        versionTag.substringBefore('-')
+            .replace("[^\\d.]".toRegex(), "")
+            .split(".")
+            .map { it.toIntOrNull() ?: return null }
+    }
+}
+
+/**
+ * Compares versions from [parseReleaseVersion] number by number, missing numbers count as 0
+ * (so "1.2" equals "1.2.0").
+ */
+internal fun compareReleaseVersions(a: List<Int>, b: List<Int>): Int {
+    for (i in 0..<maxOf(a.size, b.size)) {
+        val diff = a.getOrElse(i) { 0 }.compareTo(b.getOrElse(i) { 0 })
+        if (diff != 0) return diff
+    }
+    return 0
 }
 // KMK <--

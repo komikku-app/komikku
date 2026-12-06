@@ -35,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -111,6 +112,7 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
@@ -260,6 +262,27 @@ class MainActivity : BaseActivity() {
                 )
             }
 
+            // KMK -->
+            val previewLastVersion = Injekt.get<PreferenceStore>().getInt(
+                Preference.appStateKey("preview_last_version_code"),
+                0,
+            )
+            val previewCurrentVersion = BuildConfig.COMMIT_COUNT.toInt()
+            var isCheckingWhatsNew by remember { mutableStateOf(false) }
+            // KMK <--
+
+            var showChangelog by remember {
+                mutableStateOf(
+                    // KMK -->
+                    (isReleaseBuildType && didMigration) ||
+                        (isPreviewBuildType && previewCurrentVersion > previewLastVersion.get()),
+                    // KMK <--
+                )
+            }
+            // KMK -->
+            previewLastVersion.set(previewCurrentVersion)
+            // KMK <--
+
             Navigator(
                 screen = HomeScreen,
                 disposeBehavior = NavigatorDisposeBehavior(disposeNestedNavigators = false, disposeSteps = true),
@@ -387,7 +410,11 @@ class MainActivity : BaseActivity() {
                 // KMK -->
                 RearmJobs()
                 // KMK <--
-                CheckForUpdates()
+                CheckForUpdates(
+                    // KMK -->
+                    isShowingWhatsNew = { showChangelog || isCheckingWhatsNew },
+                    // KMK <--
+                )
                 ShowOnboarding()
             }
 
@@ -402,23 +429,6 @@ class MainActivity : BaseActivity() {
             }
             // SY <--
 
-            // KMK -->
-            val previewLastVersion = Injekt.get<PreferenceStore>().getInt(
-                Preference.appStateKey("preview_last_version_code"),
-                0,
-            )
-            val previewCurrentVersion = BuildConfig.COMMIT_COUNT.toInt()
-            var isCheckingWhatsNew by remember { mutableStateOf(false) }
-            // KMK <--
-
-            var showChangelog by remember {
-                mutableStateOf(
-                    // KMK -->
-                    (isReleaseBuildType && didMigration) ||
-                        (isPreviewBuildType && previewCurrentVersion > previewLastVersion.get()),
-                    // KMK <--
-                )
-            }
             if (showChangelog) {
                 // KMK -->
                 WhatsNewDialog(
@@ -426,9 +436,9 @@ class MainActivity : BaseActivity() {
                     onOpenWhatsNew = {
                         showChangelog = false
                         if (!isCheckingWhatsNew) {
+                            // Set before launching so a pending app update waits for the What's new screen
+                            isCheckingWhatsNew = true
                             scope.launch {
-                                isCheckingWhatsNew = true
-
                                 getReleaseNotes(
                                     context = context,
                                     onAvailableUpdate = { result ->
@@ -450,10 +460,6 @@ class MainActivity : BaseActivity() {
                 )
                 // KMK <--
             }
-            // KMK -->
-            previewLastVersion.set(previewCurrentVersion)
-            // KMK <--
-
             // SY -->
             ConfigureExhDialog(run = runExhConfigureDialog, onRunning = { runExhConfigureDialog = false })
             // SY <--
@@ -553,7 +559,11 @@ class MainActivity : BaseActivity() {
     // KMK <--
 
     @Composable
-    private fun CheckForUpdates() {
+    private fun CheckForUpdates(
+        // KMK -->
+        isShowingWhatsNew: () -> Boolean,
+        // KMK <--
+    ) {
         val context = LocalContext.current
         val navigator = LocalNavigator.currentOrThrow
 
@@ -566,6 +576,11 @@ class MainActivity : BaseActivity() {
                     // KMK <--
                     val result = AppUpdateChecker().checkForUpdate(context)
                     if (result is GetApplicationRelease.Result.NewUpdate) {
+                        // KMK -->
+                        // Show the new update after the just-updated dialog and What's new screen
+                        snapshotFlow { isShowingWhatsNew() || navigator.items.any { it is WhatsNewScreen } }
+                            .first { !it }
+                        // KMK <--
                         val updateScreen = NewUpdateScreen(
                             versionName = result.release.version,
                             changelogInfo = result.release.info,
