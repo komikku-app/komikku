@@ -1,9 +1,9 @@
 # Merge of `master` (`ef838f3420`) into `multiplatform`: state
 
-Status: Upstream integrator — done: stage 1 (INSTRUCTION 029): build logic and catalogs, Gradle configures (all 26
-projects evaluate); stage 2 started: the owed build-script hunks are restored and the desktop targets of every module
-below `:app-shared` compile — left: the preference-property refactor (`:app-shared` first), 6 Kotlin files,
-stages 3 and 4.
+Status: Upstream integrator — done: stage 1 (build logic and catalogs, Gradle configures); stage 2 compiles:
+`:app-shared` and `:desktopApp` (main and tests) for desktop, `:app:compileDebugKotlin` for Android, one Kotlin
+hierarchy everywhere, 6 of the 7 conflicted Kotlin files carry our hooks again — left: `HttpPageLoader.kt` (reader
+re-sync), test runs, ANSWER 030 items (2) and (3), stages 3 and 4.
 
 Branch `merge/master-ef838f3420`, from `origin/multiplatform` `7627795c10`, merged with `master` `ef838f3420`
 (`--no-ff`). `master` has since moved to `cef457effa` (5 updater commits); merge those in stage 3 with the updater
@@ -39,8 +39,7 @@ re-sync.
   already on the classpath); `mihon.buildlogic.Config` / `getCommitCount` → `master`'s `mihon.gradle.Config` /
   `getLatestCommitCount`; the coroutines and coil BOMs (gone from `master`'s catalog) dropped from our scripts;
   `desktopApp`: `@Suppress("DEPRECATION")` on `ComposePlugin.DesktopDependencies.currentOs` (script warnings are
-  errors now); `source-js`: `@OptIn` on its hierarchy template. `source-api` and `source-local` are `master`'s whole
-  file for now (OWED below).
+  errors now). `source-api` and `source-local` were `master`'s whole file at first (restored in stage 2, below).
 
 ## Conflicts (30) and their resolution
 
@@ -68,46 +67,41 @@ hunks below first took `master`'s side and were then restored on top of `master`
   our source-set blocks (`jvmSharedMain` → `api(core.common)`, `desktopMain` compiling `src/androidMain/kotlin`,
   unifile in `androidMain`, desktop test deps and data dir).
 
-Kotlin sources (7), all `master`-owned, resolved to `master`'s version; our hooks OWED (re-apply or replace by the
-preference-property refactor): `SourcePreferences.kt`, `MigrateSourceScreen.kt`, `SecureActivityDelegate.kt`,
-`FeedScreenModel.kt`, `MigrateSourceScreenModel.kt`, `HttpPageLoader.kt`, `MigrationConfigScreen.kt`
-(see `git diff 15610e67e4 7627795c10 -- <file>` for what ours had).
+Kotlin sources (7), all `master`-owned, first resolved to `master`'s version. In five of them `master`'s change was
+only the preference-property style (checked: `master`'s file == the merge base with the property rewrite applied), so
+their resolution is our version with the same rewrite: `MigrateSourceScreen.kt`, `SecureActivityDelegate.kt`,
+`FeedScreenModel.kt`, `MigrateSourceScreenModel.kt`, `MigrationConfigScreen.kt` (done). `SourcePreferences.kt`: our
+hook re-applied by hand on `master`'s property style (done). OWED: `HttpPageLoader.kt`: `master` reworked the page
+queue (Mutex / Semaphore, reader threads); our hook goes back on top of it in the reader re-sync (stage 3).
 
 ## Stage 2 state
 
-Kotlin hierarchy (ANSWER 030, one hierarchy): our plugin now EXTENDS the hierarchy `master`'s KMP plugin sets up
-(`KmpLibrary.kt`): `master`'s plugin applies the default template; ours adds the `jvmShared{Main,Test}` source sets
-between `common{Main,Test}` and the Android / desktop ones with explicit `dependsOn`, and no longer applies a second
-template. Before this change (two templates) and after it, `:core:common` and `:source-api` (`--rerun-tasks`) show no
-hierarchy warning, and nothing is suppressed. `:core:common` compiles on both targets with the shared files
-(`compileKotlinDesktop`, `compileTestKotlinDesktop`, `compileDebugKotlinAndroid`). Still OWED: `:source-js` (not on
-`mihon.library.kmp`; it has its own targets incl. iOS) calls `applyDefaultHierarchyTemplate { jvmShared }` on top of
-`master`'s template in its own script; move it to the same `dependsOn` extension.
+Kotlin hierarchy (ANSWER 030, one hierarchy): our build logic EXTENDS the hierarchy `master`'s KMP plugin sets up.
+`master`'s plugin applies the default template; `addJvmSharedGroup()` (`KmpLibrary.kt`, public) adds the
+`jvmShared{Main,Test}` source sets between `common{Main,Test}` and the Android / desktop ones with explicit `dependsOn`.
+`mihon.library.kmp` calls it, and so does `:source-js` (own targets incl. iOS, `mihon.library.kmp.helpers`). No module
+applies a second template; no hierarchy warning in any run (`--rerun-tasks` on `:core:common`, `:source-api`), nothing
+suppressed.
 
-Desktop compiles that pass (`compileKotlinDesktop`): `:core:preference`, `:core:quickjs`, `:core:common`,
-`:core:archive`, `:core-metadata`, `:source-api`, `:domain`, `:source-local`, `:presentation-core`, `:data`,
-`:source-js` (plus `:desktop:android-compat`'s `compileKotlin`). `master`'s default hierarchy template and our
-`jvmShared` one work together (`src/main` files of `:core:common` are in its desktop output).
+Preference properties (`master` `a882e032ec` / `c8aa208df1`): every zero-argument call of a preference property on a
+preferences receiver (`xPreferences.y()`, `Injekt.get<XPreferences>().y()`, `with(prefs) { y() }`) in our code became
+the property (`app-shared`, `desktopApp` main and tests, our hook files in `app/`). The property names come from
+`master`'s preference classes; the rest was fixed from the compiler's positions. No preference changed meaning on
+`master` in what we use (keys and defaults unchanged per `a882e032ec`), so nothing needed a design decision.
 
-First failure: `:app-shared:compileKotlinDesktop`, 197 errors (199 before `SourcePreferences.kt`'s hook was
-re-applied), all from the preference-property refactor
-(`prefs.x().get()` where `master` now has properties) and our dropped hooks: `LibraryFilterSort.kt` (desktop, 86),
-borrowed `MigrationConfigScreenModel.kt` (36), `LibraryUpdateRunner.kt` (26), borrowed `FeedItems.kt` (18),
-`GetPlatformExtensionsByType.kt` (12), `DesktopSourceExtensions.kt` (9), `ReaderProgress.kt` (6),
-`MangayomiSourceStore.kt` (4). Borrowed `SourcePreferences.kt`: our hook (default languages without `LocaleHelper`)
-re-applied on `master`'s property style; its 2 errors are gone.
+Compiles that pass: desktop (`compileKotlinDesktop`) of every KMP module incl. `:app-shared`, `:source-js` (main,
+tests and Android too); `:desktopApp:compileKotlin` and `:desktopApp:compileTestKotlin`; `:app:compileDebugKotlin`
+(with `:app-shared:compileDebugKotlinAndroid`); `:app:verifyBorrowedSources`.
 
 ## Stage 2 must do next
 
-1. The preference-property refactor in `:app-shared` (list above), then `:desktopApp`, then the Android side
-   (`:app:compileDebugKotlin`).
-2. The other 6 Kotlin files above: re-apply our hooks on `master`'s new code (`SourcePreferences.kt` is done).
-3. `:source-js`: the one-hierarchy change (see above).
-4. ANSWER 030 (2) and (3): Spotless set-up inside `gradle/build-logic-multiplatform` (same ktlint rules / version as
+1. Run the suites: `:desktopApp:test`, the desktop tests of the KMP modules, `testReleaseUnitTest` for Android.
+2. ANSWER 030 (2) and (3): Spotless set-up inside `gradle/build-logic-multiplatform` (same ktlint rules / version as
    `master`'s, separate CI step and gate), and the catalog check (repeated versions equal to `master`'s, no library
    `master` already declares) in `verifyBorrowedSources`' place; the nine `master`-owned scripts on
-   UPSTREAM_AUDIT.md's hook list; merge `cef457effa` with the updater re-sync.
-5. Android builds need `local.properties` (git-ignored) in the worktree for the SDK path.
+   UPSTREAM_AUDIT.md's hook list.
+3. Stage 3: `HttpPageLoader.kt` with the reader re-sync; merge `cef457effa` with the updater re-sync.
+4. Android builds need `local.properties` (git-ignored) in the worktree for the SDK path.
 
 ## Stage 3 must update (`buildSrc` paths)
 
