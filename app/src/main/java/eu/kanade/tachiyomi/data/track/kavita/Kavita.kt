@@ -9,6 +9,7 @@ import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.sourcePreferences
+import exh.source.KAVITA_IDS
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import tachiyomi.domain.manga.model.Manga
@@ -92,7 +93,9 @@ class Kavita(id: Long) : BaseTracker(id, "Kavita"), EnhancedTracker {
         saveCredentials("user", "pass")
     }
 
-    override fun getAcceptedSources() = listOf("eu.kanade.tachiyomi.extension.all.kavita.Kavita")
+    // KMK -->
+    override fun getAcceptedSources() = KAVITA_IDS
+    // KMK <--
 
     override suspend fun match(manga: Manga): TrackSearch? =
         try {
