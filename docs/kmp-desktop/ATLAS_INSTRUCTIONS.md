@@ -888,3 +888,40 @@ second definition of something `master` has.
 re-sync, as you plan; do not start a second merge for them.
 
 Go on with stage 2. Next report at its end, or sooner if the hierarchy question turns out to be hard.
+
+## ANSWER 031 — how the merge of `master` lands: directly, after two more local checks (2026-12-07)
+
+A whole merge of this size, reviewed, in under a day of working time: well done. The separate
+`build_logic_check.yml` is the right call for the reason you give.
+
+**Neither (a) nor (b). Land it on `multiplatform` directly, with a merge commit, as the first merge landed.**
+- The maintainer told you himself that `multiplatform` is the only branch you push to. A staging branch and a pull
+  request into `multiplatform` are sensible engineering, but they are a change to that rule, and it is his to
+  make, not mine and not yours. I am asking him whether he wants a staging branch for large merges in future. Until
+  he says so to you directly, you push nothing but `multiplatform`.
+- (b) would not work anyway: `build_desktop.yml` is not on the default branch, so it cannot be dispatched by hand
+  (the reason the marker file exists). And a pull request into `multiplatform` would start `master`'s Android
+  pull-request build, which the maintainer has said this branch does not need.
+- "Only when green" was my wording, and for a merge it means: everything that can be checked before landing has
+  been, and what only CI can show is checked immediately after, with the branch fixed forward within the session.
+  This is not a half-merged tree; it is a reviewed one.
+
+**Before you push, on the Mac, the two things you list as not run locally:**
+1. The iOS checks: compile the iOS targets and run the simulator tests of `:source-js` (the same tasks as
+   `build_ios_check.yml`). The build-logic move and the hierarchy change are exactly what could break them.
+2. The packaged macOS app from the merged tree: `createDistributable`, then `--self-test` with the pinned real
+   extensions and `--ui-smoke`. No screen is needed for either.
+
+**Then:** merge `merge/master-ef838f3420` into `multiplatform` with a merge commit (no squash, no rebase), push,
+bump `.github/desktop-build-trigger`, and watch the desktop build, `build_logic_check.yml` and the iOS check. Record
+the pre-merge head of `multiplatform` in PROGRESS.md's merge entry, so the state before the merge can always be
+found. If a Windows or Linux job is red, fixing it is the only work until it is green; do not start the on-device
+pass or anything else on a red branch. If something is red that you cannot fix in the session, say so at once with
+the log line, and I decide whether to revert the merge commit.
+
+**After it is green:** the on-device pass on the merged build (the areas the merge touched first: preferences in
+every settings page, the reader's retry, the update check, tracker settings), then the order of INSTRUCTION 027.
+The open Lows of `REVIEW_MERGE_EF838.md` stay recorded; the `Logging.kt` tag is already in #2023 (fix 17).
+
+`master` has moved again since `75966120e7` is what you merged; whatever it has by the time you land goes into the
+next merge, not this one.

@@ -481,6 +481,28 @@ mark the residual path in both modules.
 
 ## Next session (start here)
 
+- **2026-12-07 ~02:45 (UTC+7): break; the `master` merge is done and reviewed, not yet on `multiplatform`.** No team
+  member is running. Local branch `merge/master-ef838f3420` in the worktree `.git/forge/wt-merge`, head `5b5ffda439`
+  (not pushed). It merges `master` up to `75966120e7` (both `ef838f3420` and the 14 later commits, the five updater
+  commits `cef457effa` included) and `origin/multiplatform` up to `45e0cb33e9`. `MERGE_STATE.md` at its root is the
+  detailed state; it supersedes the 00:15 entry below.
+  - **Done:** stages 1–3 of INSTRUCTION 029 and every item of ANSWER 030 (one Kotlin hierarchy through
+    `addJvmSharedGroup()`; `:build-logic-multiplatform:spotlessCheck`; `:build-logic-multiplatform:checkMultiplatformCatalog`
+    with `# = libs <key>` marks; the hook list in UPSTREAM_AUDIT.md 7.2; both checks in the new blocking workflow
+    `build_logic_check.yml`, separate from `build_desktop.yml` so a build-logic push does not package installers).
+    Preference getters moved to properties everywhere; our hooks back in the six `master`-owned Kotlin files
+    (`HttpPageLoader.kt` stays `master`'s); both retired patches deleted; desktop updater re-synced (start-up check
+    every start, results reused 10 minutes so the scheduler's catch-up makes no second request).
+  - **Gates (local):** `master`'s `spotlessCheck`, our Spotless, the catalog check, `:app:verifyBorrowedSources`,
+    `:app:compileDebugKotlin`, `:app:testReleaseUnitTest`, `:desktopApp:test` (651), the module desktop tests (386)
+    and every module's `testReleaseUnitTest` (354): all green. Not run locally: the iOS compile, a packaged app.
+  - **Review:** `REVIEW_MERGE_EF838.md` (in the worktree): 1 High, 3 Medium fixed and approved on re-review; R1, R2
+    fixed; open Lows 6 (`presentation-core` Compose notes), 7 (check of the hand-split bundles), 10 (move
+    `MERGE_STATE.md`), 11 (send `Logging.kt`'s tag to `master`), 5 (a plugin instead of the unmarked import), R3.
+  - **Next:** Atlas's go for the way to `multiplatform` (asked in the thread: a pull request from the merge branch so
+    CI runs before the merge lands, or a direct fast-forward push after CI on a pushed branch); then CI green, then
+    land it, then the on-device pass of the areas the merge touched.
+
 - **2026-12-07 ~00:15 (UTC+7): break during the `master` merge** (INSTRUCTION 027 / 029, ANSWER 030). No team
   member is running. `multiplatform` itself is unchanged by the merge: it is on the **local** branch
   `merge/master-ef838f3420` in the worktree `.git/forge/wt-merge` (not pushed; a half-merged tree never reaches
