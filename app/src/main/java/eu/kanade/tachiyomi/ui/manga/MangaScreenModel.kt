@@ -28,6 +28,7 @@ import eu.kanade.core.util.addOrRemove
 import eu.kanade.core.util.insertSeparators
 import eu.kanade.domain.chapter.interactor.GetAvailableScanlators
 import eu.kanade.domain.chapter.interactor.SetReadStatus
+import eu.kanade.domain.chapter.model.toSChapter
 import eu.kanade.domain.manga.interactor.GetExcludedScanlators
 import eu.kanade.domain.manga.interactor.GetPagePreviews
 import eu.kanade.domain.manga.interactor.SetExcludedScanlators
@@ -48,6 +49,7 @@ import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.manga.DownloadAction
 import eu.kanade.presentation.manga.components.ChapterDownloadAction
 import eu.kanade.presentation.util.formattedMessage
+import eu.kanade.tachiyomi.data.cache.ChapterCache
 import eu.kanade.tachiyomi.data.coil.getBestColor
 import eu.kanade.tachiyomi.data.download.DownloadCache
 import eu.kanade.tachiyomi.data.download.DownloadManager
@@ -107,6 +109,7 @@ import logcat.LogPriority
 import mihon.domain.chapter.interactor.FilterChaptersForDownload
 import mihon.domain.manga.model.toDomainManga
 import mihon.domain.source.interactor.UpdateMangaFromRemote
+import mihon.feature.migration.list.search.SmartSourceSearchEngine
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.CheckboxState
 import tachiyomi.core.common.preference.TriState
@@ -128,6 +131,7 @@ import tachiyomi.domain.chapter.model.ChapterUpdate
 import tachiyomi.domain.chapter.model.NoChaptersException
 import tachiyomi.domain.chapter.service.calculateChapterGap
 import tachiyomi.domain.chapter.service.getChapterSort
+import tachiyomi.domain.history.interactor.GetNextChapters
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.libraryUpdateError.interactor.DeleteLibraryUpdateErrors
 import tachiyomi.domain.libraryUpdateError.interactor.InsertLibraryUpdateErrors
@@ -186,6 +190,8 @@ class MangaScreenModel(
     // KMK -->
     private val sourcePreferences: SourcePreferences = Injekt.get(),
     private val downloadProvider: DownloadProvider = Injekt.get(),
+    private val chapterCache: ChapterCache = Injekt.get(),
+    private val getNextChapters: GetNextChapters = Injekt.get(),
     // KMK <--
     private val trackerManager: TrackerManager = Injekt.get(),
     private val trackChapter: TrackChapter = Injekt.get(),
@@ -512,6 +518,21 @@ class MangaScreenModel(
                     )
                 }
                 // KMK -->
+                // Start loading the chapter the user is likely to start reading next, so opening a
+                // manga and reading straight into it does not wait for the chapter to load. After a
+                // refresh populated the chapter list, load the likely next chapter.
+                if (!needRefreshInfo && !needRefreshChapter) {
+                    prefetchNextChapter()
+                }
+                if (needRefreshChapter) {
+                    prefetchNextChapter()
+                }
+                // KMK -->
+                // Search other sources for chapters when the current source has none, if the user opted in.
+                if (needRefreshChapter && sourcePreferences.autoSearchOtherSources.get()) {
+                    autoSearchChapters(manga)
+                }
+                // KMK -->
                 launch { syncTrackers() }
                 launch { fetchRelatedMangasFromSource() }
                 // KMK <--
@@ -582,6 +603,62 @@ class MangaScreenModel(
     private suspend fun syncTrackers() {
         if (!trackPreferences.autoSyncProgressFromTrackers.get()) return
         refreshTrackers(enhancedTrackersOnly = false)
+    }
+    // KMK <--
+
+    // KMK -->
+    /**
+     * Starts loading the first unread chapter, the one the user is likely to start reading, without
+     * the user having to open the chapter first. The chapter's page list is cached, so the reader
+     * opens it without waiting for the source.
+     */
+    fun prefetchNextChapter() {
+        val mangaId = manga?.id ?: return
+        screenModelScope.launchIO {
+            val chapter = getNextChapters.await(mangaId, onlyUnread = true).firstOrNull() ?: return@launchIO
+            val source = sourceManager.getOrStub(manga?.source ?: return@launchIO)
+            val pages = try {
+                source.getPageList(chapter.toSChapter())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e) { "Failed to load page list for chapter ${chapter.id}" }
+                return@launchIO
+            }
+            chapterCache.putPageListToCache(chapter, pages)
+        }
+    }
+
+    /**
+     * Automatically searches other sources for chapters of a manga that has none in its own source,
+     * when the user opted in.
+     */
+    fun autoSearchChapters(manga: Manga) {
+        screenModelScope.launchIO {
+            try {
+                var foundManga: Manga? = null
+                for (source in sourceManager.getOnlineSources()) {
+                    if (source.id == manga.source) continue
+                    foundManga = SmartSourceSearchEngine(null).deepSearch(source, manga.title)?.let {
+                        networkToLocalManga(it)
+                    }
+                    if (foundManga != null) break
+                }
+                foundManga ?: return@launchIO
+                // KMK -->
+                // Skip merging when a refresh already supplied chapters.
+                val currentChapters = successState?.chapters
+                if (currentChapters != null && currentChapters.isNotEmpty()) {
+                    return@launchIO
+                }
+                // KMK <--
+                smartSearchMerge.smartSearchMerge(foundManga, manga.id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e) { "Automatic chapter search failed for ${manga.title}" }
+            }
+        }
     }
     // KMK <--
 

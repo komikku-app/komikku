@@ -160,7 +160,11 @@ internal class HttpPageLoader(
 
         val queuedPages = mutableListOf<PriorityPage>()
         if (page.status == Page.State.Queue) {
-            queuedPages += PriorityPage(page, PriorityPage.DEFAULT).also { queue.offer(it) }
+            // KMK -->
+            // The page the reader is on outranks the pages preloaded after it, so the image being
+            // read never loads behind the next ones.
+            queuedPages += PriorityPage(page, PriorityPage.CURRENT).also { queue.offer(it) }
+            // KMK <--
         }
         queuedPages += preloadNextPages(page, preloadSize)
 
@@ -326,9 +330,16 @@ private class PriorityPage(
     companion object {
         private val idGenerator = AtomicInt(0)
 
-        const val RETRY = 2
+        // KMK -->
+        /**
+         * Priority of the page the reader is currently on. It is picked before the pages preloaded
+         * after it, so the image being read is never loaded behind the next ones.
+         */
+        const val RETRY = 3
+        const val CURRENT = 2
         const val DEFAULT = 1
         const val ADJACENT = 0
+        // KMK <--
     }
 
     private val identifier = idGenerator.incrementAndFetch()
