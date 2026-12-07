@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.data.track.kavita
 import eu.kanade.tachiyomi.BuildConfig
 import okhttp3.Interceptor
 import okhttp3.Response
+import java.io.IOException
 
 class KavitaInterceptor(private val kavita: Kavita) : Interceptor {
 
@@ -16,6 +17,8 @@ class KavitaInterceptor(private val kavita: Kavita) : Interceptor {
             kavita.loadOAuth(apiUrl)
         }
         val jwtToken = kavita.authentications?.getToken(apiUrl)
+        // Without a token the server only answers 401 (or a hanging one times out again), so fail with a clear error
+        if (jwtToken.isNullOrEmpty()) throw IOException("Could not log in to the Kavita server at $apiUrl")
         // KMK <--
 
         // Add the authorization header to the original request.
