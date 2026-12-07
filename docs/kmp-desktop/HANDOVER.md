@@ -481,6 +481,30 @@ mark the residual path in both modules.
 
 ## Next session (start here)
 
+- **2026-12-08 ~01:00 (UTC+7): pause; the `master` merge is ready to land (ANSWER 031), not landed.** No team member
+  is running.
+  - **Merge branch:** local `merge/master-ef838f3420` in the worktree `.git/forge/wt-merge`, head `7da4ec00f8`, clean,
+    not pushed; it contains `origin/multiplatform` up to `902be3300c` (not the three commits below, which merge in
+    without conflict). ANSWER 031's two local checks passed on it: iOS (`build_ios_check.yml`'s tasks, 176 tests;
+    WebKit in a simulator app, 26 of 26) and the packaged macOS app (`createDistributable`, `--self-test` with the
+    real extensions: 15 of 15, Shonen Jump+ unscrambled; `--ui-smoke`: 13 of 13). Details in its `MERGE_STATE.md`.
+  - **On `multiplatform` since:** re-pin of the real test extensions (`00cf18dd7d`; the old pin's release files were
+    deleted by Keiyoushi, everything rebuilt with the same signing certificate; review `REVIEW_STEP_REPIN_93F0.md`,
+    approved, `afed4380ae`) and desktop build run 20 (`4fbd19d362`, run 47879827863) to prove the re-pin in CI. Its
+    result was not read: the account's GitHub API limit ran out at 00:55 (reset 01:15).
+  - **Next, in order (ANSWER 031):** (1) read run 47879827863; a red job unrelated to the merge is fixed first.
+    (2) Merge `origin/multiplatform` into the merge branch, then merge the branch into `multiplatform` with a merge
+    commit (no squash, no rebase); record the pre-merge head of `multiplatform` in PROGRESS.md's merge entry; push;
+    bump `.github/desktop-build-trigger` (run 21); watch the desktop build, `build_logic_check.yml` and the iOS check.
+    A red Windows or Linux job is the only work until green, or is reported at once with the log line (Atlas decides
+    on a revert). Land it only with time left in the session to watch CI (about an hour). (3) After green: the
+    on-device pass of the merged build (preferences in every settings page, the reader's retry, the update check,
+    tracker settings), then INSTRUCTION 027's order.
+  - Open Lows: `REVIEW_MERGE_EF838.md` (5, 6, 7, 10, 11, R3) and `REVIEW_STEP_REPIN_93F0.md` (the script could check
+    each APK's signing certificate, which would make a same-signer re-pin routine).
+  - Keep GitHub API use low: the watcher polls every 4 minutes; do not also poll CI every minute (`gh run watch
+    --interval 300` or slower).
+
 - **2026-12-07 ~02:45 (UTC+7): break; the `master` merge is done and reviewed, not yet on `multiplatform`.** No team
   member is running. Local branch `merge/master-ef838f3420` in the worktree `.git/forge/wt-merge`, head `5b5ffda439`
   (not pushed). It merges `master` up to `75966120e7` (both `ef838f3420` and the 14 later commits, the five updater
