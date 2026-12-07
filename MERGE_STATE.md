@@ -3,7 +3,8 @@
 Status: Upstream integrator — done: stages 1–3 (build logic and catalogs; preference properties, one Kotlin
 hierarchy, the 7 conflicted Kotlin files; ANSWER 030 items 1–3; merge of `master` `75966120e7` with the updater
 re-sync, `buildSrc` paths, retired patches); the review (REVIEW_MERGE_EF838.md): High, 3 Mediums and 5 Lows
-fixed or listed, gates green — left: see "Left" below.
+fixed or listed, gates green; ANSWER 031's two local checks on the Mac (iOS, packaged app) passed — left: see
+"Left" below.
 
 Branch `merge/master-ef838f3420`, from `origin/multiplatform` `7627795c10`, merged with `master` `ef838f3420`
 (`--no-ff`, stage 1) and then with `master` `75966120e7` (`--no-ff`, stage 3: the 5 updater commits up to
@@ -165,14 +166,35 @@ KDoc (`d5aa7a7da8`); synced-to headers (`9d26085505`); 7.2 hook list (`c30f25614
 `spotlessCheck` (25 tasks), `:build-logic-multiplatform:spotlessCheck`, `checkMultiplatformCatalog`, `:desktopApp:test`
 (651 tests, 0 failed): BUILD SUCCESSFUL.
 
+## ANSWER 031 local checks (Mac, tree `7dd6b14280` = this branch + `origin/multiplatform` `902be3300c`)
+
+Data and temp folders of every run: new folders under `.git/forge/data/merge-031/` (the maintainer's data folder was
+not touched).
+
+- **iOS, as `build_ios_check.yml`:** `:source-js:compileKotlinIosArm64 :source-js:compileKotlinIosSimulatorArm64
+  :source-js:compileTestKotlinIosArm64 :source-js:iosSimulatorArm64Test`: BUILD SUCCESSFUL, 176 tests, 0 failed,
+  0 skipped. The WebKit step (the test binary as a simulator app, `KMK_WEBKIT_REQUIRED=1`, the workflow's script):
+  26 of 26 (`WKWebViewHostWebViewTest` 18, `WebViewBridgeTest` 6, `IosJsSourceRuntimeWebViewTest` 2), wait status 0.
+- **Packaged macOS app:** `:desktopApp:createDistributable` BUILD SUCCESSFUL. `--self-test` with real extensions:
+  SELF-TEST PASSED, 15 lines OK (runtime, dex2jar fixture, TLS, charsets, locales, Skia text, SQLite, zstd, QuickJS,
+  5 real extensions: Kagane 189 classes, MangaDex 152, Sleepy Translations 92, Weeb Central 68, Shonen Jump+ 128 with
+  the GigaViewer page unscrambled). `--ui-smoke` through `desktop_ui_smoke.sh`: exit 0, UI-SMOKE PASSED, 13 of 13
+  steps, 0 network attempts.
+- **Not merge-related: the extension pins are stale.** `.github/desktop-test-extensions.txt` (same as on
+  `origin/multiplatform`) pins `keiyoushi/extensions` commit `5240c2579e`, whose release files are gone ("PINNED FILE
+  GONE", HTTP 404 for Kagane and MangaDex), so CI's `extension-check` fails the same way on `multiplatform` today. The
+  run above used the list `desktop_test_extensions.sh pin` printed for the current head `93f0e7273d` (fetched and
+  SHA-256-checked by the script), kept local, not committed: a re-pin is a reviewed commit of its own
+  (CI_TEST_RELEASE.md). For its reviewer: Kagane keeps the file name `v1.6.42` with a new SHA-256.
+
 ## Left
 
 0. Review findings still open: 5 (plugin instead of the unmarked import), 6 (`presentation-core` Compose plugin
    notes, metrics / reports block), 7 (bundle check), 10 (move this file), 11 (send `Logging.kt` to `master`), and the
    review's "Not covered" list.
 
-1. Not run locally: the iOS compile of `:source-js` (CI `build_ios_check.yml`); a packaged-app run (the update check
-   on start is visible behaviour, but only in builds with `-Penable-updater`).
+1. Not run locally: a packaged app built with `-Penable-updater` (the update check at start); the re-pin of the test
+   extensions (above).
 2. Review by the Reviewer role; then the push / pull request into `multiplatform` (Forge's call).
 3. Android builds need `local.properties` (git-ignored) in the worktree for the SDK path.
 
