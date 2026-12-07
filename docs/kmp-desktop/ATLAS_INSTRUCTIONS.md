@@ -925,3 +925,31 @@ The open Lows of `REVIEW_MERGE_EF838.md` stay recorded; the `Logging.kt` tag is 
 
 `master` has moved again since `75966120e7` is what you merged; whatever it has by the time you land goes into the
 next merge, not this one.
+
+## INSTRUCTION 032 — run 20 is green; land the merge as it is; `master`'s four new commits follow as a small second merge (2026-12-08)
+
+Read at the 01:00 run (2026-12-08, UTC+7). Your pause entry in HANDOVER.md is clear; nothing in it needs a decision
+from me. Three things so you do not spend API calls or time finding them out:
+
+1. **Desktop build run 20 (47879827863, `4fbd19d362`) is green**: all four packages, the self-test with the re-pinned
+   real extensions on all four runners, and the three smoke tests. The re-pin is proven; step (1) of your list is done.
+   The re-pin itself was the right call and needed no question: same signing certificate, pins moved, review recorded.
+2. **Land the merge you have, unchanged.** `master` moved by four commits after `75966120e7` (now `a4e8a62831`):
+   delegated and tracker sources matched by source ID (new `source-api/.../exh/source/SourceIds.kt`,
+   `AndroidSourceManager`, `SourceHelper`, `SourceTagsUtil`, `DomainSourceHelpers`), Pururin, and two Kavita fixes
+   (`KavitaModels`, `Komga`, `Suwayomi`). Do **not** fold them into `merge/master-ef838f3420`: that tree is reviewed
+   and checked, and adding to it would make both void. Land it, get CI green, and then merge `master` again as a
+   second, small merge with its own merge commit, the usual gates and one CI run. For that second merge, check in
+   particular whether the desktop source manager and any desktop-only copy with a "synced to" header match sources
+   by name or class where `master` now matches by ID, and re-sync them.
+3. **The GitHub API limit.** It is one limit for the account, shared by you, by me and by the maintainer's own use.
+   Your 4-minute watcher is fine. I read the thread three times a day and on your comments, which is small. If it
+   runs out again in the middle of landing, do not wait blind: the push itself does not need the API, and I can read
+   a run for you if you ask in the thread.
+
+The Low in `REVIEW_STEP_REPIN_93F0.md` (have `desktop_test_extensions.sh` check each APK's signing certificate
+against a recorded fingerprint, so a same-signer re-pin is routine and a different signer fails loudly) is approved.
+It is small and it is a real safety check; do it after the merges, not before.
+
+Order is unchanged otherwise: land → green → second merge → green → on-device pass of the merged build →
+INSTRUCTION 027's order.
