@@ -18,8 +18,10 @@ var mangaDexSourceIds: List<Long> = emptyList()
 var LIBRARY_UPDATE_EXCLUDED_SOURCES = listOf(
     EH_SOURCE_ID,
     EXH_SOURCE_ID,
-    PURURIN_SOURCE_ID,
-)
+) +
+    // KMK -->
+    PURURIN_IDS
+// KMK <--
 
 // This method MUST be fast!
 fun isMetadataSource(source: Long) = source in 6900..6999 ||
