@@ -8,12 +8,15 @@ class KavitaInterceptor(private val kavita: Kavita) : Interceptor {
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val originalRequest = chain.request()
-        if (kavita.authentications == null) {
-            kavita.loadOAuth()
+        // KMK -->
+        val apiUrl = kavita.api.getApiFromUrl(originalRequest.url.toString())
+        // Load this server's token again when it has none yet: its source was missing or not configured, or the
+        // token request failed (e.g. timed out) the last time. Only this server is asked, keeping the others' tokens.
+        if (kavita.authentications?.getToken(apiUrl).isNullOrEmpty()) {
+            kavita.loadOAuth(apiUrl)
         }
-        val jwtToken = kavita.authentications?.getToken(
-            kavita.api.getApiFromUrl(originalRequest.url.toString()),
-        )
+        val jwtToken = kavita.authentications?.getToken(apiUrl)
+        // KMK <--
 
         // Add the authorization header to the original request.
         val authRequest = originalRequest.newBuilder()
