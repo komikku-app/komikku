@@ -43,6 +43,10 @@ class BackupFileValidator(
         val trackers = backup.backupManga
             .flatMap { it.tracking }
             .map { it.syncId }
+            // KMK --> Houri exports ComicK under ID 63; resolve it against
+            // Komikku's tracker ID before checking whether the user is logged in.
+            .map { if (it == 63) trackerManager.comick.id.toInt() else it }
+            // KMK <--
             .distinct()
         val missingTrackers = trackers
             .mapNotNull { trackerManager.get(it.toLong()) }
