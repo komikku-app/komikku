@@ -10,7 +10,6 @@ import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import exh.md.similar.MangaDexSimilarPagingSource
-import exh.source.COMICK_IDS
 import exh.source.MANGADEX_IDS
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
@@ -77,21 +76,11 @@ abstract class RecommendationPagingSource(
                     )
                 }
 
-                // Only include Comick if the source manga is from there
-                if (
-                    // KMK -->
-                    recommendationSource.isComickSource()
-                    // KMK <--
-                ) {
-                    add(
-                        ComickPagingSource(
-                            manga,
-                            // KMK -->
-                            recommendationSource,
-                            // KMK <--
-                        ),
-                    )
-                }
+                // KMK -->
+                // ComicK recommendations come from the ComicK catalogue and are keyed by the
+                // tracker's HID, so they are available for every manga, not only ComicK ones.
+                add(ComickPagingSource(manga))
+                // KMK <--
             }.sortedWith(compareBy({ it.name }, { it.category.resourceId }))
         }
     }
@@ -156,7 +145,6 @@ class RecommendationSource(
         sourceManager.get(id)
     }
 
-    fun isComickSource(): Boolean = id in COMICK_IDS
     fun isMangaDexSource(): Boolean = id in MANGADEX_IDS
 
     override val name: String by lazy { delegate?.name ?: "Recommends Source" }
