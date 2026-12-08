@@ -55,6 +55,7 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 - Fixed app and extension update check running again on configuration change ([@AntsyLich](https://github.com/AntsyLich)) ([#3708](https://github.com/mihonapp/mihon/pull/3708))
 - Fix Komga tracker not finding entries when the Komga source uses an API key ([@hazptr](https://github.com/hazptr)) ([#4314](https://github.com/mihonapp/mihon/pull/4314))
 - Fix Komga tracking breaking after the Komga server address changes ([@hazptr](https://github.com/hazptr)) ([#4314](https://github.com/mihonapp/mihon/pull/4314))
+- Fix a "Can't toast on a thread" error showing instead of "Failed to bypass Cloudflare" when WebView is out of date, and the message asking to update WebView not showing ([@YaboTheBoss](https://github.com/YaboTheBoss)) ([#4418](https://github.com/mihonapp/mihon/pull/4418))
 
 ## [v0.20.0] - 2026-06-27
 ### Added
