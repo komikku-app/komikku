@@ -12,11 +12,11 @@ private val TITLE_PRIORITIES = listOf("en", "ja-Latn", "ja", "ko-Latn", "ko", "z
 
 @Serializable data class MangaBakaItem(
     val id: Long,
-    val cover: MangaBakaCover,
+    val cover: MangaBakaCover? = null,
     val authors: List<String>? = null,
     val artists: List<String>? = null,
     val description: String? = null,
-    val published: MangaBakaPublished,
+    val published: MangaBakaPublished? = null,
     val status: String,
     val type: String,
     val rating: Double? = null,
@@ -37,7 +37,7 @@ private val TITLE_PRIORITIES = listOf("en", "ja-Latn", "ja", "ko-Latn", "ko", "z
     }
 }
 
-@Serializable data class MangaBakaCover(val x250: MangaBakaScaledCover)
+@Serializable data class MangaBakaCover(val x250: MangaBakaScaledCover? = null)
 
 @Serializable data class MangaBakaScaledCover(val x1: String? = null)
 
