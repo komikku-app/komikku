@@ -33,6 +33,12 @@ class Comick(id: Long) : BaseTracker(id, "ComicK"), DeletableTracker {
     }
     // KMK -->
     private val updateLocks = ConcurrentHashMap<Long, Mutex>()
+    private val latestUpdateStates = ConcurrentHashMap<Long, UpdateState>()
+
+    private data class UpdateState(
+        val lastChapterRead: Double,
+        val status: Long,
+    )
     // KMK <--
 
     override fun getLogo() = R.drawable.brand_comick
@@ -56,7 +62,18 @@ class Comick(id: Long) : BaseTracker(id, "ComicK"), DeletableTracker {
         if (track.status != COMPLETED && track.status != READING && didReadChapter) track.status = READING
         // KMK -->
         val lock = updateLocks.getOrPut(track.remote_id) { Mutex() }
-        return lock.withLock { api.updateLibManga(track) }
+        return lock.withLock {
+            interceptor.syncAuthState()
+            latestUpdateStates[track.remote_id]?.let { latest ->
+                if (track.last_chapter_read < latest.lastChapterRead) {
+                    track.last_chapter_read = latest.lastChapterRead
+                    track.status = latest.status
+                }
+            }
+            api.updateLibManga(track).also {
+                latestUpdateStates[track.remote_id] = UpdateState(track.last_chapter_read, track.status)
+            }
+        }
         // KMK <--
     }
 
@@ -102,6 +119,12 @@ class Comick(id: Long) : BaseTracker(id, "ComicK"), DeletableTracker {
         if (oauth == null) pref.delete() else pref.set(json.encodeToString(oauth))
     }
 
+    // KMK -->
+    internal fun onAuthChanged() {
+        latestUpdateStates.clear()
+    }
+    // KMK <--
+
     fun restoreToken(): ComickOAuth? = runCatching {
         json.decodeFromString<ComickOAuth>(trackPreferences.trackToken(this).get())
     }.getOrNull()
@@ -112,6 +135,9 @@ class Comick(id: Long) : BaseTracker(id, "ComicK"), DeletableTracker {
         if (interceptorDelegate.isInitialized()) interceptor.setAuth(null)
         super.logout()
         trackPreferences.trackToken(this).delete()
+        // KMK -->
+        latestUpdateStates.clear()
+        // KMK <--
     }
 
     override suspend fun delete(track: DomainTrack) = api.deleteLibManga(track)

@@ -127,7 +127,7 @@ class ComickApi(
     }
 
     suspend fun getAccessToken(code: String, state: String): ComickOAuth {
-        val verifier = consumeCodeVerifier(state)
+        val verifier = getCodeVerifier(state)
             ?: throw IllegalStateException("Comick sign-in state is invalid or expired")
         val form = FormBody.Builder()
             .add("grant_type", "authorization_code")
@@ -143,6 +143,7 @@ class ComickApi(
         if (oauth.refreshToken.isNullOrBlank() || !effectiveScope.split(' ').containsAll(listOf("library:read", "library:write"))) {
             throw IllegalStateException("Comick access requires library write and offline access permissions")
         }
+        consumeCodeVerifier(state)
         return oauth.copy(scope = effectiveScope)
     }
 
@@ -174,11 +175,14 @@ class ComickApi(
             .build()
     }
 
-    private fun consumeCodeVerifier(state: String): String? = synchronized(OAUTH_STATE_LOCK) {
+    private fun getCodeVerifier(state: String): String? = synchronized(OAUTH_STATE_LOCK) {
+        pendingVerifiers()[state]?.substringAfter('|')
+    }
+
+    private fun consumeCodeVerifier(state: String) = synchronized(OAUTH_STATE_LOCK) {
         val pending = pendingVerifiers()
-        val verifier = pending.remove(state)
+        pending.remove(state)
         savePendingVerifiers(pending)
-        verifier?.substringAfter('|')
     }
 
     private fun pendingVerifiers(): MutableMap<String, String> {

@@ -39,9 +39,8 @@ class TrackerManager {
     val comick = eu.kanade.tachiyomi.data.track.comick.Comick(12L)
     // KMK <--
 
-    val trackers = listOf(mdList, myAnimeList, aniList, kitsu, shikimori, bangumi, komga, mangaUpdates, kavita, suwayomi) +
-        // KMK -->
-        listOf(comick)
+    // KMK -->
+    val trackers = listOf(mdList, myAnimeList, aniList, kitsu, shikimori, bangumi, komga, mangaUpdates, kavita, suwayomi, comick)
     // KMK <--
 
     fun loggedInTrackers() = trackers.filter { it.isLoggedIn }
