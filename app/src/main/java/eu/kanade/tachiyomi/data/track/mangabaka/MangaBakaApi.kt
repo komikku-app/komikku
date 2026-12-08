@@ -107,9 +107,9 @@ class MangaBakaApi(private val trackerId: Long, baseClient: OkHttpClient, interc
         summary = item.description.orEmpty()
         score = item.rating ?: -1.0
         total_chapters = item.totalChapters?.toLongOrNull() ?: 0L
-        cover_url = item.cover.x250.x1.orEmpty()
+        cover_url = item.cover?.x250?.x1.orEmpty()
         tracking_url = "$BASE/${item.id}"
-        start_date = item.published.startDate.orEmpty()
+        start_date = item.published?.startDate.orEmpty()
         publishing_status = item.status
         publishing_type = item.type.replaceFirstChar(Char::uppercase)
         authors = item.authors.orEmpty()
