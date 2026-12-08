@@ -35,10 +35,14 @@ fun Slider(
         SliderDefaults.Track(colors = colors, enabled = enabled, sliderState = sliderState)
     },
 ) {
-    val state = key(steps, valueRange) {
+    // KMK -->
+    // A range with a single value gives steps = -1, which SliderState rejects
+    val validSteps = steps.coerceAtLeast(0)
+    // KMK <--
+    val state = key(/* KMK --> */validSteps/* KMK <-- */, valueRange) {
         rememberSliderState(
             value = value.toFloat(),
-            steps = steps,
+            steps = /* KMK --> */validSteps/* KMK <-- */,
             trackRange = with(valueRange) { first.toFloat()..last.toFloat() },
         )
     }
