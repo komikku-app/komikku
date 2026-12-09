@@ -2,18 +2,21 @@ package app.komikku.desktop.backup
 
 import eu.kanade.tachiyomi.data.backup.create.BackupOptions
 import eu.kanade.tachiyomi.data.backup.restore.RestoreOptions
+import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
@@ -135,6 +138,43 @@ class DesktopBackupJobsTest {
             runCatching { run.await() }
             jobs.awaitStatus { it !is DesktopBackupJobs.Status.Running } shouldBe DesktopBackupJobs.Status.Idle
         }
+    }
+
+    @Test
+    fun `the slot is held until a cancelled job has completed`() = runBlocking<Unit> {
+        // A cancelled job that still cleans up keeps the one-job slot: a job started then would run alongside it
+        val bodyStarted = CompletableDeferred<Unit>()
+        val cleanupStarted = CompletableDeferred<Unit>()
+        val cleanupGate = CompletableDeferred<Unit>()
+        val jobs = DesktopBackupJobs(
+            createBackup = { _, _ ->
+                try {
+                    bodyStarted.complete(Unit)
+                    awaitCancellation()
+                } finally {
+                    withContext(NonCancellable) {
+                        cleanupStarted.complete(Unit)
+                        cleanupGate.await()
+                    }
+                }
+            },
+            restoreBackup = { _, _, _ -> },
+            scope = scope,
+        )
+        jobs.create(File("new.tachibk"), BackupOptions()) shouldBe true
+        withTimeout(5_000) { bodyStarted.await() }
+        jobs.cancel()
+        withTimeout(5_000) { cleanupStarted.await() }
+
+        jobs.createAutomatic().shouldBeNull()
+        jobs.create(File("other.tachibk"), BackupOptions()) shouldBe false
+        jobs.restore(File("backup.tachibk"), RestoreOptions()) shouldBe false
+        jobs.status.value.shouldBeInstanceOf<DesktopBackupJobs.Status.Running>()
+
+        cleanupGate.complete(Unit)
+        jobs.awaitStatus { it !is DesktopBackupJobs.Status.Running } shouldBe
+            DesktopBackupJobs.Status.Cancelled(DesktopBackupJobs.Kind.Create)
+        jobs.restore(File("backup.tachibk"), RestoreOptions()) shouldBe true
     }
 
     @Test
