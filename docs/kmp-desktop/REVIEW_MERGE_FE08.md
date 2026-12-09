@@ -1,7 +1,8 @@
 # Review: third merge of `master` (`fe08057440`, the toolchain update) into `multiplatform`
 
-Status: Reviewer — done: review of `0a913a617c..9275052384` on `merge/master-fe08057440`, focus areas 1–5; 0 High,
-1 Medium, 4 Low, 6 Info — left: the items under "Not covered" at the end.
+Status: Reviewer — done: review of `0a913a617c..9275052384` on `merge/master-fe08057440`, focus areas 1–5 (0 High,
+1 Medium, 4 Low, 6 Info), and of `9275052384..52b2e91615` in "Second part" (0 High, 0 Medium, 3 Low, 4 Info) — left:
+the items under "Not covered" that "Second part" does not answer.
 
 Scope: the merge commit `0a913a617c` and our ten commits after it up to `9275052384` (build logic on the Android KMP
 library plugin, `verifyBorrowedSources`, unit-test aliases, catalog check, Compose Multiplatform 1.13.0 / Skiko 0.156.1,
@@ -217,3 +218,139 @@ about 01:09 and reverted byte for byte. It passed the *same* dispatcher, not a s
 - A release / R8 build of the Android app, and Android Studio sync with the `android` extension trick.
 - Runtime behaviour changes of Compose Multiplatform 1.13.0 beyond what the desktop tests cover.
 - What KT-83319 is (finding 11).
+
+## Second part (9275052384..52b2e91615)
+
+Scope: the Upstream integrator's `67f8f69850` (desktop tracker credentials dialog on `TextFieldState` /
+`OutlinedSecureTextField`; copy headers and UPSTREAM_AUDIT.md 7.1 rows moved to `fe08057440`), `ce90b84281`
+(`testReleaseUnitTest` → `testDebugUnitTest` wording), `242f5d80d0` and `52b2e91615` (MERGE_STATE_FE08.md: the point 3
+re-sync table, the point 5 answer, the packaged-app results). Checked against `master` `fe08057440`, with
+`git diff a4e8a62831 fe08057440` (64 files) for the re-sync. Gradle: one targeted run through the lock wrapper,
+`:desktopApp:test --tests '*TrackingUiTest*' --tests '*.TrackingTest'`: BUILD SUCCESSFUL, `TrackingUiTest` 1 and
+`TrackingTest` 32 tests, 0 failures (on the worktree as it was: `938251b725` and the Upstream integrator's uncommitted
+edits). No file was changed for it.
+
+| # | Severity | Area | Finding |
+|---|----------|------|---------|
+| 12 | Low | Tracker login port | What the port changes follows `master`; `master`'s IME actions (`Next` / `Done`) and Kitsu's "Email" label were not carried over (gaps from before the port) |
+| 13 | Low | Re-sync table | Misses the desktop `MigrateSearchScreenModel`, whose `master` class changed (sort order map); two more counterparts changed only in imports |
+| 14 | Low | MERGE_STATE_FE08.md | The `DesktopDatabase.kt` note describes the edit backwards and keeps it under "Left" |
+| 15 | Info | Tracker login port | Remaining differences from `master`'s dialog are desktop choices or Android-only; tests green |
+| 16 | Info | Re-sync table | Every other row verified; two parity tests still say "synced to `75966120e7`" |
+| 17 | Info | Point 5 | Correct: Komikku keeps `preview`; `master` changed only CI's unit test task; `ce90b84281` is accurate |
+| 18 | Info | Packaged app | Results plausible and complete for ANSWER 031's check; not re-run here |
+
+### 12. Low: `master`'s IME actions and Kitsu's label are not ported
+
+What `67f8f69850` changes matches `master`'s `TrackingLoginDialog`
+(`app/.../settings/screen/SettingsTrackingScreen.kt:224-321` at `fe08057440`):
+
+- Hidden password: `OutlinedSecureTextField` with `TextObfuscationMode.Hidden`, `master`'s default
+  (`hidePassword = true`). The secure field also blocks copy and cut, as on `master`.
+- Single line: the username field has `TextFieldLineLimits.SingleLine`; the secure field is always single line, which
+  is why `master` dropped `singleLine = true` there too.
+- Submit: unchanged. The button passes `username.text.toString()` / `password.text.toString()` to
+  `loginWithCredentials`, and it is enabled under `master`'s rule: not busy and both fields not blank.
+
+Not carried over (all of these were already missing before the port, so nothing regressed):
+
+- IME actions. `master` gives the username field `KeyboardOptions(imeAction = ImeAction.Next)` and the password field
+  `imeAction = ImeAction.Done` (with `KeyboardType.Password`). The desktop dialog sets only `KeyboardType.Password`.
+  With the state-based fields, Enter in a single-line field runs the field's IME action. With `Next`, Enter in the user
+  name field would move focus to the password field, as on Android.
+- No submit on the keyboard. `master` sets no `onKeyboardAction`, so `Done` only closes the keyboard and does not log
+  in. The desktop dialog should keep it that way to match.
+- Kitsu's label. `master` opens Kitsu's dialog with `MR.strings.email`
+  (`SettingsTrackingScreen.kt:186`) and MangaUpdates' with `MR.strings.username`. The desktop dialog always shows
+  `MR.strings.username` (`TrackingSettingsScreen.kt:617`), but Kitsu (`DesktopTrackerLogin.kt:51`) logs in with an
+  email.
+
+Fix: add the two `imeAction`s, and pass the label resource per tracker as `master` does. Otherwise, list both as known
+differences.
+
+### 13. Low: the re-sync table misses a changed counterpart
+
+I listed every desktop or shared file that names one of the `master` files changed in `a4e8a62831..fe08057440`, by
+header or KDoc. `MERGE_STATE_FE08.md`'s table misses three of them:
+
+- `desktopApp/.../ui/manga/MigrateSearchScreen.kt`'s `MigrateSearchScreenModel`. Its KDoc says it is "Android's
+  `MigrateSearchScreenModel`", and its comparator is `master`'s plus two tie-breakers. In this range, `master`'s
+  `MigrateSearchScreenModel.kt` gained a `// KMK` `migrationSourceOrder` map, which replaces `indexOf` on every
+  comparison. Behaviour is the same: `getOrPut` keeps the first index, and an absent source gets `-1`, as with
+  `indexOf`. So this is only a performance port, but the desktop copy still calls `migrationSources.indexOf(it.id)`
+  on every comparison of a global sort.
+- `desktopApp/.../ui/browse/SourcePreferencesScreen.kt` ("exactly like Android's `SourcePreferencesScreen`"):
+  `master` changed only the `R` import. Nothing to port.
+- `app-shared/src/main/.../PlatformExtensionManager.kt`, which names `GetExtensionLanguages` in its KDoc: `master`
+  changed only the `R` / flagkit imports. Nothing to port.
+
+Fix: add the three rows, and either port the map or record that the copy keeps `indexOf`.
+
+### 14. Low: the `DesktopDatabase.kt` note in MERGE_STATE_FE08.md
+
+`52b2e91615` describes the uncommitted edit as "a separate transaction dispatcher passed to
+`AndroidDatabaseHandler`". It was the opposite: the Reviewer's temporary mutation passed the *same* dispatcher (the
+fix removed) to show that `DesktopDatabaseTransactionsTest` fails without the fix, and was then reverted (finding
+10). It is listed under "Left", but it is not work left.
+
+Fix: name it as the Reviewer's reverted mutation with a pointer to finding 10, or drop the bullet. The integrator's
+answer to finding 10 may already cover this.
+
+### 15. Info: other differences from `master`'s dialog
+
+These are all from before the port, and acceptable:
+
+- No show/hide toggle (`master` has a `Visibility` icon button). The desktop has never had one; `Hidden` equals
+  `master`'s default state.
+- No prefill. `master` starts the fields from `tracker.getUsername()` / `tracker.getPassword()`; the desktop starts
+  them empty. After a logout both are empty, so this rarely shows.
+- No `contentType` semantics. These exist for Android autofill, which the desktop does not have.
+- Error display. `master` marks the fields with `isError`; the desktop shows `state.error` under them.
+
+`rememberTextFieldState()` without a key behaves like the old `remember { mutableStateOf("") }`: the dialog leaves
+composition between trackers. `TrackingUiTest` types into both fields with `performTextInput` /
+`performTextReplacement`, and that still works on the secure field. Its result is in the scope line above.
+
+### 16. Info: the rest of the re-sync table
+
+- No change in the range (`git diff --stat a4e8a62831 fe08057440` is empty) for: `LibraryScreenModel.kt`,
+  `SourceFilterDialog.kt`, `CloudflareInterceptor.kt`, `WebViewUtil.kt`, `AndroidSourceManager.kt`,
+  `exh/source/SourceHelper.kt`, `TrackerManager.kt`. Moving those headers and 7.1 rows to `fe08057440` is right.
+- `SettingsTrackingScreen.kt` changed only in the credentials dialog. The enhanced trackers' partition that
+  `DesktopTrackerLogin.kt` follows is untouched.
+- `AppBar.kt`: the search debounce is still 250 ms.
+- `Notifications.kt` / `DownloadJob.kt`: only `R` references and the Discord channel-name string changed.
+- The changed borrowed files (`AutoCompleteItem.kt`, `GlobalSearchScreenModel.kt`, `SearchScreenModel.kt`) are
+  compiled as they are, not copied.
+- `SettingsSecurityScreen`'s password dialog (now `SecureTextField` with `onKeyboardAction` submitting) has no desktop
+  copy. `SecuritySettings.kt` is desktop-own UI.
+- Stale text: two parity tests still say "synced to `75966120e7`": `desktopApp/src/test/.../ui/LibraryActionsTest.kt:12`
+  and `.../ui/browse/SourceFilterItemUiTest.kt:26`. Their copies are now at `fe08057440`. Move them along at the next
+  touch.
+
+### 17. Info: point 5 is correct
+
+- `master`'s `AGENTS.md:171` at `fe08057440` says Komikku keeps `preview`, the build type upstream renamed `nightly`
+  (mihonapp/mihon#3760), and that CI builds it with `assemblePreview`.
+- `master` has no `nightly` in `.github`, `app/build.gradle.kts`, `buildSrc` or `gradle`.
+- `create("preview")` is still at `app/build.gradle.kts:78`.
+- What `master` did change is the unit test task in all five workflows (`build_benchmark`, `build_preview`,
+  `build_pull_request`, `build_push`, `build_release`): `testDebugUnitTest`.
+
+`ce90b84281`'s three edits match that. The `testReleaseUnitTest` mentions that remain are history (PLAN, PROGRESS,
+HANDOVER, earlier MERGE_STATE / REVIEW files) or name the alias itself (`KmpLibrary.kt:184`,
+`source-js/build.gradle.kts:29`), which is right. Finding 2 still applies to the new task name: `AGENTS.md:211`'s
+`:domain:testDebugUnitTest --tests` hits the alias that rejects `--tests`.
+
+### 18. Info: packaged-app results
+
+The section covers what ANSWER 031 asks for:
+
+- `createDistributable`;
+- `--self-test` with the five extensions pinned at `b61a260dd3`, SHA-256 verified, and Shonen Jump+'s GigaViewer page
+  unscrambled;
+- `--ui-smoke` 13 of 13 with 0 network attempts;
+- separate data folders under `.git/forge/data/`, cleaned up afterwards.
+
+I did not re-run it: no packaged build in this review. The status line's "left: the iOS WebKit step" is answered
+by `938251b725`, which is outside this range.
