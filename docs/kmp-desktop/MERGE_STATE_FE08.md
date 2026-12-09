@@ -4,7 +4,7 @@ Status: Upstream integrator — done: points 1 and 2 of INSTRUCTION 033 (build l
 plugin; Compose Multiplatform 1.13.0 / material3 1.13.0 / Skiko 0.156.1, decided), point 3 (desktop copies re-synced),
 point 5 (no rename; CI's unit test task wording), all gates, Android, desktop and iOS Gradle tests green, the packaged
 macOS app's self-test with real extensions and UI smoke passed, iOS WebKit step 26 of 26 — left: point 4 (not in
-this brief), the review REVIEW_MERGE_FE08.md.
+this brief). The review REVIEW_MERGE_FE08.md is answered (its "Response") and every gate was re-run green on the fixes (`34f1cdb539`).
 
 Branch `merge/master-fe08057440`: `0a913a617c` merges `master` `fe08057440` (30 commits after `a4e8a62831`) with no
 textual conflict; `f0b4d7827e` moves our catalog's `android-gradle` mark to 9.4.1 and adds
@@ -115,22 +115,29 @@ Skiko bump, 5 desktop tests failed with `NoSuchMethodError` at `DesktopFonts.kt:
 
 ## Gates
 
+Re-run on head `34f1cdb539` (the review fixes `92621991b7..c6c187d17f` and the Response; first run of the gates on
+`52b2e91615`), JDK 21 through the lock wrapper, every test task with `--rerun` so none was taken from an earlier
+run. Not re-run: the iOS WebKit simulator step and the packaged macOS app (both on `52b2e91615`); the fixes touch no
+iOS source, no `:source-js` code and no packaging (only our build logic, `desktopApp` and docs).
+
 | Gate | Result |
 |------|--------|
 | `:build-logic-multiplatform:spotlessCheck` | green |
 | `:build-logic-multiplatform:checkMultiplatformCatalog` | green |
 | `spotlessCheck` | green |
 | `:app:verifyBorrowedSources` | green (95 app files compiled by `:app-shared` only, 241 also copied for desktop) |
-| Android host tests through the alias (`:domain`, `:core:common`, `:core:quickjs`, `:source-js`, `:core-metadata`, `:core:preference`, `:app-shared`, `:source-api` `testReleaseUnitTest`) | green: `domain` 122, `core:common` 3, `core:quickjs` 38 (2 skipped), `source-js` 105; 0 failed (the others have no Android tests) |
-| `:data:desktopTest --tests '*DesktopDatabaseTransactionsTest'` (CMP 1.13.0) | green, 1 test |
-| `:app-shared:compileKotlinDesktop` (CMP 1.13.0) | green |
-| `:desktopApp:compileKotlin` (CMP 1.13.0) | green (on 1.12.2: fails in `:presentation-core:compileKotlinDesktop`, point 2) |
-| `:desktopApp:test` (CMP 1.13.0, Skiko 0.156.1) | 652 tests, 0 failed, 1 skipped |
+| Android host tests through the alias (`:domain`, `:core:common`, `:core:quickjs`, `:source-js`, `:core-metadata`, `:core:preference`, `:app-shared`, `:source-api` `testReleaseUnitTest`) | green: `domain` 122, `core:common` 3, `core:quickjs` 38 (2 skipped), `source-js` 105; 0 failed (the others have no Android tests). The quickjs-kt guard (review 1) ran in `:core:quickjs` and `:source-js` and did not fire; `:core:quickjs:dependencies --configuration androidHostTestRuntimeClasspath` shows `quickjs-kt-jvm` and `quickjs-kt` with no `quickjs-kt-android` |
+| Alias with `--tests` (review 2): `:domain:testDebugUnitTest --tests "*GetApplicationRelease*"` | green: only `GetApplicationReleaseTest` ran, 24 tests, 0 failed |
+| `:desktopApp:checkSkikoVersion` (review 4) | green with `skiko-awt` 0.156.1; with the catalog temporarily at 0.150.2 it fails ("skiko-awt 0.150.2 … differs from what the app's runtime requests: [0.156.1, 0.150.2]"); the catalog was restored from a saved copy, `cmp` identical, tree clean |
+| `:data:desktopTest --tests '*DesktopDatabaseTransactionsTest'` | green, 1 test |
+| `:app-shared:compileKotlinDesktop` | green |
+| `:desktopApp:compileKotlin` | green |
+| `:desktopApp:test` (CMP 1.13.0, Skiko 0.156.1) | 652 tests, 0 failed, 1 skipped (incl. `TrackingTest` 32, `TrackingUiTest` 1, `MigrateMangaUiTest` 10, the migration UI tests, `LibraryActionsTest`, `SourceFilterItemUiTest`) |
 | desktop tests of `:core:common` 19, `:core:archive` 9, `:core-metadata` 2, `:source-local` 2, `:source-js` 154, `:core:preference` 22, `:data` 7, `:desktop:android-compat` 133, `:desktop:extension-runtime` 39 | 387 tests, 0 failed, 2 skipped |
-| `:app:testDebugUnitTest` (`master`'s, incl. its new `SearchScreenModelTest` on our hooked `SearchScreenModel`) | 96 tests, 0 failed, 1 skipped |
-| iOS, as `build_ios_check.yml` (Gradle part): `:source-js:compileKotlinIosArm64 :source-js:compileKotlinIosSimulatorArm64 :source-js:compileTestKotlinIosArm64 :source-js:iosSimulatorArm64Test` | green, 176 tests, 0 failed (the WebKit simulator-app step not run) |
+| `:app:testDebugUnitTest` | 96 tests, 0 failed, 1 skipped |
+| iOS, as `build_ios_check.yml` (Gradle part): `:source-js:compileKotlinIosArm64 :source-js:compileKotlinIosSimulatorArm64 :source-js:compileTestKotlinIosArm64 :source-js:iosSimulatorArm64Test` | green, 176 tests, 0 failed |
 | iOS WebKit step, as `build_ios_check.yml` (the `:source-js` test binary as a simulator app, `KMK_WEBKIT_REQUIRED=1`, the workflow's own script, iOS 27.2 simulator), head `52b2e91615` | **26 of 26** (`WKWebViewHostWebViewTest` 18, `WebViewBridgeTest` 6, `IosJsSourceRuntimeWebViewTest` 2), wait status 0, on the second run. The first run (simulator just booted from cold) failed 15: the once-per-process probe got no JavaScript result from a web view within its 10 s ("WebKit does not run in this process"), so every test needing WebKit failed and the 11 others passed; the same binary passed 26 of 26 at once on the next boot. Recorded as a cold-boot flake of the probe, not of the merge (no iOS source or Kotlin change in it). The test app was uninstalled, the simulator shut down, the bundle deleted |
-| `:app:compileDebugKotlin` | green; `presentation-core`'s `src/main/res` reaches its R class (795 symbols) and `app` compiles against `tachiyomi.presentation.core.R` |
+| `:app:compileDebugKotlin` | green |
 
 ## Left
 
