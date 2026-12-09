@@ -82,6 +82,21 @@ class MangaBakaApiTest {
     }
 
     @Test
+    fun `chapter progress does not change an already completed local track`() {
+        val track = Track.create(1L).apply {
+            status = MangaBaka.COMPLETED
+            last_chapter_read = 10.0
+            total_chapters = 10
+            finished_reading_date = 1_700_000_000_000
+        }
+
+        track.applyChapterProgressUpdate()
+
+        track.status shouldBe MangaBaka.COMPLETED
+        track.finished_reading_date shouldBe 1_700_000_000_000
+    }
+
+    @Test
     fun `a login exchange cannot restore authentication after logout`() {
         every { tracker.restoreToken() } returns null
         val interceptor = MangaBakaInterceptor(tracker)
