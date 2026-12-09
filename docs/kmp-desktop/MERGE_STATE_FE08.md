@@ -54,8 +54,9 @@ All in our build logic (`gradle/build-logic-multiplatform/.../KmpLibrary.kt`, `K
    `testReleaseUnitTest`). Our plugin calls `withHostTest {}` for a module that has tests (`src/test/…`): a module
    without tests (`source-api`, `source-local`) calls it in `master`'s own script, and a second call fails ("Android
    host tests have already been enabled"). `androidHostTest` depends on `jvmSharedTest` (lazily, it exists only after
-   `withHostTest`). `testDebugUnitTest` and `testReleaseUnitTest` are registered as aliases of `testAndroidHostTest`, so
-   CI's root `testReleaseUnitTest` still runs these modules' tests. `master`'s own KMP modules (`i18n*`,
+   `withHostTest`). `testDebugUnitTest` and `testReleaseUnitTest` are registered as aliases of `testAndroidHostTest` (empty in a module
+   without host tests, e.g. `core-metadata`, so the root task does not fail there), so CI's root
+   `testReleaseUnitTest` still runs these modules' tests. `master`'s own KMP modules (`i18n*`,
    `source-api`, `source-local`) have no aliases (as on `master`).
 6. **Compose.** `KmpCompose.kt` no longer sets `LibraryExtension.buildFeatures.compose`: the new plugin has no build
    features; the Compose compiler plugin applies to every Kotlin compilation.
@@ -105,6 +106,8 @@ point 2 also asks for the desktop smoke (packaged app `--self-test` / `--ui-smok
 | `:build-logic-multiplatform:checkMultiplatformCatalog` | green |
 | `spotlessCheck` | green |
 | `:app:verifyBorrowedSources` | green (95 app files compiled by `:app-shared` only, 241 also copied for desktop) |
+| Android host tests through the alias (`:domain`, `:core:common`, `:core:quickjs`, `:source-js`, `:core-metadata`, `:core:preference`, `:app-shared`, `:source-api` `testReleaseUnitTest`) | green: `domain` 122, `core:common` 3, `core:quickjs` 38 (2 skipped), `source-js` 105; 0 failed (the others have no Android tests) |
+| `:data:desktopTest --tests '*DesktopDatabaseTransactionsTest'` (CMP 1.13.0) | green, 1 test |
 | `:app:compileDebugKotlin` | green; `presentation-core`'s `src/main/res` reaches its R class (795 symbols) and `app` compiles against `tachiyomi.presentation.core.R` |
 
 ## Open questions

@@ -185,7 +185,8 @@ fun Project.addUnitTestTaskAliases() {
             tasks.register(alias) {
                 group = "verification"
                 description = "Runs the Android host tests (alias of testAndroidHostTest)."
-                dependsOn("testAndroidHostTest")
+                // Nothing in a module without host tests (no `withHostTest {}`), so the root task still works there.
+                dependsOn(tasks.matching { it.name == "testAndroidHostTest" })
             }
         }
     }
