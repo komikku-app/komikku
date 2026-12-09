@@ -1,4 +1,5 @@
 import mihon.buildlogic.addJvmSharedGroup
+import mihon.buildlogic.addUnitTestTaskAliases
 import mihon.buildlogic.useQuickJsKtJvmInAndroidHostTests
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -11,7 +12,8 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
  * same code compiles for Kotlin/Native iOS later.
  *
  * Targets:
- * - `androidTarget()` (namespace `app.komikku.sourcejs`, SDK settings from `mihon.library`) and `jvm("desktop")`:
+ * - `android` (master's `mihon.plugins.kotlin.multiplatform`: `com.android.kotlin.multiplatform.library`, namespace
+ *   `app.komikku.sourcejs`) and `jvm("desktop")`:
  *   always. Their shared code (`OkHttpHostHttp`, the engine thread, the Mihon source adapter in
  *   `app.komikku.sourcejs.mihon` over `source-api`) lives in the `jvmShared` intermediate source set
  *   (`src/jvmSharedMain`, tests in `src/jvmSharedTest`); `commonMain` stays free of JVM APIs for iOS.
@@ -22,8 +24,9 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
  *
  * Android uses `quickjs-kt`'s Android AAR (I2b replaced the zhanghai `quickjs-android` AAR that clashed with it,
  * PLAN.md 8.7 item 5). Its native library only exists for Android ABIs, so the Android host unit tests
- * (`testDebugUnitTest` / `testReleaseUnitTest`, which run `commonTest`) get the JVM artifact with host natives
- * instead.
+ * (which run `commonTest`) get the JVM artifact with host natives
+ * instead. They are the Android KMP library plugin's host tests (`testAndroidHostTest`; `testDebugUnitTest` /
+ * `testReleaseUnitTest` are aliases of it).
  */
 plugins {
     alias(mihonx.plugins.kotlin.multiplatform)
@@ -36,7 +39,10 @@ val isMacOsHost = providers.systemProperty("os.name").get().startsWith("Mac", ig
 val withIosTargets = isMacOsHost || providers.gradleProperty("ios-targets").isPresent
 
 kotlin {
-    androidTarget()
+    android {
+        namespace = "app.komikku.sourcejs"
+        withHostTest { }
+    }
     jvm("desktop") {
         compilerOptions {
             jvmTarget.set(JvmTarget.JVM_17)
@@ -100,12 +106,9 @@ kotlin {
     }
 }
 
-android {
-    namespace = "app.komikku.sourcejs"
-}
-
 // Android host unit tests: swap quickjs-kt's Android AAR (natives for Android ABIs only) for the JVM artifact.
-useQuickJsKtJvmInAndroidHostTests("androidUnitTestRuntimeOnly")
+useQuickJsKtJvmInAndroidHostTests("androidHostTestRuntimeOnly")
+addUnitTestTaskAliases()
 
 tasks.withType<Test>().configureEach {
     useJUnitPlatform()

@@ -20,8 +20,9 @@ applyAppSourceBorrowing()
 android {
     namespace = "app.komikku.shared"
 
-    defaultConfig {
-        consumerProguardFiles("consumer-rules.pro")
+    @Suppress("UnstableApiUsage")
+    optimization {
+        consumerKeepRules.file("consumer-rules.pro")
     }
 }
 

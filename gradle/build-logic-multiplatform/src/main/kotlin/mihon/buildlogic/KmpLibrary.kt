@@ -1,11 +1,12 @@
 package mihon.buildlogic
 
-import com.android.build.api.dsl.LibraryExtension
-import com.android.build.gradle.api.AndroidSourceDirectorySet
+import com.android.build.api.dsl.KotlinMultiplatformAndroidLibraryTarget
+import com.android.build.api.variant.KotlinMultiplatformAndroidComponentsExtension
 import org.gradle.api.Project
 import org.gradle.api.artifacts.Dependency
 import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.getByType
+import org.gradle.kotlin.dsl.withType
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 
 /** Name of the desktop (JVM) target; its source sets are `desktopMain` / `desktopTest`. */
@@ -17,7 +18,8 @@ const val JVM_SHARED_GROUP = "jvmShared"
 /**
  * KMK: path-preserving Kotlin Multiplatform setup for an Android library module (PLAN.md, D1),
  * applied by the `mihon.library.kmp` convention plugin on top of master's `mihon.plugins.kotlin.multiplatform`
- * (`mihonx.plugins.kotlin.multiplatform`), which adds the Android target and the default hierarchy template.
+ * (`mihonx.plugins.kotlin.multiplatform`), which applies `com.android.kotlin.multiplatform.library` (the Android
+ * target, `kotlin { android {} }`) and the default hierarchy template.
  *
  * Targets: Android (from master's plugin) + `jvm("desktop")`. Source sets:
  *
@@ -29,15 +31,15 @@ const val JVM_SHARED_GROUP = "jvmShared"
  *       └ desktopMain <- src/desktopMain/kotlin (desktop counterparts)
  * commonTest
  *   └ jvmSharedTest   <- src/test/java, src/test/kotlin, src/commonTest/kotlin
- *       ├ androidUnitTest <- src/androidUnitTest/kotlin
+ *       ├ androidHostTest <- src/androidHostTest/kotlin (Android host tests, `testAndroidHostTest`)
  *       └ desktopTest     <- src/desktopTest/kotlin
  * ```
  *
  * Android-only inputs stay where they are: `src/main/AndroidManifest.xml`, `src/main/res`,
- * `src/main/assets` and `src/main/resources` remain on the Android `main` source set (Java resources
- * from `src/main/resources` / `src/test/resources` are also added to the desktop target).
- * The Android `main` / `test` Java + Kotlin dirs are moved off `src/main` and `src/test` so the
- * shared sources are compiled exactly once per target (through `jvmSharedMain` / `jvmSharedTest`).
+ * `src/main/assets` and `src/main/resources` are added to the Android variant through the variant API (the Android
+ * KMP library plugin itself only reads `src/androidMain`); Java resources from `src/main/resources` /
+ * `src/test/resources` are also added to the desktop target. The shared sources are compiled exactly once per
+ * target (through `jvmSharedMain` / `jvmSharedTest`), never also through `androidMain` / `androidHostTest`.
  * Only Kotlin sources are shared; `.java` files under `src/main/java` would not be compiled.
  *
  * Dependencies: what a module declares directly on the top-level `api`, `implementation`,
@@ -64,35 +66,26 @@ internal fun Project.configureKmpLibrary() {
     val mainDirs = existingDirs("src/main/java", "src/main/kotlin", "src/commonMain/kotlin")
     val testDirs = existingDirs("src/test/java", "src/test/kotlin", "src/commonTest/kotlin")
 
-    kmp.androidTarget()
+    // The Android target comes from master's plugin (`com.android.kotlin.multiplatform.library`, `kotlin { android {} }`).
+    val android = androidTarget()
+    // Android host tests (`androidHostTest`, run by `testAndroidHostTest`) for a module with tests. Only then: a module
+    // without them (`source-api`, `source-local`) calls `withHostTest {}` in its own script, and a second call fails.
+    if (testDirs.isNotEmpty()) {
+        android.withHostTest { }
+    }
+    exposeAndroidTargetAsProjectExtension(android)
+    addTopLevelDependencyConfigurations()
     kmp.jvm(DESKTOP_TARGET)
 
-    // Android `main` / `test` source sets: keep manifest and resources, drop the shared code dirs
-    // (KGP feeds the Android java/kotlin dirs into `androidMain` / `androidUnitTest`). Must run after
-    // `androidTarget()`, which points the manifest to src/androidMain/AndroidManifest.xml.
-    extensions.configure<LibraryExtension> {
-        sourceSets.named("main") {
-            file("src/main/AndroidManifest.xml").takeIf { it.isFile }?.let(manifest::srcFile)
-            res.srcDir("src/main/res")
-            assets.srcDir("src/main/assets")
-            resources.srcDir("src/main/resources")
-            java.setSrcDirs(listOf("src/androidMain/java"))
-            (kotlin as AndroidSourceDirectorySet).setSrcDirs(listOf("src/androidMain/kotlin"))
-        }
-        sourceSets.named("test") {
-            resources.srcDir("src/test/resources")
-            java.setSrcDirs(listOf("src/androidUnitTest/java"))
-            (kotlin as AndroidSourceDirectorySet).setSrcDirs(listOf("src/androidUnitTest/kotlin"))
-        }
-    }
-
     addJvmSharedGroup()
+    addAndroidInputsFromSrcMain()
+    addUnitTestTaskAliases()
 
     kmp.sourceSets.configureEach {
         when (name) {
-            // KGP also adds the "Android style" src/main/kotlin and src/test/kotlin dirs.
+            // Shared code is compiled through jvmShared{Main,Test} only, never a second time through the Android ones.
             "androidMain" -> kotlin.setSrcDirs(kotlin.srcDirs - mainDirs.toSet())
-            "androidUnitTest" -> kotlin.setSrcDirs(kotlin.srcDirs - testDirs.toSet())
+            ANDROID_HOST_TEST -> kotlin.setSrcDirs(kotlin.srcDirs - testDirs.toSet())
             "commonMain", "commonTest" -> kotlin.setSrcDirs(emptyList<Any>())
             "${JVM_SHARED_GROUP}Main" -> {
                 kotlin.srcDirs(mainDirs)
@@ -113,6 +106,87 @@ internal fun Project.configureKmpLibrary() {
             }
             "${DESKTOP_TARGET}Main" -> resources.srcDir("src/main/resources")
             "${DESKTOP_TARGET}Test" -> resources.srcDir("src/test/resources")
+        }
+    }
+}
+
+/** Kotlin source set of the Android host tests (`withHostTest {}`) of `com.android.kotlin.multiplatform.library`. */
+const val ANDROID_HOST_TEST = "androidHostTest"
+
+/** The Android target master's `mihon.plugins.kotlin.multiplatform` creates (`kotlin { android {} }`). */
+fun Project.androidTarget(): KotlinMultiplatformAndroidLibraryTarget =
+    extensions.getByType<KotlinMultiplatformExtension>().targets.withType<KotlinMultiplatformAndroidLibraryTarget>().single()
+
+/**
+ * master's module scripts that we build with Kotlin Multiplatform keep their top-level `android { namespace = … }`
+ * (written for `com.android.library`). The Android KMP library plugin configures that in `kotlin { android {} }` and
+ * has no project-level `android`, so the target is also registered under that name: the scripts stay as master has
+ * them.
+ */
+private fun Project.exposeAndroidTargetAsProjectExtension(android: KotlinMultiplatformAndroidLibraryTarget) {
+    if (extensions.findByName("android") == null) {
+        extensions.add(KotlinMultiplatformAndroidLibraryTarget::class.java, "android", android)
+    }
+}
+
+/**
+ * master's module scripts declare their dependencies on the top-level configurations `com.android.library` created
+ * (`api`, `implementation`, `testImplementation`, …). Kotlin Multiplatform with the Android KMP library plugin has
+ * none, so they are created here as plain dependency buckets; [mirrorDependencies] copies them to `jvmShared*`.
+ * `debugImplementation` (`presentation-core`: Compose ui-tooling for the IDE previews of a debug build) has no
+ * variant to go to: the Android KMP library plugin builds one variant only, and the app adds ui-tooling to its own
+ * debug build. It stays an unattached bucket, so the scripts keep master's line.
+ */
+private fun Project.addTopLevelDependencyConfigurations() {
+    listOf(
+        "api",
+        "implementation",
+        "compileOnly",
+        "runtimeOnly",
+        "testImplementation",
+        "testCompileOnly",
+        "testRuntimeOnly",
+        "debugImplementation",
+    ).filter { configurations.findByName(it) == null }
+        .forEach { configurations.dependencyScope(it) }
+}
+
+/**
+ * The Android KMP library plugin reads Android inputs from `src/androidMain` only (manifest, `res`, `assets`,
+ * `resources`). A module's existing `src/main` ones are added to its single variant through the variant API, so they
+ * stay where they are; Android resources are switched on only for a module that has `src/main/res`.
+ */
+private fun Project.addAndroidInputsFromSrcMain() {
+    val manifest = file("src/main/AndroidManifest.xml").takeIf { it.isFile }
+    val res = file("src/main/res").takeIf { it.isDirectory }
+    val assets = file("src/main/assets").takeIf { it.isDirectory }
+    val javaResources = file("src/main/resources").takeIf { it.isDirectory }
+    if (res != null) {
+        androidTarget().androidResources { enable = true }
+    }
+    extensions.configure<KotlinMultiplatformAndroidComponentsExtension> {
+        onVariants { variant ->
+            manifest?.let { variant.sources.manifests.addStaticManifestFile(it.path) }
+            res?.let { variant.sources.res?.addStaticSourceDirectory(it.path) }
+            assets?.let { variant.sources.assets?.addStaticSourceDirectory(it.path) }
+            javaResources?.let { variant.sources.resources?.addStaticSourceDirectory(it.path) }
+        }
+    }
+}
+
+/**
+ * `com.android.library` ran a module's Android unit tests with `testDebugUnitTest` / `testReleaseUnitTest` (CI's gate
+ * is `testReleaseUnitTest` from the root); the Android KMP library plugin has one variant and runs them with
+ * `testAndroidHostTest`. The two old names stay as aliases, so the root task still reaches these modules' tests.
+ */
+fun Project.addUnitTestTaskAliases() {
+    listOf("testDebugUnitTest", "testReleaseUnitTest").forEach { alias ->
+        if (alias !in tasks.names) {
+            tasks.register(alias) {
+                group = "verification"
+                description = "Runs the Android host tests (alias of testAndroidHostTest)."
+                dependsOn("testAndroidHostTest")
+            }
         }
     }
 }
@@ -143,10 +217,11 @@ private fun Project.existingDirs(vararg paths: String) = paths.map(::file).filte
  */
 fun Project.addJvmSharedGroup() {
     val kmp = extensions.getByType<KotlinMultiplatformExtension>()
-    listOf("Main" to "androidMain", "Test" to "androidUnitTest").forEach { (suffix, android) ->
+    listOf("Main" to "androidMain", "Test" to ANDROID_HOST_TEST).forEach { (suffix, android) ->
         val jvmShared = kmp.sourceSets.maybeCreate("$JVM_SHARED_GROUP$suffix")
         jvmShared.dependsOn(kmp.sourceSets.getByName("common$suffix"))
-        kmp.sourceSets.getByName(android).dependsOn(jvmShared)
+        // `androidHostTest` only exists once the module calls `withHostTest {}`
+        kmp.sourceSets.matching { it.name == android }.configureEach { dependsOn(jvmShared) }
         kmp.sourceSets.getByName("$DESKTOP_TARGET$suffix").dependsOn(jvmShared)
     }
 }

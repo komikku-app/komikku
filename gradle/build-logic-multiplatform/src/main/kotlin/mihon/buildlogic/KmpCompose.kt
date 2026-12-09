@@ -1,6 +1,5 @@
 package mihon.buildlogic
 
-import com.android.build.api.dsl.LibraryExtension
 import org.gradle.api.Project
 import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.getByType
@@ -33,19 +32,14 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
  * module: they are mirrored to `jvmSharedMain` and would reach the desktop target with androidx
  * (Android-only or stub) artifacts.
  *
- * The compose compiler plugin, the Android `buildFeatures.compose` flag and the optional compiler
+ * The compose compiler plugin (the Android KMP library plugin has no `buildFeatures.compose`: the compiler plugin
+ * covers every Kotlin compilation) and the optional compiler
  * metrics / reports (`-PenableComposeCompilerMetrics`, `-PenableComposeCompilerReports`) are set up
  * as the former `buildSrc`'s `configureCompose` did (master's `PluginComposeAndroid` no longer has the metrics /
  * reports options).
  */
 internal fun Project.configureKmpCompose() {
     pluginManager.apply(libs.plugins.kotlin.compose.compiler.get().pluginId)
-
-    extensions.configure<LibraryExtension> {
-        buildFeatures {
-            compose = true
-        }
-    }
 
     val kmp = extensions.getByType<KotlinMultiplatformExtension>()
     val bom = dependencies.platform(libs.androidx.compose.bom)
