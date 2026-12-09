@@ -5,10 +5,11 @@
  * becomes per-machine, as jpackage's own keys do), one component each. Windows Installer then keeps the path current
  * in an upgrade and removes the keys with the app.
  *
- * jpackage takes extra WiX only as a main.wxs in its `--resource-dir`, and Compose passes its own (empty on Windows)
- * resource folder after any extra argument. So jpackage first runs as Compose runs it, keeping its working folder
- * (`--temp`) for the main.wxs it wrote; that file gets the component below, and jpackage runs again with Compose's
- * own argument file (build/compose/tmp/<task>.args.txt), a resource folder holding it and, as --input, a copy of the
+ * jpackage takes extra WiX only as a main.wxs in its `--resource-dir`, and Compose either passes its own (empty on
+ * Windows) resource folder after any extra argument (up to 1.12) or none at all (1.13). So jpackage first runs as
+ * Compose runs it, keeping its working folder (`--temp`) for the main.wxs it wrote; that file gets the component
+ * below, and jpackage runs again with Compose's own argument file (build/compose/tmp/<task>.args.txt), a resource
+ * folder holding it and, as --input, a copy of the
  * input taken from the first run's app image (Compose has deleted its own by then). The build fails when
  * jpackage's main.wxs has no single place for the component. When the second run cannot start (a path in the
  * arguments is gone), fails or does not report using it, what happens depends on the build:
@@ -105,7 +106,8 @@ tasks.named { it in setOf("packageMsi", "packageExe", "packageReleaseMsi", "pack
         }
         resources.resolve("main.wxs").writeText(addUrlProtocol(mainWxs.readText()))
 
-        // One argument per line, values quoted; the folder after --resource-dir becomes ours, --temp is dropped
+        // One argument per line, values quoted; the folder after --resource-dir becomes ours (added when Compose passes
+        // none, as 1.13 does on Windows), --temp is dropped
         val args = composeArgs.get().asFile.readLines().filter { it.isNotBlank() }
         fun valueOf(option: String) = args.indexOf(option).takeIf { it >= 0 }?.let { args.getOrNull(it + 1) }
             ?.removeSurrounding("\"")
@@ -167,7 +169,10 @@ tasks.named { it in setOf("packageMsi", "packageExe", "packageReleaseMsi", "pack
             }
             i++
         }
-        check(replaced) { "$name: Compose passed jpackage no --resource-dir; update desktopApp/packaging/windows" }
+        if (!replaced) {
+            rewritten += "--resource-dir"
+            rewritten += quoted(resources)
+        }
         if ("--verbose" !in rewritten) rewritten += "--verbose"
         val argsFile = work.resolve("jpackage-url-protocol.args.txt")
         argsFile.writeText(rewritten.joinToString("\n", postfix = "\n"))
