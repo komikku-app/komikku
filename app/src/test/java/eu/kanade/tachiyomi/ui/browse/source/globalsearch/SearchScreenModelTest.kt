@@ -219,6 +219,27 @@ class SearchScreenModelTest {
         items.shouldBeResultsOf(sources, "second")
     }
 
+    @Test
+    fun `disabled sources are left out, and a pinned source counts only while it is enabled`() {
+        val sources = createSources { _, _ -> }
+        val pinned = sources.filter { it.pinned }
+        val pinnedIds = pinned.map { "${it.id}" }.toSet()
+        // Every third unpinned source and all pinned sources but one are disabled. An entry that isn't an ID is ignored.
+        val disabledIds = sources.filter { !it.pinned && it.id % 3 == 0L }.map { "${it.id}" }.toSet() +
+            pinned.drop(1).map { "${it.id}" } + "not-an-id"
+        val model = TestSearchScreenModel(sources, sourcePreferences(pinnedIds, disabledIds))
+
+        model.getEnabledSources().map { it.id } shouldBe sources
+            .filter { "${it.id}" !in disabledIds }
+            .sortedWith(compareBy({ !it.pinned }, { "${it.name.lowercase()} (${it.lang})" }))
+            .map { it.id }
+        model.hasPinnedSources() shouldBe true
+
+        // With the last pinned source disabled too, no enabled source is pinned
+        TestSearchScreenModel(sources, sourcePreferences(pinnedIds, disabledIds + "${pinned.first().id}"))
+            .hasPinnedSources() shouldBe false
+    }
+
     private fun Map<Source, SearchItemResult>.hasResultFor(query: String) = values.any { it.isFor(query) }
 
     private fun SearchItemResult.isFor(query: String) = when (this) {
@@ -328,13 +349,14 @@ class SearchScreenModelTest {
             ) { query -> beforeResult(i, query) }
         }
 
-        private fun sourcePreferences(pinnedIds: Set<String>) = mockk<SourcePreferences> {
-            every { enabledLanguages } returns preference(setOf("all", "en"))
-            every { disabledSources } returns preference(emptySet())
-            every { pinnedSources } returns preference(pinnedIds)
-            every { globalSearchFilterState } returns preference(false)
-            every { globalSearchPinnedState } returns preference(SourceFilter.All)
-        }
+        private fun sourcePreferences(pinnedIds: Set<String>, disabledIds: Set<String> = emptySet()) =
+            mockk<SourcePreferences> {
+                every { enabledLanguages } returns preference(setOf("all", "en"))
+                every { disabledSources } returns preference(disabledIds)
+                every { pinnedSources } returns preference(pinnedIds)
+                every { globalSearchFilterState } returns preference(false)
+                every { globalSearchPinnedState } returns preference(SourceFilter.All)
+            }
 
         private fun <T> preference(value: T) = mockk<Preference<T>> {
             every { get() } returns value

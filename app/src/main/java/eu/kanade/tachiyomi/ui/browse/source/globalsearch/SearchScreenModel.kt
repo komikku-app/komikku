@@ -65,10 +65,12 @@ abstract class SearchScreenModel(
     // Sort keys are built once per source: building them on every comparison of every sort pinned
     // the CPU when hundreds of sources returned results
     private val pinnedSourceIds = pinnedSources.mapNotNullTo(HashSet()) { it.toLongOrNull() }
+    // Parsed once too: getEnabledSources() runs on the main thread each time the search screen recomposes
+    private val disabledSourceIds = disabledSources.mapNotNullTo(HashSet()) { it.toLongOrNull() }
     // Keyed by instance, not ID, so a source replaced by an extension update gets its new name
     private val sourceSortNames = ConcurrentHashMap<Source, String>()
 
-    private val Source.isPinned: Boolean
+    protected val Source.isPinned: Boolean
         get() = id in pinnedSourceIds
 
     private val Source.sortName: String
@@ -120,7 +122,9 @@ abstract class SearchScreenModel(
 
     open fun getEnabledSources(): List<Source> {
         return sourceManager.getVisibleSources()
-            .filter { it.lang in enabledLanguages && "${it.id}" !in disabledSources }
+            // KMK -->
+            .filter { it.lang in enabledLanguages && it.id !in disabledSourceIds }
+            // KMK <--
             .sortedWith(
                 compareBy(
                     // KMK -->
@@ -133,7 +137,7 @@ abstract class SearchScreenModel(
     }
 
     // KMK -->
-    fun hasPinnedSources(): Boolean = getEnabledSources().any { "${it.id}" in pinnedSources }
+    fun hasPinnedSources(): Boolean = getEnabledSources().any { it.isPinned }
 
     fun shouldPinnedSourcesHidden() {
         if (!hasPinnedSources()) {
