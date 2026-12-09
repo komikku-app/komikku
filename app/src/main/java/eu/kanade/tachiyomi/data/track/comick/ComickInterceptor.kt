@@ -102,6 +102,7 @@ class ComickInterceptor(private val comick: Comick) : Interceptor {
             logoutIfCurrent(expectedRevision)
             throw IOException("Comick session expired; sign in again")
         }
+        val issuedAt = System.currentTimeMillis() / 1000
         val response = chain.proceed(ComickApi.refreshTokenRequest(refreshToken))
         if (!response.isSuccessful) {
             val errorBody = response.use { it.body.string() }
@@ -111,7 +112,7 @@ class ComickInterceptor(private val comick: Comick) : Interceptor {
             }
             throw IOException("Unable to refresh Comick session (HTTP ${response.code})")
         }
-        val refreshed = response.use { json.decodeFromString<ComickOAuth>(it.body.string()) }
+        val refreshed = response.use { json.decodeFromString<ComickOAuth>(it.body.string()).copy(createdAt = issuedAt) }
         val refreshedWithRefreshToken = if (refreshed.refreshToken.isNullOrBlank()) {
             refreshed.copy(refreshToken = previous.refreshToken)
         } else {

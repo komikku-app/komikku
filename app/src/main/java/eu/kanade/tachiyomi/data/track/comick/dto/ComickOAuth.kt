@@ -11,7 +11,7 @@ data class ComickOAuth(
     @SerialName("expires_in") val expiresIn: Long,
     @SerialName("refresh_token") val refreshToken: String? = null,
     val scope: String = "",
-    @SerialName("created_at") val createdAt: Long = System.currentTimeMillis() / 1000,
+    @SerialName("created_at") val createdAt: Long,
 ) {
     fun isExpired(): Boolean = System.currentTimeMillis() / 1000 >= createdAt + expiresIn - 60
 }
