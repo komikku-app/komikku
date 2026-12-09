@@ -40,7 +40,9 @@ class MangaBakaInterceptor(private val tracker: MangaBaka) : Interceptor {
                 response.close()
                 // A rejected refresh token is permanent; transient failures must not sign the user out.
                 if (code == 400 || code == 401 || code == 403) {
-                    tracker.logout()
+                    if (generation == sessionGeneration) {
+                        logoutLocked()
+                    }
                     throw IllegalStateException("MangaBaka session expired; sign in again")
                 }
                 throw IllegalStateException("Could not refresh MangaBaka session (HTTP $code)")
@@ -49,15 +51,42 @@ class MangaBakaInterceptor(private val tracker: MangaBaka) : Interceptor {
             val refreshed = with(json) { response.parseAs<MangaBakaOAuth>() }.withAbsoluteExpiry()
             response.close()
             if (generation != sessionGeneration) return null
-            setAuth(refreshed)
+            setAuthLocked(refreshed)
             return refreshed
         }
     }
 
     fun setAuth(value: MangaBakaOAuth?) {
+        synchronized(refreshLock) {
+            setAuthLocked(value)
+        }
+    }
+
+    fun logout() {
+        synchronized(refreshLock) {
+            logoutLocked()
+        }
+    }
+
+    private fun logoutLocked() {
+        setAuthLocked(null)
+        tracker.logoutCredentials()
+    }
+
+    private fun setAuthLocked(value: MangaBakaOAuth?) {
         sessionGeneration++
         oauth = value
         tracker.saveToken(value)
     }
+
+    fun runIfCurrent(token: MangaBakaOAuth, block: () -> Unit): Boolean =
+        synchronized(refreshLock) {
+            if (oauth?.accessToken != token.accessToken) {
+                false
+            } else {
+                block()
+                true
+            }
+        }
 }
 // KMK <--
