@@ -73,7 +73,7 @@ added automatically on macOS hosts).
 ./gradlew :source-js:compileAndroidMain                   # compile (Android)
 ./gradlew :source-js:desktopTest --max-workers=2          # all tests (JVM)
 ./gradlew :source-js:desktopTest --tests '*Conformance*'  # the bridge conformance suite only
-./gradlew :source-js:testReleaseUnitTest                  # commonTest on the Android host (part of CI's testReleaseUnitTest)
+./gradlew :source-js:testDebugUnitTest                   # commonTest on the Android host (part of CI's testDebugUnitTest)
 ```
 
 The Android host unit tests run on `quickjs-kt`'s JVM artifact (host natives): the build swaps it in for the
@@ -128,7 +128,7 @@ The JavaScript API Mihon extensions and `JavaScriptEngine` use, on `quickjs-kt` 
 
 ```bash
 ./gradlew :core:quickjs:desktopTest --max-workers=2
-./gradlew :core:quickjs:testReleaseUnitTest
+./gradlew :core:quickjs:testDebugUnitTest
 ```
 
 `QuickJsErrorClassTest` writes only to a JUnit temporary directory; two of its tests are `@Disabled` until
@@ -137,7 +137,7 @@ The JavaScript API Mihon extensions and `JavaScriptEngine` use, on `quickjs-kt` 
 finalizer (`QuickJsFinalizerTest`), the process-wide engine lifecycle lock (`EngineLifecycleTest`) and idle engine
 threads (`EngineThreadTest`); the classes that can hang on a regression have a JUnit timeout. CI runs
 `:core:quickjs:desktopTest` next to `:source-js:desktopTest` (both workflows, Linux) and the Android host run
-through `testReleaseUnitTest`.
+through `testDebugUnitTest`.
 
 ## Package
 

@@ -175,9 +175,10 @@ private fun Project.addAndroidInputsFromSrcMain() {
 }
 
 /**
- * `com.android.library` ran a module's Android unit tests with `testDebugUnitTest` / `testReleaseUnitTest` (CI's gate
- * is `testReleaseUnitTest` from the root); the Android KMP library plugin has one variant and runs them with
- * `testAndroidHostTest`. The two old names stay as aliases, so the root task still reaches these modules' tests.
+ * `com.android.library` ran a module's Android unit tests with `testDebugUnitTest` / `testReleaseUnitTest` (CI's gate:
+ * `testDebugUnitTest` from the root since master `fe08057440`, `testReleaseUnitTest` before); the Android KMP library
+ * plugin has one variant and runs them with `testAndroidHostTest`. The two old names stay as aliases, so the root task
+ * still reaches these modules' tests.
  */
 fun Project.addUnitTestTaskAliases() {
     listOf("testDebugUnitTest", "testReleaseUnitTest").forEach { alias ->

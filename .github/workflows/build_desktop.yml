@@ -130,7 +130,7 @@ jobs:
           path: desktopApp/build/reports/tests/test
 
       # JavaScript source host (:source-js, not a dependency of :desktopApp yet) and the app.cash.quickjs.QuickJs
-      # engine (:core:quickjs, also run on the Android host by testReleaseUnitTest); runs even when the desktop
+      # engine (:core:quickjs, also run on the Android host by testDebugUnitTest); runs even when the desktop
       # tests failed, under the same continue-on-error policy.
       - name: Run JavaScript source host tests
         id: source_js_tests
