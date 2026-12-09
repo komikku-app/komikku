@@ -4,7 +4,7 @@ Status: Upstream integrator — done: points 1 and 2 of INSTRUCTION 033 (build l
 plugin; Compose Multiplatform 1.13.0 / material3 1.13.0 / Skiko 0.156.1, decided), point 3 (desktop copies re-synced),
 point 5 (no rename; CI's unit test task wording), all gates, Android, desktop and iOS Gradle tests green, the packaged
 macOS app's self-test with real extensions and UI smoke passed, iOS WebKit step 26 of 26 — left: point 4 (not in
-this brief). The review REVIEW_MERGE_FE08.md is answered (its "Response") and every gate was re-run green on the fixes (`34f1cdb539`).
+this brief). The review REVIEW_MERGE_FE08.md is answered (its "Response") and every gate was re-run green on the fixes (`34f1cdb539`). The re-review's R1 is fixed (`150c2d04a2`); `multiplatform` `89c83e2a6d` is merged in (`deb8bbefa7`, no conflict), gates green on it.
 
 Branch `merge/master-fe08057440`: `0a913a617c` merges `master` `fe08057440` (30 commits after `a4e8a62831`) with no
 textual conflict; `f0b4d7827e` moves our catalog's `android-gradle` mark to 9.4.1 and adds
@@ -138,6 +138,28 @@ iOS source, no `:source-js` code and no packaging (only our build logic, `deskto
 | iOS, as `build_ios_check.yml` (Gradle part): `:source-js:compileKotlinIosArm64 :source-js:compileKotlinIosSimulatorArm64 :source-js:compileTestKotlinIosArm64 :source-js:iosSimulatorArm64Test` | green, 176 tests, 0 failed |
 | iOS WebKit step, as `build_ios_check.yml` (the `:source-js` test binary as a simulator app, `KMK_WEBKIT_REQUIRED=1`, the workflow's own script, iOS 27.2 simulator), head `52b2e91615` | **26 of 26** (`WKWebViewHostWebViewTest` 18, `WebViewBridgeTest` 6, `IosJsSourceRuntimeWebViewTest` 2), wait status 0, on the second run. The first run (simulator just booted from cold) failed 15: the once-per-process probe got no JavaScript result from a web view within its 10 s ("WebKit does not run in this process"), so every test needing WebKit failed and the 11 others passed; the same binary passed 26 of 26 at once on the next boot. Recorded as a cold-boot flake of the probe, not of the merge (no iOS source or Kotlin change in it). The test app was uninstalled, the simulator shut down, the bundle deleted |
 | `:app:compileDebugKotlin` | green |
+
+## `multiplatform` merged in (`89c83e2a6d`)
+
+`deb8bbefa7` merges `origin/multiplatform` at `89c83e2a6d` (21 commits: the desktop backup cancel fixes and their
+tests, the real test extensions re-pinned to Keiyoushi `b61a260dd3`, docs) into this branch, with a merge commit. No
+conflict: the two sides share no changed file (11 files from `multiplatform`, none in our build logic). Before it,
+`150c2d04a2` fixed the re-review's R1 (the quickjs-kt guard now counts classpath entries with quickjs-kt's classes;
+seen firing with the exclusion removed, REVIEW_MERGE_FE08.md "Response to the re-review").
+
+Configuration cache: not used by this project (no `org.gradle.configuration-cache` in `gradle.properties`, no
+`--configuration-cache` in any workflow), so the guard was not run with it.
+
+Gates on the merged head `deb8bbefa7` (JDK 21, lock wrapper, test tasks with `--rerun`):
+
+| Gate | Result |
+|------|--------|
+| `spotlessCheck` | green |
+| `:build-logic-multiplatform:spotlessCheck` | green |
+| `:build-logic-multiplatform:checkMultiplatformCatalog` | green |
+| `:app:verifyBorrowedSources` | green (95 app files compiled by `:app-shared` only, 241 also copied for desktop) |
+| `:desktopApp:test` (with `checkSkikoVersion`) | 657 tests, 0 failed, 1 skipped (652 before plus the backup cancel tests from `multiplatform`) |
+| desktop tests of `:core:common` 19, `:core:archive` 9, `:core-metadata` 2, `:source-local` 2, `:source-js` 154, `:core:preference` 22, `:data` 7, `:desktop:android-compat` 133, `:desktop:extension-runtime` 39 | 387 tests, 0 failed, 2 skipped |
 
 ## Left
 
