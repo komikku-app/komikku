@@ -7,6 +7,7 @@ import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.mangabaka.dto.MangaBakaItem
 import eu.kanade.tachiyomi.data.track.mangabaka.dto.MangaBakaItemResult
+import eu.kanade.tachiyomi.data.track.mangabaka.dto.MangaBakaLibraryEntry
 import eu.kanade.tachiyomi.data.track.mangabaka.dto.MangaBakaLibraryResult
 import eu.kanade.tachiyomi.data.track.mangabaka.dto.MangaBakaOAuth
 import eu.kanade.tachiyomi.data.track.mangabaka.dto.MangaBakaSearchResult
@@ -57,10 +58,11 @@ class MangaBakaApi(private val trackerId: Long, baseClient: OkHttpClient, interc
     }
     suspend fun update(track: Track, didReadChapter: Boolean = false): Track = withIOContext {
         withLibraryLock(track.remote_id) {
+            val remoteEntry = if (didReadChapter) getLibraryEntry(track.remote_id) else null
             authClient.newCall(
                 PUT(
                     "$LIBRARY/${track.remote_id}",
-                    body = trackBody(track, didReadChapter).toRequestBody(jsonMime),
+                    body = trackBody(track, didReadChapter, remoteEntry).toRequestBody(jsonMime),
                 ),
             ).awaitSuccess().close()
         }
@@ -68,23 +70,67 @@ class MangaBakaApi(private val trackerId: Long, baseClient: OkHttpClient, interc
     }
     private suspend fun <T> withLibraryLock(id: Long, block: suspend () -> T): T =
         libraryLocks.computeIfAbsent(id) { Mutex() }.withLock { block() }
-    private fun trackBody(track: Track, didReadChapter: Boolean = false) = buildJsonObject {
-        if (didReadChapter) {
-            put("state", track.status.toApiState())
-            put("progress_chapter", track.last_chapter_read.takeIf { it > 0 })
-            put("start_date", track.started_reading_date.takeIf { it > 0 }?.toLocalDateString())
-            put("finish_date", track.finished_reading_date.takeIf { it > 0 }?.toLocalDateString())
+    internal fun trackBody(
+        track: Track,
+        didReadChapter: Boolean = false,
+        remoteEntry: MangaBakaLibraryEntry? = null,
+    ) = buildJsonObject {
+        val progress = if (didReadChapter) {
+            maxOf(track.last_chapter_read, remoteEntry?.progressChapter ?: 0.0)
         } else {
-            put("state", track.status.toApiState())
-            put("is_private", track.private)
-            put("rating", track.score.toInt().coerceIn(0, 100).takeIf { it > 0 })
-            put("start_date", track.started_reading_date.takeIf { it > 0 }?.toLocalDateString())
-            put("finish_date", track.finished_reading_date.takeIf { it > 0 }?.toLocalDateString())
+            track.last_chapter_read
         }
+        val completesEntry = didReadChapter &&
+            track.total_chapters > 0 &&
+            progress.toLong() == track.total_chapters
+        val state = if (didReadChapter && remoteEntry != null) {
+            when {
+                remoteEntry.state == "completed" || completesEntry -> "completed"
+                remoteEntry.state == "plan_to_read" || remoteEntry.state == "considering" -> track.status.toApiState()
+                else -> remoteEntry.state
+            }
+        } else {
+            track.status.toApiState()
+        }
+        val startDate = if (didReadChapter && remoteEntry != null) {
+            remoteEntry.startDate ?: track.started_reading_date.takeIf { it > 0 }?.toLocalDateString()
+        } else {
+            track.started_reading_date.takeIf { it > 0 }?.toLocalDateString()
+        }
+        val finishDate = if (didReadChapter && remoteEntry != null) {
+            when {
+                remoteEntry.finishDate != null -> remoteEntry.finishDate
+                remoteEntry.state == "completed" || completesEntry ->
+                    track.finished_reading_date.takeIf { it > 0 }?.toLocalDateString() ?: LocalDate.now().toString()
+                else -> null
+            }
+        } else {
+            track.finished_reading_date.takeIf { it > 0 }?.toLocalDateString()
+        }
+
+        put("state", state)
+        put("progress_chapter", progress.takeIf { it > 0 })
+        put("is_private", if (didReadChapter && remoteEntry != null) remoteEntry.isPrivate else track.private)
+        put(
+            "rating",
+            if (didReadChapter && remoteEntry != null) {
+                remoteEntry.rating?.coerceIn(0, 100)
+            } else {
+                track.score.toInt().coerceIn(0, 100).takeIf { it > 0 }
+            },
+        )
+        put("start_date", startDate)
+        put("finish_date", finishDate)
     }.toString()
+
+    private suspend fun getLibraryEntry(id: Long): MangaBakaLibraryEntry =
+        with(json) {
+            authClient.newCall(GET("$LIBRARY/$id")).awaitSuccess().parseAs<MangaBakaLibraryResult>().data
+        }
+
     suspend fun find(track: Track): Track? = withIOContext {
         try {
-            val entry = with(json) { authClient.newCall(GET("$LIBRARY/${track.remote_id}")).awaitSuccess().parseAs<MangaBakaLibraryResult>().data }
+            val entry = getLibraryEntry(track.remote_id)
             val item = with(json) { client.newCall(GET("$API/v1/series/${track.remote_id}")).awaitSuccess().parseAs<MangaBakaItemResult>().data }
             Track.create(trackerId).apply {
                 remote_id = track.remote_id
