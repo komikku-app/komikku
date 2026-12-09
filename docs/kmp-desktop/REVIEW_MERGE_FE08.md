@@ -354,3 +354,29 @@ The section covers what ANSWER 031 asks for:
 
 I did not re-run it: no packaged build in this review. The status line's "left: the iOS WebKit step" is answered
 by `938251b725`, which is outside this range.
+
+## Response
+
+By the Upstream integrator. Fixes in `92621991b7..c6c187d17f` on `merge/master-fe08057440`. The full gate set was
+re-run on the fixes afterwards (MERGE_STATE_FE08.md "Gates"); the "Verified" cells name what proves each fix.
+
+| # | Finding | Done | Commit | Verified |
+|---|---------|------|--------|----------|
+| 1 | quickjs-kt AAR exclusion no longer applies | `useQuickJsKtJvmInAndroidHostTests` excludes `quickjs-kt-android` from `*HostTestRuntimeClasspath` too (the old `*UnitTestRuntimeClasspath` kept); guard: `testAndroidHostTest` fails before running when the AAR is on its classpath; KDoc rewritten | `92621991b7` | The host tests of `:core:quickjs` and `:source-js` run with the guard on (gate re-run): the guard did not fire, so the AAR is off the classpath |
+| 2 | aliases reject `--tests` | The aliases are a small task type (`AndroidHostTestAlias`) with a `--tests` option that sets the include patterns of `testAndroidHostTest`; AGENTS.md's single-class recipe works as written | `51900ca745` | One filtered alias run in the gate re-run (MERGE_STATE_FE08.md "Gates") |
+| 3 | `src/test/resources` misses the Android host tests | Added to every host-test component of the variant (`variant.hostTests.values … sources.resources`) | `51900ca745` | Latent (no module has `src/test/resources`); the host-test gates still pass with the change |
+| 4 | Skiko pin not tied to Compose Multiplatform | `:desktopApp:checkSkikoVersion` fails when any module of the app's runtime classpath requests a `skiko-awt` other than `kmp.skiko.awt`; `check` and `:desktopApp:test` depend on it | `77181872da` | Green with 0.156.1 in the gate re-run; fails with a different catalog version (temporary edit, reverted byte for byte; MERGE_STATE_FE08.md "Gates") |
+| 5 | Stale 1.12.2 / 0.150.2 statements | BUILDING.md, CI_TEST_RELEASE.md: "read in 1.12.2"; UI_SMOKE_DESIGN.md: checked in 0.150.2, used on 0.156.1; PLAN.md: CMP 1.13.0 since `fe08057440`; `KmpCompose.kt` example dated; `KmpLibrary.kt` KDoc on `debugImplementation` / no `release*` | `0285335343`, `51900ca745` (KDoc) | Read; `:build-logic-multiplatform:spotlessCheck` green |
+| 6 | Android side as before | noted | — | — |
+| 7 | `android` extension trick | noted; the suggested hardening done: a foreign `android` extension is logged as a warning instead of skipped silently | `51900ca745` | No such warning in the gate runs (no module has a foreign `android`) |
+| 8 | `debugImplementation` bucket | noted (decided by Forge: stays unattached) | — | — |
+| 9 | `master`-owned files and 7.2 | noted; no fix commit touches a `master`-owned file | — | `git diff --stat 52b2e91615 c6c187d17f`: only our build logic, `desktopApp`, docs |
+| 10 | Deadlock test fails without the fix | noted; the MERGE_STATE note corrected (finding 14) | `33c9fc4fb8` | — |
+| 11 | One hierarchy, iOS, CMP 1.13.0 | noted | — | — |
+| 12 | IME actions and Kitsu's label | Username `ImeAction.Next`, password `ImeAction.Done` (no `onKeyboardAction`, as `master`); Kitsu's dialog labelled `MR.strings.email` | `c441c2c9d1` (MERGE_STATE row: `c6c187d17f`) | `TrackingUiTest`, `TrackingTest` in `:desktopApp:test` (gate re-run) |
+| 13 | Re-sync table misses a counterpart | Desktop `MigrateSearchScreenModel` ported to the `migrationSourceOrder` map; three rows added to MERGE_STATE_FE08.md, one to UPSTREAM_AUDIT.md 7.1 | `bc47c113bd`, `c6c187d17f` | `MigrateMangaUiTest` and the migration UI tests in `:desktopApp:test` (gate re-run) |
+| 14 | `DesktopDatabase.kt` note backwards | Named as the Reviewer's reverted mutation (same dispatcher), moved out of "Left" | `33c9fc4fb8` | Read |
+| 15 | Other dialog differences | noted (desktop choices, kept) | — | — |
+| 16 | Two parity tests say `75966120e7` | `LibraryActionsTest.kt`, `SourceFilterItemUiTest.kt` → `fe08057440` | `62ed928010` | Comment only; both run in `:desktopApp:test` |
+| 17 | Point 5 correct | noted | — | — |
+| 18 | Packaged app results | noted; not re-run on the fixes (they touch neither packaging nor the app's runtime path beyond the tracker dialog and the migration sort) | — | — |
