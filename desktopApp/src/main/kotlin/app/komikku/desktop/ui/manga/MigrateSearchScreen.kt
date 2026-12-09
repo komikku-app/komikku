@@ -163,7 +163,7 @@ internal fun SearchScreenModel.State.withoutEntry(mangaId: Long): SearchScreenMo
 /**
  * Android's `MigrateSearchScreenModel`: the entry's title as the query, the migration sources (`migrationSources`, in
  * their order) searched; the migration configuration screen ([app.komikku.desktop.ui.migration.MigrationConfigScreen])
- * fills them before a search is opened.
+ * fills them before a search is opened. Synced to `fe08057440` (the `migrationSourceOrder` map).
  */
 class MigrateSearchScreenModel(
     val mangaId: Long,
@@ -174,13 +174,18 @@ class MigrateSearchScreenModel(
 
     private val migrationSources by lazy { sourcePreferences.migrationSources.get() }
 
+    // Each source's place in the migration list, found once instead of with indexOf() on every comparison (as master)
+    private val migrationSourceOrder by lazy {
+        buildMap<Long, Int> { migrationSources.forEachIndexed { index, id -> getOrPut(id) { index } } }
+    }
+
     /** Review fix (P19): whether any of the migration sources is installed (else the search has no rows at all). */
     val hasMigrationSources: Boolean by lazy { getEnabledSources().isNotEmpty() }
 
     override val sortComparator = { map: Map<Source, SearchItemResult> ->
         compareBy<Source>(
             { (map[it] as? SearchItemResult.Success)?.isEmpty ?: true },
-            { migrationSources.indexOf(it.id) },
+            { migrationSourceOrder[it.id] ?: -1 },
             { "${it.name.lowercase()} (${it.lang})" },
             { it.id },
         )
