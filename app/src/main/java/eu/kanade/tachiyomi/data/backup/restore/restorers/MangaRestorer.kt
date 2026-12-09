@@ -492,11 +492,27 @@ class MangaRestorer(
                 }
 
                 // Update to an existing track
-                dbTrack.copy(
+                val mergedTrack = dbTrack.copy(
                     remoteId = track.remoteId,
                     libraryId = track.libraryId,
                     lastChapterRead = max(dbTrack.lastChapterRead, track.lastChapterRead),
                 )
+                // KMK -->
+                if (track.trackerId == 12L) {
+                    mergedTrack.copy(
+                        title = track.title,
+                        totalChapters = track.totalChapters,
+                        status = track.status,
+                        score = track.score,
+                        remoteUrl = track.remoteUrl,
+                        startDate = track.startDate,
+                        finishDate = track.finishDate,
+                        private = track.private,
+                    )
+                } else {
+                    mergedTrack
+                }
+                // KMK <--
             }
             // KMK --> Backups contain both Comick aliases for Mihon and Houri.
             // Their IDs normalize to Komikku's ID 12 above; retain one row.

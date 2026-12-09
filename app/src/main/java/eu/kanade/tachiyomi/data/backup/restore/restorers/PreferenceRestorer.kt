@@ -67,7 +67,9 @@ class PreferenceRestorer(
         val backupCategoriesById = backupCategories?.associateBy { it.id.toString() }.orEmpty()
         val prefs = preferenceStore.getAll()
         toRestore
-            // KMK --> Houri uses Comick tracker ID 63, while Komikku stores
+            // KMK -->
+            .filterNot { Preference.isAppState(it.key) }
+            // Houri uses Comick tracker ID 63, while Komikku stores
             // the same private preferences under ID 12.
             .map { it.withComickTrackerId(from = 63, to = 12) }
             // KMK <--

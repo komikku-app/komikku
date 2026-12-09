@@ -1,6 +1,7 @@
 package exh.recs.sources
 
 import dev.icerock.moko.resources.StringResource
+import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.source.Source
@@ -79,7 +80,9 @@ abstract class RecommendationPagingSource(
                 // KMK -->
                 // ComicK recommendations come from the ComicK catalogue and are keyed by the
                 // tracker's HID, so they are available for every manga, not only ComicK ones.
-                add(ComickPagingSource(manga))
+                if (Injekt.get<TrackPreferences>().comickRecommendationsEnabled.get()) {
+                    add(ComickPagingSource(manga))
+                }
                 // KMK <--
             }.sortedWith(compareBy({ it.name }, { it.category.resourceId }))
         }
