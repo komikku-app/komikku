@@ -5,6 +5,7 @@ import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.HttpSource
+import exh.source.NHENTAI_SOURCE_ID
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -13,12 +14,15 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 
 /**
- * P4 test double of the NHentai extension: the class name the SY delegate is chosen by, an offline client that answers
+ * P4 test double of the NHentai extension: the source ID the SY delegate is chosen by, an offline client that answers
  * the gallery API with [GALLERY_JSON] (and 404 for anything else), a fixed search result for plain queries.
  */
 class NHentai : HttpSource() {
     override val name = "NHentai"
     override val lang = "all"
+
+    // The real extension's "all" source ID: delegates are matched by source ID, as on Android
+    override val id = NHENTAI_SOURCE_ID
     override val baseUrl = "https://nhentai.net"
     override val supportsLatest = false
 

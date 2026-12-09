@@ -366,9 +366,23 @@ merge of `master`, re-sync every copy whose `master` file changed:
 | `app-shared/src/desktopMain/kotlin/eu/kanade/tachiyomi/ui/library/LibraryFilterSort.kt` | `app/src/main/java/eu/kanade/tachiyomi/ui/library/LibraryScreenModel.kt` (filters, grouping, sort, text search) | `75966120e7` |
 | `app-shared/src/desktopMain/kotlin/eu/kanade/tachiyomi/ui/browse/source/browse/SourceFilterItems.kt` | `app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/browse/SourceFilterDialog.kt` (`FilterItem`, tri-state conversions) | `75966120e7` |
 | `core/common/src/desktopMain/kotlin/eu/kanade/tachiyomi/network/interceptor/CloudflareChallenge.kt` | `core/common/src/main/kotlin/eu/kanade/tachiyomi/network/interceptor/CloudflareInterceptor.kt` (`shouldIntercept`, `SERVER_CHECK`, `COOKIE_NAMES`) and `core/common/src/main/kotlin/eu/kanade/tachiyomi/util/system/WebViewUtil.kt` (`Headers.toWebViewHeaders`, `isRequestHeaderSafe`) | `75966120e7` |
+| `desktopApp/src/main/kotlin/app/komikku/desktop/source/DesktopDelegatedSources.kt` | `app/src/main/java/eu/kanade/tachiyomi/source/AndroidSourceManager.kt` (`DELEGATED_SOURCES`, `toInternalSource`'s delegate lookup) and `app/src/main/java/exh/source/SourceHelper.kt` (`handleSourceLibrary`) | `a4e8a62831` |
+| `desktopApp/src/main/kotlin/app/komikku/desktop/track/DesktopTrackerLogin.kt` (`enhancedAvailable` only) | `app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsTrackingScreen.kt` (the enhanced trackers' partition) | `a4e8a62831` |
 
 Moved from `15610e67e4` to `75966120e7` at the merge of `75966120e7`: `master` changed only `LibraryScreenModel.kt` there,
 by the preference property refactor (`c8aa208df1`, `a882e032ec`), which the copies already follow.
+
+The two source rows joined at the merge of `a4e8a62831`: `master` now matches delegated and enhanced-tracker sources
+by source ID instead of class name (`542825d97e`, Pururin's IDs `3c8cbe7536`); both copies follow (`DelegatedSourcesTest`
+"sources are matched by source ID", `TrackingTest` for `enhancedAvailable` and `EnhancedTracker.accept`).
+
+Desktop counterparts that follow `master` behaviour without a row yet (REVIEW_MERGE_A4E8.md 6): at each merge, check
+their `master` files too and give them a header and a row when one changes in a way that needs porting:
+`app-shared/src/desktopMain/kotlin/eu/kanade/tachiyomi/AppInfo.kt` (header: follows `master` at `d126f2779f`), the
+desktop `TrackerManager` (`app-shared/src/desktopMain`, same members, IDs and tracker order as `master`'s),
+`desktopApp/.../source/DesktopSourceManager.kt` (`AndroidSourceManager`: blacklist, stub registration) and
+`desktopApp/.../ui/more/TrackingSettingsScreen.kt` (`SettingsTrackingScreen`). None changed in `75966120e7..a4e8a62831`
+in a way that needs porting.
 
 Tests that pin the parity, written from `master`'s code: `desktopApp` `LibraryActionsTest` (range selection),
 `SourceFilterItemUiTest` (filter rows, `master`'s invalid-filter fix), `core:common` `CloudflareChallengeTest`

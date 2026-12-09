@@ -12,10 +12,14 @@ import exh.log.xLogD
 import exh.log.xLogE
 import exh.source.DelegatedHttpSource
 import exh.source.EH_SOURCE_ID
+import exh.source.EIGHTMUSES_IDS
 import exh.source.EXH_SOURCE_ID
 import exh.source.EnhancedHttpSource
+import exh.source.LANRARAGI_IDS
 import exh.source.LIBRARY_UPDATE_EXCLUDED_SOURCES
-import exh.source.PURURIN_SOURCE_ID
+import exh.source.MANGADEX_IDS
+import exh.source.NHENTAI_IDS
+import exh.source.PURURIN_IDS
 import exh.source.lanraragiSourceIds
 import exh.source.mangaDexSourceIds
 import exh.source.metadataDelegatedSourceIds
@@ -25,42 +29,40 @@ import kotlinx.coroutines.CancellationException
 /**
  * KMK: the desktop's SY delegated (enhanced) sources, Android's `AndroidSourceManager.toInternalSource` /
  * `DELEGATED_SOURCES` for the delegates borrowed into `:app-shared` (`desktopCopy`, unchanged Android code): an
- * installed extension source whose class is one of [delegates] is wrapped in an [EnhancedHttpSource] over the
- * borrowed delegate (metadata, namespace tags, URL import, page previews where the delegate has them), with the same
- * id, name and language, so library entries, backups and the "use the enhanced source" setting
- * (`DelegateSourcePreferences.delegateSources`) behave as on Android.
+ * installed extension source whose ID is one of a delegate's [Delegate.originalSourceIds] is wrapped in an
+ * [EnhancedHttpSource] over the borrowed delegate (metadata, namespace tags, URL import, page previews where the
+ * delegate has them), with the same id, name and language, so library entries, backups and the "use the enhanced
+ * source" setting (`DelegateSourcePreferences.delegateSources`) behave as on Android.
  *
  * MangaDex works without an account; its MDList login (Android's `MangaDexLoginActivity`) is the desktop's Settings →
  * Tracking OAuth paste (`DesktopTrackerLogin`). Not on desktop yet: MangaDex's settings, follows and similar screens,
  * SY's built-in E-Hentai / ExHentai and merged sources.
+ *
+ * Synced to `master` `a4e8a62831` (`542825d97e`, `3c8cbe7536`): sources are matched by source ID, as extensions may
+ * obfuscate their class names.
  */
 object DesktopDelegatedSources {
 
     class Delegate(
         val sourceName: String,
-        /** The extension source's class; with [factory] only the package (subclasses in it match), like Android. */
-        val originalSourceQualifiedClassName: String,
-        val factory: Boolean = false,
+        /** IDs of the extension sources this delegate wraps (Android's `DelegatedSource.originalSourceIds`). */
+        val originalSourceIds: Set<Long>,
         val create: (HttpSource, Context) -> DelegatedHttpSource,
     )
 
-    /** Android's `AndroidSourceManager.DELEGATED_SOURCES` (same class names and order). */
+    /** Android's `AndroidSourceManager.DELEGATED_SOURCES` (same source IDs and order). */
     val delegates: List<Delegate> = listOf(
-        Delegate("Pururin", "eu.kanade.tachiyomi.extension.all.pururin.Pururin") { source, context -> Pururin(source, context) },
-        Delegate("MangaDex", "eu.kanade.tachiyomi.extension.all.mangadex.MangaDex") { source, context -> MangaDex(source, context) },
-        Delegate("8Muses", "eu.kanade.tachiyomi.extension.en.eightmuses.EightMuses") { source, context -> EightMuses(source, context) },
-        Delegate("NHentai", "eu.kanade.tachiyomi.extension.all.nhentai.NHentai") { source, context -> NHentai(source, context) },
-        Delegate("LANraragi", "eu.kanade.tachiyomi.extension.all.lanraragi.LANraragi") { source, context -> Lanraragi(source, context) },
+        Delegate("Pururin", PURURIN_IDS) { source, context -> Pururin(source, context) },
+        Delegate("MangaDex", MANGADEX_IDS) { source, context -> MangaDex(source, context) },
+        Delegate("8Muses", EIGHTMUSES_IDS) { source, context -> EightMuses(source, context) },
+        Delegate("NHentai", NHENTAI_IDS) { source, context -> NHentai(source, context) },
+        Delegate("LANraragi", LANRARAGI_IDS) { source, context -> Lanraragi(source, context) },
     )
 
-    /** The delegate for [source]'s class, if any. */
-    fun delegateFor(source: Source): Delegate? {
-        val name = source::class.qualifiedName ?: return null
-        return delegates.firstOrNull { it.matches(name) }
-    }
+    /** The delegate for [source]'s ID, if any. */
+    fun delegateFor(source: Source): Delegate? = delegates.forSource(source)
 
-    private fun Delegate.matches(name: String) =
-        name == originalSourceQualifiedClassName || (factory && name.startsWith(originalSourceQualifiedClassName))
+    private fun List<Delegate>.forSource(source: Source) = firstOrNull { source.id in it.originalSourceIds }
 
     /**
      * [source] wrapped over its delegate when it has one (Android's `toInternalSource`), otherwise [source] itself.
@@ -69,9 +71,8 @@ object DesktopDelegatedSources {
     fun wrap(source: Source, context: Context, delegates: List<Delegate> = this.delegates): Source {
         if (source !is HttpSource) return source
         return try {
-            val name = source::class.qualifiedName ?: return source
-            val delegate = delegates.firstOrNull { it.matches(name) } ?: return source
-            xLogD("Delegating source: %s -> %s!", name, delegate.sourceName)
+            val delegate = delegates.forSource(source) ?: return source
+            xLogD("Delegating source: %s (%s) -> %s!", source.name, source.id, delegate.sourceName)
             EnhancedHttpSource(source, delegate.create(source, context))
         } catch (e: CancellationException) {
             throw e
@@ -96,6 +97,6 @@ object DesktopDelegatedSources {
         nHentaiSourceIds = idsOf { it is NHentai }
         mangaDexSourceIds = idsOf { it is MangaDex }
         lanraragiSourceIds = idsOf { it is Lanraragi }
-        LIBRARY_UPDATE_EXCLUDED_SOURCES = listOf(EH_SOURCE_ID, EXH_SOURCE_ID, PURURIN_SOURCE_ID) + nHentaiSourceIds
+        LIBRARY_UPDATE_EXCLUDED_SOURCES = listOf(EH_SOURCE_ID, EXH_SOURCE_ID) + PURURIN_IDS + nHentaiSourceIds
     }
 }

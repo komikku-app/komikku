@@ -21,12 +21,17 @@ import eu.kanade.tachiyomi.ui.library.LibraryItem
 import eu.kanade.tachiyomi.ui.library.filterLibraryByQuery
 import exh.metadata.metadata.NHentaiSearchMetadata
 import exh.pref.DelegateSourcePreferences
+import exh.source.EH_SOURCE_ID
+import exh.source.EXH_SOURCE_ID
 import exh.source.EnhancedHttpSource
 import exh.source.LIBRARY_UPDATE_EXCLUDED_SOURCES
+import exh.source.NHENTAI_SOURCE_ID
+import exh.source.PURURIN_IDS
 import exh.source.isMetadataSource
 import exh.source.mangaDexSourceIds
 import exh.source.nHentaiSourceIds
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.types.shouldBeInstanceOf
@@ -54,7 +59,7 @@ import eu.kanade.tachiyomi.source.online.all.MangaDex as MangaDexDelegate
 import eu.kanade.tachiyomi.source.online.all.NHentai as NHentaiDelegate
 
 /**
- * P4: the SY delegated sources on desktop: an installed extension source with a delegate (by class name, like
+ * P4: the SY delegated sources on desktop: an installed extension source with a delegate (by source ID, like
  * Android) is wrapped in an `EnhancedHttpSource` over the borrowed delegate; details go through the delegate's metadata
  * parser into the metadata tables; plain searches reach the extension, URL searches go through the borrowed URL import.
  */
@@ -123,6 +128,7 @@ class DelegatedSourcesTest {
         isMetadataSource(plainSource.id) shouldBe false
         (extensionSource.id in LIBRARY_UPDATE_EXCLUDED_SOURCES) shouldBe true
         (mangaDexSource.id in LIBRARY_UPDATE_EXCLUDED_SOURCES) shouldBe false
+        LIBRARY_UPDATE_EXCLUDED_SOURCES shouldContainAll PURURIN_IDS + EH_SOURCE_ID + EXH_SOURCE_ID
     }
 
     @Test
@@ -134,6 +140,25 @@ class DelegatedSourcesTest {
             enhanced.id shouldBe plainSource.id
             (enhanced is MetadataSource<*, *>) shouldBe true
         }
+    }
+
+    @Test
+    fun `sources are matched by source ID, not by class name`() {
+        // Extensions may obfuscate their class names: any class with a delegated source ID matches
+        DesktopDelegatedSources.delegateFor(StubSource(id = 2499283573021220255L, lang = "en", name = "MangaDex"))
+            ?.sourceName shouldBe "MangaDex"
+        DesktopDelegatedSources.delegateFor(StubSource(id = 6404943692147160087L, lang = "all", name = "MangaDex"))
+            ?.sourceName shouldBe "MangaDex"
+        // The in-test extension classes are named like the real ones; their IDs are what makes them match
+        DesktopDelegatedSources.delegateFor(extensionSource)?.sourceName shouldBe "NHentai"
+        DesktopDelegatedSources.delegateFor(StubSource(id = 1L, lang = "all", name = "NHentai")) shouldBe null
+        // A source whose class is not named like the extension's (an obfuscated extension) is wrapped by its ID
+        val wrapped = DesktopDelegatedSources.wrap(ObfuscatedNHentai(), app)
+        wrapped.shouldBeInstanceOf<EnhancedHttpSource>()
+        wrapped.enhancedSource.shouldBeInstanceOf<NHentaiDelegate>()
+        // No source ID is delegated twice (master's DelegatedSourcesTest)
+        val ids = DesktopDelegatedSources.delegates.flatMap { it.originalSourceIds }
+        ids.size shouldBe ids.toSet().size
     }
 
     @Test
@@ -206,6 +231,15 @@ class DelegatedSourcesTest {
         }
     }
 
+    /** An extension source whose class name an obfuscator changed; only its ID is NHentai's. */
+    private class ObfuscatedNHentai : eu.kanade.tachiyomi.source.online.HttpSource() {
+        override val name = "NHentai"
+        override val lang = "all"
+        override val id = NHENTAI_SOURCE_ID
+        override val baseUrl = "https://nhentai.net"
+        override val supportsLatest = false
+    }
+
     /** An extension source whose code fails like borrowed Android code can on desktop (a missing Android class). */
     private class BrokenSource : eu.kanade.tachiyomi.source.online.HttpSource() {
         override val name: String get() = throw NoClassDefFoundError("android/webkit/WebView")
@@ -217,7 +251,7 @@ class DelegatedSourcesTest {
     @Test
     fun `a delegate or a source failing with an Error does not stop the other sources from loading`(@TempDir dir: File) {
         // A delegate that cannot start (an Error, not an Exception) keeps the plain extension source
-        val failing = DesktopDelegatedSources.Delegate("Broken", FakeHttpSource::class.qualifiedName!!) { _, _ ->
+        val failing = DesktopDelegatedSources.Delegate("Broken", setOf(FakeHttpSource.ID)) { _, _ ->
             throw NoClassDefFoundError("android/webkit/WebView")
         }
         DesktopDelegatedSources.wrap(plainSource, app, listOf(failing)) shouldBeSameInstanceAs plainSource

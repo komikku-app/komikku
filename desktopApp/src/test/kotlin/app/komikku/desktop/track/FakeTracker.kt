@@ -118,7 +118,7 @@ class FakeEnhancedTracker : FakeTracker(id = 901L, name = "Fake enhanced tracker
 
     override suspend fun search(query: String): List<TrackSearch> = TODO("Enhanced trackers cannot search")
 
-    override fun getAcceptedSources(): List<String> = listOf(FakeHttpSource::class.qualifiedName!!)
+    override fun getAcceptedSources(): Set<Long> = setOf(FakeHttpSource.ID)
 
     override fun loginNoop() = saveCredentials("enhanced", "noop")
 
