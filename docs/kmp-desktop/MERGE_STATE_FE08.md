@@ -72,6 +72,13 @@ All in our build logic (`gradle/build-logic-multiplatform/.../KmpLibrary.kt`, `K
    quickjs-kt JVM swap on `androidHostTestRuntimeOnly`, the two aliases); `app-shared`
    (`defaultConfig.consumerProguardFiles` → `optimization.consumerKeepRules.file`, as `master`'s `source-api`).
 
+9. **Gradle deprecations** (`--warning-mode all`, configuring `domain`, `presentation-core`, `source-js`,
+   `app-shared`, `app`): ours was `val checkMultiplatformCatalog by tasks.registering` (Gradle 9.6 deprecation, the
+   one `master` fixed in `gradle/build-logic`), now `tasks.register(…)`. Left: `Configuration.setVisible(boolean)`
+   (removed in Gradle 11) from the Android Gradle plugin 9.4.1 itself (`BasePlugin.createAndroidJdkImageConfiguration`,
+   `KotlinMultiplatformAndroidPlugin.configureExtension`), not from our code. No Kotlin hierarchy warning in any run.
+   UPSTREAM_AUDIT.md 7.2's reason for the plugin hooks now names `com.android.library`'s built-in Kotlin (AGP 9).
+
 Plugins: no BLOCKED. With Gradle 9.8.2 / Android plugin 9.4.1 every project configures with the versions we have:
 Compose Multiplatform Gradle plugin 1.12.2, SQLDelight, moko-resources, Kotlin Multiplatform with the iOS targets,
 aboutLibraries 15 (`master`'s).
@@ -120,13 +127,13 @@ point 2 also asks for the desktop smoke (packaged app `--self-test` / `--ui-smok
 | `:desktopApp:test` (CMP 1.13.0, Skiko 0.156.1) | 652 tests, 0 failed, 1 skipped |
 | desktop tests of `:core:common` 19, `:core:archive` 9, `:core-metadata` 2, `:source-local` 2, `:source-js` 154, `:core:preference` 22, `:data` 7, `:desktop:android-compat` 133, `:desktop:extension-runtime` 39 | 387 tests, 0 failed, 2 skipped |
 | `:app:testDebugUnitTest` (`master`'s, incl. its new `SearchScreenModelTest` on our hooked `SearchScreenModel`) | 96 tests, 0 failed, 1 skipped |
+| iOS, as `build_ios_check.yml` (Gradle part): `:source-js:compileKotlinIosArm64 :source-js:compileKotlinIosSimulatorArm64 :source-js:compileTestKotlinIosArm64 :source-js:iosSimulatorArm64Test` | green, 176 tests, 0 failed (the WebKit simulator-app step not run) |
 | `:app:compileDebugKotlin` | green; `presentation-core`'s `src/main/res` reaches its R class (795 symbols) and `app` compiles against `tachiyomi.presentation.core.R` |
 
 ## Left
 
 - The decision on Compose Multiplatform 1.13.0 (point 2 above); with it: the packaged macOS app `--self-test` /
-  `--ui-smoke` and the iOS local checks (INSTRUCTION 033 point 6: a Gradle, Android plugin and Compose move is what
-  breaks them; not run here).
+  `--ui-smoke` and the iOS WebKit step (INSTRUCTION 033 point 6; the iOS Gradle part is green, see "Gates").
 - INSTRUCTION 033 point 3: the desktop-only copies with a "synced to" header (`AppBar.kt`'s desktop counterpart in
   `app-shared/src/desktopMain`, the password dialogs, the reader's page slider, the source search box) are not
   re-synced to `master`'s state-based text fields / `SliderState` yet; point 5 (`preview` → `nightly` in our workflows
