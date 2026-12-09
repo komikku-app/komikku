@@ -135,8 +135,9 @@ Skiko bump, 5 desktop tests failed with `NoSuchMethodError` at `DesktopFonts.kt:
 
 - The iOS WebKit simulator-app step (INSTRUCTION 033 point 6; the iOS Gradle part is green, see "Gates").
 - INSTRUCTION 033 point 4 (desktop deadlock fix): not mine in this brief; an uncommitted edit of
-  `data/src/desktopMain/kotlin/tachiyomi/data/DesktopDatabase.kt` appeared in this worktree at 01:08 (not by the
-  Upstream integrator; left untouched and uncommitted).
+  `data/src/desktopMain/kotlin/tachiyomi/data/DesktopDatabase.kt` (a separate transaction dispatcher passed to
+  `AndroidDatabaseHandler`) appeared in this worktree during this work and was gone again a few minutes later; not by
+  the Upstream integrator, not touched, not committed.
 - Checked, nothing to do: `compileJvmSharedMainKotlinMetadata` is listed in the `mihon.library.kmp` modules but
   KGP skips it (`SKIPPED`: a source set shared only by JVM-like targets has no metadata compilation).
 
