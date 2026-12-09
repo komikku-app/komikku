@@ -4987,3 +4987,27 @@ the local branch `merge/master-a4e8a62831`: `1bcecc7518` merges `master`'s four 
 - Review `REVIEW_MERGE_A4E8.md`: 6 Lows, fixed and approved on re-review (each new assertion fails without its code).
 - CI: run 23 on the landed head (result in HANDOVER.md).
 
+
+## Third merge of `master` (`fe08057440`, the toolchain update) landed (2026-12-10)
+
+INSTRUCTION 033 / 034. **Pre-merge head of `multiplatform`: `16358f11a0`.** Merge commit `3711172670` (`--no-ff`) of
+the local branch `merge/master-fe08057440`, which holds `master` up to `fe08057440` (30 commits: Gradle 9.8.2, Android
+Gradle plugin 9.4.1 and its Android KMP library plugin, Compose BOM 2026.12.00, the database deadlock fix
+`01ef70abfd`) and, through `deb8bbefa7` (automatic merge, no conflicts), `multiplatform` up to `89c83e2a6d`. The only
+commit of `multiplatform` after that is the docs-only `16358f11a0`.
+
+- The detailed record (point 1: the build logic on `master`'s Android KMP library plugin, the Android target as the
+  project extension `android`, no new hook; point 2: Compose Multiplatform 1.13.0 / material3 1.13.0 / Skiko 0.156.1;
+  point 3: the desktop copies re-synced, the tracker login dialog ported; point 4: the desktop handler had the same
+  fault, fixed with `DesktopDatabaseTransactionsTest`, which fails without it; point 5: nothing to rename; point 6:
+  iOS) is `MERGE_STATE_FE08.md`; the review and its responses are `REVIEW_MERGE_FE08.md`.
+- Review: part 1 (1 Medium, 4 Lows) and part 2 (3 Lows), all fixed; re-review R1 (Medium: the quickjs-kt Android-AAR
+  guard matched a path name and could never fire) fixed in `150c2d04a2` (the guard counts classpath entries holding
+  `com/dokar/quickjs/QuickJs.class`; shown firing with the exclusion removed); approved on the second re-review.
+- Gates on the merge branch after the fixes: Spotless (both builds), the catalog check, `:app:verifyBorrowedSources`,
+  the Android host tests through the alias (`domain` 122, `core:common` 3, `core:quickjs` 38, `source-js` 105),
+  `:app:testDebugUnitTest` (96), `:app:compileDebugKotlin`, the iOS Gradle part (176); after merging `multiplatform`
+  in: `:desktopApp:test` (657, 1 skipped, `checkSkikoVersion` first) and the nine modules' desktop tests (387, 2
+  skipped). On `52b2e91615`, before the fixes (which touch no iOS source and no packaging): the iOS WebKit step (26 of
+  26) and the packaged macOS app's self-test and UI smoke.
+- CI: run 24 on the landed head (result in HANDOVER.md).
