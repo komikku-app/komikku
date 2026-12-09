@@ -2,10 +2,14 @@ package mihon.buildlogic
 
 import com.android.build.api.dsl.KotlinMultiplatformAndroidLibraryTarget
 import com.android.build.api.variant.KotlinMultiplatformAndroidComponentsExtension
+import org.gradle.api.DefaultTask
 import org.gradle.api.Project
 import org.gradle.api.artifacts.Dependency
+import org.gradle.api.tasks.options.Option
+import org.gradle.api.tasks.testing.Test
 import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.getByType
+import org.gradle.kotlin.dsl.register
 import org.gradle.kotlin.dsl.withType
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 
@@ -37,8 +41,8 @@ const val JVM_SHARED_GROUP = "jvmShared"
  *
  * Android-only inputs stay where they are: `src/main/AndroidManifest.xml`, `src/main/res`,
  * `src/main/assets` and `src/main/resources` are added to the Android variant through the variant API (the Android
- * KMP library plugin itself only reads `src/androidMain`); Java resources from `src/main/resources` /
- * `src/test/resources` are also added to the desktop target. The shared sources are compiled exactly once per
+ * KMP library plugin itself only reads `src/androidMain`), `src/test/resources` to its host tests; Java resources from
+ * `src/main/resources` / `src/test/resources` are also added to the desktop target. The shared sources are compiled exactly once per
  * target (through `jvmSharedMain` / `jvmSharedTest`), never also through `androidMain` / `androidHostTest`.
  * Only Kotlin sources are shared; `.java` files under `src/main/java` would not be compiled.
  *
@@ -48,7 +52,8 @@ const val JVM_SHARED_GROUP = "jvmShared"
  * unchanged. Android-only libraries (AARs) must be declared through `androidMain` instead, e.g.
  * `kotlin { sourceSets { androidMain.dependencies { implementation(libs.unifile) } } }`; anything
  * left in the top-level block is also put on the desktop classpath and fails resolution there.
- * `debug*` / `release*` configurations stay Android-only.
+ * `debugImplementation` exists but goes nowhere (the Android KMP library plugin builds one variant; see
+ * [addTopLevelDependencyConfigurations]); there are no other `debug*` / `release*` configurations.
  *
  * Visibility: code in `jvmSharedMain` cannot call declarations from `androidMain` / `desktopMain`
  * of the same module (K2 enforces source set boundaries). A platform-split symbol used by shared
@@ -124,8 +129,13 @@ fun Project.androidTarget(): KotlinMultiplatformAndroidLibraryTarget =
  * them.
  */
 private fun Project.exposeAndroidTargetAsProjectExtension(android: KotlinMultiplatformAndroidLibraryTarget) {
-    if (extensions.findByName("android") == null) {
-        extensions.add(KotlinMultiplatformAndroidLibraryTarget::class.java, "android", android)
+    val existing = extensions.findByName("android")
+    when {
+        existing == null -> extensions.add(KotlinMultiplatformAndroidLibraryTarget::class.java, "android", android)
+        existing !== android -> logger.warn(
+            "KMK: $path already has an `android` extension (${existing.javaClass.name}), so the scripts' top-level " +
+                "`android {}` configures that and not the Android KMP target (gradle/build-logic-multiplatform, KmpLibrary.kt)",
+        )
     }
 }
 
@@ -154,13 +164,15 @@ private fun Project.addTopLevelDependencyConfigurations() {
 /**
  * The Android KMP library plugin reads Android inputs from `src/androidMain` only (manifest, `res`, `assets`,
  * `resources`). A module's existing `src/main` ones are added to its single variant through the variant API, so they
- * stay where they are; Android resources are switched on only for a module that has `src/main/res`.
+ * stay where they are, and `src/test/resources` to its host tests; Android resources are switched on only for a module
+ * that has `src/main/res`.
  */
 private fun Project.addAndroidInputsFromSrcMain() {
     val manifest = file("src/main/AndroidManifest.xml").takeIf { it.isFile }
     val res = file("src/main/res").takeIf { it.isDirectory }
     val assets = file("src/main/assets").takeIf { it.isDirectory }
     val javaResources = file("src/main/resources").takeIf { it.isDirectory }
+    val testResources = file("src/test/resources").takeIf { it.isDirectory }
     if (res != null) {
         androidTarget().androidResources { enable = true }
     }
@@ -170,6 +182,7 @@ private fun Project.addAndroidInputsFromSrcMain() {
             res?.let { variant.sources.res?.addStaticSourceDirectory(it.path) }
             assets?.let { variant.sources.assets?.addStaticSourceDirectory(it.path) }
             javaResources?.let { variant.sources.resources?.addStaticSourceDirectory(it.path) }
+            testResources?.let { dir -> variant.hostTests.values.forEach { it.sources.resources?.addStaticSourceDirectory(dir.path) } }
         }
     }
 }
@@ -178,17 +191,33 @@ private fun Project.addAndroidInputsFromSrcMain() {
  * `com.android.library` ran a module's Android unit tests with `testDebugUnitTest` / `testReleaseUnitTest` (CI's gate:
  * `testDebugUnitTest` from the root since master `fe08057440`, `testReleaseUnitTest` before); the Android KMP library
  * plugin has one variant and runs them with `testAndroidHostTest`. The two old names stay as aliases, so the root task
- * still reaches these modules' tests.
+ * still reaches these modules' tests, and they take `--tests` like a test task (AGENTS.md's single-class recipe).
  */
 fun Project.addUnitTestTaskAliases() {
     listOf("testDebugUnitTest", "testReleaseUnitTest").forEach { alias ->
         if (alias !in tasks.names) {
-            tasks.register(alias) {
+            tasks.register<AndroidHostTestAlias>(alias) {
                 group = "verification"
-                description = "Runs the Android host tests (alias of testAndroidHostTest)."
+                description = "Runs the Android host tests (alias of $ANDROID_HOST_TEST_TASK; takes --tests)."
                 // Nothing in a module without host tests (no `withHostTest {}`), so the root task still works there.
-                dependsOn(tasks.matching { it.name == "testAndroidHostTest" })
+                dependsOn(tasks.matching { it.name == ANDROID_HOST_TEST_TASK })
             }
+        }
+    }
+}
+
+/** The Android KMP library plugin's host-test task (`withHostTest {}`). */
+internal const val ANDROID_HOST_TEST_TASK = "testAndroidHostTest"
+
+/**
+ * An alias of [ANDROID_HOST_TEST_TASK] ([addUnitTestTaskAliases]) that passes `--tests` on to it, so a filtered run
+ * (`:domain:testDebugUnitTest --tests "*.ClassName"`) works as it did with `com.android.library`.
+ */
+abstract class AndroidHostTestAlias : DefaultTask() {
+    @Option(option = "tests", description = "Sets test class or method name to be included (in testAndroidHostTest), '*' is supported.")
+    fun setTestNameIncludePatterns(patterns: List<String>) {
+        project.tasks.withType<Test>().matching { it.name == ANDROID_HOST_TEST_TASK }.configureEach {
+            patterns.forEach(filter::includeTestsMatching)
         }
     }
 }
