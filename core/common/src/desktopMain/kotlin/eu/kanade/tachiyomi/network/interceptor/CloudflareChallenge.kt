@@ -8,7 +8,7 @@ import java.util.Locale
  * KMK: desktop-only copy. Follows `master`'s core/common/src/main/kotlin/eu/kanade/tachiyomi/network/interceptor/
  * CloudflareInterceptor.kt (`shouldIntercept`, `SERVER_CHECK`, `COOKIE_NAMES`, the `interactiveBegin` listener) and
  * core/common/src/main/kotlin/eu/kanade/tachiyomi/util/system/WebViewUtil.kt (`Headers.toWebViewHeaders`,
- * `isRequestHeaderSafe`), last synced to `master` 75966120e7 (docs/kmp-desktop/UPSTREAM_AUDIT.md lists the desktop
+ * `isRequestHeaderSafe`), last synced to `master` fe08057440 (docs/kmp-desktop/UPSTREAM_AUDIT.md lists the desktop
  * copies to re-sync at each merge of `master`).
  */
 

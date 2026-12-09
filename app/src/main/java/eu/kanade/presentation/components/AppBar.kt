@@ -56,7 +56,6 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -322,16 +321,13 @@ fun SearchToolbar(
     onClickCloseSearch: () -> Unit = { onChangeSearchQuery(null) },
     actions: @Composable RowScope.() -> Unit = {},
     scrollBehavior: TopAppBarScrollBehavior? = null,
-    // KMK -->
-    // The state-based BasicTextField doesn't take a VisualTransformation (no caller used it).
-    // visualTransformation: VisualTransformation = VisualTransformation.None,
-    // KMK <--
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
     val focusRequester = remember { FocusRequester() }
     // KMK -->
-    // State-based text field so the cursor/selection handles can be dragged
-    val textFieldState = rememberSearchTextFieldState(
+    // Komikku's helper also ignores late echoes of what this field sent, so a screen model catching up
+    // late can't overwrite what the user typed in the meantime (see SearchTextFieldState.kt)
+    val searchFieldState = rememberSearchTextFieldState(
         query = searchQuery,
         onQueryChange = onChangeSearchQuery,
     )
@@ -349,16 +345,14 @@ fun SearchToolbar(
             // KMK <--
 
             val searchAndClearFocus: () -> Unit = f@{
+                val query = searchFieldState.text.toString()
+                if (query.isBlank()) return@f
                 // KMK -->
-                // if (searchQuery.isBlank()) return@f
-                // onSearch(searchQuery)
-                val currentQuery = textFieldState.text.toString()
-                if (currentQuery.isBlank()) return@f
                 // Make sure the latest text reached the caller before searching (the text collector
                 // may send the same value again, which is harmless)
-                if (currentQuery != searchQuery) onChangeSearchQuery(currentQuery)
-                onSearch(currentQuery)
+                if (query != searchQuery) onChangeSearchQuery(query)
                 // KMK <--
+                onSearch(query)
                 focusManager.clearFocus()
                 keyboardController?.hide()
                 // KMK -->
@@ -374,11 +368,7 @@ fun SearchToolbar(
             }
 
             BasicTextField(
-                // KMK -->
-                // value = searchQuery,
-                // onValueChange = onChangeSearchQuery,
-                state = textFieldState,
-                // KMK <--
+                state = searchFieldState,
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(focusRequester)
@@ -391,49 +381,30 @@ fun SearchToolbar(
                     fontSize = 18.sp,
                 ),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                // KMK -->
-                // keyboardActions = KeyboardActions(onSearch = { searchAndClearFocus() }),
-                // singleLine = true,
                 onKeyboardAction = { searchAndClearFocus() },
                 lineLimits = TextFieldLineLimits.SingleLine,
-                // KMK <--
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.onBackground),
-                // KMK -->
-                // visualTransformation = visualTransformation,
-                // KMK <--
                 interactionSource = interactionSource,
-                // KMK -->
-                // decorationBox = { innerTextField ->
-                decorator = { innerTextField ->
-                    // KMK <--
-                    TextFieldDefaults.DecorationBox(
-                        // KMK -->
-                        // value = searchQuery,
-                        value = textFieldState.text.toString(),
-                        // KMK <--
-                        innerTextField = innerTextField,
-                        enabled = true,
-                        singleLine = true,
-                        // KMK -->
-                        // visualTransformation = visualTransformation,
-                        visualTransformation = VisualTransformation.None,
-                        // KMK <--
-                        interactionSource = interactionSource,
-                        placeholder = {
-                            Text(
-                                modifier = Modifier.secondaryItemAlpha(),
-                                text = (placeholderText ?: stringResource(MR.strings.action_search_hint)),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Normal,
-                                ),
-                            )
-                        },
-                        container = {},
-                    )
-                },
+                decorator = TextFieldDefaults.decorator(
+                    state = searchFieldState,
+                    enabled = true,
+                    lineLimits = TextFieldLineLimits.SingleLine,
+                    outputTransformation = null,
+                    interactionSource = interactionSource,
+                    placeholder = {
+                        Text(
+                            modifier = Modifier.secondaryItemAlpha(),
+                            text = (placeholderText ?: stringResource(MR.strings.action_search_hint)),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Normal,
+                            ),
+                        )
+                    },
+                    container = {},
+                ),
             )
         },
         navigateUp = if (searchQuery == null) navigateUp else onClickCloseSearch,
@@ -443,7 +414,7 @@ fun SearchToolbar(
                 // val onClick = { onChangeSearchQuery("") }
                 val onClick = {
                     // Clear the field right away instead of waiting for the query to come back
-                    textFieldState.clearText()
+                    searchFieldState.clearText()
                     onChangeSearchQuery("")
                 }
                 // KMK <--
@@ -472,7 +443,7 @@ fun SearchToolbar(
                     }
                     // KMK -->
                     // } else if (searchQuery.isNotEmpty()) {
-                } else if (textFieldState.text.isNotEmpty()) {
+                } else if (searchFieldState.text.isNotEmpty()) {
                     // KMK <--
                     TooltipBox(
                         positionProvider = rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
@@ -486,6 +457,7 @@ fun SearchToolbar(
                     ) {
                         IconButton(
                             onClick = {
+                                searchFieldState.clearText()
                                 onClick()
                                 focusRequester.requestFocus()
                             },

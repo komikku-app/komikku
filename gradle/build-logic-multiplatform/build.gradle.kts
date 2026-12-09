@@ -89,7 +89,7 @@ val catalogProblems: List<String> = run {
     }
 }
 
-val checkMultiplatformCatalog by tasks.registering {
+val checkMultiplatformCatalog = tasks.register("checkMultiplatformCatalog") {
     group = "verification"
     description = "Checks gradle/multiplatform.versions.toml against master's catalogs."
     inputs.files((masterCatalogs + ourCatalog).map { rootProject.file("../../${it.second}") })

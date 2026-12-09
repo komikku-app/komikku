@@ -254,7 +254,7 @@ object DesktopTrackerLogin {
 
     /**
      * Android: an enhanced tracker can be enabled when a source it accepts (by source ID) is installed. Follows
-     * `master`'s `SettingsTrackingScreen` (the enhanced trackers' partition), synced to `a4e8a62831`.
+     * `master`'s `SettingsTrackingScreen` (the enhanced trackers' partition), synced to `fe08057440`.
      */
     fun enhancedAvailable(tracker: Tracker, sourceManager: SourceManager): Boolean {
         val accepted = (tracker as? EnhancedTracker)?.getAcceptedSources() ?: return false

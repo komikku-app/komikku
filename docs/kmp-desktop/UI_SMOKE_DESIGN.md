@@ -62,8 +62,8 @@ macOS and uploads the report folder.
 
 ## 3. Screenshots on each system
 
-- **`SkiaLayer.screenshot()`** (Skiko 0.150.2, public, `javap`-checked: it draws the layer's last recorded picture into
-  a raster `Bitmap`), PNG through Skia's encoder. The layer is found by walking the `ComposeWindow`'s components.
+- **`SkiaLayer.screenshot()`** (public, `javap`-checked in Skiko 0.150.2, used unchanged on 0.156.1: it draws the
+  layer's last recorded picture into a raster `Bitmap`), PNG through Skia's encoder. The layer is found by walking the `ComposeWindow`'s components.
   Independent of the render API (Metal, Direct3D, OpenGL, software) and of the OS: **no Screen Recording permission on
   macOS, no X screen grab on Linux**; in-window dialogs and menus are on the same canvas **[guess: also in this Compose
   version's layer mode; separate-window popups would be missing]**. Device pixels (2× on Retina).

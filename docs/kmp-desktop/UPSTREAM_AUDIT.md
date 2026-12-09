@@ -362,12 +362,20 @@ merge of `master`, re-sync every copy whose `master` file changed:
 
 | Desktop copy | Follows (`master` path) | Synced to |
 |--------------|-------------------------|-----------|
-| `app-shared/src/desktopMain/kotlin/eu/kanade/tachiyomi/ui/library/LibraryActions.kt` | `app/src/main/java/eu/kanade/tachiyomi/ui/library/LibraryScreenModel.kt` (selection, range selection, batch actions) | `75966120e7` |
-| `app-shared/src/desktopMain/kotlin/eu/kanade/tachiyomi/ui/library/LibraryFilterSort.kt` | `app/src/main/java/eu/kanade/tachiyomi/ui/library/LibraryScreenModel.kt` (filters, grouping, sort, text search) | `75966120e7` |
-| `app-shared/src/desktopMain/kotlin/eu/kanade/tachiyomi/ui/browse/source/browse/SourceFilterItems.kt` | `app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/browse/SourceFilterDialog.kt` (`FilterItem`, tri-state conversions) | `75966120e7` |
-| `core/common/src/desktopMain/kotlin/eu/kanade/tachiyomi/network/interceptor/CloudflareChallenge.kt` | `core/common/src/main/kotlin/eu/kanade/tachiyomi/network/interceptor/CloudflareInterceptor.kt` (`shouldIntercept`, `SERVER_CHECK`, `COOKIE_NAMES`) and `core/common/src/main/kotlin/eu/kanade/tachiyomi/util/system/WebViewUtil.kt` (`Headers.toWebViewHeaders`, `isRequestHeaderSafe`) | `75966120e7` |
-| `desktopApp/src/main/kotlin/app/komikku/desktop/source/DesktopDelegatedSources.kt` | `app/src/main/java/eu/kanade/tachiyomi/source/AndroidSourceManager.kt` (`DELEGATED_SOURCES`, `toInternalSource`'s delegate lookup) and `app/src/main/java/exh/source/SourceHelper.kt` (`handleSourceLibrary`) | `a4e8a62831` |
-| `desktopApp/src/main/kotlin/app/komikku/desktop/track/DesktopTrackerLogin.kt` (`enhancedAvailable` only) | `app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsTrackingScreen.kt` (the enhanced trackers' partition) | `a4e8a62831` |
+| `app-shared/src/desktopMain/kotlin/eu/kanade/tachiyomi/ui/library/LibraryActions.kt` | `app/src/main/java/eu/kanade/tachiyomi/ui/library/LibraryScreenModel.kt` (selection, range selection, batch actions) | `fe08057440` |
+| `app-shared/src/desktopMain/kotlin/eu/kanade/tachiyomi/ui/library/LibraryFilterSort.kt` | `app/src/main/java/eu/kanade/tachiyomi/ui/library/LibraryScreenModel.kt` (filters, grouping, sort, text search) | `fe08057440` |
+| `app-shared/src/desktopMain/kotlin/eu/kanade/tachiyomi/ui/browse/source/browse/SourceFilterItems.kt` | `app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/browse/SourceFilterDialog.kt` (`FilterItem`, tri-state conversions) | `fe08057440` |
+| `core/common/src/desktopMain/kotlin/eu/kanade/tachiyomi/network/interceptor/CloudflareChallenge.kt` | `core/common/src/main/kotlin/eu/kanade/tachiyomi/network/interceptor/CloudflareInterceptor.kt` (`shouldIntercept`, `SERVER_CHECK`, `COOKIE_NAMES`) and `core/common/src/main/kotlin/eu/kanade/tachiyomi/util/system/WebViewUtil.kt` (`Headers.toWebViewHeaders`, `isRequestHeaderSafe`) | `fe08057440` |
+| `desktopApp/src/main/kotlin/app/komikku/desktop/source/DesktopDelegatedSources.kt` | `app/src/main/java/eu/kanade/tachiyomi/source/AndroidSourceManager.kt` (`DELEGATED_SOURCES`, `toInternalSource`'s delegate lookup) and `app/src/main/java/exh/source/SourceHelper.kt` (`handleSourceLibrary`) | `fe08057440` |
+| `desktopApp/src/main/kotlin/app/komikku/desktop/track/DesktopTrackerLogin.kt` (`enhancedAvailable` only) | `app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsTrackingScreen.kt` (the enhanced trackers' partition) | `fe08057440` |
+| `desktopApp/src/main/kotlin/app/komikku/desktop/ui/manga/MigrateSearchScreen.kt` (`MigrateSearchScreenModel` only) | `app/src/main/java/eu/kanade/tachiyomi/ui/browse/migration/search/MigrateSearchScreenModel.kt` (sort comparator, `migrationSourceOrder`) | `fe08057440` |
+
+Moved to `fe08057440` at the merge of `fe08057440` (the toolchain merge, MERGE_STATE_FE08.md "Desktop copies"): of
+the files these copies follow, only `SettingsTrackingScreen.kt` changed (its credentials dialog moved to state-based
+text fields and `OutlinedSecureTextField`; the enhanced trackers' partition `DesktopTrackerLogin.kt` follows is
+unchanged). The desktop credentials dialog in `TrackingSettingsScreen.kt` follows that change (with `master`'s IME
+actions and Kitsu's email label, REVIEW_MERGE_FE08.md 12). The `MigrateSearchScreen.kt` row joined then
+(REVIEW_MERGE_FE08.md 13): `master`'s `MigrateSearchScreenModel` gained a source order map, ported.
 
 Moved from `15610e67e4` to `75966120e7` at the merge of `75966120e7`: `master` changed only `LibraryScreenModel.kt` there,
 by the preference property refactor (`c8aa208df1`, `a882e032ec`), which the copies already follow.
@@ -382,7 +390,7 @@ their `master` files too and give them a header and a row when one changes in a 
 desktop `TrackerManager` (`app-shared/src/desktopMain`, same members, IDs and tracker order as `master`'s),
 `desktopApp/.../source/DesktopSourceManager.kt` (`AndroidSourceManager`: blacklist, stub registration) and
 `desktopApp/.../ui/more/TrackingSettingsScreen.kt` (`SettingsTrackingScreen`). None changed in `75966120e7..a4e8a62831`
-in a way that needs porting.
+in a way that needs porting; in `a4e8a62831..fe08057440` only `SettingsTrackingScreen`'s credentials dialog, ported.
 
 Tests that pin the parity, written from `master`'s code: `desktopApp` `LibraryActionsTest` (range selection),
 `SourceFilterItemUiTest` (filter rows, `master`'s invalid-filter fix), `core:common` `CloudflareChallengeTest`
@@ -411,11 +419,15 @@ a declaration-level line, never behaviour (ANSWER 014).
   `build.gradle.kts` and `gradle.properties` are byte-identical to `master`. Ours is apart: the included build
   `gradle/build-logic-multiplatform/` and the catalog `gradle/multiplatform.versions.toml` (accessor `kmp`). The
   `master`-owned build files with hooks, each inside `// KMK` markers:
-  - **Plugin hooks in nine module scripts.** Reason: a module cannot be both `kotlin-android` and Kotlin
-    Multiplatform. `master`'s `mihonx.plugins.android.library` applies `kotlin-android` ("Cannot add extension with
-    name 'kotlin'" next to KMP), so a module that also builds for desktop uses `master`'s
-    `mihonx.plugins.kotlin.multiplatform` (its Kotlin, Android and compiler settings) plus our `mihon.library.kmp`
-    (desktop target, the `jvmShared` source sets on top of `master`'s hierarchy, path-preserving layout).
+  - **Plugin hooks in nine module scripts.** Reason: a module cannot be both an Android-Kotlin library and Kotlin
+    Multiplatform. `master`'s `mihonx.plugins.android.library` is `com.android.library`, whose Kotlin (built in since
+    the Android Gradle plugin 9; `kotlin-android` before) does not coexist with KMP, so a module that also builds for
+    desktop uses `master`'s `mihonx.plugins.kotlin.multiplatform` (`com.android.kotlin.multiplatform.library`, its
+    Kotlin, Android and compiler settings) plus our `mihon.library.kmp` (desktop target, the `jvmShared` source sets
+    on top of `master`'s hierarchy, path-preserving layout; since the merge of `master` `fe08057440` also the
+    project-level `android` and the top-level dependency configurations `master`'s scripts still use, and their
+    `src/main` Android inputs: MERGE_STATE_FE08.md point 1). The scripts' own `android { namespace }` and
+    `dependencies {}` blocks stay `master`'s.
     - Swap (6): `core-metadata`, `core/archive`, `core/common`, `data`, `domain`, `presentation-core`. `master`'s
       `alias(mihonx.plugins.android.library)` stays as a comment; `alias(mihonx.plugins.kotlin.multiplatform)` and
       `id("mihon.library.kmp")` (`presentation-core`: `id("mihon.library.kmp.compose")`) take its place. At a merge

@@ -47,7 +47,7 @@ links to Komikku's own issue N. Never write a bare `@name` unless you mean to no
 
 AGENTS.md "Formatting & build verification", in this order: `./gradlew spotlessCheck`, then `./gradlew assembleDebug`.
 Then, by what the branch touches:
-- unit tests of each touched module that has them (`./gradlew :app:testReleaseUnitTest`, `:domain:…`);
+- unit tests of each touched module that has them (`./gradlew :app:testDebugUnitTest`, `:domain:…`);
 - `./gradlew verifySqlDelightMigration` when it adds or changes migrations;
 - `./gradlew assemblePreview` when it changes R8 keep rules or `source-api`, and compare
   `app/build/outputs/mapping/preview/usage.txt` with the parent's for what R8 removed (the cherry-pick skill, step 5).

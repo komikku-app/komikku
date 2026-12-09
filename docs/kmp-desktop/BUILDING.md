@@ -70,10 +70,10 @@ added automatically on macOS hosts).
 
 ```bash
 ./gradlew :source-js:compileKotlinDesktop                 # compile (desktop)
-./gradlew :source-js:compileDebugKotlinAndroid            # compile (Android)
+./gradlew :source-js:compileAndroidMain                   # compile (Android)
 ./gradlew :source-js:desktopTest --max-workers=2          # all tests (JVM)
 ./gradlew :source-js:desktopTest --tests '*Conformance*'  # the bridge conformance suite only
-./gradlew :source-js:testReleaseUnitTest                  # commonTest on the Android host (part of CI's testReleaseUnitTest)
+./gradlew :source-js:testDebugUnitTest                   # commonTest on the Android host (part of CI's testDebugUnitTest)
 ```
 
 The Android host unit tests run on `quickjs-kt`'s JVM artifact (host natives): the build swaps it in for the
@@ -128,7 +128,7 @@ The JavaScript API Mihon extensions and `JavaScriptEngine` use, on `quickjs-kt` 
 
 ```bash
 ./gradlew :core:quickjs:desktopTest --max-workers=2
-./gradlew :core:quickjs:testReleaseUnitTest
+./gradlew :core:quickjs:testDebugUnitTest
 ```
 
 `QuickJsErrorClassTest` writes only to a JUnit temporary directory; two of its tests are `@Disabled` until
@@ -137,7 +137,7 @@ The JavaScript API Mihon extensions and `JavaScriptEngine` use, on `quickjs-kt` 
 finalizer (`QuickJsFinalizerTest`), the process-wide engine lifecycle lock (`EngineLifecycleTest`) and idle engine
 threads (`EngineThreadTest`); the classes that can hang on a regression have a JUnit timeout. CI runs
 `:core:quickjs:desktopTest` next to `:source-js:desktopTest` (both workflows, Linux) and the Android host run
-through `testReleaseUnitTest`.
+through `testDebugUnitTest`.
 
 ## Package
 
@@ -409,7 +409,7 @@ default entitlements for the JVM are used).
 **The macOS signing key in CI (untested):** the workflow imports the `.p12` into a temporary keychain with
 `security import … -T /usr/bin/codesign` and `security set-key-partition-list -S apple-tool:,apple:,codesign:`, so only
 `codesign` may use the private key (never `-A`, which would let every process on the runner use it). The list comes from
-the Compose plugin 1.12.2 code: `MacSigner` signs with `/usr/bin/codesign` and reads the certificate with
+the Compose plugin code (read in 1.12.2): `MacSigner` signs with `/usr/bin/codesign` and reads the certificate with
 `/usr/bin/security find-certificate` (no key access); jpackage's app-image signing also calls `codesign`; notarization
 (`xcrun notarytool` with the app-specific password, `stapler`) and the DMG tools (`hdiutil`, `osascript`) do not use
 the key; no `.pkg` is built.
