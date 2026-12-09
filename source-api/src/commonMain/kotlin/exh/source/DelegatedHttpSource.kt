@@ -7,11 +7,22 @@ import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import eu.kanade.tachiyomi.source.online.HttpSource
+import kotlinx.coroutines.async
+import kotlinx.coroutines.supervisorScope
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import rx.Observable
+import tachiyomi.core.common.util.lang.awaitSingle
+import tachiyomi.core.common.util.lang.runAsObservable
 
+// KMK -->
+/**
+ * Extensions built on extensions-lib 1.6 only implement the suspend API, so everything here reaches the delegate
+ * through it. [eu.kanade.tachiyomi.source.CatalogueSource] bridges it to the Observable API that extensions built on
+ * older libs implement. The Observable members run on the suspend ones, never the other way around.
+ */
+// KMK <--
 @Suppress("OverridingDeprecatedMember", "DEPRECATION")
 abstract class DelegatedHttpSource(val delegate: HttpSource) : HttpSource() {
 
@@ -83,8 +94,9 @@ abstract class DelegatedHttpSource(val delegate: HttpSource) : HttpSource() {
      */
     @Deprecated("Use the suspend API instead", replaceWith = ReplaceWith("getPopularManga"))
     override fun fetchPopularManga(page: Int): Observable<MangasPage> {
-        ensureDelegateCompatible()
-        return delegate.fetchPopularManga(page)
+        // KMK -->
+        return runAsObservable { getPopularManga(page) }
+        // KMK <--
     }
 
     override suspend fun getPopularManga(page: Int): MangasPage {
@@ -102,8 +114,9 @@ abstract class DelegatedHttpSource(val delegate: HttpSource) : HttpSource() {
      */
     @Deprecated("Use the suspend API instead", replaceWith = ReplaceWith("getSearchManga"))
     override fun fetchSearchManga(page: Int, query: String, filters: FilterList): Observable<MangasPage> {
-        ensureDelegateCompatible()
-        return delegate.fetchSearchManga(page, query, filters)
+        // KMK -->
+        return runAsObservable { getSearchManga(page, query, filters) }
+        // KMK <--
     }
 
     override suspend fun getSearchManga(page: Int, query: String, filters: FilterList): MangasPage {
@@ -118,14 +131,25 @@ abstract class DelegatedHttpSource(val delegate: HttpSource) : HttpSource() {
      */
     @Deprecated("Use the suspend API instead", replaceWith = ReplaceWith("getLatestUpdates"))
     override fun fetchLatestUpdates(page: Int): Observable<MangasPage> {
-        ensureDelegateCompatible()
-        return delegate.fetchLatestUpdates(page)
+        // KMK -->
+        return runAsObservable { getLatestUpdates(page) }
+        // KMK <--
     }
 
     override suspend fun getLatestUpdates(page: Int): MangasPage {
         ensureDelegateCompatible()
         return delegate.getLatestUpdates(page)
     }
+
+    /**
+     * Set when [fetchMangaDetails] is overridden, so [getMangaUpdate] uses it instead of the delegate.
+     */
+    protected open val overridesMangaDetails = false
+
+    /**
+     * Set when [fetchChapterList] is overridden, so [getMangaUpdate] uses it instead of the delegate.
+     */
+    protected open val overridesChapterList = false
 
     /**
      * Fetches updated information for a manga.
@@ -148,9 +172,27 @@ abstract class DelegatedHttpSource(val delegate: HttpSource) : HttpSource() {
         chapters: List<SChapter>,
         fetchDetails: Boolean,
         fetchChapters: Boolean,
-    ): SMangaUpdate {
+    ): SMangaUpdate = supervisorScope {
         ensureDelegateCompatible()
-        return delegate.getMangaUpdate(manga, chapters, fetchDetails, fetchChapters)
+        val ownDetails = fetchDetails && overridesMangaDetails
+        val ownChapters = fetchChapters && overridesChapterList
+        val delegateDetails = fetchDetails && !ownDetails
+        val delegateChapters = fetchChapters && !ownChapters
+
+        val asyncManga = if (ownDetails) async { fetchMangaDetails(manga).awaitSingle() } else null
+        val asyncChapters = if (ownChapters) async { fetchChapterList(manga).awaitSingle() } else null
+        val update = if (delegateDetails || delegateChapters) {
+            delegate.getMangaUpdate(manga, chapters, delegateDetails, delegateChapters)
+        } else {
+            null
+        }
+        SMangaUpdate(
+            // KMK -->
+            // What the delegate returns without being asked would replace what this source parses itself
+            asyncManga?.await() ?: update?.manga?.takeIf { delegateDetails } ?: manga,
+            asyncChapters?.await() ?: update?.chapters?.takeIf { delegateChapters } ?: chapters,
+            // KMK <--
+        )
     }
 
     /**
@@ -162,7 +204,11 @@ abstract class DelegatedHttpSource(val delegate: HttpSource) : HttpSource() {
     @Deprecated("Use the combined suspend API instead", replaceWith = ReplaceWith("getMangaUpdate"))
     override fun fetchMangaDetails(manga: SManga): Observable<SManga> {
         ensureDelegateCompatible()
-        return delegate.fetchMangaDetails(manga)
+        // KMK -->
+        return runAsObservable {
+            delegate.getMangaUpdate(manga, emptyList(), fetchDetails = true, fetchChapters = false).manga
+        }
+        // KMK <--
     }
 
     /**
@@ -170,6 +216,14 @@ abstract class DelegatedHttpSource(val delegate: HttpSource) : HttpSource() {
      * url, send different headers or request method like POST.
      *
      * @param manga the manga to be updated.
+     *
+     * KMK -->
+     * extensions-lib 1.6 no longer has this function, so an extension built on it can't override it. It can
+     * still declare a public function with this name and signature for its delegate, as the NHentai and
+     * Pururin extensions do, and this call reaches it at runtime. Without one this is [HttpSource]'s
+     * default, the manga's url on [baseUrl], which isn't always where its details are: use [getMangaUrl]
+     * for the manga's page.
+     * KMK <--
      */
     @Deprecated("The helper functions are inherently limiting and hides the underlying implementation. Source developers should make their own implementation according to their needs.")
     override fun mangaDetailsRequest(manga: SManga): Request {
@@ -186,7 +240,11 @@ abstract class DelegatedHttpSource(val delegate: HttpSource) : HttpSource() {
     @Deprecated("Use the combined suspend API instead", replaceWith = ReplaceWith("getMangaUpdate"))
     override fun fetchChapterList(manga: SManga): Observable<List<SChapter>> {
         ensureDelegateCompatible()
-        return delegate.fetchChapterList(manga)
+        // KMK -->
+        return runAsObservable {
+            delegate.getMangaUpdate(manga, emptyList(), fetchDetails = false, fetchChapters = true).chapters
+        }
+        // KMK <--
     }
 
     /**
@@ -196,8 +254,9 @@ abstract class DelegatedHttpSource(val delegate: HttpSource) : HttpSource() {
      */
     @Deprecated("Use the suspend API instead", replaceWith = ReplaceWith("getPageList"))
     override fun fetchPageList(chapter: SChapter): Observable<List<Page>> {
-        ensureDelegateCompatible()
-        return delegate.fetchPageList(chapter)
+        // KMK -->
+        return runAsObservable { getPageList(chapter) }
+        // KMK <--
     }
 
     /**
@@ -216,8 +275,9 @@ abstract class DelegatedHttpSource(val delegate: HttpSource) : HttpSource() {
      */
     @Deprecated("Use the suspend API instead", replaceWith = ReplaceWith("getImageUrl"))
     override fun fetchImageUrl(page: Page): Observable<String> {
-        ensureDelegateCompatible()
-        return delegate.fetchImageUrl(page)
+        // KMK -->
+        return runAsObservable { getImageUrl(page) }
+        // KMK <--
     }
 
     override suspend fun getImageUrl(page: Page): String {
@@ -276,6 +336,21 @@ abstract class DelegatedHttpSource(val delegate: HttpSource) : HttpSource() {
      * Returns the list of filters for the source.
      */
     override fun getFilterList() = delegate.getFilterList()
+
+    // KMK -->
+    // getRelatedMangaList and its helpers aren't forwarded, so they still go through a subclass's
+    // overrides of these; subclasses customise related mangas by overriding fetchRelatedMangaList.
+    override val supportsRelatedMangas get() = delegate.supportsRelatedMangas
+
+    override val disableRelatedMangasBySearch get() = delegate.disableRelatedMangasBySearch
+
+    override val disableRelatedMangas get() = delegate.disableRelatedMangas
+
+    override suspend fun fetchRelatedMangaList(manga: SManga): List<SManga> {
+        ensureDelegateCompatible()
+        return delegate.fetchRelatedMangaList(manga)
+    }
+    // KMK <--
 
     protected open fun ensureDelegateCompatible() {
         if (versionId != delegate.versionId || lang != delegate.lang) {

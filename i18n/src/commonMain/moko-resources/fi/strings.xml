@@ -143,9 +143,7 @@
     <string name="ext_untrusted">Luottamaton</string>
     <string name="ext_uninstall">Poista asennus</string>
     <string name="untrusted_extension">Luottamattomat laajennokset</string>
-    <string name="untrusted_extension_message">Haitallinen laajennus voi lukea tallennetut kirjautumistiedot Komikkusta tai suorittaa luvatonta koodia.
-\n
-\nLuottamalla tähän laajennokseen hyväksyt nämä riskit.</string>
+    <string name="untrusted_extension_message">Haitallinen laajennus voi lukea tallennetut kirjautumistiedot Komikkuista tai suorittaa luvatonta koodia. \n \nLuottamalla tähän laajennokseen hyväksyt nämä riskit.</string>
     <string name="pref_fullscreen">Koko näyttö</string>
     <string name="pref_page_transitions">Animoi sivusiirtymät</string>
     <string name="pref_double_tap_anim_speed">Tuplanäpäytyksen animaation nopeus</string>
@@ -231,8 +229,7 @@
     <string name="no_more_results">Ei enempää tuloksia</string>
     <string name="action_global_search_hint">Globaali haku…</string>
     <string name="delete_downloads_for_manga">Poista ladatut luvut?</string>
-    <string name="copied_to_clipboard">Kopioitu leikepöydälle
-\n%1$s</string>
+    <string name="copied_to_clipboard">Kopioitu leikepöydälle \n%1$s</string>
     <string name="source_not_installed">Lähdettä ei ole asennettu: %1$s</string>
     <string name="display_mode_chapter">Luku %1$s</string>
     <string name="chapter_downloading_progress">Ladataan (%1$d/%2$d)</string>
@@ -395,7 +392,6 @@
     <string name="pref_read_with_tapping_inverted">Käännä näpäyttäminen</string>
     <string name="unknown_status">Tuntematon tila</string>
     <string name="unknown_author">Tuntematon tekijä</string>
-    <string name="updated_version">Päivitetty versioon v%1$s</string>
     <string name="whats_new">Mitä uutta</string>
     <string name="download_insufficient_space">Lukuja ei voitu ladata vähäisen tallennustilan vuoksi</string>
     <string name="action_global_search_query">Etsi \"%1$s\" globaalisesti</string>
@@ -452,9 +448,7 @@
     <string name="pref_dual_page_split">Jaa leveät sivut</string>
     <string name="pref_dual_page_invert_summary">Jos jaettujen leveiden sivujen sijoittelu ei vastaa lukusuuntaa</string>
     <string name="pref_dual_page_invert">Käännä jaettujen sivujen sijoittelu</string>
-    <string name="backup_restore_content_full">Varmuuskopiotiedoston tiedot palautetaan.
-\n
-\nSinun on asennattava puuttuvat laajennukset ja kirjauduttava seurantapalveluihin jälkeenpäin käyttääksesi niitä.</string>
+    <string name="backup_restore_content_full">Varmuuskopiotiedoston tiedot palautetaan. \n \nSinun on asennattava puuttuvat laajennukset ja kirjauduttava seurantapalveluihin jälkeenpäin käyttääksesi niitä.</string>
     <string name="nav_zone_right">Oikea</string>
     <string name="nav_zone_left">Vasen</string>
     <string name="nav_zone_next">Seuraava</string>
@@ -573,7 +567,6 @@
     <string name="error_saving_picture">Virhe tallentaessa kuvaa</string>
     <string name="update_already_running">Kirjastoa ollaan jo päivitämässä</string>
     <string name="updates_last_update_info">Kirjasto päivitetty viimeksi: %s</string>
-    <string name="notification_update_error">%1$d päivitys(tä) epäonnistui</string>
     <string name="skipped_reason_completed">Ohitettu, koska sarja on päättynyt</string>
     <string name="information_empty_category_dialog">Sinulla ei vielä ole kategorioita.</string>
     <string name="on_hiatus">Tauolla</string>
@@ -648,13 +641,6 @@
     <string name="pref_relative_format">Suhteelliset aikaleimat</string>
     <string name="pref_relative_format_summary">Käytä muotoa \"%1$s\", kuin muotoa \"%2$s\"</string>
     <string name="ext_permission_install_apps_warning">Laajennosten asentamiseen tarvitaan lupia. Napauta tästä myöntääksesi luvat.</string>
-    <string name="action_add_repo">Lisää laajennosten lähde</string>
-    <string name="label_add_repo_input">Laajennosten lähteen URL</string>
-    <string name="action_add_repo_message">Lisää laajennosten lähteitä %siin. URL-osoitteen tulisi päättyä \"index.min.json\".</string>
-    <string name="error_repo_exists">Tämä laajennosten lähde on jo lisättynä!</string>
-    <string name="action_delete_repo">Poista laajennosten lähde</string>
-    <string name="invalid_repo_name">Epäkelpo laajennosten lähteen URL-osoite</string>
-    <string name="delete_repo_confirmation">Haluatko poistaa laajennosten lähteen \"%s\"?</string>
     <string name="pref_page_rotate_invert">Peilaa käännetyt leveät sivut</string>
     <string name="pref_double_tap_zoom">Tuplanapauta lähentääksesi</string>
     <string name="pref_flash_page_summ">Vähentää haamujälkiä e-paperi näytöillä</string>
@@ -670,4 +656,5 @@
     <string name="pref_downloads_summary">Automaattinen lataus, ennakkolataus</string>
     <string name="pref_tracking_summary">Yksisuuntainen synkronointi, paranneltu synkronointi</string>
     <string name="pref_library_summary">Kategoriat, globaalit päivitykset, luvun pyyhkäisy</string>
+    <string name="action_bar_up_description">Navigoi ylös</string>
 </resources>

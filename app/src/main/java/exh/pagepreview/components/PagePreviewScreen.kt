@@ -17,6 +17,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarScrollBehavior
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -154,9 +155,17 @@ fun PagePreviewPageDialog(
                 startLayout = { Text(text = page.roundToInt().toString()) },
                 endLayout = { Text(text = pageCount.toString()) },
                 content = {
+                    // KMK -->
+                    val sliderState = key(pageCount) {
+                        rememberSliderState(value = page, trackRange = 1F..pageCount.toFloat())
+                    }
+                    sliderState.value = page
+                    // KMK <--
                     Slider(
+                        // KMK -->
+                        state = sliderState,
+                        // KMK <--
                         modifier = Modifier.fillMaxWidth(),
-                        value = page,
                         onValueChange = { page = it },
                         onValueChangeFinished = {
                             scope.launch {
@@ -168,7 +177,6 @@ fun PagePreviewPageDialog(
                                 }
                             }
                         },
-                        valueRange = 1F..pageCount.toFloat(),
                     )
                 },
             )

@@ -9,8 +9,9 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.filled.Home
@@ -49,11 +50,12 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -319,10 +321,17 @@ fun SearchToolbar(
     onClickCloseSearch: () -> Unit = { onChangeSearchQuery(null) },
     actions: @Composable RowScope.() -> Unit = {},
     scrollBehavior: TopAppBarScrollBehavior? = null,
-    visualTransformation: VisualTransformation = VisualTransformation.None,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
     val focusRequester = remember { FocusRequester() }
+    // KMK -->
+    // Komikku's helper also ignores late echoes of what this field sent, so a screen model catching up
+    // late can't overwrite what the user typed in the meantime (see SearchTextFieldState.kt)
+    val searchFieldState = rememberSearchTextFieldState(
+        query = searchQuery,
+        onQueryChange = onChangeSearchQuery,
+    )
+    // KMK <--
 
     AppBar(
         modifier = modifier,
@@ -331,18 +340,35 @@ fun SearchToolbar(
 
             val keyboardController = LocalSoftwareKeyboardController.current
             val focusManager = LocalFocusManager.current
+            // KMK -->
+            val inputModeManager = LocalInputModeManager.current
+            // KMK <--
 
             val searchAndClearFocus: () -> Unit = f@{
-                if (searchQuery.isBlank()) return@f
-                onSearch(searchQuery)
+                val query = searchFieldState.text.toString()
+                if (query.isBlank()) return@f
+                // KMK -->
+                // Make sure the latest text reached the caller before searching (the text collector
+                // may send the same value again, which is harmless)
+                if (query != searchQuery) onChangeSearchQuery(query)
+                // KMK <--
+                onSearch(query)
                 focusManager.clearFocus()
                 keyboardController?.hide()
-                focusManager.moveFocus(FocusDirection.Next)
+                // KMK -->
+                // Only a hardware Enter (keyboard input mode) leaves focus on the back button after clearFocus,
+                // which moveFocus avoids. In touch mode nothing is focused, so Next lands on this field and
+                // re-opens the soft keyboard.
+                if (inputModeManager.inputMode == InputMode.Keyboard) {
+                    // KMK <--
+                    focusManager.moveFocus(FocusDirection.Next)
+                    // KMK -->
+                }
+                // KMK <--
             }
 
             BasicTextField(
-                value = searchQuery,
-                onValueChange = onChangeSearchQuery,
+                state = searchFieldState,
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(focusRequester)
@@ -355,40 +381,43 @@ fun SearchToolbar(
                     fontSize = 18.sp,
                 ),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { searchAndClearFocus() }),
-                singleLine = true,
+                onKeyboardAction = { searchAndClearFocus() },
+                lineLimits = TextFieldLineLimits.SingleLine,
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.onBackground),
-                visualTransformation = visualTransformation,
                 interactionSource = interactionSource,
-                decorationBox = { innerTextField ->
-                    TextFieldDefaults.DecorationBox(
-                        value = searchQuery,
-                        innerTextField = innerTextField,
-                        enabled = true,
-                        singleLine = true,
-                        visualTransformation = visualTransformation,
-                        interactionSource = interactionSource,
-                        placeholder = {
-                            Text(
-                                modifier = Modifier.secondaryItemAlpha(),
-                                text = (placeholderText ?: stringResource(MR.strings.action_search_hint)),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Normal,
-                                ),
-                            )
-                        },
-                        container = {},
-                    )
-                },
+                decorator = TextFieldDefaults.decorator(
+                    state = searchFieldState,
+                    enabled = true,
+                    lineLimits = TextFieldLineLimits.SingleLine,
+                    outputTransformation = null,
+                    interactionSource = interactionSource,
+                    placeholder = {
+                        Text(
+                            modifier = Modifier.secondaryItemAlpha(),
+                            text = (placeholderText ?: stringResource(MR.strings.action_search_hint)),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Normal,
+                            ),
+                        )
+                    },
+                    container = {},
+                ),
             )
         },
         navigateUp = if (searchQuery == null) navigateUp else onClickCloseSearch,
         actions = {
             key("search") {
-                val onClick = { onChangeSearchQuery("") }
+                // KMK -->
+                // val onClick = { onChangeSearchQuery("") }
+                val onClick = {
+                    // Clear the field right away instead of waiting for the query to come back
+                    searchFieldState.clearText()
+                    onChangeSearchQuery("")
+                }
+                // KMK <--
 
                 if (!searchEnabled) {
                     // Don't show search action
@@ -412,7 +441,10 @@ fun SearchToolbar(
                             )
                         }
                     }
-                } else if (searchQuery.isNotEmpty()) {
+                    // KMK -->
+                    // } else if (searchQuery.isNotEmpty()) {
+                } else if (searchFieldState.text.isNotEmpty()) {
+                    // KMK <--
                     TooltipBox(
                         positionProvider = rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
                         tooltip = {
@@ -425,6 +457,7 @@ fun SearchToolbar(
                     ) {
                         IconButton(
                             onClick = {
+                                searchFieldState.clearText()
                                 onClick()
                                 focusRequester.requestFocus()
                             },

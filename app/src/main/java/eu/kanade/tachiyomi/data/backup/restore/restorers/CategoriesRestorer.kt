@@ -25,7 +25,11 @@ class CategoriesRestorer(
                     val dbCategory = dbCategoriesByName[it.name]
                     if (dbCategory != null) return@map dbCategory
                     val order = nextOrder++
-                    handler.awaitOneExecutable {
+                    handler.awaitOneExecutable(
+                        // KMK -->
+                        inTransaction = true,
+                        // KMK <--
+                    ) {
                         categoriesQueries.insert(
                             it.name,
                             order,
@@ -39,7 +43,7 @@ class CategoriesRestorer(
                         .let { id -> it.toCategory(id).copy(order = order) }
                 }
 
-            libraryPreferences.categorizedDisplaySettings().set(
+            libraryPreferences.categorizedDisplaySettings.set(
                 (dbCategories + categories)
                     .distinctBy { it.flags }
                     .size > 1,

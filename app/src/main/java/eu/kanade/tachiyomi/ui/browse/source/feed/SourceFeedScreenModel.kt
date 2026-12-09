@@ -30,7 +30,7 @@ import exh.util.nullIfBlank
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
-import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.collectLatest
@@ -65,7 +65,6 @@ import tachiyomi.source.local.isLocal
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import xyz.nulldev.ts.api.http.serializer.FilterSerializer
-import java.util.concurrent.Executors
 import tachiyomi.domain.manga.model.Manga as DomainManga
 
 open class SourceFeedScreenModel(
@@ -93,9 +92,13 @@ open class SourceFeedScreenModel(
 
     val sourceIsMangaDex = sourceId in mangaDexSourceIds
 
-    private val coroutineDispatcher = Executors.newFixedThreadPool(5).asCoroutineDispatcher()
+    // KMK -->
+    // Shares Dispatchers.IO's threads instead of owning a pool, so nothing has to be closed on dispose
+    // (mihonapp/mihon#4036)
+    private val coroutineDispatcher = Dispatchers.IO.limitedParallelism(5)
+    // KMK <--
 
-    val startExpanded by uiPreferences.expandFilters().asState(screenModelScope)
+    val startExpanded by uiPreferences.expandFilters.asState(screenModelScope)
 
     // KMK -->
     var incognitoMode = mutableStateOf(getIncognitoState.await(source.id))
@@ -109,7 +112,7 @@ open class SourceFeedScreenModel(
 
         getIncognitoState.subscribe(sourceId)
             .onEach {
-                if (!it) sourcePreferences.lastUsedSource().set(source.id)
+                if (!it) sourcePreferences.lastUsedSource.set(source.id)
                 incognitoMode.value = it
             }
             .launchIn(screenModelScope)
@@ -202,7 +205,7 @@ open class SourceFeedScreenModel(
     }
 
     // KMK -->
-    private val hideInLibraryFeedItems = sourcePreferences.hideInLibraryFeedItems().get()
+    private val hideInLibraryFeedItems = sourcePreferences.hideInLibraryFeedItems.get()
     // KMK <--
 
     /**
@@ -415,11 +418,6 @@ open class SourceFeedScreenModel(
             val feedItem: SourceFeedUI.SourceSavedSearch,
         ) : Dialog()
         // KMK <--
-    }
-
-    override fun onDispose() {
-        super.onDispose()
-        coroutineDispatcher.close()
     }
 }
 

@@ -1,10 +1,8 @@
 package exh.md.handlers
 
-import eu.kanade.domain.track.service.TrackPreferences
-import eu.kanade.tachiyomi.data.track.mdlist.MdList
+import android.app.Application
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.newCachelessCallWithProgress
-import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.model.SChapter
 import exh.log.xLogD
@@ -13,14 +11,13 @@ import exh.md.service.MangaDexService
 import exh.md.utils.MdApi
 import exh.md.utils.MdUtil
 import okhttp3.Call
-import okhttp3.Headers
-import rx.Observable
+import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.lang.withIOContext
-import kotlin.reflect.full.superclasses
-import kotlin.reflect.jvm.isAccessible
+import tachiyomi.i18n.kmk.KMR
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 
 class PageHandler(
-    private val headers: Headers,
     private val service: MangaDexService,
     private val mangaPlusHandler: MangaPlusHandler,
     private val comikeyHandler: ComikeyHandler,
@@ -28,34 +25,41 @@ class PageHandler(
     private val azukiHandler: AzukiHandler,
     private val mangaHotHandler: MangaHotHandler,
     private val namicomiHandler: NamicomiHandler,
-    private val preferences: TrackPreferences,
-    private val mdList: MdList,
 ) {
 
-    suspend fun fetchPageList(chapter: SChapter, usePort443Only: Boolean, dataSaver: Boolean, mangadex: Source): List<Page> {
+    suspend fun fetchPageList(chapter: SChapter, usePort443Only: Boolean, dataSaver: Boolean): List<Page> {
         return withIOContext {
             val chapterResponse = service.viewChapter(MdUtil.getChapterId(chapter.url))
 
+            // KMK -->
+            if (chapterResponse.data.attributes.isUnavailable) {
+                // Listed with the extension's "include unavailable chapters" preference, but it has no pages
+                throw Exception(Injekt.get<Application>().stringResource(KMR.strings.mangadex_chapter_unavailable))
+            }
+            // The source of every language puts the chapter's language in front of the group: "[en] MangaPlus"
+            val group = chapter.scanlator?.replace(LANGUAGE_PREFIX_REGEX, "")
+            // KMK <--
+
             if (chapterResponse.data.attributes.externalUrl != null && chapterResponse.data.attributes.pages == 0) {
                 when {
-                    chapter.scanlator.equals("mangaplus", true) -> mangaPlusHandler.fetchPageList(
+                    /* KMK --> */ group /* KMK <-- */.equals("mangaplus", true) -> mangaPlusHandler.fetchPageList(
                         chapterResponse.data.attributes.externalUrl,
                         dataSaver = dataSaver,
                     )
                     /*chapter.scanlator.equals("comikey", true) -> comikeyHandler.fetchPageList(
                         chapterResponse.data.attributes.externalUrl
                     )*/
-                    chapter.scanlator.equals("bilibili comics", true) -> bilibiliHandler.fetchPageList(
+                    /* KMK --> */ group /* KMK <-- */.equals("bilibili comics", true) -> bilibiliHandler.fetchPageList(
                         chapterResponse.data.attributes.externalUrl,
                         chapterResponse.data.attributes.chapter.toString(),
                     )
-                    chapter.scanlator.equals("azuki manga", true) -> azukiHandler.fetchPageList(
+                    /* KMK --> */ group /* KMK <-- */.equals("azuki manga", true) -> azukiHandler.fetchPageList(
                         chapterResponse.data.attributes.externalUrl,
                     )
-                    chapter.scanlator.equals("mangahot", true) -> mangaHotHandler.fetchPageList(
+                    /* KMK --> */ group /* KMK <-- */.equals("mangahot", true) -> mangaHotHandler.fetchPageList(
                         chapterResponse.data.attributes.externalUrl,
                     )
-                    chapter.scanlator.equals("namicomi", true) -> namicomiHandler.fetchPageList(
+                    /* KMK --> */ group /* KMK <-- */.equals("namicomi", true) -> namicomiHandler.fetchPageList(
                         chapterResponse.data.attributes.externalUrl,
                         dataSaver = dataSaver,
                     )
@@ -68,29 +72,20 @@ class PageHandler(
                     "${MdApi.atHomeServer}/${MdUtil.getChapterId(chapter.url)}"
                 }
 
-                updateExtensionVariable(mangadex, atHomeRequestUrl)
-
-                val atHomeResponse = service.getAtHomeServer(atHomeRequestUrl, headers)
+                val atHomeResponse = service.getAtHomeServer(atHomeRequestUrl)
 
                 pageListParse(atHomeRequestUrl, atHomeResponse, dataSaver)
             }
         }
     }
 
-    @Suppress("UNCHECKED_CAST")
-    private fun updateExtensionVariable(mangadex: Source, atHomeRequestUrl: String) {
-        val mangadexSuperclass = mangadex::class.superclasses.first()
-
-        val helperCallable = mangadexSuperclass.members.find { it.name == "helper" } ?: return
-        helperCallable.isAccessible = true
-        val helper = helperCallable.call(mangadex) ?: return
-
-        val tokenTrackerCallable = helper::class.members.find { it.name == "tokenTracker" } ?: return
-        tokenTrackerCallable.isAccessible = true
-        val tokenTracker = tokenTrackerCallable.call(helper) as? HashMap<String, Long> ?: return
-        tokenTracker[atHomeRequestUrl] = System.currentTimeMillis()
-    }
-
+    // KMK -->
+    /**
+     * MD@Home pages are loaded by the extension's image request, which expects [Page.url] as
+     * `<MD@Home base url>,<at-home request url>,<time fetched in epoch ms>`: it asks the at-home url for a new base url
+     * once that time is older than the token lifespan.
+     */
+    // KMK <--
     private fun pageListParse(
         atHomeRequestUrl: String,
         atHomeDto: AtHomeDto,
@@ -113,33 +108,24 @@ class PageHandler(
         xLogD(page.imageUrl)
         return when {
             page.imageUrl?.contains("mangaplus", true) == true -> {
-                mangaPlusHandler.client.newCachelessCallWithProgress(GET(page.imageUrl!!, headers), page)
+                mangaPlusHandler.client.newCachelessCallWithProgress(GET(page.imageUrl!!, mangaPlusHandler.headers), page)
             }
             page.imageUrl?.contains("comikey", true) == true -> {
-                comikeyHandler.client.newCachelessCallWithProgress(GET(page.imageUrl!!, comikeyHandler.headers), page)
+                comikeyHandler.client.newCachelessCallWithProgress(GET(page.imageUrl!!), page)
             }
             page.imageUrl?.contains("/bfs/comic/", true) == true -> {
                 bilibiliHandler.client.newCachelessCallWithProgress(GET(page.imageUrl!!, bilibiliHandler.headers), page)
             }
             page.imageUrl?.contains("azuki", true) == true -> {
-                azukiHandler.client.newCachelessCallWithProgress(GET(page.imageUrl!!, azukiHandler.headers), page)
+                azukiHandler.client.newCachelessCallWithProgress(GET(page.imageUrl!!), page)
             }
             page.imageUrl?.contains("mangahot", true) == true -> {
-                mangaHotHandler.client.newCachelessCallWithProgress(GET(page.imageUrl!!, mangaHotHandler.headers), page)
+                mangaHotHandler.client.newCachelessCallWithProgress(GET(page.imageUrl!!), page)
             }
             page.imageUrl?.contains("namicomi", true) == true -> {
-                mangaHotHandler.client.newCachelessCallWithProgress(GET(page.imageUrl!!, mangaHotHandler.headers), page)
+                namicomiHandler.client.newCachelessCallWithProgress(GET(page.imageUrl!!), page)
             }
             else -> null
-        }
-    }
-
-    fun fetchImageUrl(page: Page, superMethod: (Page) -> Observable<String>): Observable<String> {
-        return when {
-            page.url.contains("/bfs/comic/") -> {
-                bilibiliHandler.fetchImageUrl(page)
-            }
-            else -> superMethod(page)
         }
     }
 
@@ -151,4 +137,10 @@ class PageHandler(
             else -> superMethod(page)
         }
     }
+
+    // KMK -->
+    private companion object {
+        val LANGUAGE_PREFIX_REGEX = Regex("""^\[[A-Za-z-]+] """)
+    }
+    // KMK <--
 }

@@ -237,9 +237,7 @@
     <string name="ext_untrusted">Non attendibile</string>
     <string name="ext_uninstall">Disinstalla</string>
     <string name="untrusted_extension">Estensione non attendibile</string>
-    <string name="untrusted_extension_message">Le estensioni dannose possono leggere le credenziali di accesso memorizzate o eseguire codice arbitrario.
-\n
-\nFidandoti di questa estensione, accetti questi rischi.</string>
+    <string name="untrusted_extension_message">Le estensioni dannose possono leggere le credenziali di accesso memorizzate o eseguire codice arbitrario. \n \nFidandoti di questa estensione, accetti questi rischi.</string>
     <string name="pref_double_tap_anim_speed">Velocità animazioni doppio tocco</string>
     <string name="pager_viewer">Per pagina</string>
     <string name="double_tap_anim_speed_0">Senza animazione</string>
@@ -251,8 +249,7 @@
     <string name="browse">Sfoglia</string>
     <string name="manga_added_library">Aggiunto alla libreria</string>
     <string name="manga_removed_library">Rimosso dalla libreria</string>
-    <string name="copied_to_clipboard">Copiato negli appunti:
-\n%1$s</string>
+    <string name="copied_to_clipboard">Copiato negli appunti: \n%1$s</string>
     <string name="source_not_installed">Fonte non installata: %1$s</string>
     <string name="repeating">Rileggendo</string>
     <string name="track_status">Stato</string>
@@ -287,7 +284,7 @@
     <string name="action_webview_forward">Avanti</string>
     <string name="action_webview_refresh">Aggiorna</string>
     <string name="pref_category_library">Libreria</string>
-    <string name="ext_obsolete">Obsoleta</string>
+    <string name="ext_obsolete">Orfana</string>
     <string name="obsolete_extension_message">Questa estensione non è più disponibile. Potrebbe non funzionare correttamente e causare problemi con l\'app. Si consiglia di disinstallarla.</string>
     <string name="pref_date_format">Formato data</string>
     <string name="pref_category_library_update">Aggiornamenti globali</string>
@@ -389,7 +386,6 @@
     <string name="loader_not_implemented_error">Fonte non trovata</string>
     <string name="unknown_status">Stato sconosciuto</string>
     <string name="unknown_author">Autore sconosciuto</string>
-    <string name="updated_version">Aggiornato alla v%1$s</string>
     <string name="whats_new">Le novità</string>
     <string name="requires_app_restart">Richiesto riavvio dell\'app per applicare le modifiche</string>
     <string name="label_network">Rete</string>
@@ -566,7 +562,6 @@
     <string name="skipped_reason_completed">Saltato perché la serie è completa</string>
     <string name="skipped_reason_not_caught_up">Saltato perché ci sono capitoli non letti</string>
     <string name="skipped_reason_not_started">Saltato perché non ci sono capitoli letti</string>
-    <string name="notification_update_error">%1$d aggiornamento(i) fallito(i)</string>
     <string name="learn_more">Tocca per approfondire</string>
     <string name="rotation_reverse_portrait">Verticale inverso</string>
     <string name="action_move_to_top_all_for_series">Sposta la serie in cima</string>
@@ -594,8 +589,8 @@
     <string name="ext_info_language">Lingua</string>
     <string name="on_hold_list">In Pausa</string>
     <string name="reading_list">Lista di lettura</string>
-    <string name="wish_list">Da Leggere</string>
-    <string name="complete_list">Completati</string>
+    <string name="wish_list">Lista dei desideri</string>
+    <string name="complete_list">Lista completata</string>
     <string name="unfinished_list">Non Completati</string>
     <string name="network_not_metered">Solo su rete non a consumo</string>
     <string name="custom_cover">Copertina personalizzata</string>
@@ -645,8 +640,7 @@
     <string name="download_notifier_cache_renewal">Controllando i download</string>
     <string name="action_open_random_manga">Apri una voce casuale</string>
     <string name="information_no_entries_found">Nessuna voce trovata in questa categoria</string>
-    <string name="fdroid_warning">Le versioni F-Droid non sono ufficialmente supportate.
-\nToccare per saperne di più.</string>
+    <string name="fdroid_warning">Le versioni F-Droid non sono ufficialmente supportate. \nToccare per saperne di più.</string>
     <string name="action_display_show_continue_reading_button">Pulsante \"continua a leggere\"</string>
     <string name="track_remove_date_conf_title">Rimuovere la data?</string>
     <string name="track_remove_finish_date_conf_text">Verrà rimossa la data di fine precedentemente selezionata da %s</string>
@@ -663,16 +657,16 @@
     <string name="label_tracked_titles">Voci tracciate</string>
     <string name="label_used">In uso</string>
     <string name="not_applicable">N/D</string>
-    <string name="minute_short">%d min</string>
+    <string name="minute_short">%d min</string>
     <string name="label_downloaded">Scaricati</string>
     <string name="label_titles_in_global_update">Nell\'aggiornamento globale</string>
     <string name="label_read_chapters">Letti</string>
     <string name="label_mean_score">Punteggio medio</string>
-    <string name="hour_short">%d o</string>
+    <string name="hour_short">%d o</string>
     <string name="label_total_chapters">Totale</string>
     <string name="label_tracker_section">Tracciatori</string>
-    <string name="seconds_short">%d s</string>
-    <string name="day_short">%d g</string>
+    <string name="seconds_short">%d s</string>
+    <string name="day_short">%d g</string>
     <string name="action_not_now">Non ora</string>
     <string name="information_no_manga_category">La categoria è vuota</string>
     <string name="pref_library_update_show_tab_badge">Mostra il numero dei capitoli non letti nell\'icona Novità</string>
@@ -709,7 +703,7 @@
     <string name="library_sync_complete">Sincronizzazione libreria completata</string>
     <string name="syncing_library">Sincronizzazione libreria</string>
     <string name="information_cloudflare_help">Tocca qua per assistenza con Cloudflare</string>
-    <string name="download_cache_invalidated">Indice dei download invalidato</string>
+    <string name="download_cache_invalidated">Ricreando l\'indice dei download</string>
     <string name="track_activity_name">Login del trakcer</string>
     <string name="create_backup_file_error">Non è stato possibile creare un file di backup</string>
     <string name="exception_http">HTTP %d, controlla il sito nella WebView</string>
@@ -735,7 +729,7 @@
     <string name="action_menu_overflow_description">Altre opzioni</string>
     <string name="selected">Selezionato</string>
     <string name="not_selected">Non selezionato</string>
-    <string name="scanlator">Scanlator</string>
+    <string name="scanlator">Traduttore</string>
     <string name="onboarding_action_skip">Salta</string>
     <string name="onboarding_action_next">Prossimo</string>
     <string name="onboarding_permission_ignore_battery_opts">Uso della batteria in secondo piano</string>
@@ -744,11 +738,7 @@
     <string name="onboarding_description">Per prima cosa impostiamo alcune cose. Puoi sempre cambiarle successivamente nelle impostazioni.</string>
     <string name="onboarding_permission_notifications_description">Ricevi notifiche per aggiornamenti della libreria e altro.</string>
     <string name="ext_permission_install_apps_warning">È necessaria l\'autorizzazione per installare le estensioni. Tocca qui per concederla.</string>
-    <string name="onboarding_storage_info">Selezione una cartella dove %1$s salverà i capitoli scaricati, i backup e altro.
-\n
-\nÈ raccomandato usare una cartella dedicata.
-\n
-\nCartella selezionata: %2$s</string>
+    <string name="onboarding_storage_info">Selezione una cartella dove %1$s salverà i capitoli scaricati, i backup e altro. \n \nÈ raccomandato usare una cartella dedicata. \n \nCartella selezionata: %2$s</string>
     <string name="pref_storage_location">Posizione di archiviazione</string>
     <string name="action_create">Crea</string>
     <string name="relative_time_span_never">Mai</string>
@@ -769,12 +759,6 @@
     <string name="onboarding_permission_action_grant">Consenti</string>
     <string name="exclude_scanlators">Escludi scanlator</string>
     <string name="onboarding_storage_help_action">Guida all\'archiviazione</string>
-    <string name="label_extension_repos">Repository delle estensioni</string>
-    <string name="action_add_repo">Aggiungi repository</string>
-    <string name="label_add_repo_input">URL repository</string>
-    <string name="error_repo_exists">Questa repository esiste già!</string>
-    <string name="action_delete_repo">Elimina repository</string>
-    <string name="invalid_repo_name">URL repository non valida</string>
     <string name="action_open_repo">Repository open source</string>
     <string name="manga_interval_expected_update_soon">Presto</string>
     <string name="manga_interval_custom_amount">Frequenza di aggiornamento personalizzata:</string>
@@ -782,17 +766,10 @@
     <string name="theme_nord">Nord</string>
     <string name="pref_library_update_smart_update">Aggiornamento intelligente</string>
     <string name="ext_revoke_trust">Revoca le estensioni sconosciute affidabili</string>
-    <string name="information_empty_repos">Non hai repository impostate.</string>
-    <string name="action_add_repo_message">Aggiungi altri repository a %s. Questo dovrebbe essere un URL che termina con \"index.min.json\".</string>
-    <string name="delete_repo_confirmation">Vuoi eleminare la repository \"%s\"?</string>
     <string name="invalid_backup_file_error">Errore completo:</string>
     <string name="manga_interval_expected_update">Si prevede che i nuovi capitoli saranno rilasciati tra circa %1$s, con controlli ogni %2$s.</string>
     <string name="action_add_anyway">Aggiungere comunque</string>
-    <string name="action_replace_repo_title">La Firma dell\'Impronta Digitale della Chiave Esiste Già</string>
     <string name="pref_display_profile">Profilo di visualizzazione personalizzato</string>
-    <string name="action_replace_repo_message">La repository %1$s ha la stessa Firma d\'Impronta Digitale della Chiave %2$s.
-\nSe è quello che si desidera, %2$s verrà sostituita, altrimenti contatta il manutentore della repository.</string>
-    <string name="action_replace_repo">Sostituisci</string>
     <string name="pref_webtoon_disable_zoom_out">Disattiva zoom indietro</string>
     <string name="label_upcoming">Prossimamente</string>
     <string name="action_view_upcoming">Controlla i Prossimi Aggiornamenti</string>
@@ -816,11 +793,9 @@
     <string name="onboarding_permission_crashlytics_description">Invia registri anonimizzati dei crash agli sviluppatori.</string>
     <string name="pref_security">Sicurezza</string>
     <string name="pref_firebase">Analitica e registri di crash</string>
-    <string name="extensionRepo_settings">Repository delle estensioni</string>
     <string name="confirm_tracker_update">Aggiornare i tracker al capitolo %d?</string>
     <string name="pref_download_new_unread_chapters_only">Salta il download dei capitoli letti duplicati</string>
     <string name="firebase_summary">L\'invio dei registri dei crash e delle analitiche ci consentirà di identificare e risolvere i problemi, migliorare le prestazioni e rendere gli aggiornamenti futuri più pertinenti alle tue esigenze</string>
-    <string name="add_repo_confirmation">Vuoi aggiungere il repository \"%s\"?</string>
     <string name="ext_remove">Rimuovi</string>
     <string name="ext_confirm_remove">Rimuovere l\'estensione?</string>
     <string name="remove_private_extension_message">Vuoi davvero rimuovere l\'estensione \"%s\"?</string>
@@ -852,7 +827,7 @@
     <string name="library_list">Lista libreria</string>
     <string name="library_exported">Libreria esportata</string>
     <string name="pref_incognito_mode_extension_summary">Metti in pausa la cronologia di lettura per l\'estensione</string>
-    <string name="pref_update_library_manga_titles">Aggiorna i titoli della libreria perchè coincidano con la fonte</string>
+    <string name="pref_update_library_manga_titles">Aggiorna i titoli della libreria perché coincidano con la fonte</string>
     <string name="pref_update_library_manga_titles_summary">Attenzione: se un manga viene rinominato, sarà rimosso dalla coda download (se presente).</string>
     <string name="logging_in">Autenticazione in corso…</string>
     <string name="possible_duplicates_title">Possibili duplicati</string>
@@ -871,7 +846,6 @@
     <string name="storage_failed_to_create_download_directory">Creazione della cartella download fallita</string>
     <string name="storage_failed_to_create_directory">Creazione della cartella %s fallita</string>
     <string name="notes_placeholder">Mi è piaciuta la parte dove…</string>
-    <string name="label_donate">Dona</string>
     <string name="action_webview_close_tab">Chiudi scheda</string>
     <string name="pref_display_images_description">Renderizza immagini nella descrizioni dei manga</string>
     <string name="pref_hide_missing_chapter_indicators">Nascondi gli indicatori dei capitoli mancanti</string>
@@ -911,4 +885,29 @@
     <string name="migrationListScreen.migrateDialog.cancelLabel">Annulla</string>
     <string name="migrationListScreen.progressDialog.cancelLabel">Annulla</string>
     <string name="migrationListScreen.matchWithoutChapterToast">Nessun capitolo trovato, questa voce non può essere utilizzata per la migrazione</string>
+    <string name="download_bookmarked">Segnato</string>
+    <string name="action_filter_excluded_scanlators">Filtrare i scanlator esclusi</string>
+    <string name="considering">Considerando</string>
+    <string name="ext_content_warning_mixed_description">La fonte per questa estensione potebbe contenere contenuto non sicuro o 18+.</string>
+    <string name="downloading_with_progress">Scaricamento… (%d%%)</string>
+    <string name="ext_info_warning">Avviso</string>
+    <string name="ext_content_warning_nsfw">Per maggiorenni</string>
+    <string name="label_support_us">Supportaci</string>
+    <string name="pref_allowed_content_warnings">Avvisi sui contenuti consentiti</string>
+    <string name="ext_content_warning_nsfw_description">Le fonti per questa estensione sono dirette principalmente a contenuti 18+.</string>
+    <string name="theme_tokyonight">Tokyo Notte</string>
+    <string name="pref_category_extensions">Estensioni</string>
+    <string name="ext_content_warning_mixed">Misto</string>
+    <string name="ext_content_warning_safe">Sicuro</string>
+    <string name="content_warnings_info">Le estensioni installate ma non caricate restano nell\'elenco senza le loro sorgenti; quelle non installate vengono nascoste. Questo non impedisce che estensioni non ufficiali o segnalate in modo errato mostrino contenuti 18+ nell\'app.</string>
+    <string name="pref_apply_content_warnings_to_installed_summary">Quando è disattivata, le estensioni già installate continuano a caricarsi e ad aggiornarsi a prescindere dal loro avviso</string>
+    <string name="app_migrating_title">Completamento dell\'aggiornamento</string>
+    <string name="app_migrating_summary">Stiamo completando i preparativi dopo l\'aggiornamento. Può richiedere qualche minuto, quindi tieni l\'app aperta.</string>
+    <string name="pref_apply_content_warnings_to_installed">Applica anche alle estensioni installate</string>
+    <string name="pref_enable_chapter_name_hash">Attiva il suffisso hash nei nomi dei capitoli</string>
+    <string name="ext_filtered">Filtrata</string>
+    <string name="ext_not_loaded">Non caricata</string>
+    <string name="ext_not_loaded_dialog">Impossibile da caricare</string>
+    <string name="ext_not_loaded_details">Perché non è caricata</string>
+    <string name="ext_copy_stacktrace">Copia traccia di stack</string>
 </resources>

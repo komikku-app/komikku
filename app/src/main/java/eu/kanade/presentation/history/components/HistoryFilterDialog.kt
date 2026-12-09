@@ -55,21 +55,21 @@ fun HistoryFilterDialog(
 private fun ColumnScope.FilterSheet(
     screenModel: HistorySettingsScreenModel,
 ) {
-    val filterUnfinishedManga by screenModel.historyPreferences.filterUnfinishedManga().collectAsState()
+    val filterUnfinishedManga by screenModel.historyPreferences.filterUnfinishedManga.collectAsState()
     TriStateItem(
         label = stringResource(KMR.strings.action_filter_unfinished_manga),
         state = filterUnfinishedManga,
         onClick = { screenModel.toggleFilter(HistoryPreferences::filterUnfinishedManga) },
     )
 
-    val filterUnfinishedChapter by screenModel.historyPreferences.filterUnfinishedChapter().collectAsState()
+    val filterUnfinishedChapter by screenModel.historyPreferences.filterUnfinishedChapter.collectAsState()
     TriStateItem(
         label = stringResource(KMR.strings.action_filter_unfinished_chapter),
         state = filterUnfinishedChapter,
         onClick = { screenModel.toggleFilter(HistoryPreferences::filterUnfinishedChapter) },
     )
 
-    val filterNonLibraryManga by screenModel.historyPreferences.filterNonLibraryManga().collectAsState()
+    val filterNonLibraryManga by screenModel.historyPreferences.filterNonLibraryManga.collectAsState()
     TriStateItem(
         label = stringResource(KMR.strings.action_filter_non_library_entries),
         state = filterNonLibraryManga,
@@ -78,7 +78,7 @@ private fun ColumnScope.FilterSheet(
 
     HorizontalDivider(modifier = Modifier.padding(MaterialTheme.padding.small))
 
-    val panoramaCover by screenModel.historyPreferences.usePanoramaCover().collectAsState()
+    val panoramaCover by screenModel.historyPreferences.usePanoramaCover.collectAsState()
 
     Row(
         modifier = Modifier
