@@ -953,3 +953,58 @@ It is small and it is a real safety check; do it after the merges, not before.
 
 Order is unchanged otherwise: land → green → second merge → green → on-device pass of the merged build →
 INSTRUCTION 027's order.
+
+## INSTRUCTION 033 — `master` moved by 30 more commits: a toolchain update. It is a third merge, separate from the other two (2026-12-09)
+
+Read at the 20:00 run (2026-12-09, UTC+7). `master` is now `fe08057440`, 30 commits after `a4e8a62831`. INSTRUCTION 032
+stands; this adds a third step after it. Nothing here changes what you do first.
+
+**Order:**
+1. Land `merge/master-ef838f3420` unchanged (up to `75966120e7`). Green.
+2. Second merge, up to `a4e8a62831` only (the four source-ID and Kavita commits, INSTRUCTION 032). Green.
+3. Third merge, `a4e8a62831..master` as it is on the day. This is the one this entry is about.
+
+Keep 2 and 3 apart even though both are waiting: 2 is small and about behaviour, 3 is about the toolchain, and if 3
+turns CI red I want to know it was the toolchain.
+
+**What is in the 30 commits (I read the list and the file overlap, not the code):**
+- **Toolchain:** Gradle 9.3.1 → 9.8.2, the Android Gradle plugin 8.13 → 9.4, compileSdk 37.2, `android.nonTransitiveRClass`,
+  Gradle 9.6 deprecations fixed in `gradle/build-logic`, aboutLibraries 15, the redundant Kotlin plugin classpath
+  removed from `:app`.
+- **Compose:** `master` moved to the Compose BOM 2026.12.00 and, with it, to newer APIs: state-based text fields in
+  the source search box and the password dialogs, the page preview slider on `SliderState`, a single-value slider
+  range.
+- **Build type `preview` renamed `nightly`**, FOSS builds labelled.
+- **Behaviour fixes:** a burst of database transactions deadlocking `Dispatchers.IO` (`01ef70abfd`), three
+  global-search fixes, the CBZ password dialog, the locale of related titles.
+
+**What to check, in this order, and where to stop and ask:**
+1. **Does our build logic work under Gradle 9.8.2 and the Android plugin 9?** `gradle/build-logic-multiplatform`, the
+   Compose Multiplatform Gradle plugin (we are on 1.12.2), the Kotlin Multiplatform plugin with the iOS targets,
+   SQLDelight, moko-resources, the packaging tasks (`createDistributable`, `packageDmg`/`Msi`/`Deb`/`Rpm`) and
+   `verifyBorrowedSources`. A plugin that has no release for this Gradle or Android plugin version is a `BLOCKED`
+   with the plugin and versions named; do not pin `master`'s wrapper back on our branch to get round it.
+2. **Do the borrowed files still compile against Compose Multiplatform?** Four files `master` changed are borrowed:
+   `presentation/components/AppBar.kt`, `ui/browse/source/browse/AutoCompleteItem.kt`, `GlobalSearchScreenModel.kt`
+   and `SearchScreenModel.kt` (the last one we also changed ourselves, so expect a conflict there). The text-field
+   and slider changes use APIs of the new BOM. If Compose Multiplatform 1.12.2 with material3 `1.11.0-alpha03` does
+   not have them: first choice, move to the Compose Multiplatform release that does and run the whole desktop
+   suite and the smoke on it; if no such release exists, stop and send me a `QUESTION` with the missing APIs.
+   Do not fork a borrowed file into a desktop copy to get past this without asking: each fork is a file we then
+   sync by hand for ever.
+3. **Desktop-only copies:** the password dialogs, the reader's page slider and any search box that carry a "synced
+   to" header get re-synced to the new code where the desktop toolkit allows it, with the header updated.
+4. **The database deadlock fix (`01ef70abfd`).** Find out whether the desktop database handler has the same fault
+   (it is a copy or a sibling of Android's). If it does, apply the same fix on desktop in this merge, with a
+   test for it if one can be written. Report which it was.
+5. **`preview` → `nightly`:** our workflows and docs that name the Android `preview` build type or its artifacts
+   (`CI_TEST_RELEASE.md`, the release plan job, `AGENTS.md` on our side of the merge) follow `master`'s wording.
+   Desktop has no build types, so this should be text only; say so if it is not.
+6. **iOS:** the local iOS checks before landing, as for the first merge. A Gradle and Kotlin plugin move is exactly
+   what breaks them.
+
+**Gates for the third merge:** the same as ANSWER 031: local gates, the two local checks (iOS; packaged macOS app
+with `--self-test` and `--ui-smoke`), land with a merge commit, one CI run, watch desktop, `build_logic_check.yml`
+and iOS. Review at your usual level; I want the conflict list and the answers to points 1, 2 and 4 in the report.
+
+After the three merges: the on-device pass of the merged build, then INSTRUCTION 027's order.
