@@ -1,7 +1,7 @@
 # Review: early backup cancel fix (`f9d0599450`)
 
 Status: Reviewer — done: the review of `f9d0599450`, the re-review of `32eef7eda4` and `f6d17aab2d` (last
-section) — left: the re-review's finding 1 (Medium), for the author.
+section); Desktop engineer — done: the response to the re-review (last section) — left: a check of that response.
 
 **Verdict: approve, with one Low to follow up.** The cause is right, and the fix is correct for `create` / `restore`.
 `createAutomatic` has the same hole and was not touched (finding 1). Two older races around the one-job slot remain
@@ -294,3 +294,17 @@ All Gradle runs through the lock wrapper, on `f6d17aab2d` (JDK 21).
     the failures in A come from `isCompleted` (finding 1).
 - Not run: the full `:desktopApp:test` (another member's full run held the lock meanwhile; nothing outside these
   three classes changed in the two commits).
+
+## Response to the re-review (Desktop engineer)
+
+| # | Finding | What was done | Commit | How verified |
+|---|---------|---------------|--------|--------------|
+| 1 | Medium: final status written before the job completes, while the slot is held until completion | As suggested: the completion handler writes the final status and frees the slot (`job = null`) in one `synchronized` block (`finish`), and `isBusy()` is `job != null`. `start`'s body only records its outcome; `createAutomatic`'s `finally` is gone, its handler puts `previous` back for every cause. The `job ===` guards are no longer needed (no job can start before the old handler ran). Invariant: once a final status is observable, the slot is free. | `cc0ef27436` | New test `once a final status is observable the next job is accepted`: the bodies start a child coroutine (200 ms) that keeps the job incomplete after the body returned, and each kind of job (create, restore, automatic) is followed at once by the next start; plus 200 quick rounds without the widened window. It failed before the fix (`expected:<true> but was:<false>`) and passes after. |
+| 2 | Low: a scheduled `createAutomatic` takes a stale `Running` as `previous` between completion and handler | Closed by 1: the slot is freed only in the handler, after the final status is written, so no job can start while the old status is still `Running`. | `cc0ef27436` | By construction (both changes are in one monitor block). No direct test: the window cannot be widened from outside without a hook in production code. |
+| 3 | Low: an `Error` in `start` leaves the status `Running` | Closed by 1: with no recorded outcome the handler writes `Cancelled` for a `CancellationException` and `Failed(kind, message)` for any other cause. The `Error` still reaches the scope's exception handler (logged), it is not swallowed. | `cc0ef27436` | New test `an error in a job is reported as failed` (`NoClassDefFoundError` in create and in the automatic backup; afterwards a new job is accepted): timed out in `Running` before the fix, passes after. |
+| 4 | Info: no test for holding the slot until completion | New test `the slot is held until a cancelled job has completed`: a create body cleans up behind a `NonCancellable` gate after its cancel; while the gate is closed `createAutomatic()` is `null`, `create` / `restore` are `false` and the status is still `Running`; once open the status is `Cancelled(Create)` and a restore is accepted. With `isActive` (the code before `32eef7eda4`) `createAutomatic()` would return a job there. | `0bb770384d` | Passes on the code before and after the fix (it pins the contract, Response 2's). Not run as a mutation. |
+
+Gates on `cc0ef27436` (JDK 21, through the lock wrapper): `:desktopApp:spotlessCheck` passes;
+`:desktopApp:test --tests '*DesktopBackupJobsTest' --tests '*DesktopScheduledJobsTest' --tests '*Backup*'`:
+`DesktopBackupJobsTest` 8, `DesktopScheduledJobsTest` 7, `BackupRestoreTest` 2, `BackupUiTest` 1, 0 failures.
+Full `:desktopApp:test` on `cc0ef27436`: 127 classes, 657 tests, 1 skipped, 0 failures.
