@@ -55,15 +55,7 @@ class MangaBaka(id: Long) : BaseTracker(id, "MangaBaka"), DeletableTracker {
 
     override suspend fun update(track: Track, didReadChapter: Boolean): Track {
         if (didReadChapter) {
-            if (track.status != COMPLETED &&
-                track.total_chapters > 0 && track.last_chapter_read.toLong() == track.total_chapters
-            ) {
-                track.status = COMPLETED
-                track.finished_reading_date = System.currentTimeMillis()
-            } else if (track.status != REREADING) {
-                track.status = READING
-                if (track.last_chapter_read == 1.0 && track.started_reading_date == 0L) track.started_reading_date = System.currentTimeMillis()
-            }
+            track.applyChapterProgressUpdate()
         }
         return api.update(track, didReadChapter)
     }
@@ -106,21 +98,21 @@ class MangaBaka(id: Long) : BaseTracker(id, "MangaBaka"), DeletableTracker {
         // The token is already valid at this point, so a failing profile request must not log out.
         val profile = runCatching { api.profile() }.getOrNull()
         val username = profile?.nickname ?: profile?.preferredUsername ?: profile?.id ?: name
-        if (!interceptor.completeLogin(loginAttempt, username) {
-                if (profile != null) {
-                    scorePreference.set(
-                        when (profile.ratingSteps) {
-                            1 -> STEP_1
-                            5 -> STEP_5
-                            10 -> STEP_10
-                            20 -> STEP_20
-                            25 -> STEP_25
-                            else -> STEP_1
-                        },
-                    )
-                }
+        val loginCompleted = interceptor.completeLogin(loginAttempt, username) {
+            if (profile != null) {
+                scorePreference.set(
+                    when (profile.ratingSteps) {
+                        1 -> STEP_1
+                        5 -> STEP_5
+                        10 -> STEP_10
+                        20 -> STEP_20
+                        25 -> STEP_25
+                        else -> STEP_1
+                    },
+                )
             }
-        ) {
+        }
+        if (!loginCompleted) {
             throw IllegalStateException("MangaBaka sign-in was cancelled; try again")
         }
     }
@@ -175,4 +167,17 @@ class MangaBaka(id: Long) : BaseTracker(id, "MangaBaka"), DeletableTracker {
         const val STEP_25 = "STEP_25"
     }
 }
+// KMK -->
+internal fun Track.applyChapterProgressUpdate() {
+    if (status == MangaBaka.COMPLETED) return
+
+    if (total_chapters > 0 && last_chapter_read.toLong() == total_chapters) {
+        status = MangaBaka.COMPLETED
+        finished_reading_date = System.currentTimeMillis()
+    } else if (status != MangaBaka.REREADING) {
+        status = MangaBaka.READING
+        if (last_chapter_read == 1.0 && started_reading_date == 0L) started_reading_date = System.currentTimeMillis()
+    }
+}
+// KMK <--
 // KMK <--
