@@ -70,7 +70,7 @@ added automatically on macOS hosts).
 
 ```bash
 ./gradlew :source-js:compileKotlinDesktop                 # compile (desktop)
-./gradlew :source-js:compileDebugKotlinAndroid            # compile (Android)
+./gradlew :source-js:compileAndroidMain                   # compile (Android)
 ./gradlew :source-js:desktopTest --max-workers=2          # all tests (JVM)
 ./gradlew :source-js:desktopTest --tests '*Conformance*'  # the bridge conformance suite only
 ./gradlew :source-js:testReleaseUnitTest                  # commonTest on the Android host (part of CI's testReleaseUnitTest)

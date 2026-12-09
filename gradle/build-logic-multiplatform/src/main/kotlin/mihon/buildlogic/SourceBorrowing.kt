@@ -177,6 +177,12 @@ private fun Project.addBorrowedSources(borrowed: BorrowedSources) {
     tasks.withType<KotlinCompile>().configureEach { dependsOn(syncTasks.values) }
 }
 
+/** `app`'s Kotlin compile of the debug build. */
+private const val APP_COMPILE_TASK = "compileDebugKotlin"
+
+/** `:app-shared`'s Android compile (the Android KMP library plugin has one variant: `compileAndroidMain`). */
+private const val TARGET_ANDROID_COMPILE_TASK = "compileAndroidMain"
+
 private fun Project.excludeBorrowedSources(borrowed: BorrowedSources) {
     val all = borrowed.all.toList()
     val excluded = borrowed.excludedFromApp.toList()
@@ -188,6 +194,10 @@ private fun Project.excludeBorrowedSources(borrowed: BorrowedSources) {
         description = "Checks that every borrowed app source exists and is compiled by exactly one module (PLAN.md D5)."
         val target = rootProject.project(BORROWING_TARGET_PROJECT)
         dependsOn(BorrowKind.entries.map { "${target.path}:${it.syncTaskName}" })
+        // The compile tasks' sources include generated ones (app's BuildConfig, with AGP 9's built-in Kotlin): depend
+        // on what produces them (not on the compiles), so reading them below is allowed.
+        dependsOn(provider { tasks.withType<KotlinCompile>().getByName(APP_COMPILE_TASK).sources })
+        dependsOn(provider { target.tasks.withType<KotlinCompile>().getByName(TARGET_ANDROID_COMPILE_TASK).sources })
         doLast {
             val appSourceDir = file(BORROWING_SOURCE_DIR)
             val errors = mutableListOf<String>()
@@ -196,7 +206,7 @@ private fun Project.excludeBorrowedSources(borrowed: BorrowedSources) {
 
             fun KotlinCompile.sourceFiles() = sources.files.map { it.canonicalFile }.toSet()
 
-            val appCompiled = tasks.withType<KotlinCompile>().getByName("compileDebugKotlin").sourceFiles()
+            val appCompiled = tasks.withType<KotlinCompile>().getByName(APP_COMPILE_TASK).sourceFiles()
             // Guard against a vacuous check (e.g. compile task inputs no longer exposed this way).
             if (appCompiled.none { it.startsWith(appSourceDir.canonicalFile) }) {
                 errors += "cannot inspect app's compileDebugKotlin sources (no file from $BORROWING_SOURCE_DIR)"
@@ -207,7 +217,7 @@ private fun Project.excludeBorrowedSources(borrowed: BorrowedSources) {
                 .forEach { errors += "desktop copy no longer compiled by app for Android: $it" }
 
             val targetCompile = target.tasks.withType<KotlinCompile>()
-            val androidCompiled = targetCompile.getByName("compileDebugKotlinAndroid").sourceFiles()
+            val androidCompiled = targetCompile.getByName(TARGET_ANDROID_COMPILE_TASK).sourceFiles()
             val desktopCompiled = targetCompile.getByName("compileKotlin${DESKTOP_TARGET.replaceFirstChar(Char::uppercase)}").sourceFiles()
             BorrowKind.entries.forEach { kind ->
                 val dir = target.borrowedDir(kind)

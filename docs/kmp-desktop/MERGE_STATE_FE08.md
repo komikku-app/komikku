@@ -59,7 +59,13 @@ All in our build logic (`gradle/build-logic-multiplatform/.../KmpLibrary.kt`, `K
    `source-api`, `source-local`) have no aliases (as on `master`).
 6. **Compose.** `KmpCompose.kt` no longer sets `LibraryExtension.buildFeatures.compose`: the new plugin has no build
    features; the Compose compiler plugin applies to every Kotlin compilation.
-7. **Our scripts:** `source-js` (`androidTarget()` → `kotlin { android { namespace; withHostTest {} } }`, the
+7. **`verifyBorrowedSources`** (`SourceBorrowing.kt`): `:app-shared`'s Android compile is `compileAndroidMain` now
+   (was `compileDebugKotlinAndroid`; the new plugin has one variant). `app`'s `compileDebugKotlin` sources include
+   the generated `BuildConfig` (AGP 9's built-in Kotlin), and Gradle 9 refuses to read them before
+   `generateDebugBuildConfig` ran ("Querying the mapped value ... before task ':app:generateDebugBuildConfig' has
+   completed is not supported"): the check now depends on the two compile tasks' `sources` (their producers, not
+   the compiles). `BUILDING.md`: `:source-js:compileAndroidMain`.
+8. **Our scripts:** `source-js` (`androidTarget()` → `kotlin { android { namespace; withHostTest {} } }`, the
    quickjs-kt JVM swap on `androidHostTestRuntimeOnly`, the two aliases); `app-shared`
    (`defaultConfig.consumerProguardFiles` → `optimization.consumerKeepRules.file`, as `master`'s `source-api`).
 
@@ -69,7 +75,13 @@ aboutLibraries 15 (`master`'s).
 
 ## Gates
 
-(filled in as they run)
+| Gate | Result |
+|------|--------|
+| `:build-logic-multiplatform:spotlessCheck` | green |
+| `:build-logic-multiplatform:checkMultiplatformCatalog` | green |
+| `spotlessCheck` | green |
+| `:app:verifyBorrowedSources` | green (95 app files compiled by `:app-shared` only, 241 also copied for desktop) |
+| `:app:compileDebugKotlin` | green; `presentation-core`'s `src/main/res` reaches its R class (795 symbols) and `app` compiles against `tachiyomi.presentation.core.R` |
 
 ## Open questions
 
