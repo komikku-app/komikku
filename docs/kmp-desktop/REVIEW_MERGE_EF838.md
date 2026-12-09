@@ -274,7 +274,7 @@ Integrator, on `merge/master-ef838f3420` after merging `origin/multiplatform` (`
 | 7 | Open (listed) | `c30f256142` | Listed in 7.2 with the check to do at each merge; extending the catalog check to bundles is left. |
 | 8 | Fixed | `d5aa7a7da8` | `master`'s plugin and catalog names in `KmpLibrary.kt` / `KmpCompose.kt`. |
 | 9 | Fixed | `9d26085505` | Four headers, the two tests' KDoc and the 7.1 table moved to `75966120e7` with "property refactor only" (checked: only `c8aa208df1` / `a882e032ec` touched the followed files). |
-| 10 | Open | | `MERGE_STATE.md` stays at the root for now, as Forge asked; to move or fold before the pull request. |
+| 10 | Fixed | | Moved to `docs/kmp-desktop/MERGE_STATE_EF838.md` right after the merge landed on `multiplatform` (the landed tree stayed the reviewed one). |
 | 11 | Open (listed) | `c30f256142` | On 7.2 with its reason (INSTRUCTION 021); sending it to `master` is left. |
 | 12 | Open (listed) | `c30f256142` | On 7.2 as session tooling to remove before the port goes to `master`. |
 | 13 | Fixed | `364de511e6` | `origin/multiplatform` (`45e0cb33e9`) merged. |

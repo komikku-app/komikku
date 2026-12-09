@@ -4942,3 +4942,23 @@ Pushed commits are not rewritten, so wrong messages are corrected here.
   redirects are logged as `komikku://<tracker>-auth handed to its login` without their query or fragment; request
   bodies are logged by size only. The only `E/` lines are three ordinary flow cancellations.
 
+## Merge of `master` `ef838f3420` / `75966120e7` landed (2026-12-10)
+
+Second merge of `master` (INSTRUCTION 027 / 029, ANSWER 030 and 031, INSTRUCTION 032). **Pre-merge head of
+`multiplatform`: `bdbb214491`.** Merge commit `26b6121473` (`--no-ff`) of the local branch `merge/master-ef838f3420`,
+which holds `master` up to `75966120e7` and, through its last commit `c8cd719fdd`, `multiplatform` up to `bdbb214491`.
+The landed tree is the reviewed one (`REVIEW_MERGE_EF838.md`) plus only the commits `multiplatform` had in the meantime
+(re-pin of the real test extensions and docs); nothing from `master` after `75966120e7` is in it.
+
+- The detailed record (stages, the 30 conflicts and their resolution, the build-logic move into
+  `gradle/build-logic-multiplatform`, the gates) is `MERGE_STATE_EF838.md`; the review and its responses are
+  `REVIEW_MERGE_EF838.md`.
+- Gates before landing (on the merge branch): `master`'s `spotlessCheck`, our Spotless, the catalog check,
+  `:app:verifyBorrowedSources`, `:app:compileDebugKotlin`, `:app:testReleaseUnitTest`, `:desktopApp:test`, the module
+  desktop tests, every module's `testReleaseUnitTest`; ANSWER 031's local checks: iOS (`build_ios_check.yml`'s tasks,
+  176 tests; WebKit in a simulator app, 26 of 26) and the packaged macOS app (`--self-test` with the real extensions,
+  15 of 15; `--ui-smoke`, 13 of 13).
+- CI: desktop build run 21, `build_logic_check.yml` and the iOS check on the landed head (results in the next entry or
+  HANDOVER.md).
+- Next (INSTRUCTION 032 / 033): a second merge of `master` up to `a4e8a62831` (source IDs, Pururin, Kavita), then a
+  third, separate one for the toolchain update.
