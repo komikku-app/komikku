@@ -134,7 +134,7 @@ class DesktopBackupJobs(
     private fun start(kind: Kind, block: suspend () -> Status): Boolean {
         if (job?.isActive == true) return false
         _status.value = Status.Running(kind)
-        job = scope.launch {
+        val launched = scope.launch {
             val result = try {
                 block()
             } catch (_: CancellationException) {
@@ -144,6 +144,15 @@ class DesktopBackupJobs(
                 Status.Failed(kind, e.message ?: e::class.simpleName)
             }
             _status.value = result
+        }
+        job = launched
+        // A cancel that reaches the job before its coroutine starts skips the block (and its catch) entirely: report
+        // it as cancelled here, unless a newer job has started since
+        launched.invokeOnCompletion { cause ->
+            if (cause !is CancellationException) return@invokeOnCompletion
+            synchronized(this) {
+                if (job === launched) _status.update { if (it is Status.Running && it.kind == kind) Status.Cancelled(kind) else it }
+            }
         }
         return true
     }

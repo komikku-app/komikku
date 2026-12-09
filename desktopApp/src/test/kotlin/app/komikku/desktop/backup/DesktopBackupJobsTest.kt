@@ -93,6 +93,23 @@ class DesktopBackupJobsTest {
     }
 
     @Test
+    fun `a job cancelled before it starts running is reported as cancelled`() = runBlocking<Unit> {
+        // The job's coroutine is dispatched to another thread; a cancel that reaches it before it runs must still end
+        // the job as cancelled, not leave it running for ever (seen as a CI timeout of the test above)
+        val jobs = DesktopBackupJobs(
+            createBackup = { _, _ -> awaitCancellation() },
+            restoreBackup = { _, _, _ -> awaitCancellation() },
+            scope = scope,
+        )
+        repeat(200) {
+            jobs.create(File("new.tachibk"), BackupOptions()) shouldBe true
+            jobs.cancel()
+            jobs.awaitStatus { it !is DesktopBackupJobs.Status.Running } shouldBe
+                DesktopBackupJobs.Status.Cancelled(DesktopBackupJobs.Kind.Create)
+        }
+    }
+
+    @Test
     fun `failures are reported with their message`() = runBlocking<Unit> {
         val jobs = DesktopBackupJobs(
             createBackup = { _, _ -> throw IllegalStateException("disk full") },
