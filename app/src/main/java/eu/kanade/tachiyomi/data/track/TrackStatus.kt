@@ -107,6 +107,19 @@ enum class TrackStatus(val int: Int, val res: StringResource) {
                         else -> null
                     }
                 }
+                // KMK -->
+                trackerManager.mangaBaka.id -> {
+                    when (status) {
+                        eu.kanade.tachiyomi.data.track.mangabaka.MangaBaka.READING -> READING
+                        eu.kanade.tachiyomi.data.track.mangabaka.MangaBaka.COMPLETED -> COMPLETED
+                        eu.kanade.tachiyomi.data.track.mangabaka.MangaBaka.PAUSED -> PAUSED
+                        eu.kanade.tachiyomi.data.track.mangabaka.MangaBaka.PLAN_TO_READ -> PLAN_TO_READ
+                        eu.kanade.tachiyomi.data.track.mangabaka.MangaBaka.DROPPED -> DROPPED
+                        eu.kanade.tachiyomi.data.track.mangabaka.MangaBaka.REREADING -> REPEATING
+                        else -> null
+                    }
+                }
+                // KMK <--
                 else -> null
             }
         }
