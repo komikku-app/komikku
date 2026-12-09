@@ -110,6 +110,22 @@ point 2 also asks for the desktop smoke (packaged app `--self-test` / `--ui-smok
 | `:data:desktopTest --tests '*DesktopDatabaseTransactionsTest'` (CMP 1.13.0) | green, 1 test |
 | `:app:compileDebugKotlin` | green; `presentation-core`'s `src/main/res` reaches its R class (795 symbols) and `app` compiles against `tachiyomi.presentation.core.R` |
 
+## Left
+
+- The decision on Compose Multiplatform 1.13.0 (point 2 above); with it: the packaged macOS app `--self-test` /
+  `--ui-smoke` and the iOS local checks (INSTRUCTION 033 point 6: a Gradle, Android plugin and Compose move is what
+  breaks them; not run here).
+- INSTRUCTION 033 point 3: the desktop-only copies with a "synced to" header (`AppBar.kt`'s desktop counterpart in
+  `app-shared/src/desktopMain`, the password dialogs, the reader's page slider, the source search box) are not
+  re-synced to `master`'s state-based text fields / `SliderState` yet; point 5 (`preview` → `nightly` in our workflows
+  and docs) not done.
+- `compileJvmSharedMainKotlinMetadata` now exists in the `mihon.library.kmp` modules (a metadata compilation of the
+  `jvmShared` source set, shared by the Android KMP target and the desktop JVM target). No gate runs it; `assemble` /
+  `build` of a module would. Not checked whether it compiles.
+
 ## Open questions
 
+- Point 1 item 2: registering the Android target as the project extension `android`, so `master`'s six scripts keep
+  their top-level `android { namespace }` unchanged. Acceptable as build logic, or should it be a `// KMK` hook in each
+  script (`kotlin { android { namespace } }`) on UPSTREAM_AUDIT.md 7.2?
 - Point 1 item 3 (`debugImplementation`).
