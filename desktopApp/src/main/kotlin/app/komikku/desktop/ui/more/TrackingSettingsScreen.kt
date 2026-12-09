@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Done
 import androidx.compose.material3.AlertDialog
@@ -20,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -35,7 +39,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import app.komikku.desktop.platform.DesktopBrowser
 import app.komikku.desktop.track.DesktopTrackerAccount
@@ -600,8 +603,9 @@ private fun TrackerLoginRow(
 
 @Composable
 private fun CredentialsDialog(tracker: Tracker, state: TrackingSettingsScreenModel.State, model: TrackingSettingsScreenModel) {
-    var username by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
+    // State-based fields and a secure password field, as master's SettingsTrackingScreen (fe08057440)
+    val username = rememberTextFieldState()
+    val password = rememberTextFieldState()
     AlertDialog(
         onDismissRequest = model::dismiss,
         modifier = Modifier.testTag("tracker-credentials"),
@@ -609,18 +613,15 @@ private fun CredentialsDialog(tracker: Tracker, state: TrackingSettingsScreenMod
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
-                    value = username,
-                    onValueChange = { username = it },
+                    state = username,
                     label = { Text(stringResource(MR.strings.username)) },
-                    singleLine = true,
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     modifier = Modifier.fillMaxWidth().testTag("tracker-username"),
                 )
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
+                OutlinedSecureTextField(
+                    state = password,
                     label = { Text(stringResource(MR.strings.password)) },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
+                    textObfuscationMode = TextObfuscationMode.Hidden,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     modifier = Modifier.fillMaxWidth().testTag("tracker-password"),
                 )
@@ -629,8 +630,8 @@ private fun CredentialsDialog(tracker: Tracker, state: TrackingSettingsScreenMod
         },
         confirmButton = {
             TextButton(
-                onClick = { model.loginWithCredentials(tracker, username, password) },
-                enabled = !state.busy && username.isNotBlank() && password.isNotBlank(),
+                onClick = { model.loginWithCredentials(tracker, username.text.toString(), password.text.toString()) },
+                enabled = !state.busy && username.text.isNotBlank() && password.text.isNotBlank(),
                 modifier = Modifier.testTag("tracker-login-confirm"),
             ) { Text(stringResource(MR.strings.login)) }
         },

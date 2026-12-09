@@ -38,7 +38,7 @@ import kotlinx.coroutines.CancellationException
  * Tracking OAuth paste (`DesktopTrackerLogin`). Not on desktop yet: MangaDex's settings, follows and similar screens,
  * SY's built-in E-Hentai / ExHentai and merged sources.
  *
- * Synced to `master` `a4e8a62831` (`542825d97e`, `3c8cbe7536`): sources are matched by source ID, as extensions may
+ * Synced to `master` `fe08057440` (`542825d97e`, `3c8cbe7536`): sources are matched by source ID, as extensions may
  * obfuscate their class names.
  */
 object DesktopDelegatedSources {
