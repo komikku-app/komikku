@@ -99,6 +99,33 @@ tasks.withType<Test>().configureEach {
 }
 
 /*
+ * :desktop:android-compat compiles against `skiko-awt` from our catalog (`kmp.skiko.awt`), while the app runs with the
+ * Skiko Compose Multiplatform asks for: they must be the same version, or code compiled against one Skiko API runs
+ * against another (`NoSuchMethodError` at run time only, as with Compose Multiplatform 1.13.0 and Skiko 0.150.2).
+ * Fails when any module of the app's runtime classpath requests another `skiko-awt` version; run before the tests.
+ */
+val checkSkikoVersion = tasks.register("checkSkikoVersion") {
+    group = "verification"
+    description = "Checks that kmp.skiko.awt is the Skiko version Compose Multiplatform requests."
+    val pinned = kmp.skiko.awt.get().version
+    val requested = configurations.named("runtimeClasspath").map { runtime ->
+        runtime.incoming.resolutionResult.allDependencies
+            .mapNotNull { (it.requested as? ModuleComponentSelector) }
+            .filter { it.group == "org.jetbrains.skiko" && it.module == "skiko-awt" }
+            .map { it.version }
+            .toSet()
+    }
+    doLast {
+        val versions = requested.get()
+        check(versions.isNotEmpty() && versions.all { it == pinned }) {
+            "skiko-awt $pinned (gradle/multiplatform.versions.toml) differs from what the app's runtime requests: $versions"
+        }
+    }
+}
+tasks.named("check") { dependsOn(checkSkikoVersion) }
+tasks.named<Test>("test") { dependsOn(checkSkikoVersion) }
+
+/*
  * M2: the JDK modules of the packaged app's runtime, one per line in runtime-modules.txt (`#` comments). The first Mac
  * test build lacked jdk.zipfs, so dex2jar could not write the converted jar of any APK extension; the full JDK of
  * `run` and the tests hid it.
