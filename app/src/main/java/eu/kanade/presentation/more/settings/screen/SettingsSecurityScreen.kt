@@ -358,9 +358,11 @@ object SettingsSecurityScreen : SearchableSettings {
                         ) {
                             Icon(
                                 imageVector = if (passwordVisibility) {
-                                    Icons.Default.Visibility
-                                } else {
+                                    // KMK -->
                                     Icons.Default.VisibilityOff
+                                } else {
+                                    Icons.Default.Visibility
+                                    // KMK <--
                                 },
                                 contentDescription = null,
                             )
