@@ -4,13 +4,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Newspaper
 import androidx.compose.material3.Button
@@ -30,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
+import tachiyomi.presentation.core.util.plus
 import tachiyomi.presentation.core.util.secondaryItemAlpha
 
 @Composable
@@ -44,6 +46,42 @@ fun InfoScreen(
     onRejectClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    // KMK -->
+    LazyInfoScreen(
+        icon = icon,
+        headingText = headingText,
+        subtitleText = subtitleText,
+        acceptText = acceptText,
+        onAcceptClick = onAcceptClick,
+        canAccept = canAccept,
+        rejectText = rejectText,
+        onRejectClick = onRejectClick,
+    ) {
+        item {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                content()
+            }
+        }
+    }
+}
+
+/**
+ * [InfoScreen] whose content is lazy list items, so long content (like release notes) only
+ * composes and lays out what's on screen.
+ */
+@Composable
+fun LazyInfoScreen(
+    icon: ImageVector,
+    headingText: String,
+    subtitleText: String,
+    acceptText: String,
+    onAcceptClick: () -> Unit,
+    canAccept: Boolean = true,
+    rejectText: String? = null,
+    onRejectClick: (() -> Unit)? = null,
+    content: LazyListScope.() -> Unit,
+) {
+    // KMK <--
     Scaffold(
         bottomBar = {
             val strokeWidth = Dp.Hairline
@@ -93,36 +131,44 @@ fun InfoScreen(
                 .height(paddingValues.calculateTopPadding()),
         )
 
-        Column(
-            modifier = Modifier
-                .verticalScroll(rememberScrollState())
-                .fillMaxWidth()
-                .padding(paddingValues)
-                .padding(top = 48.dp)
-                .padding(horizontal = MaterialTheme.padding.medium),
+        // KMK -->
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = paddingValues + PaddingValues(
+                top = 48.dp,
+                start = MaterialTheme.padding.medium,
+                end = MaterialTheme.padding.medium,
+            ),
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier
-                    .padding(bottom = MaterialTheme.padding.small)
-                    .size(48.dp),
-                tint = MaterialTheme.colorScheme.primary,
-            )
-            Text(
-                text = headingText,
-                style = MaterialTheme.typography.headlineLarge,
-            )
-            Text(
-                text = subtitleText,
-                modifier = Modifier
-                    .secondaryItemAlpha()
-                    .padding(vertical = MaterialTheme.padding.small),
-                style = MaterialTheme.typography.titleSmall,
-            )
+            item {
+                Column {
+                    // KMK <--
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .padding(bottom = MaterialTheme.padding.small)
+                            .size(48.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = headingText,
+                        style = MaterialTheme.typography.headlineLarge,
+                    )
+                    Text(
+                        text = subtitleText,
+                        modifier = Modifier
+                            .secondaryItemAlpha()
+                            .padding(vertical = MaterialTheme.padding.small),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    // KMK -->
+                }
+            }
 
             content()
         }
+        // KMK <--
     }
 }
 
