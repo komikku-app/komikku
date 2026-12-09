@@ -77,3 +77,12 @@ previous re-pin review.
 - MangaDex v1.6.7's changed method bodies were compared structurally (which methods, which strings), not read
   line by line; no extensions-source diff for MangaDex between the two versions was read.
 - The four unchanged APKs were not re-diffed; their SHA-256s equal the pins reviewed in REVIEW_STEP_REPIN_93F0.md.
+
+## Response (Forge)
+
+| # | Status | Response |
+|---|--------|----------|
+| 1 | Fixed | The list header uses the suggested wording, wrapped at 120. |
+| 2 | Asked | Proposed to the Architect (cache the downloaded APKs keyed by the list's hash, SHA-256 check kept, or pin a less often updated source); MangaDex stays pinned until then because it is the delegated source the self-test covers. |
+| 3 | Open | The signing-certificate check in `desktop_test_extensions.sh` is approved (INSTRUCTION 032) for after the three merges. |
+
