@@ -1,6 +1,6 @@
 plugins {
-    id("mihon.library")
-    kotlin("android")
+    alias(mihonx.plugins.android.library)
+    alias(mihonx.plugins.spotless)
 }
 
 android {

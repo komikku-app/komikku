@@ -37,6 +37,9 @@ data class ChapterAttributesDto(
     val updatedAt: String,
     val publishAt: String,
     val readableAt: String,
+    // KMK -->
+    val isUnavailable: Boolean = false,
+    // KMK <--
 )
 
 @Serializable

@@ -10,7 +10,7 @@ class ExhPreferences(
     private val preferenceStore: PreferenceStore,
 ) {
     // KMK -->
-    fun appShouldAutoUpdate() = preferenceStore.getStringSet(
+    val appShouldAutoUpdate: Preference<Set<String>> = preferenceStore.getStringSet(
         "should_auto_update",
         setOf(
             AppUpdatePolicy.DEVICE_ONLY_ON_WIFI,
@@ -19,58 +19,58 @@ class ExhPreferences(
     // KMK <--
 
     // SY -->
-    fun isHentaiEnabled() = preferenceStore.getBoolean("eh_is_hentai_enabled", false)
+    val isHentaiEnabled: Preference<Boolean> = preferenceStore.getBoolean("eh_is_hentai_enabled", false)
 
     // KMK -->
-    fun ehIncognitoMode() = preferenceStore.getBoolean("eh_incognito_mode", false)
+    val ehIncognitoMode: Preference<Boolean> = preferenceStore.getBoolean("eh_incognito_mode", false)
     // KMK <--
 
-    fun enableExhentai() = preferenceStore.getBoolean(Preference.privateKey("enable_exhentai"), false)
+    val enableExhentai: Preference<Boolean> = preferenceStore.getBoolean(Preference.privateKey("enable_exhentai"), false)
 
-    fun imageQuality() = preferenceStore.getString("ehentai_quality", "auto")
+    val imageQuality: Preference<String> = preferenceStore.getString("ehentai_quality", "auto")
 
-    fun useHentaiAtHome() = preferenceStore.getInt("eh_enable_hah", 0)
+    val useHentaiAtHome: Preference<Int> = preferenceStore.getInt("eh_enable_hah", 0)
 
-    fun useJapaneseTitle() = preferenceStore.getBoolean("use_jp_title", false)
+    val useJapaneseTitle: Preference<Boolean> = preferenceStore.getBoolean("use_jp_title", false)
 
-    fun exhUseOriginalImages() = preferenceStore.getBoolean("eh_useOrigImages", false)
+    val exhUseOriginalImages: Preference<Boolean> = preferenceStore.getBoolean("eh_useOrigImages", false)
 
-    fun ehTagFilterValue() = preferenceStore.getInt("eh_tag_filtering_value", 0)
+    val ehTagFilterValue: Preference<Int> = preferenceStore.getInt("eh_tag_filtering_value", 0)
 
-    fun ehTagWatchingValue() = preferenceStore.getInt("eh_tag_watching_value", 0)
+    val ehTagWatchingValue: Preference<Int> = preferenceStore.getInt("eh_tag_watching_value", 0)
 
     // EH Cookies
-    fun memberIdVal() = preferenceStore.getString(Preference.privateKey("eh_ipb_member_id"), "")
+    val memberIdVal: Preference<String> = preferenceStore.getString(Preference.privateKey("eh_ipb_member_id"), "")
 
-    fun passHashVal() = preferenceStore.getString(Preference.privateKey("eh_ipb_pass_hash"), "")
-    fun igneousVal() = preferenceStore.getString(Preference.privateKey("eh_igneous"), "")
-    fun ehSettingsProfile() = preferenceStore.getInt(Preference.privateKey("eh_ehSettingsProfile"), -1)
-    fun exhSettingsProfile() = preferenceStore.getInt(Preference.privateKey("eh_exhSettingsProfile"), -1)
-    fun exhSettingsKey() = preferenceStore.getString(Preference.privateKey("eh_settingsKey"), "")
-    fun exhSessionCookie() = preferenceStore.getString(Preference.privateKey("eh_sessionCookie"), "")
-    fun exhHathPerksCookies() = preferenceStore.getString(Preference.privateKey("eh_hathPerksCookie"), "")
+    val passHashVal: Preference<String> = preferenceStore.getString(Preference.privateKey("eh_ipb_pass_hash"), "")
+    val igneousVal: Preference<String> = preferenceStore.getString(Preference.privateKey("eh_igneous"), "")
+    val ehSettingsProfile: Preference<Int> = preferenceStore.getInt(Preference.privateKey("eh_ehSettingsProfile"), -1)
+    val exhSettingsProfile: Preference<Int> = preferenceStore.getInt(Preference.privateKey("eh_exhSettingsProfile"), -1)
+    val exhSettingsKey: Preference<String> = preferenceStore.getString(Preference.privateKey("eh_settingsKey"), "")
+    val exhSessionCookie: Preference<String> = preferenceStore.getString(Preference.privateKey("eh_sessionCookie"), "")
+    val exhHathPerksCookies: Preference<String> = preferenceStore.getString(Preference.privateKey("eh_hathPerksCookie"), "")
 
-    fun exhShowSyncIntro() = preferenceStore.getBoolean("eh_show_sync_intro", true)
+    val exhShowSyncIntro: Preference<Boolean> = preferenceStore.getBoolean("eh_show_sync_intro", true)
 
-    fun exhReadOnlySync() = preferenceStore.getBoolean("eh_sync_read_only", false)
+    val exhReadOnlySync: Preference<Boolean> = preferenceStore.getBoolean("eh_sync_read_only", false)
 
-    fun exhLenientSync() = preferenceStore.getBoolean("eh_lenient_sync", false)
+    val exhLenientSync: Preference<Boolean> = preferenceStore.getBoolean("eh_lenient_sync", false)
 
-    fun exhShowSettingsUploadWarning() = preferenceStore.getBoolean("eh_showSettingsUploadWarning2", true)
+    val exhShowSettingsUploadWarning: Preference<Boolean> = preferenceStore.getBoolean("eh_showSettingsUploadWarning2", true)
 
     // KMK -->
     fun logLevel(isDebugBuildType: Boolean) = preferenceStore.getInt(EH_LOG_LEVEL_PREF, EHLogLevel.defaultLogLevel(isDebugBuildType))
     // KMK <--
 
-    fun exhAutoUpdateFrequency() = preferenceStore.getInt("eh_auto_update_frequency", 1)
+    val exhAutoUpdateFrequency: Preference<Int> = preferenceStore.getInt("eh_auto_update_frequency", 1)
 
-    fun exhAutoUpdateRequirements() = preferenceStore.getStringSet("eh_auto_update_restrictions", emptySet())
+    val exhAutoUpdateRequirements: Preference<Set<String>> = preferenceStore.getStringSet("eh_auto_update_restrictions", emptySet())
 
-    fun exhAutoUpdateStats() = preferenceStore.getString(Preference.appStateKey("eh_auto_update_stats"), "")
+    val exhAutoUpdateStats: Preference<String> = preferenceStore.getString(Preference.appStateKey("eh_auto_update_stats"), "")
 
-    fun exhWatchedListDefaultState() = preferenceStore.getBoolean("eh_watched_list_default_state", false)
+    val exhWatchedListDefaultState: Preference<Boolean> = preferenceStore.getBoolean("eh_watched_list_default_state", false)
 
-    fun exhSettingsLanguages() = preferenceStore.getString(
+    val exhSettingsLanguages: Preference<String> = preferenceStore.getString(
         "eh_settings_languages",
         "false*false*false\nfalse*false*false\nfalse*false*false\nfalse*false*false\nfalse*false*false\n" +
             "false*false*false\nfalse*false*false\nfalse*false*false\nfalse*false*false\nfalse*false*false\n" +
@@ -78,10 +78,10 @@ class ExhPreferences(
             "false*false*false\nfalse*false*false",
     )
 
-    fun exhEnabledCategories() = preferenceStore.getString(
+    val exhEnabledCategories: Preference<String> = preferenceStore.getString(
         "eh_enabled_categories",
         "false,false,false,false,false,false,false,false,false,false",
     )
 
-    fun enhancedEHentaiView() = preferenceStore.getBoolean("enhanced_e_hentai_view", true)
+    val enhancedEHentaiView: Preference<Boolean> = preferenceStore.getBoolean("enhanced_e_hentai_view", true)
 }

@@ -1,13 +1,29 @@
 ---
 name: cherry-pick
 description: Cherry-pick one or more upstream commits (mihon/main or tachiyomiSY/master) into the current branch, adapt them for Komikku following AGENTS.md "Mandatory rules for AI agents" (fork markers, i18n, formatting), refuse (and argue strongly against) any pick that would break Komikku (extension loading, database migrations, backups, preferences, source IDs, Komikku features) unless the user explicitly confirms, mark them O in cherrypick_log.md in the same commit, verify the result, review each pick with the built-in code-review skill and fix what is worth fixing as uncommitted changes until nothing is left, report later upstream commits that fix bugs in the picked commit and whether the pick belongs in the current PR, a separate PR, or a PR that must wait for earlier picks, then ask whether to fold the fixes into the pick, commit them separately, both, or neither. Use when asked to cherry-pick, pick, port or bring over an upstream commit by hash.
-argument-hint: <upstream-commit> [<upstream-commit>...]
+argument-hint: "<upstream commit hash> [<more hashes>...] [quick] [on device] [fixes: as suggested|fold|separate|uncommitted]"
 ---
 
 # Cherry-pick an upstream commit
 
 Input: one or more upstream commit hashes (`$ARGUMENTS`). Pick several in the order given, taking each through every
 step below before starting the next, and give one combined report at the end.
+
+Words after the hashes answer, ahead of time, choices this procedure otherwise leaves to the user, e.g.
+`/cherry-pick ca3e600a25 3f1b2c4d5e quick fixes: separate`. They apply to every hash given:
+
+| Word | What it does | Without it | When to use it |
+|------|--------------|------------|----------------|
+| `quick` | Steps 5 and 7 check the build with `./gradlew :app:compileDebugKotlin` instead of `assembleDebug`. `spotlessCheck` and the tests of step 5.3 still run | A full `assembleDebug` | Small picks, or when you'll build the branch yourself later. It misses resource, manifest and R8 errors that only packaging finds |
+| `on device` | Step 5 installs the debug build (`./gradlew installDebug`) on the running emulator or connected device and checks the pick's runtime behavior or UI there | Step 5 only says what needs a manual check | Picks that change screens, the reader, downloads or other runtime behavior |
+| `fixes: as suggested` | Folds the review fixes that correct the pick into it, and commits the rest separately | The Report asks | When you'll take the review's recommendation anyway |
+| `fixes: fold` | Folds the fixes that correct the pick, and leaves the rest uncommitted for you | The Report asks | To keep the branch to pick commits only and look at the rest yourself |
+| `fixes: separate` | Puts all the fixes in one commit of their own after the pick, so the pick stays upstream's change | The Report asks | To keep each pick exactly as upstream wrote it |
+| `fixes: uncommitted` | Leaves all the fixes uncommitted | The Report asks | To review every fix yourself before anything is committed |
+
+Whatever the `fixes:` word, a fix outside the pick's lines is never folded into it, and a corrected commit message
+goes into the pick only with `as suggested` or `fold` (otherwise it is only reported, step 7). The words never skip the questions about a pick that is missing
+prerequisites or would break Komikku (steps 1 and 2): those need the user's answer once the commit has been read.
 
 The fork rules live in AGENTS.md, section **Mandatory rules for AI agents** (git, fork markers, strings, formatting).
 They win over anything here; this file is the procedure. The upstreams and their remotes are in
@@ -25,31 +41,33 @@ with no quotes, like `git log --format=reference`. Shorten long subjects with `�
 as `(#3248)` so the parentheses don't nest: `430b13bb81` (Adapt network implementation for TachiyomiX 1.6). This is for
 conversation only, not for commit messages or PR descriptions.
 
-**A pick commit holds only that upstream change**, plus its row(s) in `cherrypick_log.md` and the removal of any
-`ISSUES.md` entry it fixes (step 4). Uncommitted changes that are already in the tree stay out of it (step 0).
+**A pick commit holds only that upstream change**, plus its row(s) in `cherrypick_log.md` (with their new positions
+and the recounted summary) and the removal of any `ISSUES.md` entry it fixes (step 4). Uncommitted changes that are already in the tree stay out of it (step 0).
 
 ## 0. Preflight
 
 1. The current branch is a named feature branch: `git branch --show-current` prints its name (nothing means a
    detached `HEAD`), and it is not `master` or `main`. Otherwise stop and ask.
-2. Check that each argument is a commit hash, 7 to 40 hexadecimal characters (`^[0-9a-f]{7,40}$`), before putting it in
-   any command. Otherwise stop and ask. Then resolve it: `git rev-parse --verify '<hash>^{commit}'`, and
+2. Check that each argument other than the words above is a commit hash, 7 to 40 hexadecimal characters
+   (`^[0-9a-f]{7,40}$`), before putting it in any command. Otherwise stop and ask. Then resolve it: `git rev-parse --verify '<hash>^{commit}'`, and
    `git branch -r --contains <hash>` must list `mihon/main` or `tachiyomiSY/master`. If either fails (a commit that
    isn't fetched yet fails `rev-parse`), `git fetch mihon` / `git fetch tachiyomiSY` and retry both.
 3. Look up its row in the working tree's `cherrypick_log.md` (`grep "commit/<full-hash>" cherrypick_log.md`), so
    notes that aren't committed yet count too. A mihon row can have a `↳ tachiyomiSY` row right above it: SY's copy of
-   the same commit (its Details say `pick of mihon …`). Both share one status.
+   the same commit (its Details say `pick of mihon …`). Both share one status. When the mihon row is `O` or `X` and SY's
+   copy isn't, the `↳ tachiyomiSY` row is elsewhere in the list: find it with `grep "pick of mihon.*<short-hash>"`.
    - `O`: already picked. Stop and say where (`git log --oneline -i --grep=<first 7 characters of the hash>`; a
      citation can use a short hash, and a 7-character prefix can also match another commit, so check each hit).
    - `?` with `partial:` in its Details: part of it is already here (same `git log`). Say which part, and pick only
      the rest.
-   - Any other `?`: the script matched only the title or PR number of the commit its Details names, the row is part of
-     a revert chain (`Cancels out (script):`), or a partial pick was marked by hand (a `Partial …` note). Compare this
+   - Any other `?`: the script matched only the title or PR number of the commit its Details names, a dependency
+     commit's versions aren't all here the same way (`versions: …`), the row is part of a revert chain
+     (`Cancels out (script):`), or a partial pick was marked by hand (a `Partial …` note). Compare this
      commit's files with ours (`git diff <hash> HEAD -- <files>`; lines it adds that show as removed aren't here yet),
      say what is already here, and ask before picking.
    - `X`: show the note and ask before picking. If the user says to pick it anyway, step 4's `mark` needs `--force`
      (it refuses to change an `O` or `X` row otherwise).
-   - No row: say so (the log starts at `since` in `config.json` and leaves out Renovate commits) and go on. A decision
+   - No row: say so (the log starts at `since` in `config.json` and leaves out commits authored only by Renovate) and go on. A decision
      about such a commit can't go in the log (`mark` finds no row), so give it in the report.
 4. Read the row's **Notes** whatever its status. They can hold a decision made earlier for this commit, such as
    "fold in … from …" or "don't pick just for …". Follow it as part of this pick and say that you did. If a note
@@ -355,9 +373,12 @@ step 1.
 - **Log rows**, in the same commit: run
   `python3 .claude/skills/cherrypick-log/update_cherrypick_log.py mark <full-hash> --status O` for the picked commit
   and for its other copy, if any (the mihon row and its `↳ tachiyomiSY` row), adding `--force` for an `X` row the user
-  said to pick (step 0), then `git add cherrypick_log.md`. `mark` rewrites only that row; the summary counts refresh
-  on the next `update`. Never edit the table by hand, except to resolve a stash-pop conflict on the row (step 7). If
-  there is no row, skip this and say so.
+  said to pick (step 0). `mark` rewrites only that row, in place. Never edit the table by hand, except to resolve a
+  stash-pop conflict on the row (step 7). If there is no row, skip this and say so.
+  - When you picked mihon's commit, `mark` checks SY's copy against it and leaves the `↳ tachiyomiSY` row `?` if SY's
+    copy makes a different change (it says so, and Details get ``differs from mihon `abc` …``). Don't override that
+    with `--no-verify` on your own: say in the report what SY's copy has that the pick doesn't, and whether Komikku
+    needs it. Use `--no-verify` only when the pick's adaptation carries the same change (step 3), and say so.
   - If the pick leaves out a part that applies here (not a gone file), use
     `--status '?' --note 'Partial <YYYY-MM-DD>: picked without <part> (<why>)'` instead, so the row doesn't claim the
     whole commit.
@@ -378,6 +399,15 @@ step 1.
   - `update` always keeps a `?` with either note, even when it finds `O` evidence: it can't see a left-out part under
     `partial_ignore_paths` (a SQLDelight migration). Picking the rest later marks the row `O` here. With any note other
     than these or `AI checked`, `update` re-checks the row and can reset it.
+  - **Then move the touched rows and recount the summary**, once every `mark` above is done:
+    `python3 .claude/skills/cherry-pick/sync_log_rows.py`, then `git add cherrypick_log.md`. It runs
+    `update_cherrypick_log.py update --no-fetch`, so that a row whose status changed moves to where the log's order
+    puts it now (an SY copy follows its original once one of them is `O` / `X`, and an SY-only commit moves with the
+    copy it follows), but keeps only the moves of the rows this pick touched: the rows whose line differs from
+    `--base` (default `HEAD`, the log before the marks), notes included. Everything else that run changes is dropped:
+    new upstream rows, other rows' moves or Details, the header line and the summary. Then it recounts every row's
+    status into the summary table, so the pick commit's summary matches its rows. Use `--base HEAD~1` when the pick
+    is already committed with its marks (an amend or a fold, step 7). It prints the rows it touched and moved.
 - **`ISSUES.md`**, in the same commit: delete each entry step 1 found the pick solves, from its `## ` heading down to
   the next one (`ISSUES.md` says to delete an entry in the commit that fixes it), then `git add ISSUES.md`. If the pick
   fixes only part of an entry, rewrite the entry to describe what is left, and its **Upstream** line to say what this
@@ -417,14 +447,14 @@ step 1.
 AGENTS.md "Formatting & build verification" applies to every pick that changes code or build files (Kotlin, XML,
 `.sq` / `.sqm`, Gradle files and version catalogs, ProGuard rules), not only Kotlin or XML, in this order. Building
 runs the pick's Gradle files, plugins and tests with your privileges: if it changes build logic (Gradle files, version
-catalogs, `buildSrc/`, plugins, test code), first read those hunks for anything that downloads or runs code from
+catalogs, `gradle/build-logic/`, plugins, test code), first read those hunks for anything that downloads or runs code from
 elsewhere or reads credentials, and ask before building if anything does.
 
 1. `./gradlew spotlessCheck`. CI runs it, so a pick must pass even where upstream's formatting differs. If it fails,
    run `./gradlew spotlessApply`, check that it only reformatted the picked files, amend those changes into the pick,
    and re-run `spotlessCheck`.
 2. `./gradlew assembleDebug`. Use `./gradlew :app:compileDebugKotlin` instead only when the user asked for a quick
-   compile check (AGENTS.md).
+   compile check (AGENTS.md), such as with `quick` (Input).
 3. Then, by what the pick touches:
    - **Tests:** the unit tests of each touched module that has them, e.g.
      `./gradlew :domain:testReleaseUnitTest :app:testReleaseUnitTest`.
@@ -438,7 +468,7 @@ elsewhere or reads credentials, and ask before building if anything does.
      extensions use (a method, a constructor, an enum constant or an object's `INSTANCE`) that only the pick's build
      removes fails at runtime with `NoSuchMethodError` or `NoSuchFieldError`.
    - **Runtime behavior or UI:** say what needs a manual check on a device or emulator (`./gradlew installDebug`), and
-     do it when the user asks.
+     do it when the user asks, or passed `on device` (Input).
 
 If anything Komikku needs is broken, the commit already exists. Say so plainly, recommend against keeping it, and ask
 whether to drop it (`git reset --keep HEAD~1` discards it, so get confirmation first; unlike `--hard`, it refuses
@@ -541,7 +571,7 @@ fixes stay **uncommitted**: never amend them into the pick or commit them yourse
    (`KMR`). A fix that solves an `ISSUES.md` entry deletes that entry in the same change, as step 4 does for a pick,
    so the entry goes wherever the fix goes. Don't stage or commit them.
    Then re-run the step 5 checks that cover the files you changed (for code, always `spotlessCheck` and
-   `assembleDebug`).
+   `assembleDebug`, or `compileDebugKotlin` with `quick`).
 5. **Repeat** 1-4 until a round finds nothing worth fixing. A finding already judged not worth fixing doesn't count
    again. If round 5 still finds new things, stop and report what is open.
 6. **Several picks:** keep each pick's fixes apart, and within them split by the recommendation below, not by where the
@@ -681,6 +711,6 @@ If step 7 left fixes or a corrected message, ask the user with AskUserQuestion w
 the ones that correct the pick, commit the rest separately), fold the ones that correct the pick and leave the rest
 uncommitted, put them all in a separate commit, or nothing (leave them all uncommitted). Fixes outside the pick's
 lines are never folded, whichever the answer. Anything else goes in the question's free-text answer. Carry out the
-answer as step 7 describes.
+answer as step 7 describes. When a `fixes:` word (Input) already gave the answer, don't ask: carry it out and say so.
 
 Nothing is pushed.
