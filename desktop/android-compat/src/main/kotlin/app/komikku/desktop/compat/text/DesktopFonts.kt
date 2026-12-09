@@ -250,7 +250,7 @@ object DesktopFonts {
             collection.findTypefaces(families, style).filterNotNull().toTypedArray().also { resolved[key(families, style)] = it }
         }
 
-    private fun key(families: Array<String>, style: FontStyle) = families.joinToString("\n") + "\n" + style.weight + "/" + style.slant
+    private fun key(families: Array<String>, style: FontStyle) = families.joinToString("\n") + "\n" + style.weight.value + "/" + style.slant
 
     /** The font [families] in [style] resolve to first: the one a line's height comes from. */
     private fun primary(families: Array<String>, style: FontStyle): SkTypeface? =
@@ -320,7 +320,7 @@ object DesktopFonts {
 
     /** Whether an installed font (not a last-resort one) has [codePoint] in [style]. */
     internal fun installedFontHas(codePoint: Int, style: FontStyle): Boolean {
-        val key = (codePoint.toLong() shl 8) or ((if (style.weight >= 600) 1L else 0L) or (if (style.slant != org.jetbrains.skia.FontSlant.UPRIGHT) 2L else 0L))
+        val key = (codePoint.toLong() shl 8) or ((if (style.weight.value >= 600) 1L else 0L) or (if (style.slant != org.jetbrains.skia.FontSlant.UPRIGHT) 2L else 0L))
         return fallbacks.getOrPut(key) {
             val typeface = manager.matchFamilyStyleCharacter(null, style, null, codePoint)
             typeface != null && !isLastResort(typeface.familyName) && typeface.has(codePoint)
