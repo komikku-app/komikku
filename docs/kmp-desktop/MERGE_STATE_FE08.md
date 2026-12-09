@@ -134,12 +134,15 @@ Skiko bump, 5 desktop tests failed with `NoSuchMethodError` at `DesktopFonts.kt:
 
 ## Left
 
-- INSTRUCTION 033 point 4 (desktop deadlock fix): not mine in this brief; an uncommitted edit of
-  `data/src/desktopMain/kotlin/tachiyomi/data/DesktopDatabase.kt` (a separate transaction dispatcher passed to
-  `AndroidDatabaseHandler`) appeared in this worktree during this work and was gone again a few minutes later; not by
-  the Upstream integrator, not touched, not committed.
+- INSTRUCTION 033 point 4 (desktop deadlock fix): not mine in this brief.
 - Checked, nothing to do: `compileJvmSharedMainKotlinMetadata` is listed in the `mihon.library.kmp` modules but
   KGP skips it (`SKIPPED`: a source set shared only by JVM-like targets has no metadata compilation).
+
+Not work left, for the record: the uncommitted edit of `data/src/desktopMain/kotlin/tachiyomi/data/DesktopDatabase.kt`
+seen in this worktree during this work was the Reviewer's temporary mutation (REVIEW_MERGE_FE08.md finding 10): it
+passed the *same* dispatcher (`queryDispatcher`) as `AndroidDatabaseHandler`'s transaction dispatcher, the behaviour
+before the fix, to show that `DesktopDatabaseTransactionsTest` fails without it (12 of 300 transactions after 30 s),
+and was reverted byte for byte. The earlier wording ("a separate transaction dispatcher") had it backwards.
 
 ## Desktop copies (INSTRUCTION 033 point 3)
 
