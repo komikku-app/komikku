@@ -18,6 +18,8 @@ class MangaBakaInterceptor(private val tracker: MangaBaka) : Interceptor {
     // session that the user just cleared.
     @Volatile private var sessionGeneration = 0
 
+    @Volatile private var loginAttemptGeneration = 0L
+
     override fun intercept(chain: Interceptor.Chain): Response {
         val token = authorizedToken(chain) ?: throw IllegalStateException("Not authenticated with MangaBaka")
         return chain.proceed(chain.request().newBuilder().header("Authorization", "Bearer ${token.accessToken}").build())
@@ -69,24 +71,38 @@ class MangaBakaInterceptor(private val tracker: MangaBaka) : Interceptor {
     }
 
     private fun logoutLocked() {
-        setAuthLocked(null)
+        sessionGeneration++
+        loginAttemptGeneration++
+        oauth = null
         tracker.logoutCredentials()
     }
 
-    private fun setAuthLocked(value: MangaBakaOAuth?) {
+    private fun setAuthLocked(value: MangaBakaOAuth?, persist: Boolean = true) {
         sessionGeneration++
         oauth = value
-        tracker.saveToken(value)
+        if (persist) tracker.saveToken(value)
     }
 
-    fun runIfCurrent(token: MangaBakaOAuth, block: () -> Unit): Boolean =
+    fun beginLogin(): Long =
         synchronized(refreshLock) {
-            if (oauth?.accessToken != token.accessToken) {
-                false
-            } else {
-                block()
-                true
-            }
+            ++loginAttemptGeneration
+        }
+
+    fun setAuthForLogin(token: MangaBakaOAuth, loginAttempt: Long, username: String): Boolean =
+        synchronized(refreshLock) {
+            if (loginAttempt != loginAttemptGeneration) return@synchronized false
+            setAuthLocked(token, persist = false)
+            tracker.saveSession(token, username)
+            true
+        }
+
+    fun completeLogin(loginAttempt: Long, username: String, block: () -> Unit): Boolean =
+        synchronized(refreshLock) {
+            if (loginAttempt != loginAttemptGeneration || oauth == null) return@synchronized false
+            val token = requireNotNull(oauth)
+            tracker.saveSession(token, username)
+            block()
+            true
         }
 }
 // KMK <--

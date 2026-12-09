@@ -85,4 +85,10 @@ private val TITLE_PRIORITIES = listOf("en", "ja-Latn", "ja", "ko-Latn", "ko", "z
         private const val DEFAULT_LIFETIME_SECONDS = 3600L
     }
 }
+
+@Serializable data class MangaBakaSession(
+    val token: MangaBakaOAuth,
+    val username: String,
+)
+
 // KMK <--
