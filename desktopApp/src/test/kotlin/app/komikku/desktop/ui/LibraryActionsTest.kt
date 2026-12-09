@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test
 
 /**
  * The selection logic of the desktop copy `LibraryActions.kt`, pinned to `master`'s `LibraryScreenModel`
- * (`toggleSelection`, `toggleRangeSelection` and `LastSelection`, synced to 75966120e7).
+ * (`toggleSelection`, `toggleRangeSelection` and `LastSelection`, synced to fe08057440).
  */
 class LibraryActionsTest {
 
