@@ -35,6 +35,19 @@ import java.util.Date
 import kotlin.math.max
 import kotlin.math.min
 
+// KMK -->
+internal fun mergeBackupTrackingAliases(backupTracks: List<BackupTracking>): List<Track> =
+    backupTracks
+        .map { backup -> backup to backup.getTrackImpl() }
+        .groupBy { (_, track) -> track.trackerId }
+        .values
+        .map { aliases ->
+            val preferred = aliases.firstOrNull { (backup, _) -> backup.syncId == 12 } ?: aliases.first()
+            val maxProgress = aliases.maxOf { (_, track) -> track.lastChapterRead }
+            preferred.second.copy(lastChapterRead = maxProgress)
+        }
+// KMK <--
+
 class MangaRestorer(
     private var isSync: Boolean = false,
 
@@ -476,9 +489,10 @@ class MangaRestorer(
     private suspend fun restoreTracking(manga: Manga, backupTracks: List<BackupTracking>) {
         val dbTrackByTrackerId = getTracks.await(manga.id).associateBy { it.trackerId }
 
-        val (existingTracks, newTracks) = backupTracks
-            .mapNotNull {
-                val track = it.getTrackImpl()
+        // KMK -->
+        val normalizedTracks = mergeBackupTrackingAliases(backupTracks)
+        val (existingTracks, newTracks) = normalizedTracks
+            .mapNotNull { track ->
                 val dbTrack = dbTrackByTrackerId[track.trackerId]
                     ?: // New track
                     return@mapNotNull track.copy(
@@ -497,7 +511,6 @@ class MangaRestorer(
                     libraryId = track.libraryId,
                     lastChapterRead = max(dbTrack.lastChapterRead, track.lastChapterRead),
                 )
-                // KMK -->
                 if (track.trackerId == 12L) {
                     mergedTrack.copy(
                         title = track.title,
@@ -512,13 +525,9 @@ class MangaRestorer(
                 } else {
                     mergedTrack
                 }
-                // KMK <--
             }
-            // KMK --> Backups contain both Comick aliases for Mihon and Houri.
-            // Their IDs normalize to Komikku's ID 12 above; retain one row.
-            .distinctBy { it.trackerId }
-            // KMK <--
             .partition { it.id > 0 }
+        // KMK <--
 
         if (newTracks.isNotEmpty()) {
             insertTrack.awaitAll(newTracks)

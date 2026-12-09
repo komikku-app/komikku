@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.data.track.comick.dto
 
 import eu.kanade.tachiyomi.data.track.comick.asHidToLong
+import eu.kanade.tachiyomi.data.track.comick.toHid
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -26,9 +27,10 @@ data class ComickSearchItem(
     val url: String,
 ) {
     fun toTrackSearch(trackerId: Long): TrackSearch = TrackSearch.create(trackerId).apply {
-        remote_id = hid.asHidToLong()
+        val remoteId = hid.asHidToLong()
+        remote_id = remoteId
         title = this@ComickSearchItem.title
-        tracking_url = url
+        tracking_url = "https://comick.dev/comic/${remoteId.toHid()}"
         summary = description.orEmpty()
         start_date = year?.toString().orEmpty()
         score = bayesianRating ?: -1.0
