@@ -91,7 +91,7 @@ class DesktopBackupJobs(
      */
     @Synchronized
     fun createAutomatic(): Deferred<Boolean>? {
-        if (job?.isActive == true) return null
+        if (isBusy()) return null
         val previous = _status.value
         val running = Status.Running(Kind.Create)
         _status.value = running
@@ -104,11 +104,12 @@ class DesktopBackupJobs(
             } catch (e: Exception) {
                 logcat(LogPriority.ERROR, e)
                 false
-            } finally {
-                _status.compareAndSet(running, previous)
             }
         }
         job = result
+        // Every end (also a cancel before the coroutine starts, or an Error) puts the previous status back and frees
+        // the slot together, see [finish]
+        result.invokeOnCompletion { finish { _status.compareAndSet(running, previous) } }
         return result
     }
 
@@ -130,12 +131,30 @@ class DesktopBackupJobs(
     /** Clears a finished job's result (the screen dismissed it); a running job is left alone. */
     fun acknowledge() = _status.update { if (it is Status.Running) it else Status.Idle }
 
+    /**
+     * One job at a time, until it has completed: a cancelled job is no longer active while it still cleans up, and a
+     * job started then would run alongside it and could have its status overwritten. The slot is freed by [finish].
+     */
+    private fun isBusy() = job != null
+
+    /**
+     * A job's completion handler: writes its final status and frees the slot under the same monitor as [start] /
+     * [createAutomatic], so once the final status is observable a new job is accepted, and no new job can start (and
+     * take a stale [Status.Running] as its previous status) before the old one's status is final.
+     */
+    private fun finish(writeFinalStatus: () -> Unit) = synchronized(this) {
+        writeFinalStatus()
+        job = null
+    }
+
     @Synchronized
     private fun start(kind: Kind, block: suspend () -> Status): Boolean {
-        if (job?.isActive == true) return false
+        if (isBusy()) return false
         _status.value = Status.Running(kind)
-        job = scope.launch {
-            val result = try {
+        // Written by the job, read by its completion handler (which runs after the job has completed)
+        var outcome: Status? = null
+        val launched = scope.launch {
+            outcome = try {
                 block()
             } catch (_: CancellationException) {
                 Status.Cancelled(kind)
@@ -143,7 +162,16 @@ class DesktopBackupJobs(
                 logcat(LogPriority.ERROR, e)
                 Status.Failed(kind, e.message ?: e::class.simpleName)
             }
-            _status.value = result
+        }
+        job = launched
+        // No outcome: cancelled before the coroutine started (the block and its catch never ran), or an Error
+        launched.invokeOnCompletion { cause ->
+            finish {
+                _status.value = outcome ?: when (cause) {
+                    is CancellationException -> Status.Cancelled(kind)
+                    else -> Status.Failed(kind, cause?.message ?: cause?.let { it::class.simpleName })
+                }
+            }
         }
         return true
     }

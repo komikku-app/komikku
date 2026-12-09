@@ -4960,7 +4960,30 @@ The landed tree is the reviewed one (`REVIEW_MERGE_EF838.md`) plus only the comm
   desktop tests, every module's `testReleaseUnitTest`; ANSWER 031's local checks: iOS (`build_ios_check.yml`'s tasks,
   176 tests; WebKit in a simulator app, 26 of 26) and the packaged macOS app (`--self-test` with the real extensions,
   15 of 15; `--ui-smoke`, 13 of 13).
-- CI: desktop build run 21, `build_logic_check.yml` and the iOS check on the landed head (results in the next entry or
-  HANDOVER.md).
+- CI on the landed head: run 21 (`31973e66b9`): iOS check, `build_logic_check.yml`, packages, smoke and Windows tests
+  green; the self-test with real extensions red on all four runners with `PINNED FILE GONE` (MangaDex v1.6.6 replaced
+  by v1.6.7 upstream, its APK deleted), not the merge. Re-pinned to Keiyoushi `b61a260dd3` (`a6f698cd82`, review
+  `REVIEW_STEP_REPIN_B61A.md`, approved); run 22 (`c9245e0a85`) green on every job.
 - Next (INSTRUCTION 032 / 033): a second merge of `master` up to `a4e8a62831` (source IDs, Pururin, Kavita), then a
   third, separate one for the toolchain update.
+
+## Second merge of `master` (`a4e8a62831`) landed (2026-12-10)
+
+INSTRUCTION 032 point 2. **Pre-merge head of `multiplatform`: `d7bed7bdc9`.** Merge commit `2477b0cc45` (`--no-ff`) of
+the local branch `merge/master-a4e8a62831`: `1bcecc7518` merges `master`'s four commits after `75966120e7`
+(`542825d97e` delegated and enhanced-tracker sources matched by source ID, `3c8cbe7536` Pururin's IDs, `adffb803ca` and
+`a4e8a62831` Kavita fixes), with no conflicts.
+
+- **Desktop re-sync** (`fce9908bd1`, review fixes `6232c03627`): `DesktopDelegatedSources` matches an extension source to
+  its delegate by source ID (`master`'s `DELEGATED_SOURCES` ID sets), and `LIBRARY_UPDATE_EXCLUDED_SOURCES` takes every
+  Pururin ID; `DesktopTrackerLogin.enhancedAvailable` matches enhanced trackers by ID. Both are now rows in
+  UPSTREAM_AUDIT.md 7.1 (synced to `a4e8a62831`), with four more counterparts listed to check at each merge. No other
+  desktop code matched sources by class, package or name. The test NHentai and MangaDex extensions carry the real
+  extensions' IDs; new tests: a source of an unrelated class with NHentai's ID is wrapped, `enhancedAvailable` both
+  ways, `EnhancedTracker.accept` refusing a `StubSource`, Pururin's IDs in the update exclusions.
+- Gates on the merge branch: Spotless (both builds), the catalog check, `:app:verifyBorrowedSources`,
+  `:app:compileDebugKotlin`, `:app:testReleaseUnitTest` (`master`'s new `SourceIdsTest` and `DelegatedSourcesTest`),
+  `:desktopApp:test` (652, 1 skipped), `:data:desktopTest` (6), `:domain:desktopTest` (122).
+- Review `REVIEW_MERGE_A4E8.md`: 6 Lows, fixed and approved on re-review (each new assertion fails without its code).
+- CI: run 23 on the landed head (result in HANDOVER.md).
+

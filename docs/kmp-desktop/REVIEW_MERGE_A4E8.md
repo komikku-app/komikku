@@ -1,7 +1,8 @@
 # Review: second merge of `master` (`a4e8a62831`) into `multiplatform`
 
 Status: Reviewer — done: review of `31973e66b9..fce9908bd1` (merge `1bcecc7518`, re-sync `fce9908bd1`), focus areas
-1–5; 0 High, 0 Medium, 6 Low, 4 Info — left: the items under "Not covered" at the end.
+1–5; 0 High, 0 Medium, 6 Low, 4 Info; re-review of the fixes `6232c03627` / `77085892bd`: all six approved, one new
+Info — left: the items under "Not covered" at the end.
 
 Scope: our side of the merge (the desktop edits inside merge commit `1bcecc7518` and Forge's re-sync `fce9908bd1`),
 against `master` `a4e8a62831` and the previous merge state (`75966120e7` / `31973e66b9`). `master`'s own four commits were
@@ -212,3 +213,35 @@ tests, 0 failures, 0 skipped.
 | 6 | Listed | `6232c03627` | UPSTREAM_AUDIT.md 7.1 lists the four counterparts to check at each merge; headers and rows when one of their `master` files changes in a way that needs porting. |
 
 Gates after the fixes: `spotlessCheck`, `:desktopApp:test --tests '*DelegatedSourcesTest' --tests '*TrackingTest'` (8 and 32, 0 failures). Before them, on `fce9908bd1`: the full `:desktopApp:test` (652, 1 skipped), `:data:desktopTest` (6), `:domain:desktopTest` (122), `:app:compileDebugKotlin`, `:app:testReleaseUnitTest` (`master`'s `SourceIdsTest` 3, `DelegatedSourcesTest` 2), `:app:verifyBorrowedSources`, `:build-logic-multiplatform:spotlessCheck` and `checkMultiplatformCatalog`.
+
+## Re-review
+
+Of `6232c03627` (fixes) and `77085892bd` (Forge's response table above). Each new assertion was checked against a
+temporary mutation of the code it guards, all three at once in one targeted run through the lock wrapper
+(`:desktopApp:test --tests app.komikku.desktop.source.DelegatedSourcesTest --tests app.komikku.desktop.track.TrackingTest`),
+then reverted (the two source files copied back from a saved copy; `git status` clean afterwards):
+
+| Mutation | Result |
+|----------|--------|
+| `enhancedAvailable` always `false` (`accepted.isEmpty() && …`) | `TrackingTest` "oauth authorize urls build on desktop" fails at `TrackingTest.kt:172` (the new `… shouldBe true`) |
+| `publishSourceIds` with `listOf(PURURIN_SOURCE_ID)` instead of `PURURIN_IDS` | "an extension source with a delegate is wrapped, others are not" fails at `DelegatedSourcesTest.kt:131`: missing the "all" and "ja" Pururin IDs |
+| `wrap` not using `forSource`, matching by class simple name instead | "sources are matched by source ID, not by class name" fails: `ObfuscatedNHentai` is not wrapped |
+
+40 tests ran, exactly these 3 failed, each at the new assertion. Without the mutations the same two classes pass
+(Forge's gates: 8 and 32, 0 failures).
+
+| # | Verdict | Reason |
+|---|---------|--------|
+| 1 | Approved | `enhancedAvailable` is now checked `true` with the accepted source installed and `false` without; with the existing `komga` check against a non-empty source manager, a lookup that ignores IDs fails either way. `accept` by ID and its `StubSource` refusal are checked. Not driving the tracking sheet through `TrackingScreenModel` is acceptable: its filter is that same `accept` call. UPSTREAM_AUDIT.md now names `TrackingTest`. |
+| 2 | Approved | `shouldContainAll PURURIN_IDS + EH_SOURCE_ID + EXH_SOURCE_ID` runs after the manager published its IDs, so it checks the desktop's own list, not the domain default; the mutation above fails it. |
+| 3 | Approved | `wrap` and `delegateFor` share `forSource`; `ObfuscatedNHentai` (a nested test class, NHentai's ID) is wrapped over the NHentai delegate; the mutation above fails it. |
+| 4 | Approved | `enhancedAvailable`'s KDoc names `master`'s `SettingsTrackingScreen` and `a4e8a62831`, matching the 7.1 row. |
+| 5 | Approved | The MangaDex double sets `2499283573021220255L` and says why; KDoc line reflowed; PROGRESS.md P4 says matching is by ID since this merge. Two older lines of the same entry still say "class names" (`PROGRESS.md:1841` "same class names and order", `:1876` "wrapping by class name"); with the new parenthetical in the entry's first paragraph this is a historical record, not misleading, so no change is asked for. |
+| 6 | Approved | The suggested fix allowed "a sentence in 7.1 saying why a counterpart is left out"; the new paragraph lists the four with what they follow and when they get a header and a row. |
+
+New:
+
+- **Info — mutation runs leave failing test reports in the worktree.** The mutated run wrote
+  `desktopApp/build/test-results/test/TEST-*DelegatedSourcesTest.xml` / `*TrackingTest.xml` with 3 failures. The
+  sources are back byte-identical (their timestamps changed, so Gradle recompiles and reruns them on the next
+  `:desktopApp:test`); anyone reading those two reports before then sees the mutated run, not the branch.

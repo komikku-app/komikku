@@ -43,7 +43,7 @@ import uy.kohesive.injekt.api.get
 import java.awt.HeadlessException
 import java.awt.Image
 import java.io.File
-import java.util.Collections
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 
@@ -60,8 +60,9 @@ class DesktopNotificationsTest {
     private lateinit var security: SecurityPreferences
 
     private class RecordingNotifier : DesktopNotifier {
-        val shown: MutableList<DesktopNotification> = Collections.synchronizedList(mutableListOf())
-        val statuses: MutableList<String?> = Collections.synchronizedList(mutableListOf())
+        // Copy-on-write: the test iterates these (none, last, destructuring) while the collectors add to them
+        val shown: MutableList<DesktopNotification> = CopyOnWriteArrayList()
+        val statuses: MutableList<String?> = CopyOnWriteArrayList()
         override fun show(notification: DesktopNotification): Boolean = shown.add(notification)
         override fun status(text: String?) {
             statuses += text
