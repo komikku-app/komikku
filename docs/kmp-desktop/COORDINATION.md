@@ -120,7 +120,10 @@ The maintainer is above both. Only the maintainer can change these rules, approv
 2. Commits: small, one concern each, `type(kmp): …` (`feat`, `fix`, `test`, `ci`, `docs`, `refactor`, `chore`),
    pushed as you go. **No AI attribution, no assistant or model names, no session links** in commits, files, pull
    requests or comments, other than the aliases above.
-3. A step is done when: `./gradlew spotlessApply` then `spotlessCheck` pass; `:app:verifyBorrowedSources` passes;
+3. A step is done when: `./gradlew spotlessApply` then `spotlessCheck` pass, and the same for our build logic
+   (`:build-logic-multiplatform:spotlessApply` then `:build-logic-multiplatform:spotlessCheck`, BUILDING.md
+   "Formatting and the catalog check"); `:app:verifyBorrowedSources` and the catalog check
+   (`:build-logic-multiplatform:checkMultiplatformCatalog`) pass;
    the affected modules compile and their tests pass; the full `:desktopApp:test` (and the iOS checks, for iOS work)
    passed after the last code change; it was reviewed by the Reviewer role and the findings are fixed or recorded;
    for anything a user can see, it was **run and tried on the device** (the packaged app, not only

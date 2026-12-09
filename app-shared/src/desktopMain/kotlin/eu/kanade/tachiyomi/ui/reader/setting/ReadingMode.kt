@@ -7,7 +7,7 @@ import tachiyomi.i18n.MR
  * KMK: desktop counterpart of the Android `ReadingMode` (app `ui/reader/setting/ReadingMode.kt`):
  * the same entries, flag values, labels, directions and viewer types, without the Android icon
  * resources and the `View`-based viewer factory. The values are stored in `Manga.viewerFlags` and in
- * `ReaderPreferences.defaultReadingMode()` exactly like on Android, so both apps read each other's
+ * `ReaderPreferences.defaultReadingMode` exactly like on Android, so both apps read each other's
  * settings (e.g. after a backup restore).
  */
 enum class ReadingMode(

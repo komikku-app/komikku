@@ -90,8 +90,8 @@ class DesktopArchiveTest {
     @ParameterizedTest
     @EnumSource(SecurityPreferences.EncryptionType::class)
     fun `reads a password protected cbz`(type: SecurityPreferences.EncryptionType) {
-        securityPreferences.encryptionType().set(type)
-        securityPreferences.cbzPassword().set(CbzCrypto.encryptCbz("s3cret-pässword"))
+        securityPreferences.encryptionType.set(type)
+        securityPreferences.cbzPassword.set(CbzCrypto.encryptCbz("s3cret-pässword"))
         val cbz = dir.resolve("encrypted-$type.cbz")
         ZipWriter(context, UniFile.fromFile(cbz)!!, encrypt = true).use { writer ->
             pages.forEach { (name, data) -> writer.write(data, name) }
@@ -106,7 +106,7 @@ class DesktopArchiveTest {
         // Another password: detected like libarchive's "Incorrect passphrase". ZipCrypto only has a
         // one-byte check value (a wrong password passes it with probability 1/256), so it is not
         // asserted there to keep the test deterministic.
-        securityPreferences.cbzPassword().set(CbzCrypto.encryptCbz("other"))
+        securityPreferences.cbzPassword.set(CbzCrypto.encryptCbz("other"))
         if (type != SecurityPreferences.EncryptionType.ZIP_STANDARD) {
             ArchiveReader(cbz).use { reader ->
                 reader.encrypted shouldBe true
@@ -115,7 +115,7 @@ class DesktopArchiveTest {
         }
 
         // No password at all: same error as Android.
-        securityPreferences.cbzPassword().delete()
+        securityPreferences.cbzPassword.delete()
         assertThrows<IllegalStateException> { ArchiveReader(cbz) }
     }
 
@@ -185,7 +185,7 @@ class DesktopArchiveTest {
     @Test
     fun `stores the cbz key in an owner-only file`() {
         val encrypted = CbzCrypto.encryptCbz("password")
-        securityPreferences.cbzPassword().set(encrypted)
+        securityPreferences.cbzPassword.set(encrypted)
         CbzCrypto.getDecryptedPasswordCbz().decodeToString() shouldBe "password"
 
         val keyFile = DesktopDirs.dataDir.resolve("keys/cbzPw.key")

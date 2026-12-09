@@ -61,8 +61,8 @@ fun desktopScheduler(
     ),
     now = now,
     wakeUps = merge(
-        libraryPreferences.autoUpdateInterval().changes().drop(1).map {},
-        backupPreferences.backupInterval().changes().drop(1).map {},
+        libraryPreferences.autoUpdateInterval.changes().drop(1).map {},
+        backupPreferences.backupInterval.changes().drop(1).map {},
     ),
 )
 
@@ -76,7 +76,7 @@ fun libraryUpdateTask(
     now: () -> Long = System::currentTimeMillis,
 ) = DesktopScheduler.Task(
     name = LIBRARY_UPDATE_TASK,
-    intervalMillis = { preferences.autoUpdateInterval().get().hours.inWholeMilliseconds },
+    intervalMillis = { preferences.autoUpdateInterval.get().hours.inWholeMilliseconds },
     lastRun = { schedulerPreferences.lastScheduledLibraryUpdate().get() },
     run = {
         if (runner.start(LibraryUpdateRunner.Target.All)) {
@@ -102,8 +102,8 @@ fun libraryUpdateTask(
 
 fun automaticBackupTask(preferences: BackupPreferences, backupJobs: DesktopBackupJobs) = DesktopScheduler.Task(
     name = AUTOMATIC_BACKUP_TASK,
-    intervalMillis = { preferences.backupInterval().get().hours.inWholeMilliseconds },
-    lastRun = { preferences.lastAutoBackupTimestamp().get() },
+    intervalMillis = { preferences.backupInterval.get().hours.inWholeMilliseconds },
+    lastRun = { preferences.lastAutoBackupTimestamp.get() },
     run = task@{
         val run = backupJobs.createAutomatic() ?: return@task DesktopScheduler.Outcome.Busy
         try {

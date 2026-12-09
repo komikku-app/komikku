@@ -1,20 +1,16 @@
 plugins {
-    // KMK --> Android + desktop (JVM), path preserving: shared sources stay in src/main/java
-    // (compiled through `jvmSharedMain`), see buildSrc mihon/buildlogic/KmpLibrary.kt.
+    // KMK --> Android + desktop (JVM): master's KMP plugin + ours (gradle/build-logic-multiplatform, KmpLibrary.kt)
+    // alias(mihonx.plugins.android.library)
+    alias(mihonx.plugins.kotlin.multiplatform)
     id("mihon.library.kmp")
-    // id("mihon.library")
-    // kotlin("android")
     // KMK <--
-    kotlin("plugin.serialization")
+    alias(mihonx.plugins.spotless)
+
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
     namespace = "tachiyomi.core.metadata"
-
-    defaultConfig {
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        consumerProguardFiles("consumer-rules.pro")
-    }
 }
 
 // KMK --> xmlutil core: Android keeps `core-android` (adds Android's XML parser), desktop uses
@@ -22,11 +18,11 @@ android {
 kotlin {
     sourceSets {
         androidMain.dependencies {
-            implementation(kotlinx.serialization.xml.core)
+            implementation(libs.xmlutil.core)
         }
         named("desktopMain") {
             dependencies {
-                implementation(kotlinx.serialization.xml.core.jvm)
+                implementation(kmp.serialization.xml.core.jvm)
             }
         }
         // ComicInfo XML round trip on the JVM xmlutil artifact.
@@ -43,11 +39,11 @@ kotlin {
 dependencies {
     implementation(projects.sourceApi)
 
-    // KMK --> bundle split: `serialization-xml-core` is Android-only (see kotlin.sourceSets above)
-    // implementation(kotlinx.bundles.serialization)
-    implementation(kotlinx.serialization.json)
-    implementation(kotlinx.serialization.json.okio)
-    implementation(kotlinx.serialization.protobuf)
-    implementation(kotlinx.serialization.xml)
+    // KMK --> bundle split: `xmlutil-core` is Android-only (see kotlin.sourceSets above)
+    // implementation(libs.bundles.serialization)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.kotlinx.serialization.jsonOkio)
+    implementation(libs.kotlinx.serialization.protobuf)
+    implementation(libs.xmlutil.serialization)
     // KMK <--
 }

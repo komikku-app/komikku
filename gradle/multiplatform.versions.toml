@@ -1,0 +1,92 @@
+# KMK: entries only the non-Android platforms (desktop, iOS) and their tests use, kept out of master's catalogs
+# (docs/kmp-desktop/ATLAS_INSTRUCTIONS.md, ANSWER 010 design point 5). Accessor: `kmp`.
+# A catalog cannot reference another catalog's versions: a version marked "# = libs <key>" must stay equal to that
+# key of gradle/libs.versions.toml (the key must exist; a version named like one of master's must carry the mark), and
+# no library here may be one master's catalogs declare (same group and name).
+# `./gradlew :build-logic-multiplatform:checkMultiplatformCatalog` checks both (a gate, and run in CI).
+
+[versions]
+android-gradle = "8.13.2" # = libs android-gradle
+kotlinx-coroutines = "1.11.0" # = libs kotlinx-coroutines
+xmlutil = "0.91.3" # = libs xmlutil
+okhttp = "5.3.2" # = libs okhttp
+
+compose-multiplatform = "1.12.2"
+# Material 3 for Compose Multiplatform is versioned separately. 1.11.0-alpha03 is the JetBrains
+# build of androidx material3 1.5.0-alpha14, the version the androidx Compose BOM gives Android, so
+# shared UI code sees the same Material 3 API on both targets (docs/kmp-desktop/PROGRESS.md, 4.0).
+compose-multiplatform-material3 = "1.11.0-alpha03"
+# material-icons-extended is frozen in Compose Multiplatform (last release 1.7.3).
+compose-multiplatform-material-icons = "1.7.3"
+# quickjs-kt (both artifacts below must stay on the same release)
+quickjs-kt = "1.0.15"
+# Ktor (HTTP of :source-js on iOS, Darwin engine; built with Kotlin 2.3.21 and coroutines 1.11.0)
+ktor = "3.6.1"
+
+[libraries]
+# Tests of the desktop extension runtime only: signs fixture APKs (v1 / v2 / v3), same version as AGP's.
+apksig = { module = "com.android.tools.build:apksig", version.ref = "android-gradle" }
+# Swing `Dispatchers.Main` for the desktop app (the desktop counterpart of `coroutines-android`)
+coroutines-swing = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-swing", version.ref = "kotlinx-coroutines" }
+# `core-android` only publishes an Android variant (it adds Android's XML parser on top of
+# `core`). Desktop (JVM) targets of KMP modules use the multiplatform `core` module instead, whose
+# JVM variant is `core-jvmcommon`; Android keeps `xmlutil-core` (androidMain).
+serialization-xml-core-jvm = { module = "io.github.pdvrieze.xmlutil:core", version.ref = "xmlutil" }
+# Tests only (desktop network smoke test)
+okhttp-mockwebserver = { module = "com.squareup.okhttp3:mockwebserver3", version.ref = "okhttp" }
+
+# QuickJS binding (Android AAR; JVM natives for Windows x64, Linux x64/arm64, macOS x64/arm64) behind
+# `app.cash.quickjs.QuickJs` in :core:quickjs and the JavaScript source host :source-js.
+quickjs-kt = { module = "io.github.dokar3:quickjs-kt", version.ref = "quickjs-kt" }
+# JVM artifact (host natives) for Android host unit tests of modules using quickjs-kt: the Android AAR's
+# native library cannot load on the build machine.
+quickjs-kt-jvm = { module = "io.github.dokar3:quickjs-kt-jvm", version.ref = "quickjs-kt" }
+
+# Multiplatform jsoup port (JVM + iOS) for the DOM bridge of :source-js (Mangayomi JavaScript sources).
+ksoup = "com.fleeksoft.ksoup:ksoup:0.2.6"
+
+# Ktor client on NSURLSession for `DarwinHostHttp` (:source-js iosMain); mock engine for its tests.
+ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
+ktor-client-darwin = { module = "io.ktor:ktor-client-darwin", version.ref = "ktor" }
+ktor-client-mock = { module = "io.ktor:ktor-client-mock", version.ref = "ktor" }
+
+# Desktop archive support in :core:archive (Android keeps libarchive): zip / cbz / epub
+# incl. AES and ZipCrypto passwords (zip4j), RAR 4 (junrar), 7z (commons-compress + xz),
+# tar / cpio / ar and compressed tarballs (commons-compress).
+zip4j = "net.lingala.zip4j:zip4j:2.11.6"
+junrar = "com.github.junrar:junrar:8.1.2"
+commons-compress = "org.apache.commons:commons-compress:1.28.0"
+xz = "org.tukaani:xz:1.12"
+
+# Desktop extension runtime (:desktop:extension-runtime): dex → JVM bytecode for extension APKs.
+# Maintained dex2jar fork on Maven Central (Apache-2.0); brings dex-reader / dex-ir, asm-tree / asm-util /
+# asm-commons 9.11.1 and `d2j-external` (its patched ASM core + AOSP dx/dex, all Apache-2.0 / BSD-3).
+dex2jar-translator = "de.femtopedia.dex2jar:dex-translator:2.4.39"
+# Tests only: X.509 certificates for APK signing fixtures.
+bouncycastle-pkix = "org.bouncycastle:bcpkix-jdk18on:1.79"
+# `android.graphics` of :desktop:android-compat over Skia without Compose: the Skiko that compose-multiplatform
+# brings (1.12.2 → 0.150.2); bump with it. Its native library comes with the app's Compose runtime for the host OS.
+skiko-awt = "org.jetbrains.skiko:skiko-awt:0.150.2"
+
+# Compose Multiplatform libraries (desktop). KMP modules use these in `desktopMain` only; their
+# `androidMain` keeps the androidx Compose coordinates of `libs` under the Compose BOM ("BOM wins", PLAN.md D6).
+compose-multiplatform-material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "compose-multiplatform-material3" }
+compose-multiplatform-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "compose-multiplatform" }
+compose-multiplatform-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "compose-multiplatform" }
+compose-multiplatform-animation = { module = "org.jetbrains.compose.animation:animation", version.ref = "compose-multiplatform" }
+compose-multiplatform-animation-graphics = { module = "org.jetbrains.compose.animation:animation-graphics", version.ref = "compose-multiplatform" }
+compose-multiplatform-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "compose-multiplatform" }
+compose-multiplatform-ui-backhandler = { module = "org.jetbrains.compose.ui:ui-backhandler", version.ref = "compose-multiplatform" }
+compose-multiplatform-ui-util = { module = "org.jetbrains.compose.ui:ui-util", version.ref = "compose-multiplatform" }
+compose-multiplatform-ui-tooling-preview = { module = "org.jetbrains.compose.ui:ui-tooling-preview", version.ref = "compose-multiplatform" }
+compose-multiplatform-ui-test = { module = "org.jetbrains.compose.ui:ui-test", version.ref = "compose-multiplatform" }
+compose-multiplatform-material-icons = { module = "org.jetbrains.compose.material:material-icons-extended", version.ref = "compose-multiplatform-material-icons" }
+
+[bundles]
+archive-desktop = ["zip4j", "junrar", "commons-compress", "xz"]
+# Desktop counterpart of the androidx Compose libraries most UI modules use (foundation, material3, icons, animation, ui).
+compose-multiplatform = ["compose-multiplatform-runtime", "compose-multiplatform-foundation", "compose-multiplatform-animation", "compose-multiplatform-animation-graphics", "compose-multiplatform-ui", "compose-multiplatform-ui-util", "compose-multiplatform-ui-tooling-preview", "compose-multiplatform-material3", "compose-multiplatform-material-icons"]
+
+[plugins]
+# Compose Multiplatform Gradle plugin (desktop packaging + multiplatform UI)
+compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "compose-multiplatform" }

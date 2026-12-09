@@ -13,10 +13,10 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
  * Never a dependency of the Android app: only desktop targets of shared modules depend on it.
  */
 plugins {
-    id("mihon.code.lint")
+    alias(mihonx.plugins.spotless)
     kotlin("jvm")
-    // Compose compiler plugin is on the classpath via buildSrc; apply by id without a version.
-    id("org.jetbrains.kotlin.plugin.compose")
+    // Compose compiler plugin is on the classpath via the build logic; applied without a version.
+    alias(libs.plugins.kotlin.compose.compiler)
 }
 
 kotlin {
@@ -34,8 +34,8 @@ dependencies {
     // `LocalContext` exposes the compat `android.content.Context`.
     api(projects.desktop.androidCompat)
 
-    implementation(libs.compose.multiplatform.runtime)
-    implementation(libs.compose.multiplatform.ui)
-    implementation(libs.compose.multiplatform.ui.backhandler)
-    implementation(libs.compose.multiplatform.foundation)
+    implementation(kmp.compose.multiplatform.runtime)
+    implementation(kmp.compose.multiplatform.ui)
+    implementation(kmp.compose.multiplatform.ui.backhandler)
+    implementation(kmp.compose.multiplatform.foundation)
 }

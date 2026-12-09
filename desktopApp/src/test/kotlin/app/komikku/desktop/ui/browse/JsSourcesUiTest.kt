@@ -94,7 +94,7 @@ class JsSourcesUiTest {
 
         app = DesktopInjekt.init(File(dir, "data"))
         // A source opens its catalogue directly here (the source feed is SourceFeedUiTest's)
-        Injekt.get<UiPreferences>().useNewSourceNavigation().set(false)
+        Injekt.get<UiPreferences>().useNewSourceNavigation.set(false)
         // The app's store, except that it may fetch from the (plain HTTP) fixture server.
         store = MangayomiSourceStore(
             directory = File(app.filesDir, MangayomiSourceStore.DIRECTORY),

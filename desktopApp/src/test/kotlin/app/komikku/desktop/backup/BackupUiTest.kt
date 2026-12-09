@@ -74,7 +74,7 @@ class BackupUiTest {
         // Storage location through the folder chooser
         onNodeWithTag("storage-location").performClick()
         waitUntil(timeoutMillis = 5_000) {
-            Injekt.get<StoragePreferences>().baseStorageDirectory().get().endsWith("/new-storage")
+            Injekt.get<StoragePreferences>().baseStorageDirectory.get().endsWith("/new-storage")
         }
 
         // Create: options dialog → "save as" → file written

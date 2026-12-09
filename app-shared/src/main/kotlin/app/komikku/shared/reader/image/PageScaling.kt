@@ -7,7 +7,7 @@ import kotlin.math.roundToInt
 
 /**
  * KMK: how a page image is fitted into the reader viewport. Values follow Android's
- * `ReaderPreferences.imageScaleType()` (the `SubsamplingScaleImageView.SCALE_TYPE_*` constants), so
+ * `ReaderPreferences.imageScaleType` (the `SubsamplingScaleImageView.SCALE_TYPE_*` constants), so
  * the preference means the same on both platforms.
  */
 enum class PageFit(val preferenceValue: Int) {

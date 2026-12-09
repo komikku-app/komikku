@@ -25,7 +25,7 @@ class DesktopReaderTrackerHook(
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) : ReaderTrackerHook {
     override suspend fun onChapterRead(manga: Manga, chapterNumber: Double) {
-        if (!trackPreferences.autoUpdateTrack().get()) return
+        if (!trackPreferences.autoUpdateTrack.get()) return
         scope.launch { trackChapter.await(app, manga.id, chapterNumber) }
     }
 }

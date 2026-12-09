@@ -84,7 +84,7 @@ class DesktopNotificationsTest {
 
     @BeforeEach
     fun start() {
-        security.hideNotificationContent().delete()
+        security.hideNotificationContent.delete()
         locked = false
         notifier.shown.clear()
         notifier.statuses.clear()
@@ -180,11 +180,11 @@ class DesktopNotificationsTest {
 
     @Test
     fun `entry titles are left out with hide notification content and while the app is locked`() {
-        security.hideNotificationContent().set(true)
+        security.hideNotificationContent.set(true)
         library.value = finished(updated = listOf(manga(1, "Alpha")))
         awaitShown(2)
         notifier.shown[0].text shouldNotContain "Alpha"
-        security.hideNotificationContent().set(false)
+        security.hideNotificationContent.set(false)
 
         locked = true
         library.value = finished(updated = listOf(manga(2, "Beta"), manga(3, "Gamma")))

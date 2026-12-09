@@ -56,60 +56,60 @@ fun ReaderSettingsPanel(
             }
             Divider()
             Header(MR.strings.pref_image_scale_type)
-            val scaleType by preferences.imageScaleType().collectAsState()
+            val scaleType by preferences.imageScaleType.collectAsState()
             ReaderPreferences.ImageScaleType.forEachIndexed { i, label ->
-                RadioRow(stringResource(label), selected = scaleType == i + 1) { preferences.imageScaleType().set(i + 1) }
+                RadioRow(stringResource(label), selected = scaleType == i + 1) { preferences.imageScaleType.set(i + 1) }
             }
             // Paged viewer: page layout and wide pages (Android "Reading mode" sheet, `ReadingModePage`)
             Header(SYMR.strings.page_layout)
-            val pageLayout by preferences.pageLayout().collectAsState()
+            val pageLayout by preferences.pageLayout.collectAsState()
             listOf(
                 PagerConfig.PageLayout.SINGLE_PAGE to SYMR.strings.single_page,
                 PagerConfig.PageLayout.DOUBLE_PAGES to SYMR.strings.double_pages,
                 PagerConfig.PageLayout.AUTOMATIC to SYMR.strings.automatic_orientation,
             ).forEach { (layout, label) ->
                 RadioRow(stringResource(label), selected = pageLayout == layout, tag = "page-layout-$layout") {
-                    preferences.pageLayout().set(layout)
+                    preferences.pageLayout.set(layout)
                 }
             }
-            BooleanPref(MR.strings.pref_dual_page_split, preferences.dualPageSplitPaged(), tag = "dual-page-split")
-            if (preferences.dualPageSplitPaged().collectAsState().value) {
-                BooleanPref(MR.strings.pref_dual_page_invert, preferences.dualPageInvertPaged(), tag = "dual-page-invert")
+            BooleanPref(MR.strings.pref_dual_page_split, preferences.dualPageSplitPaged, tag = "dual-page-split")
+            if (preferences.dualPageSplitPaged.collectAsState().value) {
+                BooleanPref(MR.strings.pref_dual_page_invert, preferences.dualPageInvertPaged, tag = "dual-page-invert")
             }
-            BooleanPref(MR.strings.pref_page_rotate, preferences.dualPageRotateToFit(), tag = "dual-page-rotate")
-            if (preferences.dualPageRotateToFit().collectAsState().value) {
-                BooleanPref(MR.strings.pref_page_rotate_invert, preferences.dualPageRotateToFitInvert(), tag = "dual-page-rotate-invert")
+            BooleanPref(MR.strings.pref_page_rotate, preferences.dualPageRotateToFit, tag = "dual-page-rotate")
+            if (preferences.dualPageRotateToFit.collectAsState().value) {
+                BooleanPref(MR.strings.pref_page_rotate_invert, preferences.dualPageRotateToFitInvert, tag = "dual-page-rotate-invert")
             }
-            val padding by preferences.webtoonSidePadding().collectAsState()
+            val padding by preferences.webtoonSidePadding.collectAsState()
             Text(
                 stringResource(MR.strings.pref_webtoon_side_padding) + ": $padding%",
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
             Slider(
                 value = padding.toFloat(),
-                onValueChange = { preferences.webtoonSidePadding().set(it.toInt()) },
+                onValueChange = { preferences.webtoonSidePadding.set(it.toInt()) },
                 valueRange = 0f..25f,
                 steps = 4,
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
             Divider()
             Header(MR.strings.pref_reader_theme)
-            val theme by preferences.readerTheme().collectAsState()
+            val theme by preferences.readerTheme.collectAsState()
             listOf(MR.strings.white_background, MR.strings.black_background, MR.strings.gray_background, MR.strings.automatic_background)
-                .forEachIndexed { i, label -> RadioRow(stringResource(label), selected = theme == i) { preferences.readerTheme().set(i) } }
-            BooleanPref(MR.strings.pref_show_page_number, preferences.showPageNumber())
+                .forEachIndexed { i, label -> RadioRow(stringResource(label), selected = theme == i) { preferences.readerTheme.set(i) } }
+            BooleanPref(MR.strings.pref_show_page_number, preferences.showPageNumber)
             Divider()
             Header(MR.strings.pref_category_display)
-            BooleanPref(MR.strings.pref_custom_brightness, preferences.customBrightness())
-            val brightness by preferences.customBrightnessValue().collectAsState()
+            BooleanPref(MR.strings.pref_custom_brightness, preferences.customBrightness)
+            val brightness by preferences.customBrightnessValue.collectAsState()
             Slider(
                 value = brightness.toFloat(),
-                onValueChange = { preferences.customBrightnessValue().set(it.toInt()) },
+                onValueChange = { preferences.customBrightnessValue.set(it.toInt()) },
                 valueRange = -75f..0f,
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
-            BooleanPref(MR.strings.pref_custom_color_filter, preferences.colorFilter())
-            val color by preferences.colorFilterValue().collectAsState()
+            BooleanPref(MR.strings.pref_custom_color_filter, preferences.colorFilter)
+            val color by preferences.colorFilterValue.collectAsState()
             listOf(
                 MR.strings.color_filter_r_value to 16,
                 MR.strings.color_filter_g_value to 8,
@@ -121,18 +121,18 @@ fun ReaderSettingsPanel(
                     Text(stringResource(label), modifier = Modifier.width(64.dp))
                     Slider(
                         value = channel.toFloat(),
-                        onValueChange = { v -> preferences.colorFilterValue().set((color and (0xFF shl shift).inv()) or (v.toInt() shl shift)) },
+                        onValueChange = { v -> preferences.colorFilterValue.set((color and (0xFF shl shift).inv()) or (v.toInt() shl shift)) },
                         valueRange = 0f..255f,
                     )
                 }
             }
             Header(MR.strings.pref_color_filter_mode)
-            val filterMode by preferences.colorFilterMode().collectAsState()
+            val filterMode by preferences.colorFilterMode.collectAsState()
             ReaderPreferences.ColorFilterMode.forEachIndexed { i, (label, _) ->
-                RadioRow(stringResource(label), selected = filterMode == i) { preferences.colorFilterMode().set(i) }
+                RadioRow(stringResource(label), selected = filterMode == i) { preferences.colorFilterMode.set(i) }
             }
-            BooleanPref(MR.strings.pref_grayscale, preferences.grayscale())
-            BooleanPref(MR.strings.pref_inverted_colors, preferences.invertedColors())
+            BooleanPref(MR.strings.pref_grayscale, preferences.grayscale)
+            BooleanPref(MR.strings.pref_inverted_colors, preferences.invertedColors)
             Divider()
             Header(MR.strings.rotation_type)
             ReaderOrientation.entries.filter { it != ReaderOrientation.DEFAULT }.forEach { orientation ->
@@ -140,9 +140,9 @@ fun ReaderSettingsPanel(
             }
             Divider()
             Header(MR.strings.pref_category_general)
-            BooleanPref(MR.strings.pref_skip_read_chapters, preferences.skipRead())
-            BooleanPref(MR.strings.pref_skip_filtered_chapters, preferences.skipFiltered())
-            BooleanPref(MR.strings.pref_skip_dupe_chapters, preferences.skipDupe())
+            BooleanPref(MR.strings.pref_skip_read_chapters, preferences.skipRead)
+            BooleanPref(MR.strings.pref_skip_filtered_chapters, preferences.skipFiltered)
+            BooleanPref(MR.strings.pref_skip_dupe_chapters, preferences.skipDupe)
         }
     }
 }

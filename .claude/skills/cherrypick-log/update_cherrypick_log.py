@@ -14,26 +14,45 @@ How it works (full explanation in README.md next to this file):
 * Only non-merge commits whose committer date is on/after ``since`` are listed. ``since`` is
   per repo: set it in ``config.json`` or override it with ``--since YYYY-MM-DD``. The target
   branch (``target_branch``, default ``master``) can be overridden with ``--target BRANCH``.
-  Commits whose author / committer / co-author matches ``exclude_identity_regex``
-  (e.g. Renovate) are dropped, along with secondary copies of them. An upstream's optional
+  Commits whose author matches ``exclude_identity_regex`` (e.g. Renovate) are dropped, along with
+  secondary copies of them, unless a ``Co-authored-by`` doesn't match it (a person who worked on the
+  bot's change): those are listed, and so is such a co-authored copy of a dropped commit. An upstream's optional
   ``exclude_only_paths`` drops its commits whose changed files are all under those paths;
   a secondary copy of such a primary commit is judged by its own files. Such a commit is
   kept anyway, as *repo-wide* (Details ``repo-wide: N modules``), when it touches at least
   the upstream's ``repo_wide_min_modules`` modules.
 * A secondary commit is paired with the primary commit it copies, checked in this order:
   ``cherry picked from commit <hash>`` marker, then the same PR number with a similar
-  title, then the same title and author. A copy is shown directly above its original.
-  A secondary-only commit is shown directly above the group of the nearest OLDER
-  secondary commit that copies a primary commit (or at the bottom if there is none).
+  title, then the same title and author. Similar titles must start with the same ``Revert`` /
+  ``Reapply`` words, so a revert is never taken for the commit it reverts (nor, on the target
+  branch, for a pick of it). A copy is shown directly above its original, unless
+  its original is already ``O`` / ``X`` and the copy itself is not: then it is placed like a
+  secondary-only commit (still labelled ``↳``).
+  A secondary-only commit is shown directly below the group (the copies and their original) of the nearest
+  NEWER secondary commit that copies a primary commit and is still shown above it. If there is none, it is placed
+  by its date like a primary commit: above the newest primary commit (and its copies) that isn't newer than it.
+  A copy that is ``O`` / ``X`` together with its originals anchors nothing: the secondary-only commits after it
+  go by their date.
 * Status column: ``O`` cherry-picked into the target branch, ``?`` maybe, empty = not
   found, ``X`` = will not pick (set by hand). Detection uses the target branch's history,
-  ``cherry picked from commit`` markers, ``owner/repo#N`` PR references and titles.
+  ``cherry picked from commit`` markers (a ``github.com/…/commit/<hash>`` link doesn't count), ``owner/repo#N`` PR
+  references and titles.
   A marker only proves ``O`` when the target commits citing the commit changed all of its
   files that apply to the fork (outside ``exclude_only_paths`` and ``partial_ignore_paths``,
   inside ``partial_check_paths``);
   otherwise it is a partial pick (``?``), and so are title or PR matches on those commits.
   Rows already marked ``O`` skip this check.
-  A commit and its copies in other upstreams share one status.
+  A dependency commit (author or a co-author matches ``exclude_identity_regex``) never gets ``O`` from a title match
+  alone (``title`` ``?``, as every update of a dependency has the same title). When nothing else finds it ``O``, its
+  versions decide: ``O`` when it only changes versions (catalogs, the Gradle wrapper, workflow action pins) and the
+  target branch's tip declares every one of those dependencies the same way, at any version (Details count those
+  older here); otherwise ``?`` with the reason: another change (a file, alias, bundle, unused ``[versions]`` key or
+  workflow step), a dependency missing here (with the upstream commit that added it and its status here), or one
+  declared another way (inline instead of ``version.ref``, another catalog file, a build script, a tag instead of a
+  pinned hash) (README "Dependency commits").
+  A commit and its copies in other upstreams share one status, except that a secondary copy that would be ``O`` only
+  through its primary original is compared with it first (``copy_check``); a copy that makes a different change stays
+  ``?``. ``mark --status O`` runs the same check, and ``update --recheck-copies`` rechecks copies already ``O``.
 * Re-running keeps ``O`` / ``X`` (and any other hand-written status) and the Notes
   column, re-checks empty / ``?`` rows (keeping an AI verdict unless ``O`` evidence appears,
   and always keeping a ``?`` with a ``Partial <date>:`` / ``Folded <date>:`` note),
@@ -52,7 +71,8 @@ Commands:
     uncertain  list rows still needing review (used by the AI skill, SKILL.md)
     mark       set Status / Notes of one row without hand-editing the table
 
-Only the Python 3.9+ standard library and ``git`` are required.
+Only the Python 3.9+ standard library and ``git`` are required (3.11+ for the dependency-version check, which
+needs ``tomllib``).
 """
 
 from __future__ import annotations
@@ -65,9 +85,14 @@ import re
 import subprocess
 import sys
 from collections import Counter, defaultdict
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from pathlib import Path
+
+try:
+    import tomllib  # Python 3.11+; without it the dependency-version check is off
+except ImportError:  # pragma: no cover
+    tomllib = None
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 DEFAULT_CONFIG = SCRIPT_DIR / "config.json"
@@ -102,8 +127,8 @@ MODULE_SUBDIRS = ("src", "res", "assets")
 LOG_FORMAT = "%H%x1f%cs%x1f%an%x1f%ae%x1f%cn%x1f%ce%x1f%B%x1e"
 
 REVERT_RE = re.compile(r"This reverts commit ([0-9a-f]{7,40})", re.I)
+REVERT_PREFIX_RE = re.compile(r"(?:(?:revert|reapply)\b\s*)*")  # on a normalized (lower-case) title
 CHERRY_RE = re.compile(r"cherry[- ]picked from commit ([0-9a-f]{7,40})", re.I)
-COMMIT_URL_RE = re.compile(r"github\.com/([\w.-]+/[\w.-]+)/commit/([0-9a-f]{7,40})", re.I)
 SUBJECT_PR_RE = re.compile(r"\((?:([\w.-]+/[\w.-]+))?#(\d+)\)")
 QUALIFIED_REF_RE = re.compile(
     r"(?:https?://github\.com/([\w.-]+/[\w.-]+)/pull/(\d+))|(?<![\w/.-])([\w.-]+/[\w.-]+)#(\d+)",
@@ -122,6 +147,23 @@ BULLET_RE = re.compile(r"^\s*(?:[-*•+]|\d+[.)])\s+")
 CO_AUTHOR_RE = re.compile(r"^co-authored-by:(.*)$", re.I | re.M)
 ROW_LINK_RE = re.compile(r"\]\(https://github\.com/([\w.-]+/[\w.-]+)/commit/([0-9a-f]{40})\)")
 CELL_SPLIT_RE = re.compile(r"(?<!\\)\|")
+
+# Changed lines that don't tell two copies of a change apart, in any file: imports and fork markers (`// SY -->`,
+# `-- KMK <--`, …).
+TRIVIAL_DIFF_LINE_RE = re.compile(r"^(?:import\s|(?://|--|/\*|#|<!--)\s*(?:SY|EXH|KMK|TachiyomiSY)\b)")
+# Each upstream's own app version, trivial only in a Gradle build file: elsewhere `versionCode = …` is code, such as an
+# extension's version in a model.
+BUILD_VERSION_LINE_RE = re.compile(r"^(?:versionCode|versionName)\s*=")
+# The version of an app migration, trivial only in an app migration (each fork numbers them by its own versionCode).
+MIGRATION_VERSION_LINE_RE = re.compile(r"^override val version: Float =")
+# Inline fork markers (`/* SY --> */`, `// KMK <--` at a line's end), removed before comparing.
+INLINE_MARKER_RE = re.compile(r"\s*(?:/\*\s*(?:SY|EXH|KMK)\s*(?:-->|<--)?\s*\*/|//\s*(?:SY|EXH|KMK)\s*(?:-->|<--)\s*$)")
+# App names each fork puts in its strings ("… stored in Mihon"), compared as one.
+APP_NAME_RE = re.compile(r"\b(?:TachiyomiSY|Tachiyomi|Mihon|Komikku)")
+# Details text of a secondary row whose O came only from its primary original and whose change differs from it.
+COPY_DIFF_MARK = "differs from"
+# Details of a secondary row naming the primary commits it copies: "pick of mihon `abc`, `def` …".
+PICK_OF_RE = re.compile(r"pick of (\S+) ((?:`[0-9a-f]{7,40}`(?:, )?)+)")
 
 MIN_TITLE_WORDS = 3
 SIMILARITY = 0.85
@@ -170,11 +212,18 @@ def norm_title(text: str) -> str:
     return s.lower()
 
 
+def revert_prefix(norm: str) -> str:
+    """Leading ``revert`` / ``reapply`` words of a normalized title (``revert reapply`` for ``Revert "Reapply "X""``)."""
+    return REVERT_PREFIX_RE.match(norm).group().strip()
+
+
 def similar(a: str, b: str) -> bool:
     if not a or not b:
         return False
     if a == b:
         return True
+    if revert_prefix(a) != revert_prefix(b):
+        return False  # ``Revert "X"`` undoes X, though its title contains X's
     shorter, longer = sorted((a, b), key=len)
     if len(shorter) >= 12 and shorter in longer:
         return True
@@ -205,9 +254,8 @@ class Commit:
     def short(self) -> str:
         return self.full[:SHORT_LEN]
 
-    def identities(self) -> list[str]:
-        co_authors = CO_AUTHOR_RE.findall(self.message)
-        return [self.author, self.author_email, self.committer, self.committer_email, *co_authors]
+    def co_authors(self) -> list[str]:
+        return [co.strip() for co in CO_AUTHOR_RE.findall(self.message) if co.strip()]
 
 
 def parse_log(text: str, repo: str = "") -> list[Commit]:
@@ -308,6 +356,465 @@ def unpicked_files(
     return missing, applicable
 
 
+def diff_lines(text: str) -> dict[str, Counter]:
+    """Changed lines per file of a ``git show --format= --no-renames -U0`` diff, normalized for `copy_differences`.
+
+    Each line is a (``+`` / ``-``, text) pair with whitespace collapsed, inline fork markers removed and app names
+    (Mihon, TachiyomiSY, …) made the same. Lines that don't tell two copies of a change apart are left out: blank lines,
+    imports (they follow the code), fork markers (``// SY -->``, ``// KMK <--``, ``// EXH``), ``versionCode`` /
+    ``versionName`` in a Gradle build file (each upstream's own release), an app migration's ``version``, and a line
+    removed and added back unchanged in the same file (a re-indent). A binary file counts as one
+    ``("~", "binary <name>")`` pair.
+    """
+    files: dict[str, Counter] = defaultdict(Counter)
+    path, header, version_re = "", False, None
+    for line in text.splitlines():
+        if line.startswith("diff --git "):
+            path, header = line.rsplit(" b/", 1)[-1], True
+            files[path]  # a file with only trivial changes still counts as changed
+            if path.endswith((".gradle.kts", ".gradle")):
+                version_re = BUILD_VERSION_LINE_RE
+            elif "/migrations/" in path and path.endswith(".kt"):
+                version_re = MIGRATION_VERSION_LINE_RE
+            else:
+                version_re = None
+            continue
+        if header:
+            if line.startswith("@@"):
+                header = False
+            elif line.startswith("Binary files "):
+                files[path][("~", f"binary {path.rsplit('/', 1)[-1]}")] += 1
+            continue
+        if line[:1] not in ("+", "-"):
+            continue
+        content = APP_NAME_RE.sub("<app>", " ".join(INLINE_MARKER_RE.sub("", line[1:]).split()))
+        if content and not TRIVIAL_DIFF_LINE_RE.match(content) and not (version_re and version_re.match(content)):
+            files[path][(line[0], content)] += 1
+    for lines in files.values():
+        cancel_unchanged(lines)
+    return files
+
+
+def cancel_unchanged(lines: Counter) -> None:
+    """Drop each line both removed and added in `lines`, a `diff_lines` file: it is unchanged in the end."""
+    for _, content in [k for k in lines if k[0] == "-"]:
+        moved = min(lines[("-", content)], lines[("+", content)])
+        lines[("-", content)] -= moved
+        lines[("+", content)] -= moved
+    for key in [k for k, n in lines.items() if n <= 0]:
+        del lines[key]
+
+
+def copy_differences(
+    copy: dict[str, Counter],
+    originals: dict[str, Counter],
+    copy_has: set[str],
+) -> tuple[Counter, Counter]:
+    """Changed lines only in a secondary copy (`copy`), and only in the primary commits it copies (`originals`).
+
+    Both are `diff_lines` results. Lines are compared without their file, so a copy that keeps the change in another
+    path (a module laid out differently) still matches. An original's lines only count as missing from the copy when
+    the secondary has that file (`copy_has`): a copy leaving out a file it doesn't have (e.g. ``CHANGELOG.md``) is the
+    same change.
+    """
+    copy_all = sum(copy.values(), Counter())
+    originals_all = sum(originals.values(), Counter())
+    originals_here = sum((lines for path, lines in originals.items() if path in copy_has), Counter())
+    return copy_all - originals_all, originals_here - copy_all
+
+
+def copy_check(root: Path, copy: str, originals: list[str], primary: Upstream) -> str:
+    """Compare a secondary commit with the primary commits it copies: empty when they make the same change.
+
+    Otherwise a Details text saying how much differs. Trivial differences don't count: line numbers, context, whitespace,
+    imports, fork markers, app names, version codes, files the secondary doesn't have, and lines of the primary's
+    ``partial_ignore_paths`` the copy leaves out (see `diff_lines` and `copy_differences`). Lines are compared without
+    their path, so a SQLDelight migration the copy renumbers still matches.
+    """
+
+    def show(rev: str) -> dict[str, Counter]:
+        text = git(
+            "-c", "core.quotePath=false", "show", "--format=", "--no-renames", "--no-color", "--no-ext-diff", "-U0",
+            rev, cwd=root,
+        )
+        return diff_lines(text)
+
+    original_lines: dict[str, Counter] = defaultdict(Counter)
+    for h in originals:
+        for path, lines in show(h).items():
+            original_lines[path].update(lines)
+    # A copy that squashes several originals makes their net change: a line one of them adds and a later one removes
+    # again isn't in it
+    for lines in original_lines.values():
+        cancel_unchanged(lines)
+    copy_lines = show(copy)
+    has: set[str] = set()  # files of the originals the copy is expected to change: the secondary has them
+    paths = sorted(p for p in original_lines if not only_under([p], primary.partial_ignore_paths))
+    for rev in (copy, f"{copy}^") if paths else ():
+        out = git("--literal-pathspecs", "ls-tree", "-r", "-z", "--name-only", rev, "--", *paths, cwd=root, check=False)
+        has.update(p for p in out.split("\0") if p)
+    extra, missing = copy_differences(copy_lines, original_lines, has)
+    if not extra and not missing:
+        return ""
+    parts = [f"{sum(extra.values())} changed lines only here"] if extra else []
+    parts += [f"{sum(missing.values())} only in {primary.name}"] if missing else []
+    names = ", ".join(f"`{h[:SHORT_LEN]}`" for h in originals)
+    return f"{COPY_DIFF_MARK} {primary.name} {names}: {', '.join(parts)}"
+
+
+# --------------------------------------------------------------------------- dependency versions
+#
+# A dependency-bot commit (Renovate) that only changes versions counts as picked when the target branch declares every
+# dependency it updates the same way, whatever version the target has now: the fork's own bot keeps those up to date, in
+# its own commits. Anything else in the commit leaves it `?` for the review.
+
+WRAPPER_PROPERTIES = "gradle/wrapper/gradle-wrapper.properties"
+# Files that change together with the wrapper version and carry nothing else to check.
+WRAPPER_COMPANIONS = ("gradlew", "gradlew.bat", "gradle/wrapper/gradle-wrapper.jar")
+WORKFLOW_PREFIX = ".github/workflows/"
+WRAPPER_URL_RE = re.compile(r"^distributionUrl=.*gradle-([0-9][^-/]*)-(?:bin|all)\.zip", re.M)
+USES_RE = re.compile(r"^\s*-?\s*uses:\s*([\w.-]+/[\w./-]+)@(\S+)(?:[ \t]*#[ \t]*(\S+))?", re.M)
+PRE_RELEASE_RANK = {"dev": 0, "snapshot": 0, "alpha": 1, "a": 1, "beta": 2, "b": 2, "m": 2, "rc": 3, "cr": 3}
+RELEASE_RANK = 4
+
+
+def version_key(version: str) -> tuple[tuple[int, ...], tuple[int, int]] | None:
+    """An orderable key for versions like ``1.2.0``, ``v4.2.2``, ``2026.06.01``, ``1.0.0-rc13``, ``1.2.0-alpha05``.
+
+    None for anything else (a git hash, ``v3-rev20261106-2.9.2``): such versions only match when equal.
+    """
+    m = re.match(r"[vV]?(\d+(?:\.\d+)*)(.*)$", version.strip())
+    if not m:
+        return None
+    nums = [int(x) for x in m.group(1).split(".")]
+    while len(nums) > 1 and nums[-1] == 0:
+        nums.pop()
+    rest = m.group(2).lstrip(".-_+")
+    if not rest:
+        return tuple(nums), (RELEASE_RANK, 0)
+    q = re.fullmatch(r"([a-zA-Z]+)[.-]?(\d*)", rest)
+    if not q or q.group(1).lower() not in PRE_RELEASE_RANK:
+        return None
+    return tuple(nums), (PRE_RELEASE_RANK[q.group(1).lower()], int(q.group(2) or 0))
+
+
+def version_at_least(have: str, need: str) -> bool:
+    """`have` is `need` or newer."""
+    if have.strip().lstrip("vV") == need.strip().lstrip("vV"):
+        return True
+    kh, kn = version_key(have), version_key(need)
+    if kh is None or kn is None:
+        return False
+    width = max(len(kh[0]), len(kn[0]))
+
+    def pad(nums: tuple[int, ...]) -> tuple[int, ...]:
+        return nums + (0,) * (width - len(nums))
+
+    return (pad(kh[0]), kh[1]) >= (pad(kn[0]), kn[1])
+
+
+# How a version is declared. A target that has a version but declares it another way doesn't carry the commit as is.
+FORM_INLINE = "inline"
+FORM_REF = "version.ref"
+FORM_RICH = "rich version"
+FORM_SCRIPT = "build script"
+FORM_TAG = "tag"
+FORM_PIN = "pinned hash"
+FORM_WRAPPER = "wrapper"
+# ``"group:artifact:version"`` and ``id("plugin") version "x"`` in a Gradle build script.
+SCRIPT_LIBRARY_RE = re.compile(r"[\"']([\w.-]+):([\w.-]+):(\d[\w.+-]*)[\"']")
+SCRIPT_PLUGIN_RE = re.compile(r"\bid\s*\(?\s*\"([\w.-]+)\"\s*\)?\s*version\s*\"(\d[\w.+-]*)\"")
+
+Decl = tuple[str, str]  # (version, form)
+
+
+def parse_catalog(text: str) -> dict | None:
+    if tomllib is None or not text.strip():
+        return None
+    try:
+        return tomllib.loads(text)
+    except tomllib.TOMLDecodeError:
+        return None
+
+
+def catalog_entries(text: str) -> dict[str, list[Decl]]:
+    """``group:artifact`` (libraries) and ``plugin:<id>`` (plugins) -> every ``(version, form)`` a catalog declares.
+
+    The form is ``inline`` (``"g:a:1.0"``, ``version = "1.0"``), ``version.ref`` or ``rich version`` (``strictly`` …).
+    Libraries without a version of their own (managed by a BOM) are left out. Unparsable text gives nothing.
+    """
+    data = parse_catalog(text)
+    if data is None:
+        return {}
+    versions = data.get("versions", {})
+
+    def resolve(v: object) -> Decl | None:
+        if isinstance(v, str):
+            return v, FORM_INLINE
+        if isinstance(v, dict):
+            if "ref" in v:
+                found = resolve(versions.get(v["ref"]))
+                return (found[0], FORM_REF) if found else None
+            for key in ("strictly", "require", "prefer"):
+                if isinstance(v.get(key), str):
+                    return v[key], f"{FORM_RICH} ({key})"  # each field resolves differently in Gradle
+        return None
+
+    out: dict[str, list[Decl]] = defaultdict(list)
+    for spec in data.get("libraries", {}).values():
+        if isinstance(spec, str):
+            parts = spec.split(":")
+            name, decl = (":".join(parts[:2]), (parts[2], FORM_INLINE)) if len(parts) >= 3 else (spec, None)
+        elif isinstance(spec, dict):
+            name = spec.get("module") or f"{spec.get('group', '')}:{spec.get('name', '')}"
+            decl = resolve(spec.get("version"))
+        else:
+            continue
+        if decl:
+            out[name].append(decl)
+    for spec in data.get("plugins", {}).values():
+        if isinstance(spec, str) and ":" in spec:
+            pid, version = spec.split(":", 1)
+            decl = (version, FORM_INLINE)
+        elif isinstance(spec, dict):
+            pid, decl = spec.get("id", ""), resolve(spec.get("version"))
+        else:
+            continue
+        if pid and decl:
+            out[f"plugin:{pid}"].append(decl)
+    return dict(out)
+
+
+def catalog_versions(text: str) -> dict[str, str]:
+    """``catalog_entries`` without the forms: the highest version of each dependency."""
+    return {k: highest(decls)[0] for k, decls in catalog_entries(text).items()}
+
+
+def catalog_shape(text: str) -> object:
+    """What a catalog declares apart from versions: its aliases and what they name, its bundles and other tables.
+
+    Two catalogs of the same shape differ only in versions and in how they declare them (inline or ``version.ref``).
+    """
+    data = parse_catalog(text)
+    if data is None:
+        return None
+
+    def target(spec: object, key: str) -> str:
+        if isinstance(spec, str):
+            return ":".join(spec.split(":")[:2]) if key == "module" else spec.split(":")[0]
+        if isinstance(spec, dict):
+            if key == "module":
+                return spec.get("module") or f"{spec.get('group', '')}:{spec.get('name', '')}"
+            return spec.get("id", "")
+        return repr(spec)
+
+    return (
+        {a: target(v, "module") for a, v in data.get("libraries", {}).items()},
+        {a: target(v, "id") for a, v in data.get("plugins", {}).items()},
+        data.get("bundles", {}),
+        {k: v for k, v in data.items() if k not in ("versions", "libraries", "plugins", "bundles")},
+    )
+
+
+def highest(decls: list[Decl]) -> Decl:
+    best = decls[0]
+    for decl in decls[1:]:
+        if version_at_least(decl[0], best[0]) and decl[0] != best[0]:
+            best = decl
+    return best
+
+
+def wrapper_version(text: str) -> str | None:
+    m = WRAPPER_URL_RE.search(text)
+    return m.group(1) if m else None
+
+
+def wrapper_shape(text: str) -> str:
+    """The wrapper properties without the Gradle version and the checksum's value."""
+    text = re.sub(r"gradle-[0-9][^-/]*-(bin|all)\.zip", r"gradle-*-\1.zip", text)
+    return re.sub(r"^(distributionSha256Sum)=.*$", r"\1=*", text, flags=re.M)
+
+
+def workflow_entries(text: str) -> dict[str, list[Decl]]:
+    """``action:<owner/repo>`` -> every ``(version, form)`` a workflow pins: a ``tag`` (``@v4``) or a ``pinned hash``
+    with its version in a comment (``@abc123 # v4.2.2``). Pins without a readable version are left out."""
+    out: dict[str, list[Decl]] = defaultdict(list)
+    for action, ref, comment in USES_RE.findall(text):
+        if version_key(ref) is not None:
+            decl = (ref, FORM_TAG)
+        elif comment and version_key(comment) is not None:
+            decl = (comment, FORM_PIN)
+        else:
+            continue
+        out[f"action:{action}"].append(decl)
+    return dict(out)
+
+
+def workflow_versions(text: str) -> dict[str, str]:
+    """``workflow_entries`` without the forms: the highest version of each action."""
+    return {k: highest(decls)[0] for k, decls in workflow_entries(text).items()}
+
+
+def workflow_shape(text: str) -> str:
+    """The workflow without what its ``uses:`` lines pin: two workflows of the same shape differ only in pins."""
+    return USES_RE.sub(lambda mo: mo.group(0)[: mo.start(2) - mo.start(0)] + "*", text)
+
+
+def script_entries(text: str) -> dict[str, list[Decl]]:
+    """Versions a Gradle build script sets itself (``"group:artifact:1.0"``, ``id("x") version "1.0"``)."""
+    out: dict[str, list[Decl]] = defaultdict(list)
+    for group, artifact, version in SCRIPT_LIBRARY_RE.findall(text):
+        out[f"{group}:{artifact}"].append((version, FORM_SCRIPT))
+    for pid, version in SCRIPT_PLUGIN_RE.findall(text):
+        out[f"plugin:{pid}"].append((version, FORM_SCRIPT))
+    return dict(out)
+
+
+def is_catalog(path: str) -> bool:
+    return path.endswith(".toml") and (path.startswith("gradle/") or "/gradle/" in path)
+
+
+def is_workflow(path: str) -> bool:
+    return path.startswith(WORKFLOW_PREFIX) and path.endswith((".yml", ".yaml"))
+
+
+def is_build_script(path: str) -> bool:
+    return path.endswith((".gradle.kts", ".gradle"))
+
+
+def in_catalog(entries: dict[str, list[Decl]], path: str) -> dict[str, list[Decl]]:
+    """`entries` of the catalog at `path`, each form naming that catalog file by its path
+    (``version.ref in gradle/libs.versions.toml``): a dependency declared in another catalog file is declared another
+    way, even one with the same file name in another folder."""
+    return {k: [(v, f"{form} in {path}") for v, form in decls] for k, decls in entries.items()}
+
+
+def catalog_refs(data: dict) -> set[str]:
+    """The ``[versions]`` keys a catalog's libraries and plugins use (``version.ref``)."""
+    refs: set[str] = set()
+    for table in ("libraries", "plugins"):
+        for spec in data.get(table, {}).values():
+            version = spec.get("version") if isinstance(spec, dict) else None
+            if isinstance(version, dict) and isinstance(version.get("ref"), str):
+                refs.add(version["ref"])
+    return refs
+
+
+def unused_version_changes(old_text: str, new_text: str) -> list[str]:
+    """``[versions]`` keys a catalog change adds, removes or changes that no library or plugin uses: versions read
+    elsewhere, such as the NDK, SDK or Java versions build logic reads from ``mihon.versions.toml``."""
+    old, new = parse_catalog(old_text) or {}, parse_catalog(new_text) or {}
+    old_v, new_v = old.get("versions", {}), new.get("versions", {})
+    used = catalog_refs(old) | catalog_refs(new)
+    return sorted(k for k in old_v.keys() | new_v.keys() if old_v.get(k) != new_v.get(k) and k not in used)
+
+
+def listing(items: list[str], limit: int = 3) -> str:
+    return ", ".join(items[:limit]) + (f", +{len(items) - limit} more" if len(items) > limit else "")
+
+
+def dependency_bumps(
+    changes: list[tuple[str, str]], read: Callable[[str, str], str],
+) -> tuple[dict[str, Decl], list[str]]:
+    """``(bumps, other changes)``: the versions a commit sets, ``key -> (version, form)``, and what else it changes.
+
+    `changes` are the commit's ``(status letter, path)``; ``read(side, path)`` gives a file before (``"old"``) or
+    after (``"new"``) the commit, or "" when it isn't there. Only versions may change, in version catalogs, the wrapper
+    properties (with the wrapper scripts and jar), or GitHub workflows. Each other change is named in the second list:
+    another file, an alias, bundle or other catalog table, a ``[versions]`` key no library or plugin uses, the wrapper's
+    other settings, a workflow step, a library's own version removed (left to a BOM), or no readable version at all. A
+    dependency whose version stays but whose declaration changes (inline to ``version.ref``, a tag to a pinned hash) is
+    a bump too, so the target must declare it the new way. A catalog form names its file (`in_catalog`).
+    """
+    paths = [p for _, p in changes]
+    wrapper = WRAPPER_PROPERTIES in paths
+    other = [
+        p for p in paths
+        if not (is_catalog(p) or is_workflow(p) or p == WRAPPER_PROPERTIES or (wrapper and p in WRAPPER_COMPANIONS))
+    ]
+    if other:
+        return {}, [f"other files changed: {listing(other)}"]
+    bumps: dict[str, Decl] = {}
+    problems: list[str] = []
+
+    def add(old: dict[str, list[Decl]], new: dict[str, list[Decl]]) -> None:
+        bumps.update({k: highest(v) for k, v in new.items() if sorted(old.get(k, [])) != sorted(v)})
+
+    for path in paths:
+        if path in WRAPPER_COMPANIONS:
+            continue
+        old_text, new_text = read("old", path), read("new", path)
+        if is_catalog(path):
+            shape = catalog_shape(new_text)
+            if shape is None or shape != catalog_shape(old_text):
+                problems.append(f"aliases, bundles or tables changed in {path}")
+                continue
+            unused = unused_version_changes(old_text, new_text)
+            if unused:
+                problems.append(f"versions no library or plugin uses changed in {path}: {listing(unused)}")
+            old_e, new_e = catalog_entries(old_text), catalog_entries(new_text)
+            # A library that keeps its alias but loses its own version (now managed by a BOM) is declared another way.
+            dropped = sorted(k for k in old_e if k not in new_e)
+            if dropped:
+                problems.append(f"versions removed in {path}: {listing(dropped)}")
+            add(in_catalog(old_e, path), in_catalog(new_e, path))
+        elif path == WRAPPER_PROPERTIES:
+            if wrapper_shape(old_text) != wrapper_shape(new_text):
+                problems.append(f"wrapper settings changed in {path}")
+                continue
+            old_v, new_v = wrapper_version(old_text), wrapper_version(new_text)
+            if new_v and new_v != old_v:
+                bumps["gradle"] = (new_v, FORM_WRAPPER)
+        elif workflow_shape(old_text) != workflow_shape(new_text):
+            problems.append(f"workflow steps changed in {path}")
+        else:
+            add(workflow_entries(old_text), workflow_entries(new_text))
+    if not bumps and not problems:
+        problems.append("no readable version changed")
+    return bumps, problems
+
+
+def declarations(have: dict[str, list[Decl]], key: str) -> list[Decl]:
+    """How the target declares `key`. An AndroidX artifact and its ``-ktx`` twin (``core`` / ``core-ktx``) share
+    versions, so either one stands for the other. Other groups' ``-ktx`` artifacts are libraries of their own."""
+    if have.get(key) or not key.startswith("androidx."):
+        return have.get(key, [])
+    twin = key[: -len("-ktx")] if key.endswith("-ktx") else f"{key}-ktx"
+    return have.get(twin, [])
+
+
+def compare_bumps(bumps: dict[str, Decl], have: dict[str, list[Decl]]) -> tuple[list[str], list[str], list[str]]:
+    """``(missing, declared differently, older)``: the keys of `bumps` that `have` (every declaration on the target
+    branch) lacks, declares another way somewhere, or of the rest, has at an older version somewhere.
+
+    A dependency declared the same way is present whatever its version: the third list only says which versions the
+    target hasn't caught up with yet. A BOM the target doesn't declare is missing, even when the target pins its
+    libraries directly: that is another way of declaring them.
+    """
+    missing, differ, older = [], [], []
+    for key, (need, form) in bumps.items():
+        decls = declarations(have, key)
+        if not decls:
+            missing.append(key)
+        elif any(f != form for _, f in decls):
+            differ.append(key)
+        elif not all(version_at_least(v, need) for v, _ in decls):
+            older.append(key)
+    return missing, differ, older
+
+
+# Characters a dependency name (``group:artifact``, a plugin id, ``owner/repo`` of an action) continues with.
+NAME_CHARS = "[:alnum:]_.-"
+
+
+def name_pattern(name: str) -> str:
+    """A POSIX extended regex (``git log -G``) for `name` as a whole name: not a part of a longer one, so
+    ``androidx.compose:compose-bom`` doesn't match ``androidx.compose:compose-bom-beta``, nor ``androidx.core:core``
+    ``androidx.core:core-ktx``. A version may follow (``g:a:1.0``)."""
+    escaped = re.sub(r"([.^$*+?()\[\]{}|\\])", r"\\\1", name)
+    return f"(^|[^{NAME_CHARS}]){escaped}([^{NAME_CHARS}]|$)"
+
+
 @dataclass
 class Upstream:
     name: str
@@ -377,8 +884,10 @@ class TargetIndex:
 
     def __init__(self, root: Path, ref: str, githubs: list[str]) -> None:
         self.root = root
-        self.ref = ref
-        self.reachable = set(git("rev-list", ref, cwd=root).split())
+        # The branch's tip, read once: history, citations and declarations all come from the same commit, even when the
+        # branch moves during the run.
+        self.ref = git("rev-parse", "--verify", f"{ref}^{{commit}}", cwd=root).strip() or ref
+        self.reachable = set(git("rev-list", self.ref, cwd=root).split())
         # cited upstream hash -> full hashes of the target commits citing it, newest first
         self.hash_full: dict[str, list[str]] = defaultdict(list)
         self.hash_prefix: dict[str, list[str]] = defaultdict(list)
@@ -388,11 +897,14 @@ class TargetIndex:
         self.files: dict[str, set[str]] = defaultdict(set)  # rev -> its files under the roots read so far
         self.roots: dict[str, set[str]] = defaultdict(set)  # rev -> roots (modules, files outside one) read
         self.age: dict[str, int] = {}  # target commit -> position in `git log`, newest first
+        self._versions: dict[str, list[Decl]] | None = None  # dependency_versions(), read on first use
         known = {g.lower() for g in githubs}
 
-        for i, c in enumerate(parse_log(git("log", ref, f"--format={LOG_FORMAT}", cwd=root))):
+        for i, c in enumerate(parse_log(git("log", self.ref, f"--format={LOG_FORMAT}", cwd=root))):
             self.age[c.full] = i
-            cited = CHERRY_RE.findall(c.message) + [m[1] for m in COMMIT_URL_RE.findall(c.message)]
+            # Only a `cherry picked from commit` line cites a commit. A commit link in the message (a pick credited
+            # to upstream, or one that only mentions it) doesn't prove the change was picked.
+            cited = CHERRY_RE.findall(c.message)
             for h in dict.fromkeys(h.lower() for h in cited):
                 (self.hash_full if len(h) == 40 else self.hash_prefix)[h].append(c.full)
             for line in c.message.splitlines():
@@ -408,8 +920,40 @@ class TargetIndex:
                 if len(n.split()) >= MIN_TITLE_WORDS:
                     self.titles[n].append((c.short, c.author, c.date))
 
+    def dependency_versions(self) -> dict[str, list[Decl]]:
+        """Every version the target branch declares (``dependency_bumps`` keys), each ``(version, form)``: in version
+        catalogs (the form names the catalog file), the wrapper properties, workflows, and Gradle build scripts
+        (versions set outside the catalog)."""
+        if self._versions is None:
+            files = git("-c", "core.quotePath=false", "ls-tree", "-r", "--name-only", self.ref, cwd=self.root)
+            have: dict[str, list[Decl]] = defaultdict(list)
+            for path in files.splitlines():
+                if is_catalog(path):
+
+                    def reader(text: str, path: str = path) -> dict[str, list[Decl]]:
+                        return in_catalog(catalog_entries(text), path)
+
+                elif path == WRAPPER_PROPERTIES:
+
+                    def reader(text: str) -> dict[str, list[Decl]]:
+                        version = wrapper_version(text)
+                        return {"gradle": [(version, FORM_WRAPPER)]} if version else {}
+
+                elif is_workflow(path):
+                    reader = workflow_entries  # type: ignore[assignment]
+                elif is_build_script(path):
+                    reader = script_entries  # type: ignore[assignment]
+                else:
+                    continue
+                for key, decls in reader(git("show", f"{self.ref}:{path}", cwd=self.root, check=False)).items():
+                    have[key] += decls
+            self._versions = dict(have)
+        return self._versions
+
     def picks_of(self, full: str) -> list[str]:
-        """Target commits (full hashes) whose message cites `full`, newest first: ``cherry picked from commit`` or a commit link."""
+        """Target commits (full hashes) whose message cites `full` in a ``cherry picked from commit`` line, newest first.
+
+        A ``github.com/…/commit/<hash>`` link doesn't count: it only mentions the commit."""
         hits = list(self.hash_full.get(full, []))
         for prefix, commits in self.hash_prefix.items():
             if full.startswith(prefix):
@@ -539,6 +1083,9 @@ class Entry:
     details: list[str] = field(default_factory=list)
     status: str = ""
     pre_pick: bool = False  # own commit that copies an unlisted primary commit (older than `since`, or path-excluded)
+    originals: list[str] = field(default_factory=list)  # secondary commit: full hashes of the primary commits it copies
+    in_range: list[str] = field(default_factory=list)  # copy: the listed primary commits it copies, newest first
+    detached: bool = False  # copy not O / X whose listed originals all are: placed like a secondary-only commit
 
 
 class Builder:
@@ -549,9 +1096,101 @@ class Builder:
         self.primary = cfg.upstreams[0]
         self.secondaries = cfg.upstreams[1:]
         self.repo_wide: dict[str, int] = {}  # commit -> modules, for path-excluded commits kept as repo-wide
+        # Status of each row of the existing log (cmd_update sets it): which upstream commits are picked, open or X.
+        self.row_status: dict[str, str] = {}
+        self.listed: set[str] = set()  # commits this run lists (detect sets it): an adder among them has a row coming
+        self._added_by: dict[tuple[str, str], str | None] = {}  # (upstream, dependency key) -> commit that added it
 
     def excluded(self, c: Commit) -> bool:
-        return bool(self.exclude) and any(self.exclude.search(i or "") for i in c.identities())
+        """A commit authored only by identities matching ``exclude_identity_regex``: its author matches, and so does
+        every ``Co-authored-by``. A co-author that doesn't match (a maintainer who changed a Renovate PR) keeps it."""
+        if not self.exclude or not any(self.exclude.search(i or "") for i in (c.author, c.author_email)):
+            return False
+        return all(self.exclude.search(co) for co in c.co_authors())
+
+    def bot_made(self, c: Commit) -> bool:
+        """A dependency commit: its author or a co-author matches ``exclude_identity_regex`` (Renovate)."""
+        if not self.exclude:
+            return False
+        return any(self.exclude.search(i or "") for i in (c.author, c.author_email, *c.co_authors()))
+
+    def versions_present(self, c: Commit, target: TargetIndex) -> tuple[str, str] | None:
+        """``(status, method)`` of dependency commit `c` by the versions it sets (README "Dependency commits").
+
+        ``O`` when it only changes versions and the target branch declares every one of those dependencies the same
+        way, at any version (the method counts those older here). ``?`` naming the reason otherwise: anything else the
+        commit changes, a dependency missing here (with the commit that added it upstream and its row's status, `addition`),
+        or one declared another way. None only without ``tomllib``.
+        """
+        if tomllib is None:
+            return None
+        target.load_changes({c.full})
+
+        def read(side: str, path: str) -> str:
+            rev = f"{c.full}^" if side == "old" else c.full
+            return git("show", f"{rev}:{path}", cwd=self.root, check=False)
+
+        bumps, problems = dependency_bumps(target.changes[c.full], read)
+        if problems:
+            return STATUS_MAYBE, f"versions: {'; '.join(problems)}"
+        have = target.dependency_versions()
+        missing, differ, older = compare_bumps(bumps, have)
+        if missing or differ:
+            parts = []
+            if missing:
+                # Grouped by the commit that added them: a migration adds several libraries at once.
+                groups: dict[str, list[str]] = defaultdict(list)
+                for k in missing:
+                    groups[self.addition(c.repo, k, target)].append(k)
+                parts.append("missing here: " + "; ".join(f"{listing(ks)} ({how})" for how, ks in groups.items()))
+            if differ:
+                ways = [
+                    f"{k} ({bumps[k][1]} upstream, {' / '.join(dict.fromkeys(f for _, f in declarations(have, k)))} here)"
+                    for k in differ
+                ]
+                parts.append(f"declared differently here: {listing(ways)}")
+            return STATUS_MAYBE, f"versions: {'; '.join(parts)}"
+        method = "versions: same declaration"
+        if older:
+            behind = [
+                f"{k} ({next(v for v, _ in declarations(have, k) if not version_at_least(v, bumps[k][0]))} here, "
+                f"{bumps[k][0]} upstream)"
+                for k in older
+            ]
+            method += f", {len(older)} older here: {listing(behind)}"
+        return STATUS_DONE, method
+
+    def added_by(self, repo: str, key: str) -> str | None:
+        """The `repo` commit (full hash) that first added dependency `key` (a ``dependency_bumps`` key) to its catalogs,
+        build scripts or workflows: the oldest upstream commit with a changed line naming it (``git log -G``,
+        `name_pattern`). None when it isn't found."""
+        if (repo, key) not in self._added_by:
+            up = next((u for u in self.cfg.upstreams if u.name == repo), None)
+            kind, _, name = key.partition(":") if key.startswith(("plugin:", "action:")) else ("", "", key)
+            paths = [WORKFLOW_PREFIX] if kind == "action" else ["gradle/", "*.gradle.kts", "*.gradle"]
+            found = None
+            if up and name:
+                out = git("log", "--reverse", "--format=%H", f"-G{name_pattern(name)}", up.ref, "--", *paths, cwd=self.root, check=False)
+                found = next(iter(out.split()), None)
+            self._added_by[(repo, key)] = found
+        return self._added_by[(repo, key)]
+
+    def addition(self, repo: str, key: str, target: TargetIndex) -> str:
+        """``added by <hash>, <its status>`` for a dependency the target lacks, so the review sees whether the commit
+        that brings it is still to pick: ``not picked`` (empty row), ``?``, ``picked``, ``X``, ``new row`` (listed for
+        the first time in this run, so it has no status yet), or ``no row``."""
+        adder = self.added_by(repo, key)
+        if not adder:
+            return "added by: not found"
+        if adder in target.reachable:
+            state = "picked"
+        else:
+            row = self.row_status.get(adder)
+            if row is None and adder in self.listed:
+                state = "new row"
+            else:
+                state = {None: "no row", "": "not picked", STATUS_DONE: "picked", STATUS_SKIP: STATUS_SKIP}.get(row, row)
+        return f"added by {adder[:SHORT_LEN]}, {state}"
 
     def log(self, up: Upstream, since: str | None) -> list[Commit]:
         args = ["log", up.ref, "--no-merges", "--topo-order", f"--format={LOG_FORMAT}"]
@@ -634,63 +1273,112 @@ class Builder:
 
     def build(self) -> list[Entry]:
         self.index_primary()
-        primary_entries = {c.full: Entry(c, self.primary, "primary", c.full) for c in self.prim_in_range}
-        attached: dict[str, list[tuple[int, int, Entry]]] = defaultdict(list)
-        bottom: list[tuple[int, int, Entry]] = []
+        self.primary_entries = {c.full: Entry(c, self.primary, "primary", c.full) for c in self.prim_in_range}
+        # Secondary entries per secondary upstream, oldest -> newest, as (secondary index, log position, entry).
+        self.placements: list[list[tuple[int, int, Entry]]] = []
         self.members: dict[str, list[Entry]] = defaultdict(list)
-        for e in primary_entries.values():
+        for e in self.primary_entries.values():
             self.members[e.cluster].append(e)
 
         for sec_no, up in enumerate(self.secondaries):
             path_excluded = self.path_excluded(up)
             commits = [c for c in self.log(up, self.cfg.since) if not self.excluded(c) and c.full not in path_excluded]
-            anchor: str | None = None
+            placed: list[tuple[int, int, Entry]] = []
+            self.placements.append(placed)
             for pos in range(len(commits) - 1, -1, -1):  # oldest -> newest
                 s = commits[pos]
                 mapped, how = self.pair(s)
-                if any(p.full in self.prim_excluded for p in mapped):
-                    continue  # copy of an excluded (e.g. Renovate) commit
+                # A copy of an excluded (e.g. Renovate-only) commit is dropped with it, unless the copy is a bot commit a
+                # person co-authored (it passed `excluded`): that one is listed on its own, below.
+                bot_copy = any(p.full in self.prim_excluded for p in mapped)
+                if bot_copy and not self.bot_made(s):
+                    continue
                 in_range = sorted(
                     (p for p in mapped if p.full in self.prim_in_range_set), key=lambda p: self.prim_pos[p.full]
                 )
                 if in_range:
                     target = in_range[0].full  # newest of the picked primary commits
-                    entry = Entry(s, up, "copy", target)
+                    entry = Entry(s, up, "copy", target, originals=[p.full for p in mapped])
+                    entry.in_range = [p.full for p in in_range]
                     picked = ", ".join(f"`{p.short}`" for p in in_range)
                     entry.details.append(f"pick of {self.primary.name} {picked} [{how}]")
                     for p in in_range:
                         self.members[p.full].append(entry)
-                    attached[target].append((sec_no, pos, entry))
-                    anchor = target
+                    placed.append((sec_no, pos, entry))
                     continue
                 entry = Entry(s, up, "own", s.full)
                 if mapped:
                     picked = ", ".join(f"`{p.short}`" for p in mapped)
-                    if any(p.full in self.prim_path_excluded for p in mapped):
+                    if bot_copy:
+                        why = f"not listed: authored only by `{self.cfg.exclude_identity_regex}`"
+                    elif any(p.full in self.prim_path_excluded for p in mapped):
                         why = f"not listed: only changes under {', '.join(self.primary.exclude_only_paths)}"
                     else:
                         why = f"before {self.cfg.since}"
                     entry.details.append(f"pick of {self.primary.name} {picked} ({why}) [{how}]")
-                    entry.pre_pick = True
+                    # Its own PR refs are the primary's, unless it was paired by its title alone (its own bot's PR).
+                    entry.pre_pick = not (bot_copy and how == "title+author")
+                    entry.originals = [p.full for p in mapped]
                 self.members[entry.cluster].append(entry)
-                (attached[anchor] if anchor else bottom).append((sec_no, pos, entry))
+                placed.append((sec_no, pos, entry))
 
-        ordered: list[Entry] = []
-        for p in self.prim_in_range:
-            ordered += [e for _, _, e in sorted(attached.get(p.full, []), key=lambda t: (t[0], t[1]))]
-            ordered.append(primary_entries[p.full])
-        ordered += [e for _, _, e in sorted(bottom, key=lambda t: (t[0], t[1]))]
+        ordered = self.arrange(set())
         for e in ordered:
             if e.commit.full in self.repo_wide:
                 paths = ", ".join(e.upstream.exclude_only_paths)
                 e.details.insert(0, f"{REPO_WIDE_MARK} {self.repo_wide[e.commit.full]} modules, only under {paths}")
         return ordered
 
+    def arrange(self, settled: Collection[str]) -> list[Entry]:
+        """The `build` entries in list order, given the commits already settled (rows with status O or X).
+
+        A copy goes directly above the newest of its listed originals that is not settled, or above the newest of them
+        when the copy is settled too. A copy that is not settled while its listed originals all are is `detached`: like
+        a secondary-only commit, it goes directly below the group of the nearest newer copy that still has an open
+        original, and anchors nothing. A copy settled together with all its originals ends that chain: the older
+        secondary commits after it go by their date among the primary commits, above the newest one (and its copies)
+        that isn't newer than them, until an older copy with an open original. Otherwise a settled group, such as an
+        old primary commit the secondary picked late, would drag the secondary-only commits made after it among the
+        settled rows of its date.
+        """
+        attached: dict[str, list[tuple[int, int, Entry]]] = defaultdict(list)
+        below: dict[str, list[tuple[int, int, Entry]]] = defaultdict(list)
+        top: list[tuple[int, int, Entry]] = []
+        for placed in self.placements:
+            anchor: str | None = None
+            for item in reversed(placed):  # newest -> oldest
+                e = item[2]
+                open_originals = [h for h in e.in_range if h not in settled]
+                e.detached = bool(e.in_range) and not open_originals and e.commit.full not in settled
+                if e.in_range and not e.detached:
+                    attached[(open_originals or e.in_range)[0]].append(item)
+                    # only a copy with an open original anchors the secondary commits after it; a settled group
+                    # sends them by date
+                    anchor = open_originals[0] if open_originals else None
+                else:
+                    (below[anchor] if anchor else top).append(item)
+
+        def entries(items: list[tuple[int, int, Entry]]) -> list[Entry]:
+            return [e for _, _, e in sorted(items, key=lambda t: (t[0], t[1]))]
+
+        # Secondary commits with no newer anchoring copy are dated like primary commits: each goes above the newest
+        # primary commit (with its copies) that is not newer than it, keeping their own branch order.
+        undated = entries(top)
+        ordered: list[Entry] = []
+        for p in self.prim_in_range:
+            while undated and undated[0].commit.date >= p.date:
+                ordered.append(undated.pop(0))
+            ordered += entries(attached.get(p.full, []))
+            ordered.append(self.primary_entries[p.full])
+            ordered += entries(below.get(p.full, []))
+        return ordered + undated
+
     # -- detection in the target branch ----------------------------------------------
 
     def detect(self, entries: list[Entry], done: Collection[str] = ()) -> None:
         """Set each entry's status and evidence. Commits in `done` (rows already marked O) skip the partial-pick check."""
         target = TargetIndex(self.root, self.cfg.target_branch, [u.github for u in self.cfg.upstreams])
+        self.listed = {e.commit.full for e in entries}
         cluster_title: dict[str, str] = {}
         for e in entries:
             if e.kind in ("primary", "own"):
@@ -709,6 +1397,9 @@ class Builder:
         target.load_files(queries)
 
         branch = self.cfg.target_branch
+        # Commits the target branch has themselves (in its history, or fully picked by commits citing them), not only
+        # through another member of their cluster. A secondary copy's O needs `copy_check` unless it is one of them.
+        self.direct: set[str] = set()
         for key, members in self.members.items():
             found: list[tuple[str, str, str]] = []  # (status, target commit, method)
             partial: set[str] = set()  # target commits citing a member that left some of its files out
@@ -717,6 +1408,7 @@ class Builder:
                 c = m.commit
                 if c.full in target.reachable:
                     found.append((STATUS_DONE, c.short, f"in history as {m.upstream.name}"))
+                    self.direct.add(c.full)
                 picks = cites.get(c.full)
                 if picks:
                     missing, applicable = target.unpicked(m.upstream, c.full, picks) if c.full in checked else ([], 0)
@@ -724,6 +1416,8 @@ class Builder:
                     if missing:
                         partial.update(p[:SHORT_LEN] for p in picks)
                         method += f" (partial: {len(missing)} of {applicable} files not picked)"
+                    else:
+                        self.direct.add(c.full)
                     found.append((STATUS_MAYBE if missing else STATUS_DONE, picks[0][:SHORT_LEN], method))
 
             pr_keys = []
@@ -740,19 +1434,31 @@ class Builder:
                         found.append((STATUS_MAYBE, short, f"pr only {gh}#{num}"))
 
             title = cluster_title.get(key, head.commit.norm)
+            # A dependency commit's title ("Update dependency x to v2") is the same for every update of x, in upstream
+            # and in the fork, by the same bot: a title match only nominates it (`?`), and its versions decide below.
+            bot = next((m for m in sorted(members, key=lambda m: m is not head) if self.bot_made(m.commit)), None)
             if title_count[title] <= 1 and len(title.split()) >= MIN_TITLE_WORDS:
                 authors = {m.commit.author for m in members}
                 newest = max(m.commit.date for m in members)
                 for short, author, date in target.titles.get(title, []):
                     if days_between(date, newest) > TITLE_MAX_EARLIER_DAYS:
                         continue
-                    if author in authors:
+                    if author in authors and not bot:
                         found.append((STATUS_DONE, short, "title+author"))
                     else:
                         found.append((STATUS_MAYBE, short, "title"))
 
             # A partial pick proves nothing, even when its title or PR ref matches too.
             found = [(STATUS_MAYBE if s in partial else st, s, how) for st, s, how in found]
+
+            # A dependency commit is picked when the target already declares every dependency it updates the same way.
+            # A partial pick stays '?': the version check doesn't make up for the files its citing commits left out.
+            # A row already O runs the check too, so its Details keep the proof; only an O verdict is shown there.
+            if bot and not partial and not any(st == STATUS_DONE for st, _, _ in found):
+                verdict = self.versions_present(bot.commit, target)
+                settled = any(m.commit.full in done for m in members)
+                if verdict and (verdict[0] == STATUS_DONE or not settled):
+                    found.append((verdict[0], "", verdict[1]))
             if not found:
                 results[key] = ("", [])
                 continue
@@ -761,7 +1467,10 @@ class Builder:
             for st, short, method in found:
                 if st == status and method not in by_target[short]:
                     by_target[short].append(method)
-            texts = [f"{branch} `{short}` [{', '.join(methods)}]" for short, methods in by_target.items()]
+            texts = [
+                f"{branch} `{short}` [{', '.join(methods)}]" if short else f"{branch} [{', '.join(methods)}]"
+                for short, methods in by_target.items()
+            ]
             results[key] = (status, texts[:3] + ([f"+{len(texts) - 3} more"] if len(texts) > 3 else []))
 
         for e in entries:
@@ -900,6 +1609,27 @@ def carry_over(old_status: str, old_notes: str, computed: str) -> tuple[str, str
     return computed, notes
 
 
+def recheck_kept_row(old_cells: list[str], status: str, details: list[str]) -> list[str]:
+    """The cells of a row dated before ``since``, kept as it is apart from this run's detection (`status`, `details`).
+
+    Only strong evidence changes it: an empty or '?' row turns O (its '?' may come from the pass that added it), and an
+    empty row whose commit is a partial pick turns '?'. A '?' with a ``Partial`` / ``Folded`` note always stays.
+    """
+    cells = list(old_cells)
+    cells[0], cells[-1] = release_script_flag(cells[0], cells[-1])
+    partial = cells[0] == STATUS_MAYBE and PARTIAL_NOTE_RE.search(unesc(cells[-1]))
+    if cells[0] in RECHECKED_STATUSES and status == STATUS_DONE and not partial:
+        cells[0] = STATUS_DONE
+        evidence = [d for d in details if d not in unesc(cells[6])]
+        cells[6] = esc("; ".join([unesc(cells[6]), *evidence]).strip("; "))
+    # A partial pick (commits here cite it but leave out some of its files) is '?', not empty, as in the other rows.
+    elif cells[0] == "" and status == STATUS_MAYBE and any("partial:" in d for d in details):
+        cells[0] = STATUS_MAYBE
+        evidence = [d for d in details if d not in unesc(cells[6])]
+        cells[6] = esc("; ".join([unesc(cells[6]), *evidence]).strip("; "))
+    return cells
+
+
 def cmd_update(root: Path, cfg: Config, args: argparse.Namespace) -> None:
     if not args.no_fetch:
         for up in cfg.upstreams:
@@ -936,10 +1666,11 @@ def cmd_update(root: Path, cfg: Config, args: argparse.Namespace) -> None:
             entry = Entry(c, up, "primary" if up is builder.primary else "own", c.full)
             builder.members[entry.cluster].append(entry)
             pre_entries.append(entry)
+    builder.row_status = {full: row.status for full, row in old_rows.items()}
     builder.detect(entries + pre_entries, done={full for full, row in old_rows.items() if row.status == STATUS_DONE})
 
     rendered: list[tuple[Entry, list[str]]] = []  # (entry, cells) in list order
-    added = 0
+    added = differing = 0
     for e in entries:
         c = e.commit
         old = old_rows.get(c.full)
@@ -948,14 +1679,23 @@ def cmd_update(root: Path, cfg: Config, args: argparse.Namespace) -> None:
             added += 1
         else:
             status, notes = carry_over(old.status, old.notes, e.status)
-        label = f"↳ {e.upstream.name}" if e.kind == "copy" else e.upstream.name
+        # A secondary commit about to be marked O only because the primary commit it copies is here: check that it
+        # makes the same change. Rows already O are kept, unless --recheck-copies asks to check those without Notes.
+        if status == STATUS_DONE and e.originals and c.full not in builder.direct:
+            kept = old is not None and old.status == STATUS_DONE
+            if not kept or (args.recheck_copies and not old.notes):
+                diff = copy_check(root, c.full, e.originals, builder.primary)
+                if diff:
+                    status = STATUS_MAYBE
+                    e.details.append(diff)
+                    differing += 1
         rendered.append(
             (
                 e,
                 [
                     status,
                     f"[{c.short}](https://github.com/{e.upstream.github}/commit/{c.full})",
-                    label,
+                    f"↳ {e.upstream.name}" if e.kind == "copy" else e.upstream.name,
                     c.date,
                     esc(c.subject),
                     esc(c.author),
@@ -966,16 +1706,14 @@ def cmd_update(root: Path, cfg: Config, args: argparse.Namespace) -> None:
         )
 
     for e in pre_entries:
-        row = pre_rows[e.commit.full][0]
-        cells = list(row.cells)
-        cells[0], cells[-1] = release_script_flag(cells[0], cells[-1])
-        # Only strong evidence changes a kept row; its '?' may come from the pass that added it. A partial pick stays.
-        partial = cells[0] == STATUS_MAYBE and PARTIAL_NOTE_RE.search(unesc(cells[-1]))
-        if cells[0] in RECHECKED_STATUSES and e.status == STATUS_DONE and not partial:
-            cells[0] = STATUS_DONE
-            evidence = [d for d in e.details if d not in unesc(cells[6])]
-            cells[6] = esc("; ".join([unesc(cells[6]), *evidence]).strip("; "))
-        rendered.append((e, cells))
+        rendered.append((e, recheck_kept_row(pre_rows[e.commit.full][0].cells, e.status, e.details)))
+
+    # A copy that is not O / X of primary commits that are leaves its original and is placed like a secondary-only
+    # commit. Revert-chain flags only touch empty / '?' rows, so they can't change which commits are settled.
+    settled = {e.commit.full for e, cells in rendered if cells[0] in (STATUS_DONE, STATUS_SKIP)}
+    cells_of = {id(e): cells for e, cells in rendered}
+    arranged = builder.arrange(settled)
+    rendered = [(e, cells_of[id(e)]) for e in arranged] + rendered[len(entries):]
 
     flag_revert_chains(rendered)
     changed = sum(
@@ -1007,7 +1745,7 @@ def cmd_update(root: Path, cfg: Config, args: argparse.Namespace) -> None:
         )
 
     repo_wide = any(u.exclude_only_paths and u.repo_wide_min_modules for u in cfg.upstreams)
-    exclusions = [f"authors matching `{cfg.exclude_identity_regex}`"] if cfg.exclude_identity_regex else []
+    exclusions = [f"commits authored only by `{cfg.exclude_identity_regex}`"] if cfg.exclude_identity_regex else []
     exclusions += [
         f"{u.name} commits that only change {', '.join(f'`{d}`' for d in u.exclude_only_paths)}"
         + (f" and touch fewer than {u.repo_wide_min_modules} modules" if u.repo_wide_min_modules else "")
@@ -1030,8 +1768,10 @@ def cmd_update(root: Path, cfg: Config, args: argparse.Namespace) -> None:
         f"**Status:** `{STATUS_DONE}` cherry-picked · `{STATUS_MAYBE}` maybe, needs review (includes commits that "
         f"cancel each other out, flagged by the script) · empty = not found · `{STATUS_SKIP}` won't pick (set by hand, "
         + (f"version-bump-only commits, or a `{REPO_WIDE_MARK}` row the review found not to apply" if repo_wide else "or version-bump-only commits")
-        + f"). **Upstream** `↳ name` = copy of the {builder.primary.name} commit "
-        "right below it. **Details** = how pairing / status was found (regenerated); **Notes** = yours, kept.",
+        + f"). **Upstream** `↳ name` = copy of a {builder.primary.name} commit (named in Details), shown right above "
+        f"it, unless the {builder.primary.name} commit is `{STATUS_DONE}` / `{STATUS_SKIP}` and the copy isn't: then it "
+        "is placed like an own commit. **Details** = how pairing / status was found (regenerated); "
+        "**Notes** = yours, kept.",
         "",
         *summary,
         "",
@@ -1051,7 +1791,8 @@ def cmd_update(root: Path, cfg: Config, args: argparse.Namespace) -> None:
         out.write_text(text, encoding="utf-8")
     print(
         f"{'(dry run) ' if args.dry_run else ''}{out}: {len(entries)} commits, "
-        f"{added} new, {changed} status changes, {len(gone)} gone",
+        f"{added} new, {changed} status changes, {len(gone)} gone, "
+        f"{differing} copies left '?' (they differ from the {builder.primary.name} commit they copy)",
         file=sys.stderr,
     )
 
@@ -1102,6 +1843,34 @@ def cmd_uncertain(root: Path, cfg: Config, args: argparse.Namespace) -> None:
     print(f"{shown} row(s)", file=sys.stderr)
 
 
+def mark_copy_check(root: Path, cfg: Config, row: Row) -> str:
+    """`copy_check` for a secondary row about to be marked O, from the originals its Details name.
+
+    Empty for a primary row, a row naming no original, or a commit this repo has itself: reachable from ``HEAD`` or the
+    target branch, cited by a commit on either (``cherry picked from commit …``), or being cherry-picked right now
+    (``CHERRY_PICK_HEAD``), as when the cherry-pick skill picks the secondary copy itself.
+    """
+    upstream = unesc(row.cells[2]).replace("↳", "").strip()
+    m = PICK_OF_RE.search(unesc(row.cells[6]))
+    if upstream == cfg.main_upstream.name or not m or m.group(1) != cfg.main_upstream.name:
+        return ""
+    refs = ["HEAD", cfg.target_branch]
+    if any(git_ok("merge-base", "--is-ancestor", row.full, ref, cwd=root) for ref in refs):
+        return ""
+    cite = f"--grep=cherry.picked from commit {row.full[:SHORT_LEN]}"
+    if git("log", *refs, "--format=%H", "-i", cite, "-1", cwd=root, check=False).strip():
+        return ""
+    if git("rev-parse", "-q", "--verify", "CHERRY_PICK_HEAD", cwd=root, check=False).strip() == row.full:
+        return ""
+    originals = [
+        git("rev-parse", "-q", "--verify", f"{short}^{{commit}}", cwd=root, check=False).strip()
+        for short in re.findall(r"`([0-9a-f]{7,40})`", m.group(2))
+    ]
+    if not originals or not all(originals):
+        return ""  # an original isn't fetched: nothing to compare
+    return copy_check(root, row.full, originals, cfg.main_upstream)
+
+
 def cmd_mark(root: Path, cfg: Config, args: argparse.Namespace) -> None:
     out = root / cfg.output
     rows = [(i, r) for i, r in parse_rows(out) if r.full.startswith(args.hash.lower())]
@@ -1115,6 +1884,17 @@ def cmd_mark(root: Path, cfg: Config, args: argparse.Namespace) -> None:
     cells = list(row.cells)
     if args.status is not None:
         cells[0] = "" if args.status == "none" else args.status
+    if args.status == STATUS_DONE and not args.no_verify:  # a note alone never changes the status
+        diff = mark_copy_check(root, cfg, row)
+        if diff:
+            cells[0] = STATUS_MAYBE
+            if diff not in unesc(cells[6]):
+                cells[6] = esc("; ".join(filter(None, [unesc(cells[6]), diff])))
+            print(
+                f"{row.full[:SHORT_LEN]}: marked '?' instead of 'O': {diff}. Check the difference, then mark it "
+                "again with --no-verify if this repo has it anyway",
+                file=sys.stderr,
+            )
     if args.note:
         note = esc(args.note)
         cells[-1] = note if args.replace_note or not cells[-1] else f"{cells[-1]}; {note}"
@@ -1141,6 +1921,12 @@ def main() -> None:
     p_update.add_argument("--no-fetch", action="store_true", help="use the remote-tracking refs as they are")
     p_update.add_argument("--dry-run", action="store_true", help="do not write the file, print the summary")
     p_update.add_argument("--verbose", action="store_true", help="with --dry-run, print the whole file")
+    p_update.add_argument(
+        "--recheck-copies",
+        action="store_true",
+        help="also check secondary copies already marked O (without Notes) against their originals, "
+        "and mark the ones that differ '?'",
+    )
 
     p_unc = sub.add_parser("uncertain", help="list '?' rows (and optionally empty rows) to review")
     p_unc.add_argument("--include-empty", action="store_true", help="also list rows with an empty status")
@@ -1157,6 +1943,11 @@ def main() -> None:
     p_mark.add_argument("--note", help="text to append to Notes")
     p_mark.add_argument("--replace-note", action="store_true", help="replace Notes instead of appending")
     p_mark.add_argument("--force", action="store_true", help="allow changing an O / X row")
+    p_mark.add_argument(
+        "--no-verify",
+        action="store_true",
+        help="mark a secondary copy O without checking that it makes the same change as the original it copies",
+    )
 
     args = parser.parse_args()
     if args.command is None:

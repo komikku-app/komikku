@@ -79,7 +79,7 @@ import uy.kohesive.injekt.api.get
  * active, empty categories are hidden unless `showEmptyCategoriesSearch` is on (as on Android). The query and
  * the selected category live here, so they survive the pages leaving composition.
  *
- * Grouping (P2): `LibraryPreferences.groupLibraryBy()` with Android's shared grouping ([groupByDefaultCategory],
+ * Grouping (P2): `LibraryPreferences.groupLibraryBy` with Android's shared grouping ([groupByDefaultCategory],
  * [groupLibraryItems]: by category, source, status, tracking status, ungrouped; an active category filter with
  * included categories shows the result ungrouped, like Android). Selection and batch actions (P2): Android's selection
  * logic and action bodies from the desktop copy `LibraryActions.kt` ([LibraryBatchActions]).
@@ -357,15 +357,15 @@ class LibraryScreenModel(
 
     private fun displayPreferencesFlow(): Flow<DisplayPreferences> = combine(
         combine(
-            libraryPreferences.showHiddenCategories().changes(),
-            libraryPreferences.showEmptyCategoriesSearch().changes(),
-            libraryPreferences.randomSortSeed().changes(),
+            libraryPreferences.showHiddenCategories.changes(),
+            libraryPreferences.showEmptyCategoriesSearch.changes(),
+            libraryPreferences.randomSortSeed.changes(),
             ::Triple,
         ),
-        combine(libraryPreferences.groupLibraryBy().changes(), libraryPreferences.sortingMode().changes(), ::Pair),
+        combine(libraryPreferences.groupLibraryBy.changes(), libraryPreferences.sortingMode.changes(), ::Pair),
         combine(
-            libraryPreferences.filterCategoriesInclude().changes(),
-            libraryPreferences.filterCategoriesExclude().changes(),
+            libraryPreferences.filterCategoriesInclude.changes(),
+            libraryPreferences.filterCategoriesExclude.changes(),
             ::Pair,
         ),
     ) { (showHidden, showEmpty, _), (group, sort), (included, excluded) ->
@@ -409,7 +409,7 @@ class LibraryScreenModel(
         val isLibraryEmpty: Boolean = true,
         val hasActiveFilters: Boolean = false,
         /**
-         * The grouping of [pages] ([LibraryGroup]): `LibraryPreferences.groupLibraryBy()`, or [LibraryGroup.UNGROUPED]
+         * The grouping of [pages] ([LibraryGroup]): `LibraryPreferences.groupLibraryBy`, or [LibraryGroup.UNGROUPED]
          * while a category filter with included categories is active (Android's rule); pages are groups when it is
          * not by category.
          */

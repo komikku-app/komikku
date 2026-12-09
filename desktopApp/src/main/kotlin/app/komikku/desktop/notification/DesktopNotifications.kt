@@ -50,7 +50,7 @@ class DesktopNotifications(
     private val appUpdates: StateFlow<Release?>,
 ) {
 
-    private val hideContent: Boolean get() = securityPreferences.hideNotificationContent().get() || isLocked()
+    private val hideContent: Boolean get() = securityPreferences.hideNotificationContent.get() || isLocked()
 
     private val percent = NumberFormat.getPercentInstance()
 

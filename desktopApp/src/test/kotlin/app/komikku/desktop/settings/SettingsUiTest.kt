@@ -72,7 +72,7 @@ class SettingsUiTest {
 
         // Incognito toggle (More, like Android)
         onNodeWithTag("more-incognito").performClick()
-        waitUntil(timeoutMillis = 5_000) { Injekt.get<BasePreferences>().incognitoMode().get() }
+        waitUntil(timeoutMillis = 5_000) { Injekt.get<BasePreferences>().incognitoMode.get() }
 
         // Settings → Appearance: theme mode list dialog, pure black switch
         onNodeWithTag("more-settings").performClick()
@@ -82,9 +82,9 @@ class SettingsUiTest {
         onAllNodesWithText(MR.strings.theme_system.localized())[0].performClick()
         waitForText(MR.strings.theme_dark.localized())
         onNodeWithText(MR.strings.theme_dark.localized()).performClick()
-        waitUntil(timeoutMillis = 5_000) { Injekt.get<UiPreferences>().themeMode().get() == ThemeMode.DARK }
+        waitUntil(timeoutMillis = 5_000) { Injekt.get<UiPreferences>().themeMode.get() == ThemeMode.DARK }
         onNodeWithText(MR.strings.pref_dark_theme_pure_black.localized()).performClick()
-        waitUntil(timeoutMillis = 5_000) { Injekt.get<UiPreferences>().themeDarkAmoled().get() }
+        waitUntil(timeoutMillis = 5_000) { Injekt.get<UiPreferences>().themeDarkAmoled.get() }
         back()
 
         // Reader: default reading mode
@@ -94,28 +94,28 @@ class SettingsUiTest {
         onNodeWithText(MR.strings.pref_viewer_type.localized()).performClick()
         waitForText(ReadingMode.WEBTOON.stringRes.localized())
         onNodeWithText(ReadingMode.WEBTOON.stringRes.localized()).performClick()
-        waitUntil(timeoutMillis = 5_000) { Injekt.get<ReaderPreferences>().defaultReadingMode().get() == ReadingMode.WEBTOON.flagValue }
+        waitUntil(timeoutMillis = 5_000) { Injekt.get<ReaderPreferences>().defaultReadingMode.get() == ReadingMode.WEBTOON.flagValue }
         back()
 
         // Downloads: CBZ off
         waitForTag("settings-downloads")
         onNodeWithTag("settings-downloads").performClick()
         waitForTag("settings-Downloads")
-        Injekt.get<DownloadPreferences>().saveChaptersAsCBZ().get() shouldBe true
+        Injekt.get<DownloadPreferences>().saveChaptersAsCBZ.get() shouldBe true
         onNodeWithText(MR.strings.save_chapter_as_cbz.localized()).performClick()
-        waitUntil(timeoutMillis = 5_000) { !Injekt.get<DownloadPreferences>().saveChaptersAsCBZ().get() }
+        waitUntil(timeoutMillis = 5_000) { !Injekt.get<DownloadPreferences>().saveChaptersAsCBZ.get() }
         back()
 
         // Browse → Feed: Android's "feed tab in front" and "hide feed tab" (P13 review fixes)
         waitForTag("settings-browse")
         onNodeWithTag("settings-browse").performClick()
         waitForTag("settings-Browse")
-        val feedTabInFront = Injekt.get<UiPreferences>().feedTabInFront()
+        val feedTabInFront = Injekt.get<UiPreferences>().feedTabInFront
         onNodeWithTag("settings-Browse").performScrollToNode(hasText(SYMR.strings.pref_feed_position.localized()))
         onNodeWithText(SYMR.strings.pref_feed_position.localized()).performClick()
         waitUntil(timeoutMillis = 5_000) { feedTabInFront.get() }
         feedTabInFront.set(false)
-        val hideFeedTab = Injekt.get<UiPreferences>().hideFeedTab()
+        val hideFeedTab = Injekt.get<UiPreferences>().hideFeedTab
         hideFeedTab.get() shouldBe false
         onNodeWithTag("settings-Browse").performScrollToNode(hasText(SYMR.strings.pref_hide_feed.localized()))
         onNodeWithText(SYMR.strings.pref_hide_feed.localized()).performClick()
@@ -127,7 +127,7 @@ class SettingsUiTest {
         waitForTag("settings-advanced")
         onNodeWithTag("settings-advanced").performClick()
         waitForTag("settings-Advanced")
-        val delegates = Injekt.get<DelegateSourcePreferences>().delegateSources()
+        val delegates = Injekt.get<DelegateSourcePreferences>().delegateSources
         delegates.get() shouldBe true
         onNodeWithTag("settings-Advanced").performScrollToNode(hasText(SYMR.strings.toggle_delegated_sources.localized()))
         onNodeWithText(SYMR.strings.toggle_delegated_sources.localized()).performClick()

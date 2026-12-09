@@ -1,20 +1,16 @@
 plugins {
-    // KMK --> Android + desktop (JVM), path preserving: shared sources stay in src/main/java
-    // (compiled through `jvmSharedMain`), see buildSrc mihon/buildlogic/KmpLibrary.kt.
+    // KMK --> Android + desktop (JVM): master's KMP plugin + ours (gradle/build-logic-multiplatform, KmpLibrary.kt)
+    // alias(mihonx.plugins.android.library)
+    alias(mihonx.plugins.kotlin.multiplatform)
     id("mihon.library.kmp")
-    // id("mihon.library")
-    // kotlin("android")
     // KMK <--
-    kotlin("plugin.serialization")
+    alias(mihonx.plugins.spotless)
+
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
     namespace = "tachiyomi.domain"
-
-    defaultConfig {
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        consumerProguardFiles("consumer-rules.pro")
-    }
 }
 
 kotlin {
@@ -30,15 +26,15 @@ kotlin {
     sourceSets {
         androidMain.dependencies {
             implementation(libs.unifile)
-            implementation(kotlinx.serialization.xml.core)
-            implementation(kotlinx.coroutines.android)
+            implementation(libs.xmlutil.core)
+            implementation(libs.kotlinx.coroutines.android)
         }
         named("desktopMain") {
             dependencies {
-                implementation(kotlinx.serialization.xml.core.jvm)
+                implementation(kmp.serialization.xml.core.jvm)
                 // Version of the compileOnly `runtime-annotation` (`@Immutable`); on Android it comes
                 // from consistent resolution with the runtime classpath.
-                compileOnly(project.dependencies.platform(compose.bom))
+                compileOnly(project.dependencies.platform(libs.androidx.compose.bom))
             }
         }
     }
@@ -49,29 +45,28 @@ dependencies {
     implementation(projects.sourceApi)
     implementation(projects.core.common)
 
-    implementation(platform(kotlinx.coroutines.bom))
     // KMK --> bundle split: `coroutines-android` (Android main dispatcher) is in androidMain
-    // implementation(kotlinx.bundles.coroutines)
-    implementation(kotlinx.coroutines.core)
-    implementation(kotlinx.coroutines.guava)
+    // implementation(libs.bundles.kotlinx.coroutines)
+    implementation(libs.kotlinx.coroutines.core)
+    implementation(libs.kotlinx.coroutines.guava)
     // KMK <--
-    // KMK --> bundle split: `serialization-xml-core` is Android-only (see kotlin.sourceSets above)
-    // implementation(kotlinx.bundles.serialization)
-    implementation(kotlinx.serialization.json)
-    implementation(kotlinx.serialization.json.okio)
-    implementation(kotlinx.serialization.protobuf)
-    implementation(kotlinx.serialization.xml)
+    // KMK --> bundle split: `xmlutil-core` is Android-only (see kotlin.sourceSets above)
+    // implementation(libs.bundles.serialization)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.kotlinx.serialization.jsonOkio)
+    implementation(libs.kotlinx.serialization.protobuf)
+    implementation(libs.xmlutil.serialization)
     // KMK <--
 
     // KMK --> moved to androidMain (Android-only AAR)
     // implementation(libs.unifile)
     // KMK <--
 
-    api(libs.sqldelight.android.paging)
+    api(libs.sqldelight.androidxPaging)
 
-    compileOnly(compose.runtime.annotation)
+    compileOnly(libs.androidx.compose.runtimeAnnotation)
 
     testImplementation(libs.bundles.test)
-    testImplementation(kotlinx.coroutines.test)
+    testImplementation(libs.kotlinx.coroutines.test)
     testRuntimeOnly(libs.junit.platform.launcher)
 }

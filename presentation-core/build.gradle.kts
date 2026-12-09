@@ -1,21 +1,18 @@
 plugins {
-    // KMK --> Android + desktop (JVM), path preserving: sources stay in src/main/java (compiled through
-    // `jvmSharedMain`); Compose resolved per target (androidx + BOM on Android, JetBrains on desktop), see
-    // buildSrc mihon/buildlogic/KmpLibrary.kt and KmpCompose.kt.
+    // KMK --> Android + desktop (JVM): master's KMP plugin + ours (gradle/build-logic-multiplatform, KmpLibrary.kt)
+    // alias(mihonx.plugins.android.library)
+    alias(mihonx.plugins.kotlin.multiplatform)
     id("mihon.library.kmp.compose")
-    // id("mihon.library")
-    // id("mihon.library.compose")
-    // kotlin("android")
+    // Compose compiler and Android buildFeatures come from mihon.library.kmp.compose; master's compose plugin adds
+    // androidx Compose to the top-level configurations, which are mirrored to the desktop target.
+    // alias(mihonx.plugins.compose)
     // KMK <--
+
+    alias(mihonx.plugins.spotless)
 }
 
 android {
     namespace = "tachiyomi.presentation.core"
-
-    defaultConfig {
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        consumerProguardFiles("consumer-rules.pro")
-    }
 }
 
 kotlin {
@@ -37,20 +34,20 @@ kotlin {
     // :desktop:compose-compat / :desktop:android-compat on desktop.
     sourceSets {
         androidMain.dependencies {
-            implementation(compose.activity)
-            implementation(compose.foundation)
-            implementation(compose.material3.core)
-            implementation(compose.material.icons)
-            implementation(compose.animation)
-            implementation(compose.animation.graphics)
-            implementation(compose.ui.tooling.preview)
-            implementation(compose.ui.util)
+            implementation(libs.androidx.activity.compose)
+            implementation(libs.androidx.compose.foundation)
+            implementation(libs.androidx.compose.material3)
+            implementation(libs.androidx.compose.materialIcons)
+            implementation(libs.androidx.compose.animation)
+            implementation(libs.androidx.compose.animationGraphics)
+            implementation(libs.androidx.compose.uiToolingPreview)
+            implementation(libs.androidx.compose.uiUtil)
 
-            implementation(androidx.paging.runtime)
+            implementation(libs.androidx.paging.runtime)
         }
         named("desktopMain") {
             dependencies {
-                implementation(libs.bundles.compose.multiplatform)
+                implementation(kmp.bundles.compose.multiplatform)
                 implementation(projects.desktop.composeCompat)
             }
         }
@@ -67,20 +64,19 @@ dependencies {
 
     // KMK --> Compose libraries moved to kotlin.sourceSets (androidMain / desktopMain) above
     // Compose
-    // implementation(compose.activity)
-    // implementation(compose.foundation)
-    // implementation(compose.material3.core)
-    // implementation(compose.material.icons)
-    // implementation(compose.animation)
-    // implementation(compose.animation.graphics)
+    // implementation(libs.androidx.activity.compose)
+    // implementation(libs.androidx.compose.foundation)
+    // implementation(libs.androidx.compose.material3)
+    // implementation(libs.androidx.compose.materialIcons)
+    // implementation(libs.androidx.compose.animation)
+    // implementation(libs.androidx.compose.animationGraphics)
     // KMK <--
-    debugImplementation(compose.ui.tooling)
+    debugImplementation(libs.androidx.compose.uiTooling)
     // KMK -->
-    // implementation(compose.ui.tooling.preview)
-    // implementation(compose.ui.util)
-
-    // implementation(androidx.paging.runtime)
+    // implementation(libs.androidx.compose.uiToolingPreview)
+    // implementation(libs.androidx.compose.uiUtil)
+    // implementation(libs.androidx.paging.runtime)
     // KMK <--
-    implementation(androidx.paging.compose)
-    implementation(kotlinx.immutables)
+    implementation(libs.androidx.paging.compose)
+    implementation(libs.kotlinx.collections.immutable)
 }

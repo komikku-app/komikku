@@ -42,7 +42,7 @@ interface LibraryUpdateRunner {
         /**
          * A page of a library grouped by something other than category ([groupType], a `LibraryGroup` constant;
          * [mangaIds] are the page's entries): Android SY's grouped update (`LibraryUpdateJob.addMangaToQueue`, group
-         * branch). `LibraryPreferences.groupLibraryUpdateType()` decides between the whole library (as [All]: `GLOBAL`,
+         * branch). `LibraryPreferences.groupLibraryUpdateType` decides between the whole library (as [All]: `GLOBAL`,
          * or `ALL_BUT_UNGROUPED` on the ungrouped page) and the page's entries; all update restrictions and the
          * update order apply, like a category update.
          */
@@ -132,7 +132,7 @@ object LibraryUpdateSelection {
                 )
             }
             is LibraryUpdateRunner.Target.Group -> {
-                val mode = preferences.groupLibraryUpdateType().get()
+                val mode = preferences.groupLibraryUpdateType.get()
                 if (
                     target.groupType == LibraryGroup.BY_DEFAULT ||
                     mode == GroupLibraryMode.GLOBAL ||
@@ -149,7 +149,7 @@ object LibraryUpdateSelection {
             // NHentai delegates) are never updated, and not counted as skipped
             .filterNot { it.manga.source in excludedIds }
 
-        val restrictions = preferences.autoUpdateMangaRestrictions().get()
+        val restrictions = preferences.autoUpdateMangaRestrictions.get()
         val (toUpdate, skipped) = candidates.partition {
             when {
                 it.manga.updateStrategy == UpdateStrategy.ONLY_FETCH_ONCE && it.totalChapters > 0L -> false
@@ -173,8 +173,8 @@ object LibraryUpdateSelection {
 
     /** "All": the entries of the included update categories (all when none) that are in no excluded one. */
     private fun List<LibraryManga>.inUpdateCategories(preferences: LibraryPreferences): List<LibraryManga> {
-        val included = preferences.updateCategories().get().map { it.toLong() }.toSet()
-        val excluded = preferences.updateCategoriesExclude().get().map { it.toLong() }.toSet()
+        val included = preferences.updateCategories.get().map { it.toLong() }.toSet()
+        val excluded = preferences.updateCategoriesExclude.get().map { it.toLong() }.toSet()
         return filter {
             (included.isEmpty() || it.categories.intersect(included).isNotEmpty()) &&
                 it.categories.intersect(excluded).isEmpty()

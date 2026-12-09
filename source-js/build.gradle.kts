@@ -1,3 +1,4 @@
+import mihon.buildlogic.addJvmSharedGroup
 import mihon.buildlogic.useQuickJsKtJvmInAndroidHostTests
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -25,9 +26,10 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
  * instead.
  */
 plugins {
-    id("mihon.library")
-    kotlin("multiplatform")
-    kotlin("plugin.serialization")
+    alias(mihonx.plugins.kotlin.multiplatform)
+    alias(libs.plugins.kotlin.serialization)
+    id("mihon.library.kmp.helpers")
+    alias(mihonx.plugins.spotless)
 }
 
 val isMacOsHost = providers.systemProperty("os.name").get().startsWith("Mac", ignoreCase = true)
@@ -44,15 +46,8 @@ kotlin {
         iosArm64()
         iosSimulatorArm64()
     }
-
-    applyDefaultHierarchyTemplate {
-        common {
-            group("jvmShared") {
-                withAndroidTarget()
-                withJvm()
-            }
-        }
-    }
+    // One hierarchy: the `jvmShared` group (Android + desktop) on top of master's default template.
+    addJvmSharedGroup()
 
     compilerOptions {
         freeCompilerArgs.addAll(
@@ -63,17 +58,16 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
-            implementation(project.dependencies.platform(kotlinx.coroutines.bom))
-            implementation(kotlinx.coroutines.core)
+            implementation(libs.kotlinx.coroutines.core)
             // Public API: JsFilter.raw and the result models are kotlinx-serialization JSON types.
-            api(kotlinx.serialization.json)
+            api(libs.kotlinx.serialization.json)
             // QuickJS (same engine version as Mangayomi) behind `JsEngine`; multiplatform coordinate.
-            implementation(libs.quickjs.kt)
-            implementation(libs.ksoup)
+            implementation(kmp.quickjs.kt)
+            implementation(kmp.ksoup)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
-            implementation(kotlinx.coroutines.test)
+            implementation(libs.kotlinx.coroutines.test)
         }
         named("jvmSharedMain").configure {
             dependencies {
@@ -86,20 +80,20 @@ kotlin {
         }
         named("desktopTest").configure {
             dependencies {
-                implementation(libs.okhttp.mockwebserver)
+                implementation(kmp.okhttp.mockwebserver)
             }
         }
         if (withIosTargets) {
             named("iosMain").configure {
                 dependencies {
                     // `DarwinHostHttp`: Ktor on NSURLSession (docs/kmp-desktop/IOS_CI.md, I5a).
-                    api(libs.ktor.client.core)
-                    implementation(libs.ktor.client.darwin)
+                    api(kmp.ktor.client.core)
+                    implementation(kmp.ktor.client.darwin)
                 }
             }
             named("iosTest").configure {
                 dependencies {
-                    implementation(libs.ktor.client.mock)
+                    implementation(kmp.ktor.client.mock)
                 }
             }
         }

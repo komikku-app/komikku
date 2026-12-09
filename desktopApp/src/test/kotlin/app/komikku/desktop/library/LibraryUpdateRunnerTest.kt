@@ -75,7 +75,7 @@ class LibraryUpdateRunnerTest {
             entry(5, listOf(1), read = 0),
             entry(6, listOf(1), strategy = UpdateStrategy.ONLY_FETCH_ONCE),
         )
-        prefs.autoUpdateMangaRestrictions().set(
+        prefs.autoUpdateMangaRestrictions.set(
             setOf(LibraryPreferences.MANGA_NON_COMPLETED, LibraryPreferences.MANGA_HAS_UNREAD, LibraryPreferences.MANGA_NON_READ),
         )
         val all = LibraryUpdateSelection.select(library, LibraryUpdateRunner.Target.All, prefs, Long.MAX_VALUE)
@@ -88,10 +88,10 @@ class LibraryUpdateRunnerTest {
         // Selected entries / a non-category group: Android's targeted update skips only "fetch once" entries
         LibraryUpdateSelection.select(library, LibraryUpdateRunner.Target.Entries(setOf(3, 5, 6)), prefs, Long.MAX_VALUE)
             .toUpdate.map { it.manga.id }.toSet() shouldBe setOf(3L, 5)
-        prefs.updateCategoriesExclude().set(setOf("2"))
+        prefs.updateCategoriesExclude.set(setOf("2"))
         LibraryUpdateSelection.select(library, LibraryUpdateRunner.Target.All, prefs, Long.MAX_VALUE)
             .toUpdate.map { it.manga.id } shouldBe listOf(1L)
-        prefs.updateCategoriesExclude().set(emptySet())
+        prefs.updateCategoriesExclude.set(emptySet())
     }
 
     @Test
@@ -103,34 +103,34 @@ class LibraryUpdateRunnerTest {
             entry(4, listOf(1), read = 2),
             entry(6, listOf(1), strategy = UpdateStrategy.ONLY_FETCH_ONCE),
         )
-        prefs.updateCategoriesExclude().set(emptySet())
-        prefs.autoUpdateMangaRestrictions().set(setOf(LibraryPreferences.MANGA_NON_COMPLETED, LibraryPreferences.MANGA_HAS_UNREAD))
+        prefs.updateCategoriesExclude.set(emptySet())
+        prefs.autoUpdateMangaRestrictions.set(setOf(LibraryPreferences.MANGA_NON_COMPLETED, LibraryPreferences.MANGA_HAS_UNREAD))
         val sourcePage = LibraryUpdateRunner.Target.Group(LibraryGroup.BY_SOURCE, setOf(1, 3, 4, 6))
         val ungroupedPage = LibraryUpdateRunner.Target.Group(LibraryGroup.UNGROUPED, setOf(1, 3))
         fun select(target: LibraryUpdateRunner.Target) = LibraryUpdateSelection.select(library, target, prefs, Long.MAX_VALUE)
         try {
             // ALL: the page's entries, with the restrictions (3 completed, 4 unread, 6 fetch once) and the update order
-            prefs.groupLibraryUpdateType().set(GroupLibraryMode.ALL)
+            prefs.groupLibraryUpdateType.set(GroupLibraryMode.ALL)
             select(sourcePage).toUpdate.map { it.manga.id } shouldBe listOf(1L)
             select(sourcePage).skipped.map { it.manga.id }.toSet() shouldBe setOf(3L, 4, 6)
             select(ungroupedPage).toUpdate.map { it.manga.id } shouldBe listOf(1L)
             // GLOBAL (Android's default): the whole library, like "update library"
-            prefs.groupLibraryUpdateType().set(GroupLibraryMode.GLOBAL)
+            prefs.groupLibraryUpdateType.set(GroupLibraryMode.GLOBAL)
             select(sourcePage).toUpdate.map { it.manga.id } shouldBe listOf(2L, 1)
             // ALL_BUT_UNGROUPED: the group's entries, the whole library on the ungrouped page
-            prefs.groupLibraryUpdateType().set(GroupLibraryMode.ALL_BUT_UNGROUPED)
+            prefs.groupLibraryUpdateType.set(GroupLibraryMode.ALL_BUT_UNGROUPED)
             select(sourcePage).toUpdate.map { it.manga.id } shouldBe listOf(1L)
             select(ungroupedPage).toUpdate.map { it.manga.id } shouldBe listOf(2L, 1)
         } finally {
-            prefs.groupLibraryUpdateType().delete()
-            prefs.autoUpdateMangaRestrictions().delete()
+            prefs.groupLibraryUpdateType.delete()
+            prefs.autoUpdateMangaRestrictions.delete()
         }
     }
 
     @Test
     fun `runner reports progress, new chapters and failures`() = runBlocking {
-        prefs.autoUpdateMangaRestrictions().set(emptySet())
-        prefs.updateCategoriesExclude().set(emptySet())
+        prefs.autoUpdateMangaRestrictions.set(emptySet())
+        prefs.updateCategoriesExclude.set(emptySet())
         val errors = mutableListOf<Long>()
         val finished = CompletableDeferred<Unit>()
         val runner = CoroutineLibraryUpdateRunner(
@@ -156,7 +156,7 @@ class LibraryUpdateRunnerTest {
 
     @Test
     fun `the runner waits until the sources are ready before it selects entries`() = runBlocking {
-        prefs.autoUpdateMangaRestrictions().set(emptySet())
+        prefs.autoUpdateMangaRestrictions.set(emptySet())
         val ready = CompletableDeferred<Unit>()
         var libraryReads = 0
         val runner = CoroutineLibraryUpdateRunner(
@@ -214,9 +214,9 @@ class LibraryUpdateRunnerTest {
 
     @Test
     fun `galleries of SY's excluded sources are never updated, but a single refresh is`() {
-        prefs.autoUpdateMangaRestrictions().set(emptySet())
-        prefs.updateCategories().set(emptySet())
-        prefs.updateCategoriesExclude().set(emptySet())
+        prefs.autoUpdateMangaRestrictions.set(emptySet())
+        prefs.updateCategories.set(emptySet())
+        prefs.updateCategoriesExclude.set(emptySet())
         val library = listOf(entry(1, listOf(1)), entry(2, listOf(1), source = PURURIN_SOURCE_ID))
         LibraryUpdateSelection.select(library, LibraryUpdateRunner.Target.All, prefs, Long.MAX_VALUE).let {
             it.toUpdate.map { e -> e.manga.id } shouldBe listOf(1L)
@@ -236,7 +236,7 @@ class LibraryUpdateRunnerTest {
 
     @Test
     fun `selected entries of excluded sources count as skipped, not as an empty update`() = runBlocking {
-        prefs.autoUpdateMangaRestrictions().set(emptySet())
+        prefs.autoUpdateMangaRestrictions.set(emptySet())
         val runner = CoroutineLibraryUpdateRunner(
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
             getLibrary = { listOf(entry(2, source = PURURIN_SOURCE_ID)) },
@@ -254,9 +254,9 @@ class LibraryUpdateRunnerTest {
 
     @Test
     fun `the excluded sources are read once the sources are ready, for every target`() = runBlocking {
-        prefs.autoUpdateMangaRestrictions().set(emptySet())
-        prefs.updateCategories().set(emptySet())
-        prefs.updateCategoriesExclude().set(emptySet())
+        prefs.autoUpdateMangaRestrictions.set(emptySet())
+        prefs.updateCategories.set(emptySet())
+        prefs.updateCategoriesExclude.set(emptySet())
         // The source manager publishes the delegated (NHentai) ids only once it loaded the extensions
         var published: List<Long> = emptyList()
         val ready = CompletableDeferred<Unit>()

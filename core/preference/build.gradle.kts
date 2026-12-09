@@ -1,7 +1,9 @@
 plugins {
-    // Android + desktop (JVM), see buildSrc mihon/buildlogic/KmpLibrary.kt.
+    // Android + desktop (JVM), see gradle/build-logic-multiplatform mihon/buildlogic/KmpLibrary.kt.
     // Shared sources stay in src/commonMain/kotlin (compiled through `jvmSharedMain`).
+    alias(mihonx.plugins.kotlin.multiplatform)
     id("mihon.library.kmp")
+    alias(mihonx.plugins.spotless)
 }
 
 android {
@@ -16,20 +18,19 @@ kotlin {
     sourceSets {
         named("desktopMain") {
             dependencies {
-                implementation(kotlinx.serialization.json)
+                implementation(libs.kotlinx.serialization.json)
             }
         }
         named("desktopTest") {
             dependencies {
-                implementation(kotlinx.coroutines.test)
+                implementation(libs.kotlinx.coroutines.test)
             }
         }
     }
 }
 
 dependencies {
-    api(platform(kotlinx.coroutines.bom))
-    api(kotlinx.coroutines.core)
+    api(libs.kotlinx.coroutines.core)
 
     testImplementation(libs.bundles.test)
     testRuntimeOnly(libs.junit.platform.launcher)

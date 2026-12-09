@@ -63,7 +63,7 @@ import tachiyomi.domain.source.model.Source as DomainSource
 
 /*
  * KMK: desktop-only copy. Follows `master`'s app/src/main/java/eu/kanade/tachiyomi/ui/library/LibraryScreenModel.kt,
- * last synced to `master` 15610e67e4 (docs/kmp-desktop/UPSTREAM_AUDIT.md lists the desktop copies to re-sync at each
+ * last synced to `master` 75966120e7 (docs/kmp-desktop/UPSTREAM_AUDIT.md lists the desktop copies to re-sync at each
  * merge of `master`).
  *
  * The library's filter, grouping, sort and text-search logic, taken out of `LibraryScreenModel` for the desktop
@@ -112,26 +112,26 @@ fun libraryItemPreferencesFlow(
     // KMK <--
 ): Flow<LibraryItemPreferences> {
     return combine(
-        libraryPreferences.downloadBadge().changes(),
-        libraryPreferences.unreadBadge().changes(),
-        libraryPreferences.localBadge().changes(),
-        libraryPreferences.languageBadge().changes(),
-        libraryPreferences.autoUpdateMangaRestrictions().changes(),
+        libraryPreferences.downloadBadge.changes(),
+        libraryPreferences.unreadBadge.changes(),
+        libraryPreferences.localBadge.changes(),
+        libraryPreferences.languageBadge.changes(),
+        libraryPreferences.autoUpdateMangaRestrictions.changes(),
 
-        preferences.downloadedOnly().changes(),
-        libraryPreferences.filterDownloaded().changes(),
-        libraryPreferences.filterUnread().changes(),
-        libraryPreferences.filterStarted().changes(),
-        libraryPreferences.filterBookmarked().changes(),
-        libraryPreferences.filterCompleted().changes(),
-        libraryPreferences.filterIntervalCustom().changes(),
+        preferences.downloadedOnly.changes(),
+        libraryPreferences.filterDownloaded.changes(),
+        libraryPreferences.filterUnread.changes(),
+        libraryPreferences.filterStarted.changes(),
+        libraryPreferences.filterBookmarked.changes(),
+        libraryPreferences.filterCompleted.changes(),
+        libraryPreferences.filterIntervalCustom.changes(),
         // SY -->
-        libraryPreferences.filterLewd().changes(),
+        libraryPreferences.filterLewd.changes(),
         // SY <--
         // KMK -->
-        libraryPreferences.sourceBadge().changes(),
-        libraryPreferences.useLangIcon().changes(),
-        libraryPreferences.filterCategories().changes(),
+        libraryPreferences.sourceBadge.changes(),
+        libraryPreferences.useLangIcon.changes(),
+        libraryPreferences.filterCategories.changes(),
         // KMK <--
     ) {
         LibraryItemPreferences(
@@ -584,7 +584,7 @@ fun Map<Category, List</* LibraryItem */ Long>>.applyLibrarySort(
 ): Map<Category, List</* LibraryItem */ Long>> {
     // SY -->
     val listOfTags by lazy {
-        libraryPreferences.sortTagsForLibrary().get()
+        libraryPreferences.sortTagsForLibrary.get()
             .asSequence()
             .mapNotNull {
                 val list = it.split("|")
@@ -677,7 +677,7 @@ fun Map<Category, List</* LibraryItem */ Long>>.applyLibrarySort(
         val sort = groupSort ?: key.sort
         if (sort.type == LibrarySort.Type.Random) {
             // SY <--
-            return@mapValues value.shuffled(Random(libraryPreferences.randomSortSeed().get()))
+            return@mapValues value.shuffled(Random(libraryPreferences.randomSortSeed.get()))
         }
 
         val manga = value.mapNotNull { favoritesById[it] }

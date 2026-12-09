@@ -12,7 +12,9 @@
 import mihon.buildlogic.useQuickJsKtJvmInAndroidHostTests
 
 plugins {
+    alias(mihonx.plugins.kotlin.multiplatform)
     id("mihon.library.kmp")
+    alias(mihonx.plugins.spotless)
 }
 
 android {
@@ -21,9 +23,8 @@ android {
 
 dependencies {
     // Multiplatform coordinate: `quickjs-kt-android` (AAR) for Android, `quickjs-kt-jvm` for desktop.
-    implementation(libs.quickjs.kt)
-    implementation(platform(kotlinx.coroutines.bom))
-    implementation(kotlinx.coroutines.core)
+    implementation(kmp.quickjs.kt)
+    implementation(libs.kotlinx.coroutines.core)
 
     testImplementation(libs.bundles.test)
     testRuntimeOnly(libs.junit.platform.launcher)

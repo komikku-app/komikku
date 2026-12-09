@@ -22,18 +22,16 @@ import kotlin.time.Duration.Companion.minutes
  * KMK: the desktop counterpart of Android's `AppUpdateChecker` (P6), on the same interactor and rules:
  * [GetApplicationRelease] reads the GitHub releases of [DesktopUpdaterConfig.repository] (the desktop `ReleaseService`
  * keeps only releases with an installer for this OS and a tag that can be compared), skips pre-releases and compares the
- * tags with the desktop app's own version (stable: version name, preview: commit count). A forced check (About →
- * "Check for updates") always contacts GitHub.
+ * tags with the desktop app's own version (stable: version name, preview: commit count). Like Android, it offers the
+ * next release only (one version at a time); like Android since mihonapp/mihon#3658, every start checks and nothing
+ * throttles the checks.
  *
- * Throttling of automatic checks (start-up and scheduled): the interactor's own two-day throttle (`last_app_check`, the
- * Android app-state key) only starts after it *found* an update, so on its own an up-to-date desktop would ask GitHub at
- * every start. The desktop therefore keeps its own "last check that got an answer" time
- * ([DesktopSchedulerPreferences.lastAppUpdateCheck], also the scheduled task's last run): it is written only after a
- * check that got an answer (update or not), never after a failure, and an automatic check within
- * [AUTOMATIC_CHECK_INTERVAL] of it does not contact GitHub ([Check.Throttled]). After a failure (e.g. offline) an
- * automatic check within [FAILURE_RETRY_DELAY] reports that failure again without contacting GitHub, so the start-up
- * check and the scheduler's catch-up right after it do not both try; the scheduled task retries after its short delay.
- * Checks never run at the same time.
+ * The last check that got an answer (update or not) is the scheduled task's last run
+ * ([DesktopSchedulerPreferences.lastAppUpdateCheck]); a failure is not recorded. An automatic check within
+ * [FAILURE_RETRY_DELAY] of the last check of this process returns that check's result (answer or failure) without
+ * contacting GitHub, so the start-up check and the scheduler's catch-up right after it never both ask, whichever of the
+ * two gets the answer first; after a failure the scheduled task retries after its short delay. Checks never run at the
+ * same time.
  *
  * A found update is published in [available]; the window shows it (release notes, "Open on GitHub" opens the release
  * page in the browser). There is no in-app download / install on desktop: installers are per OS and per package format
@@ -52,9 +50,6 @@ class DesktopAppUpdateChecker(
         data class NewUpdate(val release: Release) : Check
         data object NoNewUpdate : Check
 
-        /** An automatic check soon after one that got an answer: nothing was contacted. */
-        data object Throttled : Check
-
         /** The build flag is off or the version cannot be compared: nothing was contacted. */
         data object Disabled : Check
         data class Failed(val error: Throwable) : Check
@@ -62,8 +57,8 @@ class DesktopAppUpdateChecker(
 
     private val mutex = Mutex()
 
-    /** The last failed check of this process (time, failure), for [FAILURE_RETRY_DELAY]; guarded by [mutex]. */
-    private var lastFailure: Pair<Long, Check.Failed>? = null
+    /** The last check of this process that contacted GitHub (time, result), for [FAILURE_RETRY_DELAY]; guarded by [mutex]. */
+    private var lastResult: Pair<Long, Check>? = null
 
     private val _available = MutableStateFlow<Release?>(null)
 
@@ -77,20 +72,13 @@ class DesktopAppUpdateChecker(
         return mutex.withLock {
             if (!forceCheck) {
                 val at = now()
-                val lastAnswer = schedulerPreferences.lastAppUpdateCheck().get()
-                // A stored time in the future (the clock moved back) does not block checks
-                if (lastAnswer in (at - AUTOMATIC_CHECK_INTERVAL.inWholeMilliseconds + 1)..at) return@withLock Check.Throttled
-                lastFailure?.let { (failedAt, failed) ->
-                    if (failedAt in (at - FAILURE_RETRY_DELAY.inWholeMilliseconds + 1)..at) return@withLock failed
+                lastResult?.let { (checkedAt, result) ->
+                    if (checkedAt in (at - FAILURE_RETRY_DELAY.inWholeMilliseconds + 1)..at) return@withLock result
                 }
             }
             contactGitHub(forceCheck).also { result ->
-                if (result is Check.Failed) {
-                    lastFailure = now() to result
-                } else {
-                    lastFailure = null
-                    schedulerPreferences.lastAppUpdateCheck().set(now())
-                }
+                lastResult = now() to result
+                if (result !is Check.Failed) schedulerPreferences.lastAppUpdateCheck().set(now())
             }
         }
     }
@@ -130,10 +118,9 @@ class DesktopAppUpdateChecker(
     }
 
     /**
-     * Android's start-up check (`MainActivity.CheckForUpdates`): an automatic check, so it does not contact GitHub
-     * within [AUTOMATIC_CHECK_INTERVAL] of the last check that got an answer. Must be called before the scheduler starts:
-     * the scheduler's catch-up then waits for it (checks never run at the same time) and finds the task's last run
-     * already updated, or the fresh failure.
+     * Android's start-up check (`MainActivity.CheckForUpdates`, on every cold start). Called before the scheduler starts;
+     * when the scheduler's catch-up finds the update check due too, it waits for this one (checks never run at the same
+     * time) and returns its result without asking GitHub again ([FAILURE_RETRY_DELAY]).
      */
     fun checkOnStart(scope: CoroutineScope): Job? {
         if (!isEnabled) return null
@@ -141,10 +128,10 @@ class DesktopAppUpdateChecker(
     }
 
     companion object {
-        /** Android's throttle of automatic checks (`GetApplicationRelease`: two days). */
-        val AUTOMATIC_CHECK_INTERVAL = 2.days
-
-        /** How long an automatic check reuses a failure of this process; the scheduler's `Busy` retry delay. */
+        /**
+         * How long an automatic check reuses the last result of this process (answer or failure); also the scheduler's
+         * `Busy` retry delay.
+         */
         val FAILURE_RETRY_DELAY = 10.minutes
     }
 }

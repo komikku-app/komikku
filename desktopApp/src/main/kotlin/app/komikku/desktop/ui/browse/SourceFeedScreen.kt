@@ -316,7 +316,7 @@ class SourceFeedScreenModel(
     // Same as Android's: up to five rows load at a time, on Dispatchers.IO's threads
     private val coroutineDispatcher = Dispatchers.IO.limitedParallelism(5)
 
-    private val hideInLibraryFeedItems = sourcePreferences.hideInLibraryFeedItems()
+    private val hideInLibraryFeedItems = sourcePreferences.hideInLibraryFeedItems
 
     /** The running load of each row, by row id. Only touched on the model's (main) dispatcher. */
     private val rowJobs = mutableMapOf<Long, Job>()
@@ -334,7 +334,7 @@ class SourceFeedScreenModel(
             subscribe(source, reloadFirst = false)
             // Same as Android: a source opened outside incognito mode becomes the last used one
             getIncognitoState.subscribe(sourceId)
-                .onEach { incognito -> if (!incognito) sourcePreferences.lastUsedSource().set(sourceId) }
+                .onEach { incognito -> if (!incognito) sourcePreferences.lastUsedSource.set(sourceId) }
                 .launchIn(screenModelScope)
         }
     }

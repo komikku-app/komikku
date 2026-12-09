@@ -74,7 +74,7 @@ class DownloadManagerTest {
             "/chapter/2" to "Chapter 2",
             "/chapter/3" to "Chapter 3",
         )
-        preferences.splitTallImages().set(false)
+        preferences.splitTallImages.set(false)
     }
 
     @AfterAll
@@ -96,7 +96,7 @@ class DownloadManagerTest {
     @Test
     @Order(1)
     fun `folder download - pages, ComicInfo, Android folder layout, cache`() = runBlocking<Unit> {
-        preferences.saveChaptersAsCBZ().set(false)
+        preferences.saveChaptersAsCBZ.set(false)
         downloadManager.downloadChapters(manga, listOf(chapter(1)))
         awaitCondition("chapter 1 downloaded") { isDownloaded(chapter(1)) && downloadManager.queueState.value.isEmpty() }
 
@@ -121,7 +121,7 @@ class DownloadManagerTest {
     @Test
     @Order(2)
     fun `cbz download is archived`() = runBlocking<Unit> {
-        preferences.saveChaptersAsCBZ().set(true)
+        preferences.saveChaptersAsCBZ.set(true)
         downloadManager.downloadChapters(manga, listOf(chapter(2)))
         awaitCondition("chapter 2 downloaded") { isDownloaded(chapter(2)) && downloadManager.queueState.value.isEmpty() }
 

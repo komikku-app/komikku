@@ -7,9 +7,11 @@ import mihon.buildlogic.applyAppSourceBorrowing
  * (`app` excludes the same files and depends on this module).
  */
 plugins {
+    alias(mihonx.plugins.kotlin.multiplatform)
     id("mihon.library.kmp.compose")
+    alias(mihonx.plugins.spotless)
     // Borrowed @Serializable classes (download store / pending deleter / cache index, backups, trackers)
-    kotlin("plugin.serialization")
+    alias(libs.plugins.kotlin.serialization)
 }
 
 // Compiles the `app` files listed in borrowed-app-sources.gradle.kts.
@@ -44,40 +46,39 @@ kotlin {
     }
 
     sourceSets {
-        // Compose per target ("BOM wins", see buildSrc mihon/buildlogic/KmpCompose.kt).
+        // Compose per target ("BOM wins", see gradle/build-logic-multiplatform mihon/buildlogic/KmpCompose.kt).
         androidMain.dependencies {
-            implementation(compose.activity)
-            implementation(compose.foundation)
-            implementation(compose.material3.core)
-            implementation(compose.material.icons)
-            implementation(compose.animation)
-            implementation(compose.animation.graphics)
-            implementation(compose.ui.tooling.preview)
-            implementation(compose.ui.util)
+            implementation(libs.androidx.activity.compose)
+            implementation(libs.androidx.compose.foundation)
+            implementation(libs.androidx.compose.material3)
+            implementation(libs.androidx.compose.materialIcons)
+            implementation(libs.androidx.compose.animation)
+            implementation(libs.androidx.compose.animationGraphics)
+            implementation(libs.androidx.compose.uiToolingPreview)
+            implementation(libs.androidx.compose.uiUtil)
 
             // ThemeMode.kt (setAppCompatDelegateThemeMode)
-            implementation(androidx.appcompat)
+            implementation(libs.androidx.appCompat)
         }
         named("desktopMain") {
             dependencies {
-                api(libs.bundles.compose.multiplatform)
+                api(kmp.bundles.compose.multiplatform)
                 api(projects.desktop.composeCompat)
 
                 // Image loading (covers) on desktop; Android keeps the app's Coil setup.
-                api(project.dependencies.platform(libs.coil.bom))
                 api(libs.coil.core)
                 api(libs.coil.compose)
                 implementation(libs.coil.network.okhttp)
 
                 // Borrowed ChapterCache (desktopCopy, reader page cache)
-                implementation(libs.disklrucache)
+                implementation(libs.diskLruCache)
 
                 // Borrowed migration list's smart search (P19)
                 implementation(libs.stringSimilarity)
 
                 // Borrowed Downloader (ComicInfo.xml) (8.1)
-                implementation(kotlinx.serialization.xml)
-                implementation(kotlinx.serialization.xml.core.jvm)
+                implementation(libs.xmlutil.serialization)
+                implementation(kmp.serialization.xml.core.jvm)
 
                 // What the desktopCopy borrowed files reference (Android: `app` has these itself)
                 api(projects.sourceLocal)
@@ -103,10 +104,10 @@ dependencies {
     api(libs.injekt)
     api(libs.materialKolor)
     api(libs.bundles.voyager)
-    api(libs.compose.materialmotion)
-    implementation(kotlinx.immutables)
+    api(libs.composeMaterialMotion)
+    implementation(libs.kotlinx.collections.immutable)
     // Borrowed backup models / decoder (8.2, shared) and DownloadCache index (8.1)
-    implementation(kotlinx.serialization.protobuf)
+    implementation(libs.kotlinx.serialization.protobuf)
 
     testImplementation(libs.bundles.test)
     testRuntimeOnly(libs.junit.platform.launcher)

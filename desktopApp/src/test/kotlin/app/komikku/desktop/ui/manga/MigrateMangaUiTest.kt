@@ -92,14 +92,14 @@ class MigrateMangaUiTest {
         app = DesktopInjekt.init(dir)
         Injekt.addSingletonFactory<SourceManager> { FixedSourceManager(listOf(MigrationSource(OLD), newSource)) }
         // Android's default: every flag
-        Injekt.get<SourcePreferences>().migrationFlags().set(MigrationFlag.entries.toSet())
+        Injekt.get<SourcePreferences>().migrationFlags.set(MigrationFlag.entries.toSet())
     }
 
     @BeforeEach
     fun reset() {
         newSource.failing = false
         // The configuration preselects these (the migration search searches the migration sources only)
-        Injekt.get<SourcePreferences>().migrationSources().set(listOf(OLD, NEW))
+        Injekt.get<SourcePreferences>().migrationSources.set(listOf(OLD, NEW))
     }
 
     private fun ComposeUiTest.waitForTag(tag: String, present: Boolean = true) =
@@ -319,7 +319,7 @@ class MigrateMangaUiTest {
         runDesktopComposeUiTest(width = 1280, height = 900) {
             val current = libraryEntry("blame", "Blame")
             // Configured, then the extension was removed: none of the stored ids resolves
-            Injekt.get<SourcePreferences>().migrationSources().set(listOf(UNINSTALLED))
+            Injekt.get<SourcePreferences>().migrationSources.set(listOf(UNINSTALLED))
             show(MangaDetailsScreen(current.id), MigrationListScreen(listOf(current.id), extraSearchQuery = null))
             waitForTag("migrate-search-no-sources")
             onNodeWithTag("migrate-search-choose-sources").performClick()

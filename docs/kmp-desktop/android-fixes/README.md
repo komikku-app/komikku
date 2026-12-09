@@ -1,4 +1,5 @@
-Status: Upstream integrator — done: release tag, library category filter, MdList and companion log tag patches — left: nothing
+Status: Upstream integrator — done: library category filter, MdList and companion log tag patches (the release tag and
+page loader patches are retired, DECISION 028) — left: nothing
 
 # Android fixes for `master`
 
@@ -22,24 +23,6 @@ space, so the `.editorconfig` here keeps editors from trimming them.
 
 Gates for each patch, run in a separate `master` checkout: `spotlessApply`, `spotlessCheck`, `:app:compileDebugKotlin`
 and the patch's tests. The new tests were written before the fix.
-
-## `app-release-odd-tag.patch`
-
-`fix(updater): Skip a release whose tag is not a version instead of failing the update check`
-
-- **Bug:** `GetApplicationRelease.isNewVersion` turns a tag into numbers with `toInt()` and indexes the new version's
-  parts by the old version's. A tag without a number (`nightly`), a preview tag with a dot (`r12.4`) or a shorter tag
-  that is equal so far (`v1.0` against `v1.0.1`) throws (`NumberFormatException`, `IndexOutOfBoundsException`).
-  `isNewVersion` runs over every fetched release, so one such release makes the whole check fail.
-- **On Android:** while such a release is among the fetched ones, no update is ever offered. "Check for updates" in
-  About shows the exception's message as a toast; the automatic check at startup only logs it.
-- **Reproduced on `master`:** by the unit tests only (no odd tag is published at the moment).
-- **Fix:** such a tag counts as not newer; a missing version part counts as 0. Valid tags compare as before.
-- **Test:** three new cases in `domain/src/test/.../release/interactor/GetApplicationReleaseTest.kt`: a `nightly` tag
-  next to a valid `v2.0.0`, a `v1.0` tag against `v1.0.1`, a preview `r12.4` tag next to `r2000`. Before the fix all
-  three failed with the exceptions above; the four existing cases passed.
-- **Gates:** `:domain:testDebugUnitTest --tests '…GetApplicationReleaseTest'` 7 tests, 0 failed; `spotlessApply`,
-  `spotlessCheck`, `:app:compileDebugKotlin` successful.
 
 ## `library-update-category-filter.patch`
 
@@ -86,39 +69,17 @@ and the patch's tests. The new tests were written before the fix.
 - **Gates:** `:app:testDebugUnitTest --tests '…MdListTest'` 2 tests, 0 failed; `spotlessApply`, `spotlessCheck`,
   `:app:compileDebugKotlin` successful.
 
-## `httppageloader-race.patch`
-
-`fix(reader): Load an online page on one thread at a time so it is never ready before its image is cached`
-
-- **Bug:** `HttpPageLoader` runs `eh_reader_threads` (default 2) threads over one priority queue, and a page is in it
-  once per `loadPage` call (the viewer's preload of the neighbours, its shown page, the earlier pages' preload). A
-  thread skips an entry only when the page is no longer `Queue`, and marks it `DownloadImage` only after the chapter
-  cache lookup, so two threads that take the page in that window both download it. The cache's editor goes to the
-  first; the second's `putImageToCache` gets none and returns without writing, and that thread sets the page `Ready`
-  while the image is not in the cache yet.
-- **On Android:** the viewer decodes on `Ready`, fails (no file yet) and shows the page's error; the first thread's
-  later `Ready` is the same state, so nothing retries until the user taps "Retry". Also one wasted download.
-- **Reproduced:** on the `multiplatform` branch, where the desktop reader runs this same file: `ReaderWidePagesUiTest`
-  failed on it once in CI, and a test that holds the chapter cache's lock while two `loadPage` calls queue one page
-  showed two downloads and `Ready` before the file existed. On `master` by the new unit test; not run on a device.
-- **Fix:** a set of the pages a thread is loading now: a thread that takes a page another thread is loading skips
-  that entry, and one that takes it after the other finished loads it only while it is still `Queue`. The file is
-  byte-identical to `multiplatform`'s (commit `0a77c5bc21`, KMK block included), so merging `master` back after this
-  patch needs no resolution there.
-- **Test:** new `app/src/test/.../ui/reader/loader/HttpPageLoaderTest.kt`: two `loadPage` calls for one page with a
-  mocked chapter cache that, like the real one, lets only one writer per key write, and whose lookup waits (at most
-  1 s) for a second caller. It checks that the image is cached when the page first turns `Ready` and that it was
-  downloaded once. Before the fix it failed (`Ready` with the image not cached); after it, 5 of 5 runs passed. On
-  `multiplatform` the reader test package passed 15 of 15 runs under load with the fix.
-- **Gates:** `:app:testDebugUnitTest --tests '…HttpPageLoaderTest'` 1 test, 0 failed; `spotlessApply`,
-  `spotlessCheck`, `:app:compileDebugKotlin` successful.
-
 ## Local branches
 
 The commits are on local branches of the `master` checkout used for the gates (never pushed):
-`fix/app-release-odd-tag`, `fix/library-update-category-filter`, `fix/mdlist-missing-source`. The
-`httppageloader-race.patch` commit is on the local branch `fix/httppageloader-race` of this repository (made in a
-temporary worktree, since removed).
+`fix/library-update-category-filter`, `fix/mdlist-missing-source` (and `fix/app-release-odd-tag`, retired).
+
+`app-release-odd-tag.patch` is retired (DECISION 028): `master`'s updater rewrite (`ef838f3420`) skips a release whose
+tag cannot be compared; the merge of `master` took `master`'s `GetApplicationRelease.kt` and deleted the patch.
+
+`httppageloader-race.patch` is retired (DECISION 028): `master`'s `6b5e905755` loads a page only under that page's
+lock, which covers the race; the merge of `master` `ef838f3420` took `master`'s `HttpPageLoader.kt` and deleted the
+patch. The desktop `HttpPageLoaderRaceTest` keeps covering the race on that file.
 
 ## `log-tag-companion.patch`
 

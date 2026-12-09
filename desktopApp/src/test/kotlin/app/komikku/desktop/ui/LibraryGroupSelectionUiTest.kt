@@ -96,7 +96,7 @@ class LibraryGroupSelectionUiTest {
             FixedSourceManager(listOf(FakeHttpSource(server.baseUrl), SimpleSearchSource(id = SECOND_SOURCE, name = "Second source")))
         }
         Injekt.addSingletonFactory<LibraryUpdateRunner> { runner }
-        Injekt.get<DownloadPreferences>().saveChaptersAsCBZ().set(false)
+        Injekt.get<DownloadPreferences>().saveChaptersAsCBZ.set(false)
         runBlocking {
             val categories = Injekt.get<CategoryRepository>()
             reading = categories.insert(Category(id = 0, name = "Reading", order = 1, flags = 0, hidden = false))
@@ -113,7 +113,7 @@ class LibraryGroupSelectionUiTest {
             listOf(ajin, blue, frieren).forEach { mangaRepository.setMangaCategories(it.id, listOf(reading)) }
             mangaRepository.setMangaCategories(meshi.id, listOf(later))
         }
-        Injekt.get<LibraryPreferences>().groupLibraryBy().set(LibraryGroup.BY_DEFAULT)
+        Injekt.get<LibraryPreferences>().groupLibraryBy.set(LibraryGroup.BY_DEFAULT)
     }
 
     @AfterAll
@@ -130,7 +130,7 @@ class LibraryGroupSelectionUiTest {
         onNodeWithTag("library-settings-tab-3").performClick()
         onAllNodesWithTag("library-group-${LibraryGroup.BY_TRACK_STATUS}").fetchSemanticsNodes().size shouldBe 0
         onNodeWithTag("library-group-${LibraryGroup.BY_SOURCE}").performClick()
-        waitUntil(timeoutMillis = 5_000) { preferences.groupLibraryBy().get() == LibraryGroup.BY_SOURCE }
+        waitUntil(timeoutMillis = 5_000) { preferences.groupLibraryBy.get() == LibraryGroup.BY_SOURCE }
         onNodeWithText(MR.strings.action_close.localized()).performClick()
 
         // One page per source, named after it
@@ -142,7 +142,7 @@ class LibraryGroupSelectionUiTest {
         onAllNodesWithTag("library-item-${ajin.id}").fetchSemanticsNodes().size shouldBe 0
 
         // By status (Android's status groups and order; the shown group survives only by id)
-        runOnIdle { preferences.groupLibraryBy().set(LibraryGroup.BY_STATUS) }
+        runOnIdle { preferences.groupLibraryBy.set(LibraryGroup.BY_STATUS) }
         waitForText(MR.strings.ongoing.localized())
         waitForText(MR.strings.completed.localized())
         waitForText(MR.strings.unknown.localized())
@@ -151,12 +151,12 @@ class LibraryGroupSelectionUiTest {
         onAllNodesWithTag("library-item-${blue.id}").fetchSemanticsNodes().size shouldBe 0
 
         // Ungrouped: one page with everything, no tabs
-        runOnIdle { preferences.groupLibraryBy().set(LibraryGroup.UNGROUPED) }
+        runOnIdle { preferences.groupLibraryBy.set(LibraryGroup.UNGROUPED) }
         waitForTag("library-item-${meshi.id}")
         listOf(ajin, blue, frieren).forEach { onNodeWithTag("library-item-${it.id}").assertExists() }
         onAllNodesWithText(SYMR.strings.ungrouped.localized()).fetchSemanticsNodes().size shouldBe 0
 
-        runOnIdle { preferences.groupLibraryBy().set(LibraryGroup.BY_DEFAULT) }
+        runOnIdle { preferences.groupLibraryBy.set(LibraryGroup.BY_DEFAULT) }
         waitForText("Reading")
     }
 
@@ -242,7 +242,7 @@ class LibraryGroupSelectionUiTest {
         waitForTag("library-item-${frieren.id}")
         try {
             // A source page: Android SY's grouped update (restrictions apply), not the restriction-free entries
-            runOnIdle { preferences.groupLibraryBy().set(LibraryGroup.BY_SOURCE) }
+            runOnIdle { preferences.groupLibraryBy.set(LibraryGroup.BY_SOURCE) }
             waitForTag("library-tab-$SECOND_SOURCE")
             onNodeWithTag("library-tab-$SECOND_SOURCE").performClick()
             waitForTag("library-item-${meshi.id}")
@@ -252,9 +252,9 @@ class LibraryGroupSelectionUiTest {
             // A category filter with included categories shows one ungrouped page: its update is the ungrouped
             // group's, not category 0's
             runOnIdle {
-                preferences.groupLibraryBy().set(LibraryGroup.BY_DEFAULT)
-                preferences.filterCategoriesInclude().set(setOf(later.toString()))
-                preferences.filterCategories().set(true)
+                preferences.groupLibraryBy.set(LibraryGroup.BY_DEFAULT)
+                preferences.filterCategoriesInclude.set(setOf(later.toString()))
+                preferences.filterCategories.set(true)
             }
             waitForTag("library-item-${frieren.id}", present = false)
             waitForTag("library-item-${meshi.id}")
@@ -263,8 +263,8 @@ class LibraryGroupSelectionUiTest {
             ungrouped.groupType shouldBe LibraryGroup.UNGROUPED
             (meshi.id in ungrouped.mangaIds && frieren.id !in ungrouped.mangaIds) shouldBe true
             runOnIdle {
-                preferences.filterCategories().set(false)
-                preferences.filterCategoriesInclude().set(emptySet())
+                preferences.filterCategories.set(false)
+                preferences.filterCategoriesInclude.set(emptySet())
             }
             waitForTag("library-item-${frieren.id}")
 
@@ -281,17 +281,17 @@ class LibraryGroupSelectionUiTest {
 
             // The selection bar stays on screen when the shown page is empty
             select(frieren)
-            runOnIdle { preferences.filterBookmarked().set(TriState.ENABLED_IS) }
+            runOnIdle { preferences.filterBookmarked.set(TriState.ENABLED_IS) }
             waitForTag("library-item-${frieren.id}", present = false)
             onNodeWithTag("library-selection-bar").assertIsDisplayed()
             onNodeWithContentDescription(MR.strings.action_cancel.localized()).performClick()
             waitForTag("library-selection-toolbar", present = false)
         } finally {
             runner.running = false
-            preferences.filterBookmarked().set(TriState.DISABLED)
-            preferences.filterCategories().set(false)
-            preferences.filterCategoriesInclude().set(emptySet())
-            preferences.groupLibraryBy().set(LibraryGroup.BY_DEFAULT)
+            preferences.filterBookmarked.set(TriState.DISABLED)
+            preferences.filterCategories.set(false)
+            preferences.filterCategoriesInclude.set(emptySet())
+            preferences.groupLibraryBy.set(LibraryGroup.BY_DEFAULT)
         }
     }
 

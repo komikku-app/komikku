@@ -63,16 +63,16 @@ class SourceCategoriesUiTest {
         app = DesktopInjekt.init(dir)
         Injekt.addSingletonFactory<SourceManager> { FixedSourceManager(listOf(SimpleSearchSource(id = SOURCE, name = "Gamma source"))) }
         // Independent of the machine's locale (whose language is enabled by default)
-        preferences.enabledLanguages().set(setOf("all", "en"))
+        preferences.enabledLanguages.set(setOf("all", "en"))
     }
 
     @BeforeEach
     fun reset() {
         Injekt.get<ReaderLauncher>().close()
-        preferences.sourcesTabCategories().delete()
-        preferences.sourcesTabSourcesInCategories().delete()
-        preferences.sourcesTabCategoriesFilter().delete()
-        preferences.lastUsedSource().delete()
+        preferences.sourcesTabCategories.delete()
+        preferences.sourcesTabSourcesInCategories.delete()
+        preferences.sourcesTabCategoriesFilter.delete()
+        preferences.lastUsedSource.delete()
     }
 
     private fun ComposeUiTest.waitForTag(tag: String, present: Boolean = true) =
@@ -102,7 +102,7 @@ class SourceCategoriesUiTest {
             onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput("Manga")
             onNode(hasText(MR.strings.action_add.localized()) and hasAnyAncestor(isDialog())).performClick()
             waitForTag("source-category-Manga")
-            preferences.sourcesTabCategories().get() shouldBe setOf("Manga")
+            preferences.sourcesTabCategories.get() shouldBe setOf("Manga")
 
             // A "|" is refused with SY's message
             onNodeWithTag("source-category-add").performClick()
@@ -110,31 +110,31 @@ class SourceCategoriesUiTest {
             onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput("A|B")
             onNode(hasText(MR.strings.action_add.localized()) and hasAnyAncestor(isDialog())).performClick()
             waitForText(SYMR.strings.invalid_category_name.localized())
-            preferences.sourcesTabCategories().get() shouldBe setOf("Manga")
+            preferences.sourcesTabCategories.get() shouldBe setOf("Manga")
 
             // Rename to "Comics", with a source in it: the source follows
-            preferences.sourcesTabSourcesInCategories().set(setOf("$SOURCE|Manga"))
+            preferences.sourcesTabSourcesInCategories.set(setOf("$SOURCE|Manga"))
             onNodeWithTag("source-category-rename-Manga").performClick()
             waitUntil(timeoutMillis = 15_000) { onAllNodes(hasSetTextAction() and hasAnyAncestor(isDialog())).fetchSemanticsNodes().isNotEmpty() }
             onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement("Comics")
             onNode(hasText(MR.strings.action_ok.localized()) and hasAnyAncestor(isDialog())).performClick()
             waitForTag("source-category-Comics")
-            preferences.sourcesTabCategories().get() shouldBe setOf("Comics")
-            preferences.sourcesTabSourcesInCategories().get() shouldBe setOf("$SOURCE|Comics")
+            preferences.sourcesTabCategories.get() shouldBe setOf("Comics")
+            preferences.sourcesTabSourcesInCategories.get() shouldBe setOf("$SOURCE|Comics")
 
             // Delete it (Android's confirmation)
             onNodeWithTag("source-category-delete-Comics").performClick()
             waitUntil(timeoutMillis = 15_000) { onAllNodes(isDialog()).fetchSemanticsNodes().isNotEmpty() }
             onNode(hasText(MR.strings.action_ok.localized()) and hasAnyAncestor(isDialog())).performClick()
             waitForTag("source-category-Comics", present = false)
-            preferences.sourcesTabCategories().get() shouldBe emptySet()
-            preferences.sourcesTabSourcesInCategories().get() shouldBe emptySet()
+            preferences.sourcesTabCategories.get() shouldBe emptySet()
+            preferences.sourcesTabSourcesInCategories.get() shouldBe emptySet()
         }
 
     @Test
     fun `a source is put into a category from the sources tab and listed under it`() =
         runDesktopComposeUiTest(width = 1200, height = 1000) {
-            preferences.sourcesTabCategories().set(setOf("Favourites", "Later"))
+            preferences.sourcesTabCategories.set(setOf("Favourites", "Later"))
             setContent { KomikkuApp(context = app) }
             onNodeWithText(MR.strings.browse.localized()).performClick()
             waitForTag("source-$SOURCE")
@@ -146,12 +146,12 @@ class SourceCategoriesUiTest {
             waitForTag("source-categories-Favourites")
             onNodeWithTag("source-categories-Favourites").performClick()
             onNodeWithTag("source-categories-ok").performClick()
-            waitUntil(timeoutMillis = 5_000) { preferences.sourcesTabSourcesInCategories().get() == setOf("$SOURCE|Favourites") }
+            waitUntil(timeoutMillis = 5_000) { preferences.sourcesTabSourcesInCategories.get() == setOf("$SOURCE|Favourites") }
 
             // Listed under the category (Android: as well as under its language, unless the filter is on)
             waitForTag("source-$SOURCE-category-Favourites")
             waitForTag("source-$SOURCE")
-            preferences.sourcesTabCategoriesFilter().set(true)
+            preferences.sourcesTabCategoriesFilter.set(true)
             waitForTag("source-$SOURCE", present = false)
             waitForTag("source-$SOURCE-category-Favourites")
             onAllNodesWithText("Favourites").fetchSemanticsNodes().isNotEmpty() shouldBe true
@@ -161,7 +161,7 @@ class SourceCategoriesUiTest {
     fun `the add button leaves the last category's buttons uncovered`() =
         runDesktopComposeUiTest(width = 900, height = 600) {
             val names = (1..25).map { "Cat %02d".format(it) }
-            preferences.sourcesTabCategories().set(names.toSet())
+            preferences.sourcesTabCategories.set(names.toSet())
             setContent {
                 CompositionLocalProvider(LocalContext provides app) {
                     DesktopTheme { Navigator(SourceCategoriesScreen()) { CurrentScreen() } }
@@ -184,9 +184,9 @@ class SourceCategoriesUiTest {
     fun `a category named like the last used group does not clash with the last used row`() =
         runDesktopComposeUiTest(width = 1200, height = 1000) {
             // The last used copy's key was "<id>-lastused", a category copy's "<id>-<category>": the same row key
-            preferences.lastUsedSource().set(SOURCE)
-            preferences.sourcesTabCategories().set(setOf("lastused"))
-            preferences.sourcesTabSourcesInCategories().set(setOf("$SOURCE|lastused"))
+            preferences.lastUsedSource.set(SOURCE)
+            preferences.sourcesTabCategories.set(setOf("lastused"))
+            preferences.sourcesTabSourcesInCategories.set(setOf("$SOURCE|lastused"))
             setContent { KomikkuApp(context = app) }
             onNodeWithText(MR.strings.browse.localized()).performClick()
             waitForTag("source-$SOURCE-lastused")

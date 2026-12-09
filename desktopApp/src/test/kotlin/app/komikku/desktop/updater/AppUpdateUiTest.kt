@@ -65,7 +65,7 @@ class AppUpdateUiTest {
         // The default build has the updater off: no "Check for updates"
         Injekt.get<DesktopUpdaterConfig>().isActive shouldBe false
         val config = DesktopUpdaterConfig(enabled = true, isPreview = false, versionName = "1.13.6", commitCount = 0, os = DesktopOs.Linux)
-        checker = DesktopAppUpdateChecker(GetApplicationRelease(fake, Injekt.get()), config, Injekt.get())
+        checker = DesktopAppUpdateChecker(GetApplicationRelease(fake), config, Injekt.get())
         Injekt.addSingleton(checker)
     }
 

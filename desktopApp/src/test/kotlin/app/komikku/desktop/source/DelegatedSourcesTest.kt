@@ -196,7 +196,7 @@ class DelegatedSourcesTest {
         source.getSearchManga(1, "https://unknown.example.org/g/1/", FilterList()).mangas shouldBe emptyList()
 
         // With "use enhanced sources" off, the extension itself answers (no URL import)
-        val preference = Injekt.get<DelegateSourcePreferences>().delegateSources()
+        val preference = Injekt.get<DelegateSourcePreferences>().delegateSources
         preference.set(false)
         try {
             source.getSearchManga(1, "https://nhentai.net/g/1/", FilterList()).mangas.single().title shouldBe
@@ -243,7 +243,7 @@ class DelegatedSourcesTest {
     @Test
     fun `MDList finds a MangaDex source that loads after its first use`() = runBlocking<Unit> {
         val mdList = MdList(TrackerManager.MDLIST)
-        val disabled = Injekt.get<SourcePreferences>().disabledSources()
+        val disabled = Injekt.get<SourcePreferences>().disabledSources
         try {
             // No usable MangaDex source at first use (on desktop: not loaded yet; here: disabled)
             disabled.set(setOf(mangaDexSource.id.toString()))

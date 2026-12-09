@@ -1,5 +1,5 @@
-import mihon.buildlogic.Config
-import mihon.buildlogic.getCommitCount
+import mihon.gradle.Config
+import mihon.gradle.getLatestCommitCount
 import org.jetbrains.compose.ComposeExtension
 import org.jetbrains.compose.ComposePlugin
 import org.jetbrains.compose.desktop.DesktopExtension
@@ -11,11 +11,11 @@ import org.jetbrains.compose.desktop.application.tasks.AbstractSuggestModulesTas
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
-    id("mihon.code.lint")
+    alias(mihonx.plugins.spotless)
     kotlin("jvm")
-    // Compose compiler plugin is already on the classpath (via buildSrc); apply by id without a version.
-    id("org.jetbrains.kotlin.plugin.compose")
-    alias(libs.plugins.compose.multiplatform)
+    // Compose compiler plugin is already on the classpath (via the build logic); applied without a version.
+    alias(libs.plugins.kotlin.compose.compiler)
+    alias(kmp.plugins.compose.multiplatform)
 }
 
 kotlin {
@@ -32,11 +32,12 @@ java {
 dependencies {
     // Compose Desktop runtime for the host OS (Skiko native included); packaging per OS is handled
     // by `nativeDistributions` below.
+    @Suppress("DEPRECATION")
     implementation(ComposePlugin.DesktopDependencies.currentOs)
-    implementation(libs.compose.multiplatform.material3)
+    implementation(kmp.compose.multiplatform.material3)
     // Swing `Dispatchers.Main` (Compose Desktop brings it transitively; declared explicitly because shared
     // code relies on it: `launchUI`, `withUIContext`, Voyager `screenModelScope`).
-    implementation(kotlinx.coroutines.swing)
+    implementation(kmp.coroutines.swing)
     // Shared Kotlin Multiplatform modules that also target Android.
     implementation(projects.i18n)
     implementation(projects.i18nSy)
@@ -59,21 +60,21 @@ dependencies {
     implementation(libs.okhttp.zstd)
     // Mangayomi JavaScript sources: host + Mihon source adapter (PLAN.md 8, I3).
     implementation(projects.sourceJs)
-    implementation(kotlinx.serialization.json)
+    implementation(libs.kotlinx.serialization.json)
     // Borrowed backup / restore option lists (PersistentList)
-    implementation(kotlinx.immutables)
-    implementation(kotlinx.serialization.protobuf)
-    implementation(kotlinx.serialization.xml)
-    implementation(kotlinx.serialization.xml.core.jvm)
+    implementation(libs.kotlinx.collections.immutable)
+    implementation(libs.kotlinx.serialization.protobuf)
+    implementation(libs.xmlutil.serialization)
+    implementation(kmp.serialization.xml.core.jvm)
     // M2: the packaged app's self-test (`--self-test`) opens the bundled SQLite driver and the QuickJS engine that
     // extensions use directly (both are on the runtime class path already, through :data and :core:common)
-    implementation(androidx.sqlite.bundled)
+    implementation(libs.androidx.sqlite.bundled)
     implementation(projects.core.quickjs)
 
     testImplementation(libs.bundles.test)
-    testImplementation(libs.okhttp.mockwebserver)
-    testImplementation(kotlinx.coroutines.test)
-    testImplementation(libs.compose.multiplatform.ui.test)
+    testImplementation(kmp.okhttp.mockwebserver)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(kmp.compose.multiplatform.ui.test)
     // Fixture extension APKs (generated, signed with test keys) for the extension manager tests.
     testImplementation(testFixtures(projects.desktop.extensionRuntime))
     // The font the compat layer's tests generate (TextInterceptorShapeTest: an extension's downloaded font).
@@ -196,15 +197,14 @@ fun previewCommitCount(): Int {
         "-Pdesktop-preview needs the full Git history for the commit count, but this clone is shallow " +
             "(git fetch --unshallow, or actions/checkout with fetch-depth: 0)"
     }
-    val count = runCatching { getCommitCount().toInt() }.getOrNull()
+    val count = runCatching { getLatestCommitCount().toInt() }.getOrNull()
     check(count != null && count > 0) {
         "-Pdesktop-preview needs the commit count (git rev-list --count HEAD), got ${count ?: "none"}: build from a Git clone"
     }
     return count
 }
 
-// `compose` in build scripts resolves to the version catalog (see buildSrc ComposeCatalogAccessor.kt),
-// so the JetBrains Compose extension is accessed by type.
+// The JetBrains Compose extension is accessed by type, not through the `compose` accessor.
 extensions.configure<ComposeExtension> {
     extensions.configure<DesktopExtension> {
         application {

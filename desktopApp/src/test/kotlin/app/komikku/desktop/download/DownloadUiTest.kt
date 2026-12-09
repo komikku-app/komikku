@@ -55,7 +55,7 @@ class DownloadUiTest {
         val dataDir = File(System.getProperty("komikku.dataDir"), "download-ui").apply { mkdirs() }
         app = DesktopInjekt.init(dataDir)
         Injekt.addSingletonFactory<SourceManager> { FixedSourceManager(listOf(FakeHttpSource(server.baseUrl, chapterCount = 3))) }
-        Injekt.get<DownloadPreferences>().saveChaptersAsCBZ().set(false)
+        Injekt.get<DownloadPreferences>().saveChaptersAsCBZ.set(false)
         TestLibrary.insertManga(FakeHttpSource.ID, "/manga/dl-ui", "Downloads manga", favorite = true)
         TestLibrary.insertManga(FakeHttpSource.ID, "/manga/other", "Other manga", favorite = true)
     }
@@ -128,11 +128,11 @@ class DownloadUiTest {
         downloadManager.queueState.value.size shouldBe 0
 
         // "Downloaded only" (More home) hides the manga without downloads from the library
-        Injekt.get<BasePreferences>().downloadedOnly().get() shouldBe false
+        Injekt.get<BasePreferences>().downloadedOnly.get() shouldBe false
         onNodeWithContentDescription(MR.strings.action_bar_up_description.localized()).performClick()
         waitForTag("more-downloaded-only")
         onNodeWithTag("more-downloaded-only").performClick()
-        waitUntil(timeoutMillis = 5_000) { Injekt.get<BasePreferences>().downloadedOnly().get() }
+        waitUntil(timeoutMillis = 5_000) { Injekt.get<BasePreferences>().downloadedOnly.get() }
         onNodeWithText(MR.strings.label_library.localized()).performClick()
         waitForText("Downloads manga")
         waitForText("Other manga", present = false)

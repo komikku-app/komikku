@@ -78,7 +78,7 @@ import java.util.Optional
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * The library page in the user's display mode (`LibraryPreferences.displayMode()`, Android's modes): compact
+ * The library page in the user's display mode (`LibraryPreferences.displayMode`, Android's modes): compact
  * grid (title over the cover), comfortable grid (title below; also used for the KMK panorama variant),
  * cover-only grid, list. Grid columns from the column preference (0 = automatic, like Android's 128 dp
  * adaptive cells). Badges as on Android (`LibraryItem` counts are 0 / empty when a badge preference is off).

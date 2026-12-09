@@ -53,7 +53,7 @@ class ReaderAnimatedPagesTest {
         val dir = File(System.getProperty("komikku.dataDir"), "reader-animated").apply { mkdirs() }
         app = DesktopInjekt.init(dir)
         Injekt.addSingletonFactory<SourceManager> { FixedSourceManager(listOf(FakeHttpSource(server.baseUrl, chapterCount = 1))) }
-        Injekt.get<ReaderPreferences>().pageLayout().set(PagerConfig.PageLayout.SINGLE_PAGE)
+        Injekt.get<ReaderPreferences>().pageLayout.set(PagerConfig.PageLayout.SINGLE_PAGE)
     }
 
     @AfterAll

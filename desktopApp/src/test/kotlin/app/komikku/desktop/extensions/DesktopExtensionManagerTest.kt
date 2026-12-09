@@ -208,7 +208,7 @@ class DesktopExtensionManagerTest {
         manager.findAvailableExtensions()
         val outdated = manager.installedExtensionsFlow.value.single()
         outdated.hasUpdate shouldBe true
-        Injekt.get<SourcePreferences>().extensionUpdatesCount().get() shouldBe 1
+        Injekt.get<SourcePreferences>().extensionUpdatesCount.get() shouldBe 1
 
         // P22 review: an update replaces the entry in one emission; an open extension info stays open across it
         val seen = mutableListOf<List<String>>()
@@ -253,7 +253,7 @@ class DesktopExtensionManagerTest {
         val updated = manager.installedExtensionsFlow.value.single()
         updated.versionCode shouldBe 4L
         updated.hasUpdate shouldBe false
-        Injekt.get<SourcePreferences>().extensionUpdatesCount().get() shouldBe 0
+        Injekt.get<SourcePreferences>().extensionUpdatesCount.get() shouldBe 0
         withTimeout(10_000) {
             Injekt.get<SourceManager>().sources.first { sources -> sources.any { it.name == "Dex fixture v4" } }
         }
@@ -373,7 +373,7 @@ class DesktopExtensionManagerTest {
 
         manager.untrustedExtensionsFlow.value.shouldBeEmpty()
         manager.installedExtensionsFlow.value.map { it.pkgName }.toSet() shouldBe setOf(pkg, otherPkg)
-        Injekt.get<SourcePreferences>().trustedExtensions().get() shouldContain "$otherPkg:1:${untrusted.signatureHash}"
+        Injekt.get<SourcePreferences>().trustedExtensions.get() shouldContain "$otherPkg:1:${untrusted.signatureHash}"
         manager.uninstall(otherPkg)
     }
 
@@ -432,7 +432,7 @@ class DesktopExtensionManagerTest {
             extension.hasUpdate shouldBe true
             extension.isObsolete shouldBe false
             extension.store.shouldNotBeNull()
-            Injekt.get<SourcePreferences>().extensionUpdatesCount().get() shouldBe 1
+            Injekt.get<SourcePreferences>().extensionUpdatesCount.get() shouldBe 1
         } finally {
             gate.countDown()
             reloaded.close()

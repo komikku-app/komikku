@@ -90,7 +90,8 @@ before the rule "nothing is implemented for Android on this branch" existed.
   Every APK extension that uses `app.cash.quickjs.QuickJs` runs on the new engine in an Android build of this branch.
 
 **Build files — 20 files.**
-- `settings.gradle.kts`; `buildSrc/build.gradle.kts`, `buildSrc/settings.gradle.kts`, `ProjectExtensions.kt`
+- `settings.gradle.kts`; `buildSrc/build.gradle.kts`, `buildSrc/settings.gradle.kts`, `ProjectExtensions.kt` (gone since the
+  merge of `master` `ef838f3420`: `master` deleted `buildSrc`, ours is `gradle/build-logic-multiplatform`, see 7.2)
 - `app/build.gradle.kts` (source borrowing, `:app-shared`, `:source-js`), `app/proguard-rules.pro` (quickjs-kt,
   `app.komikku.**` serializers)
 - Desktop targets: `core-metadata`, `core/archive`, `core/common`, `data`, `domain`, `i18n`, `i18n-sy`, `i18n-kmk`,
@@ -222,57 +223,11 @@ must be fixed by hand: `CustomMangaRepositoryImpl.kt` ends up with both versions
 
 ## 4. The two items not yet checked on `master`
 
-### 4.1 `GetApplicationRelease` with an odd tag — a latent bug on `master`
+### 4.1 `GetApplicationRelease` with an odd tag — fixed on `master`, patch retired
 
-`domain/.../release/interactor/GetApplicationRelease.kt` on `master`:
-
-```kotlin
-val newVersion = versionTag.replace("[^\\d.]".toRegex(), "")
-return if (isPreview) {
-    newVersion.toInt() > commitCount
-} else {
-    val oldVersion = versionName.replace("[^\\d.]".toRegex(), "")
-    val newSemVer = newVersion.split(".").map { it.toInt() }
-    val oldSemVer = oldVersion.split(".").map { it.toInt() }
-    oldSemVer.mapIndexed { index, i ->
-        if (newSemVer[index] > i) { return true }
-        if (newSemVer[index] < i) return false
-    }
-    false
-}
-```
-
-- A tag without digits (`nightly`) or a preview tag with a dot (`r12.4`) throws `NumberFormatException`; a stable tag
-  with fewer parts that matches the current version so far (`v1.14` against `1.14.1`) throws
-  `IndexOutOfBoundsException`.
-- `await` runs `isNewVersion` inside `filter` over every release of the first page (KMK `releaseNotes`), so **one** such
-  release makes the whole check fail, valid newer releases included. Callers catch it (`MainActivity` logs it,
-  `AppUpdateJob` returns failure, About shows an error): no crash, but no update is offered.
-- Only releases with a matching download link get that far, but `getDownloadLink` falls back to `map[null]`, which is
-  any asset without an ABI suffix: a desktop installer attached to a release would qualify.
-- Today it does not happen: the latest `komikku` tags are all `vX.Y.Z` and the preview tags `rNNNNN`. It becomes real the
-  day an odd tag is published in either repository, for example a desktop release in the same repository.
-
-**Fix sketch (patch, one commit):** parse each part with `toIntOrNull()`, treat a tag that does not parse as "not new"
-(skip it), and compare the parts with a missing part counting as 0:
-
-```kotlin
-val newParts = newVersion.split(".").map { it.toIntOrNull() ?: return false }
-val oldParts = oldVersion.split(".").map { it.toIntOrNull() ?: return false }
-for (index in 0 until maxOf(newParts.size, oldParts.size)) {
-    val new = newParts.getOrElse(index) { 0 }
-    val old = oldParts.getOrElse(index) { 0 }
-    if (new != old) return new > old
-}
-return false
-```
-
-and `newVersion.toIntOrNull()?.let { it > commitCount } ?: false` for previews. **Test:** `master` has
-`domain/src/test/.../GetApplicationReleaseTest.kt` (MockK `ReleaseService`); add cases "a release with an odd tag next to
-a newer valid one gives the valid one" (`nightly`, `v2.0.0`), "a shorter tag equal so far is not new" (`v1.0` against
-`v1.0.1`), and "a preview tag with a dot is skipped" (`r12.4`, `r2000`). Fails today with the exceptions above. The
-`map[null]` fallback is a separate question for the maintainer (only relevant once desktop releases are published next to
-the APKs); not part of this patch.
+`master`'s updater rewrite (`ef838f3420`, "Update the app one version at a time") skips a release whose tag cannot
+be compared, which this section's `android-fixes/app-release-odd-tag.patch` did. DECISION 028 retired the patch; the
+merge of `master` `ef838f3420` / `75966120e7` deleted it and took `master`'s `GetApplicationRelease.kt` unchanged.
 
 ### 4.2 `LibraryScreenModel` group type under a category filter — a real bug on `master`
 
@@ -350,7 +305,7 @@ hand anyway; a desktop-only copy needs the same port without the conflict and le
 
 ### 5.2 What stays, and why
 
-- **The KMP conversion of the shared modules** (20 build files, `settings.gradle.kts`, `buildSrc`): the desktop and iOS
+- **The KMP conversion of the shared modules** (20 build files, `settings.gradle.kts`, our build logic, now `gradle/build-logic-multiplatform`): the desktop and iOS
   builds rest on it. `core/common/build.gradle.kts` will conflict whenever `master` adds an Android dependency there; it
   is resolved by hand (into `androidMain`). Teaching `mihon.library.kmp` to route a list of Android-only artifacts so the
   top-level `dependencies {}` block can stay as on `master` is possible but a build-convention change, not worth it yet.
@@ -387,7 +342,7 @@ hand anyway; a desktop-only copy needs the same port without the conflict and le
 
 - M1–M6 reverse earlier decisions to share code with Android (PROGRESS.md "Shared with Android"); that is a structure
   decision for Atlas, hence the question rather than doing it.
-- The patch files for 4.1, 4.2 and `MdList` need a checkout of `master` (`spotlessCheck`, `:app:compileDebugKotlin`, the
+- The patch files for 4.2 and `MdList` need a checkout of `master` (`spotlessCheck`, `:app:compileDebugKotlin`, the
   tests); not prepared here.
 - Not verified by a build: that the 14 other changed borrowed files compile for the desktop, and that `master`'s new
   `core/common` test compiles in our `jvmSharedTest`. The merge's gates will show it.
@@ -407,10 +362,13 @@ merge of `master`, re-sync every copy whose `master` file changed:
 
 | Desktop copy | Follows (`master` path) | Synced to |
 |--------------|-------------------------|-----------|
-| `app-shared/src/desktopMain/kotlin/eu/kanade/tachiyomi/ui/library/LibraryActions.kt` | `app/src/main/java/eu/kanade/tachiyomi/ui/library/LibraryScreenModel.kt` (selection, range selection, batch actions) | `15610e67e4` |
-| `app-shared/src/desktopMain/kotlin/eu/kanade/tachiyomi/ui/library/LibraryFilterSort.kt` | `app/src/main/java/eu/kanade/tachiyomi/ui/library/LibraryScreenModel.kt` (filters, grouping, sort, text search) | `15610e67e4` |
-| `app-shared/src/desktopMain/kotlin/eu/kanade/tachiyomi/ui/browse/source/browse/SourceFilterItems.kt` | `app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/browse/SourceFilterDialog.kt` (`FilterItem`, tri-state conversions) | `15610e67e4` |
-| `core/common/src/desktopMain/kotlin/eu/kanade/tachiyomi/network/interceptor/CloudflareChallenge.kt` | `core/common/src/main/kotlin/eu/kanade/tachiyomi/network/interceptor/CloudflareInterceptor.kt` (`shouldIntercept`, `SERVER_CHECK`, `COOKIE_NAMES`) and `core/common/src/main/kotlin/eu/kanade/tachiyomi/util/system/WebViewUtil.kt` (`Headers.toWebViewHeaders`, `isRequestHeaderSafe`) | `15610e67e4` |
+| `app-shared/src/desktopMain/kotlin/eu/kanade/tachiyomi/ui/library/LibraryActions.kt` | `app/src/main/java/eu/kanade/tachiyomi/ui/library/LibraryScreenModel.kt` (selection, range selection, batch actions) | `75966120e7` |
+| `app-shared/src/desktopMain/kotlin/eu/kanade/tachiyomi/ui/library/LibraryFilterSort.kt` | `app/src/main/java/eu/kanade/tachiyomi/ui/library/LibraryScreenModel.kt` (filters, grouping, sort, text search) | `75966120e7` |
+| `app-shared/src/desktopMain/kotlin/eu/kanade/tachiyomi/ui/browse/source/browse/SourceFilterItems.kt` | `app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/browse/SourceFilterDialog.kt` (`FilterItem`, tri-state conversions) | `75966120e7` |
+| `core/common/src/desktopMain/kotlin/eu/kanade/tachiyomi/network/interceptor/CloudflareChallenge.kt` | `core/common/src/main/kotlin/eu/kanade/tachiyomi/network/interceptor/CloudflareInterceptor.kt` (`shouldIntercept`, `SERVER_CHECK`, `COOKIE_NAMES`) and `core/common/src/main/kotlin/eu/kanade/tachiyomi/util/system/WebViewUtil.kt` (`Headers.toWebViewHeaders`, `isRequestHeaderSafe`) | `75966120e7` |
+
+Moved from `15610e67e4` to `75966120e7` at the merge of `75966120e7`: `master` changed only `LibraryScreenModel.kt` there,
+by the preference property refactor (`c8aa208df1`, `a882e032ec`), which the copies already follow.
 
 Tests that pin the parity, written from `master`'s code: `desktopApp` `LibraryActionsTest` (range selection),
 `SourceFilterItemUiTest` (filter rows, `master`'s invalid-filter fix), `core:common` `CloudflareChallengeTest`
@@ -434,14 +392,57 @@ a declaration-level line, never behaviour (ANSWER 014).
 - **Borrowed-source enablement hooks** (5.2): `DownloadCache`, `ReleaseServiceImpl`, `CbzCrypto`, `StorageManager`,
   `SourcePreferences`, `SetReadStatus`, `SearchScreenModel`, `CustomColorScheme`; and `MigrateMangaDialog` (public,
   `onFailure`).
-- **Build files** (1.3): `settings.gradle.kts`, `buildSrc` (3), `app/build.gradle.kts`, `app/proguard-rules.pro`, the
-  shared modules' `build.gradle.kts` (11), `gradle/*.versions.toml` (3).
+- **Build files** (since the merge of `master` `ef838f3420`, ANSWER 030). `master`'s build logic
+  (`gradle/build-logic/`), its catalogs (`gradle/libs.versions.toml`, `mihon.versions.toml`, `sy.versions.toml`), root
+  `build.gradle.kts` and `gradle.properties` are byte-identical to `master`. Ours is apart: the included build
+  `gradle/build-logic-multiplatform/` and the catalog `gradle/multiplatform.versions.toml` (accessor `kmp`). The
+  `master`-owned build files with hooks, each inside `// KMK` markers:
+  - **Plugin hooks in nine module scripts.** Reason: a module cannot be both `kotlin-android` and Kotlin
+    Multiplatform. `master`'s `mihonx.plugins.android.library` applies `kotlin-android` ("Cannot add extension with
+    name 'kotlin'" next to KMP), so a module that also builds for desktop uses `master`'s
+    `mihonx.plugins.kotlin.multiplatform` (its Kotlin, Android and compiler settings) plus our `mihon.library.kmp`
+    (desktop target, the `jvmShared` source sets on top of `master`'s hierarchy, path-preserving layout).
+    - Swap (6): `core-metadata`, `core/archive`, `core/common`, `data`, `domain`, `presentation-core`. `master`'s
+      `alias(mihonx.plugins.android.library)` stays as a comment; `alias(mihonx.plugins.kotlin.multiplatform)` and
+      `id("mihon.library.kmp")` (`presentation-core`: `id("mihon.library.kmp.compose")`) take its place. At a merge
+      this block conflicts with any `master` edit to the plugins block: keep `master`'s new lines and this block.
+    - `presentation-core` also comments out `master`'s `alias(mihonx.plugins.compose)` (same block). That plugin adds
+      the androidx Compose BOM and ui-tooling-preview to the top-level configurations, which `mihon.library.kmp`
+      mirrors to the desktop target, where androidx Compose does not resolve; `mihon.library.kmp.compose` gives the
+      Compose compiler and Android `buildFeatures` instead, with Compose Multiplatform for desktop.
+    - Add only (2): `source-api`, `source-local` are on `master`'s KMP plugin already; `id("mihon.library.kmp")`
+      follows it.
+    - `app` (1): `id("mihon.library.kmp.helpers")` (puts our build logic on the script classpath, applies nothing)
+      for `applyAppSourceBorrowing()` (the borrowing allowlist, `:app:verifyBorrowedSources`) and its import.
+      The import (`import mihon.buildlogic.applyAppSourceBorrowing`, line 1) is the one unmarked line in a
+      `master`-owned file: ktlint forbids comments inside the import list. It conflicts with any `master` edit to the
+      first imports; keep it at a merge. (A plugin that applies the borrowing would remove both the import and the
+      call: open, REVIEW_MERGE_EF838.md finding 5.)
+  - **Source-set and dependency blocks** in the same module scripts: what only the desktop or Android target may see
+    (Android-only AARs such as `unifile`, `archive`, `xmlutil-core`, `coroutines-android` in `androidMain`; desktop
+    libraries from `kmp` in `desktopMain`); `app`: `projects.appShared`, `projects.sourceJs`.
+  - **Hand-split bundles** in `core-metadata`, `domain`, `source-local`: they list the members of `master`'s
+    `libs.bundles.serialization` and `libs.bundles.kotlinx.coroutines` one by one instead of the bundle, because a
+    bundle on a top-level configuration reaches every target and one member is Android-only
+    (`kotlinx-coroutines-android`; `xmlutil-core` is the Android AAR). Nothing checks them: at each merge compare
+    the two bundles in `gradle/libs.versions.toml` with these lists (REVIEW_MERGE_EF838.md finding 7, open).
+  - **`i18n`, `i18n-sy`, `i18n-kmk`:** `jvm("desktop")` (the desktop target for the moko resources).
+  - **`settings.gradle.kts`:** `includeBuild("gradle/build-logic-multiplatform")`, the `kmp` catalog, and our modules'
+    `include` lines.
+  - Also: `app/proguard-rules.pro`.
 - **Moved files** (16 byte-identical moves to `androidMain` / `core/preference`, carried by rename detection).
 - **Small rest:** `i18n-kmk` base `strings.xml` (our block at the end), `AGENTS.md`, `.gitattributes`.
+- **`core/common/src/main/kotlin/exh/log/Logging.kt`** (`5a055cba6e`, `be9ef50240`): inside KMK markers, and
+  behaviour, not a declaration-level hook: a log line from a companion object is tagged with the class it belongs to
+  instead of `Companion`, on Android too. Kept for INSTRUCTION 021 (desktop lines logged from companions, e.g.
+  `MacOsNotifier`, `MangayomiSourceStore`, were all tagged "Companion"; `LogTagTest`); a candidate for a fix sent to
+  `master`, after which the file is `master`'s again.
+- **`.claude/settings.json`** (`85232d7822`): the coding assistant's tool permissions for the agents working on this branch
+  (allows `gh api` on the coordination issue's comments). Session tooling, not project configuration: remove it
+  before the port goes to `master`.
 - **Temporary differences** (a fix `master` gets as a patch, kept here until then; ANSWER 015):
-  - `app/src/main/java/eu/kanade/tachiyomi/ui/reader/loader/HttpPageLoader.kt`: the reader download race fix
-    (`0a77c5bc21`, one KMK block and an import), sent to `master` as `android-fixes/httppageloader-race.patch` for
-    #2023, byte-identical to this branch's file. Exit: removed by the merge of `master` that contains #2023.
+  - (none left: `HttpPageLoader.kt`'s reader download race fix was dropped in the merge of `master` `ef838f3420`,
+    which covers the race with its own per-page lock, DECISION 028; the file is `master`'s again.)
 
 **`CloudflareInterceptor.kt` is not byte-identical, by one line.** `NetworkHelper.kt` (shared code, byte-identical to
 `master`) constructs it, so on this branch it is an `expect class` in `core/common/src/jvmSharedMain`, and Kotlin

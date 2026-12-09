@@ -57,7 +57,7 @@ class ReaderUiTest {
         Injekt.addSingletonFactory<SourceManager> { FixedSourceManager(listOf(FakeHttpSource(server.baseUrl))) }
         TestLibrary.insertManga(FakeHttpSource.ID, "/manga/ui", "UI manga", favorite = true)
         // Single pages: the default page layout (automatic) shows double pages in a landscape window (P11)
-        Injekt.get<ReaderPreferences>().pageLayout().set(PagerConfig.PageLayout.SINGLE_PAGE)
+        Injekt.get<ReaderPreferences>().pageLayout.set(PagerConfig.PageLayout.SINGLE_PAGE)
     }
 
     @AfterAll

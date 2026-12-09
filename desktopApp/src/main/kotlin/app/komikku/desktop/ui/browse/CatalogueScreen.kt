@@ -405,7 +405,7 @@ class CatalogueScreenModel(
     private val catalogueSource: Source? = source
 
     /** Android's "expand all filters" preference (`UiPreferences.expandFilters`). */
-    val startExpanded: Boolean = uiPreferences.expandFilters().get()
+    val startExpanded: Boolean = uiPreferences.expandFilters.get()
 
     /** The page load of the current listing. */
     private var listingJob: Job? = null
@@ -431,7 +431,7 @@ class CatalogueScreenModel(
             // Same as Android's BrowseSourceScreenModel: a source opened outside incognito mode becomes the last used
             // one. A source that is not installed (nothing to browse) is not recorded.
             getIncognitoState.subscribe(sourceId)
-                .onEach { incognito -> if (!incognito) sourcePreferences.lastUsedSource().set(sourceId) }
+                .onEach { incognito -> if (!incognito) sourcePreferences.lastUsedSource.set(sourceId) }
                 .launchIn(screenModelScope)
             if (openFilters) openFilters()
         }

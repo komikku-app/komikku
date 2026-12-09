@@ -211,11 +211,11 @@ class TrackingTest {
         awaitCondition("remote at chapter 2") { tracker.remote[1L]?.lastChapterRead == 2.0 }
         awaitCondition("local track at chapter 2") { track()?.lastChapterRead == 2.0 }
 
-        Injekt.get<TrackPreferences>().autoUpdateTrack().set(false)
+        Injekt.get<TrackPreferences>().autoUpdateTrack.set(false)
         hook.onChapterRead(manga, 3.0)
         delay(500)
         tracker.remote[1L]!!.lastChapterRead shouldBe 2.0
-        Injekt.get<TrackPreferences>().autoUpdateTrack().set(true)
+        Injekt.get<TrackPreferences>().autoUpdateTrack.set(true)
     }
 
     @Test

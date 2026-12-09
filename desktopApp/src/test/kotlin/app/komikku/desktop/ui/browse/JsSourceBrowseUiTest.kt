@@ -116,7 +116,7 @@ class JsSourceBrowseUiTest {
 
         app = DesktopInjekt.init(dataDir)
         // A source opens its catalogue directly here (the source feed is SourceFeedUiTest's)
-        Injekt.get<UiPreferences>().useNewSourceNavigation().set(false)
+        Injekt.get<UiPreferences>().useNewSourceNavigation.set(false)
         runtime = MangayomiJsRuntime(app, Injekt.get<NetworkHelper>())
         val descriptor = JsSourceDescriptor(
             id = MANGAYOMI_ID,

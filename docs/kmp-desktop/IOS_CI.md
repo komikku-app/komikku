@@ -30,7 +30,7 @@ The task names are the Kotlin Multiplatform plugin's conventions; they were chec
 `./gradlew -Pios-targets :source-js:tasks --all` (Kotlin 2.4.20).
 
 It runs on `workflow_dispatch`, on pull requests, and on pushes to `master` and `multiplatform`
-(never on tags), when they touch `source-js/**`, the build setup (`gradle/**`, `buildSrc/**`, `settings.gradle.kts`,
+(never on tags), when they touch `source-js/**`, the build setup (`gradle/**`, which holds both `master`'s and our build logic, `settings.gradle.kts`,
 `build.gradle.kts`, `gradle.properties`, `.github/.java-version`) or the workflow file. No signing, no secrets, no app (`:iosApp` is I6, an IPA is I7). Test reports are uploaded as
 `ios-test-report-<sha>` when the job fails.
 

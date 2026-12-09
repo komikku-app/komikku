@@ -232,17 +232,17 @@ internal class UiSmokeSession(
          * nothing scheduled) and the fixture.
          */
         fun prepareApp(windowWidth: Int, windowHeight: Int) {
-            Injekt.get<UiPreferences>().themeMode().set(ThemeMode.LIGHT)
+            Injekt.get<UiPreferences>().themeMode.set(ThemeMode.LIGHT)
             Injekt.get<DesktopWindowPreferences>().apply {
                 windowWidth().set(windowWidth)
                 windowHeight().set(windowHeight)
                 windowMaximized().set(false)
             }
             Injekt.get<DesktopTrayPreferences>().trayIcon().set(false)
-            Injekt.get<BackupPreferences>().backupInterval().set(0)
-            Injekt.get<LibraryPreferences>().autoUpdateInterval().set(0)
+            Injekt.get<BackupPreferences>().backupInterval.set(0)
+            Injekt.get<LibraryPreferences>().autoUpdateInterval.set(0)
             // One page per screen: the automatic layout shows two pages side by side in a landscape window
-            Injekt.get<ReaderPreferences>().pageLayout().set(PagerConfig.PageLayout.SINGLE_PAGE)
+            Injekt.get<ReaderPreferences>().pageLayout.set(PagerConfig.PageLayout.SINGLE_PAGE)
             val localFolder = Injekt.get<StorageManager>().getLocalSourceDirectory()?.filePath
                 ?: error("The local source has no folder")
             SmokeFixture.write(File(localFolder))

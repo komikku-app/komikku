@@ -94,7 +94,7 @@ class DesktopInjektTest {
 
     @Test
     fun `preferences are stored in the data dir`() {
-        Injekt.get<LibraryPreferences>().categorizedDisplaySettings().set(true)
+        Injekt.get<LibraryPreferences>().categorizedDisplaySettings.set(true)
 
         Injekt.get<PreferenceStore>().getBoolean("categorized_display", false).get() shouldBe true
         dataDir.resolve("preferences")
@@ -111,7 +111,7 @@ class DesktopInjektTest {
 
         Injekt.get<SourceRepository>().getSources().first().map { it.id } shouldContainExactly listOf(LocalSource.ID)
         Injekt.get<GetRemoteManga>().shouldBeInstanceOf<GetRemoteManga>()
-        Injekt.get<UiPreferences>().appTheme().get() shouldBe AppTheme.MONET
+        Injekt.get<UiPreferences>().appTheme.get() shouldBe AppTheme.MONET
     }
 
     @Test

@@ -63,9 +63,9 @@ class ReaderNavigationTest {
     fun closeReaders() {
         readers.forEach { it.close() }
         readers.clear()
-        preferences.alwaysShowChapterTransition().set(true)
-        preferences.dualPageSplitPaged().set(false)
-        preferences.dualPageRotateToFit().set(false)
+        preferences.alwaysShowChapterTransition.set(true)
+        preferences.dualPageSplitPaged.set(false)
+        preferences.dualPageRotateToFit.set(false)
         runBlocking {
             Injekt.get<ChapterRepository>().updateAll(chapters.map { ChapterUpdate(id = it.id, read = false, lastPageRead = 0) })
         }
@@ -165,7 +165,7 @@ class ReaderNavigationTest {
 
     @Test
     fun `turning split pages off on the second half stays on its page`() = runBlocking<Unit> {
-        preferences.dualPageSplitPaged().set(true)
+        preferences.dualPageSplitPaged.set(true)
         val reader = open(1)
         awaitCondition("chapter 2 preloaded") { reader.layout().size == 8 }
         val page2 = reader.state.value.items.first { it is ReaderPage && describe(it) == "1.2" } as ReaderPage
@@ -173,14 +173,14 @@ class ReaderNavigationTest {
         awaitCondition("page 2 split") { reader.layout().take(5) == listOf("P1", "1.1", "1.2", "1.2b", "1.3") }
         reader.moveTo(reader.indexOf("1.2b"))
         reader.current() shouldBe "1.2b"
-        preferences.dualPageSplitPaged().set(false)
+        preferences.dualPageSplitPaged.set(false)
         awaitCondition("page 2 joined") { reader.layout().take(4) == listOf("P1", "1.1", "1.2", "1.3") }
         reader.current() shouldBe "1.2"
     }
 
     @Test
     fun `entering the previous chapter backwards lands on the second half of its split last page`() = runBlocking<Unit> {
-        preferences.dualPageSplitPaged().set(true)
+        preferences.dualPageSplitPaged.set(true)
         val reader = open(2)
         val previous = reader.state.value.viewerChapters!!.prevChapter!!
         // Chapter 1's last page is known to be wide (as from an earlier decode), so it is split once loaded

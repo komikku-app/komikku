@@ -37,9 +37,9 @@ fun isFeedFull(count: Long): Boolean = count >= MaxFeedItems
  * The sources a feed row can be added for: enabled languages, not disabled, by "(lang) name", pinned ones first.
  */
 fun feedSourceOptions(sourceManager: SourceManager, sourcePreferences: SourcePreferences): ImmutableList<Source> {
-    val languages = sourcePreferences.enabledLanguages().get()
-    val pinnedSources = sourcePreferences.pinnedSources().get()
-    val disabledSources = sourcePreferences.disabledSources().get()
+    val languages = sourcePreferences.enabledLanguages.get()
+    val pinnedSources = sourcePreferences.pinnedSources.get()
+    val disabledSources = sourcePreferences.disabledSources.get()
         .mapNotNull { it.toLongOrNull() }
 
     val list = sourceManager.getVisibleSources()

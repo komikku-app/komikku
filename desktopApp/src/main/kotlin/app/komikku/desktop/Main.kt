@@ -109,9 +109,9 @@ fun main(args: Array<String>) {
         .onEach(DesktopLogFile::applyLevel)
         .launchIn(startScope)
     // Android `MainActivity`: "Clear chapter cache on app launch"
-    if (Injekt.get<LibraryPreferences>().autoClearChapterCache().get()) startScope.launch { Injekt.get<ChapterCache>().clear() }
-    // Android's start-up app update check (P6; only with the updater build flag). It must run before
-    // `scheduler.start()`: the scheduler's catch-up then waits for it and does not ask GitHub a second time.
+    if (Injekt.get<LibraryPreferences>().autoClearChapterCache.get()) startScope.launch { Injekt.get<ChapterCache>().clear() }
+    // Android's start-up app update check (P6; only with the updater build flag), before `scheduler.start()`: when the
+    // scheduler's catch-up finds the update check due too, it waits for this one and reuses its result (no second request).
     Injekt.get<DesktopAppUpdateChecker>().checkOnStart(CoroutineScope(SupervisorJob() + Dispatchers.IO))
     // Scheduled library updates, automatic backups and app update checks while the app runs (P3); the first check
     // catches up on what was missed while it was closed.

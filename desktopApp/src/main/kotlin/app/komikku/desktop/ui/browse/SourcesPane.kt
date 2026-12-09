@@ -128,13 +128,13 @@ class SourcesPaneModel(
     /** The next change of anything [GetEnabledSources] reads. */
     private fun inputChanges(): Flow<Any?> = with(sourcePreferences) {
         merge(
-            pinnedSources().changes().drop(1),
-            enabledLanguages().changes().drop(1),
-            disabledSources().changes().drop(1),
-            lastUsedSource().changes().drop(1),
-            dataSaverExcludedSources().changes().drop(1),
-            sourcesTabSourcesInCategories().changes().drop(1),
-            sourcesTabCategoriesFilter().changes().drop(1),
+            pinnedSources.changes().drop(1),
+            enabledLanguages.changes().drop(1),
+            disabledSources.changes().drop(1),
+            lastUsedSource.changes().drop(1),
+            dataSaverExcludedSources.changes().drop(1),
+            sourcesTabSourcesInCategories.changes().drop(1),
+            sourcesTabCategoriesFilter.changes().drop(1),
             sourceManager.sources.drop(1),
         )
     }
@@ -232,7 +232,7 @@ internal fun SourcesPane(model: SourcesPaneModel) {
     val navigator = LocalNavigator.currentOrThrow
     val state by model.state.collectAsState()
     // P13: like Android's sources tab, a source opens its feed (landing page) while SY's "new source navigation" is on
-    val useNewSourceNavigation by remember { Injekt.get<UiPreferences>().useNewSourceNavigation() }.collectAsState()
+    val useNewSourceNavigation by remember { Injekt.get<UiPreferences>().useNewSourceNavigation }.collectAsState()
     // P22: Android's "Extension info" for a source of an installed APK extension (not the local source)
     val extensionInfo: (Source) -> (() -> Unit)? = { source ->
         source.installedExtension?.takeUnless { source.isLocal() }?.let { ext -> { navigator.push(ExtensionDetailsScreen(ext.pkgName)) } }

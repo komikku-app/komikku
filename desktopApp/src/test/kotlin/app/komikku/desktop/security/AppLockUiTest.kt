@@ -62,7 +62,7 @@ class AppLockUiTest {
 
     @BeforeEach
     fun reset() {
-        Injekt.get<SecurityPreferences>().useAuthenticator().delete()
+        Injekt.get<SecurityPreferences>().useAuthenticator.delete()
         Injekt.get<PreferenceStore>().getInt(Preference.appStateKey(DesktopAppLock.FAILURES_KEY), 0).delete()
         Injekt.get<PreferenceStore>().getLong(Preference.appStateKey(DesktopAppLock.BLOCKED_UNTIL_KEY), 0L).delete()
         Injekt.get<PreferenceStore>().getString(Preference.appStateKey(DesktopAppLock.SECRET_KEY), "").delete()

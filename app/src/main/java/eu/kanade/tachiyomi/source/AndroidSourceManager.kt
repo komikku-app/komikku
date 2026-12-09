@@ -91,12 +91,12 @@ class AndroidSourceManager(
         scope.launch {
             extensionManager.installedExtensionsFlow
                 // SY -->
-                .combine(exhPreferences.enableExhentai().changes()) { extensions, enableExhentai ->
+                .combine(exhPreferences.enableExhentai.changes()) { extensions, enableExhentai ->
                     extensions to enableExhentai
                 }
                 // KMK -->
                 .combine(
-                    exhPreferences.isHentaiEnabled().changes(),
+                    exhPreferences.isHentaiEnabled.changes(),
                 ) { (a, b), c -> Triple(a, b, c) }
                 // Rebuild when JavaScript sources are loaded, installed or removed (read below). Waits for the
                 // store's first list, so isInitialized is not set while installed JavaScript sources are missing.
@@ -111,7 +111,7 @@ class AndroidSourceManager(
                                 Injekt.get(),
                                 Injekt.get(),
                                 // SY -->
-                                sourcePreferences.allowLocalSourceHiddenFolders()::get,
+                                sourcePreferences.allowLocalSourceHiddenFolders::get,
                                 // SY <--
                             ),
                         ),
@@ -132,6 +132,7 @@ class AndroidSourceManager(
                         put(MERGED_SOURCE_ID, MergedSource())
                         // SY <--
                     }
+
                     extensions.forEach { extension ->
                         extension.sources.mapNotNull { it.toInternalSource(/* KMK --> */isHentaiEnabled/* KMK <-- */) }.forEach {
                             mutableMap[it.id] = it

@@ -125,7 +125,7 @@ private fun dataGroup(navigator: Navigator): Preference.PreferenceGroup {
 private fun networkGroup(): Preference.PreferenceGroup {
     val context = LocalContext.current
     val networkPreferences = remember { Injekt.get<NetworkPreferences>() }
-    val userAgentPref = remember { networkPreferences.defaultUserAgent() }
+    val userAgentPref = remember { networkPreferences.defaultUserAgent }
     val userAgent by userAgentPref.collectAsState()
     // Collected: overrides stored by a solve or an "Open in WebView" save while the screen is shown appear (P12 review)
     val hosts = remember { CloudflareHosts.state }
@@ -145,7 +145,7 @@ private fun networkGroup(): Preference.PreferenceGroup {
         // Android's DNS over HTTPS list: the shared `NetworkHelper` applies it to the desktop's client at start too
         add(
             Preference.PreferenceItem.ListPreference(
-                preference = networkPreferences.dohProvider(),
+                preference = networkPreferences.dohProvider,
                 entries = persistentMapOf(
                     -1 to stringResource(MR.strings.disabled),
                     PREF_DOH_CLOUDFLARE to "Cloudflare",
@@ -248,7 +248,7 @@ private fun developerToolsGroup(): Preference.PreferenceGroup {
         title = stringResource(SYMR.strings.developer_tools),
         preferenceItems = persistentListOf(
             Preference.PreferenceItem.SwitchPreference(
-                delegates.delegateSources(),
+                delegates.delegateSources,
                 stringResource(SYMR.strings.toggle_delegated_sources),
                 subtitle = stringResource(
                     SYMR.strings.toggle_delegated_sources_summary,

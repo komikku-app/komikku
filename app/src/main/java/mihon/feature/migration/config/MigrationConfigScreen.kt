@@ -112,7 +112,7 @@ class MigrationConfigScreen(private val mangaIds: Collection<Long>) : Screen() {
                 return
             }
             val screen = // KMK --> if (mangaId == null) {
-                MigrationListScreen(mangaIds, extraSearchQuery, screenModel.sourcePreferences.migrationSmartSearchSingleEntry().get())
+                MigrationListScreen(mangaIds, extraSearchQuery, screenModel.sourcePreferences.migrationSmartSearchSingleEntry.get())
             // KMK -->
             // } else {
             //     MigrateSearchScreen(mangaId)

@@ -122,7 +122,7 @@ private fun MigrateSourceList(
     // KMK -->
     val lazyListState = rememberLazyListState()
     var filterObsoleteSource by rememberSaveable { mutableStateOf(false) }
-    val isHentaiEnabled = remember { Injekt.get<ExhPreferences>().isHentaiEnabled().get() }
+    val isHentaiEnabled = remember { Injekt.get<ExhPreferences>().isHentaiEnabled.get() }
     // P23 review fix: installed JavaScript sources gone from every repository count as obsolete (the store is
     // resolved off the main thread when collected)
     val obsoleteJs by remember { MangayomiSourceStore.obsoleteSourceIds() }.collectAsState(emptySet())

@@ -11,7 +11,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
  * Never a dependency of the Android app: only desktop targets of shared modules depend on it.
  */
 plugins {
-    id("mihon.code.lint")
+    alias(mihonx.plugins.spotless)
     kotlin("jvm")
     // KMK: `TestFont`, the font the tests generate, is shared with the desktop app's tests
     `java-test-fixtures`
@@ -48,18 +48,18 @@ dependencies {
     // `Html.fromHtml` converts markup to text with jsoup.
     implementation(libs.jsoup)
     // Cookie persistence.
-    implementation(kotlinx.serialization.json)
+    implementation(libs.kotlinx.serialization.json)
     // `AppCompatDelegate.defaultNightModeFlow`. (`app.cash.quickjs.QuickJs` moved to :core:quickjs in I2b.)
-    implementation(kotlinx.coroutines.core)
+    implementation(libs.kotlinx.coroutines.core)
     // `nl.adaptivity.xmlutil.core.AndroidXmlReader` (xmlutil `core-android`) over the JVM xmlutil core.
-    api(kotlinx.serialization.xml.core.jvm)
+    api(kmp.serialization.xml.core.jvm)
 
     // `android.graphics` (`Bitmap`, `Canvas`, …) over Skia; the native library is the app's (Compose for the host OS).
-    implementation(libs.skiko.awt)
+    implementation(kmp.skiko.awt)
 
     testImplementation(libs.bundles.test)
     testRuntimeOnly(libs.junit.platform.launcher)
-    testRuntimeOnly("org.jetbrains.skiko:skiko-awt-runtime-$skikoHost:${libs.skiko.awt.get().version}")
+    testRuntimeOnly("org.jetbrains.skiko:skiko-awt-runtime-$skikoHost:${kmp.skiko.awt.get().version}")
 }
 
 tasks.withType<Test>().configureEach {

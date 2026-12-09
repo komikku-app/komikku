@@ -31,6 +31,36 @@ site, tracker or extension repository is contacted.
 When a change touches `app` files that the desktop borrows (`app-shared/borrowed-app-sources.gradle.kts`),
 also run `./gradlew :app:verifyBorrowedSources :app:compileDebugKotlin`.
 
+## Formatting and the catalog check
+
+`master`'s `./gradlew spotlessApply` / `spotlessCheck` format every module and `master`'s build logic
+(`gradle/build-logic`), but not ours: the multiplatform build logic is its own included build
+(`gradle/build-logic-multiplatform`) with its own Spotless set-up, the same ktlint rules and the same Spotless and
+ktlint versions (read from `master`'s catalog). Run both:
+
+```bash
+./gradlew spotlessApply :build-logic-multiplatform:spotlessApply   # fix
+./gradlew spotlessCheck :build-logic-multiplatform:spotlessCheck   # check (CI runs both)
+```
+
+Spotless reaches a module only when its script lists `alias(mihonx.plugins.spotless)` (neither `master`'s KMP plugin
+nor ours applies it). A new module must list it; `./gradlew spotlessCheck --dry-run
+-Dorg.gradle.configureondemand=false` must show a `spotlessCheck` task for every module.
+
+Our catalog `gradle/multiplatform.versions.toml` (accessor `kmp`) holds what only the other platforms use. It may
+repeat a version `master`'s catalogs have (a catalog cannot reference another one's), but only marked
+`# = libs <key>`, while that key exists in `master`'s catalog and with `master`'s value; and it never declares a
+library `master`'s catalogs declare. The check names the key, both values and the file to edit (always ours;
+`master`'s catalogs stay as `master` has them):
+
+```bash
+./gradlew :build-logic-multiplatform:checkMultiplatformCatalog
+```
+
+CI runs this check and `:build-logic-multiplatform:spotlessCheck` in `.github/workflows/build_logic_check.yml`, on
+pull requests into `multiplatform` and pushes to it that touch `gradle/**`; unlike the desktop `pr-check`, a failure
+fails the run.
+
 ## `:source-js` (Mangayomi JavaScript sources)
 
 Host for Mangayomi's JavaScript manga extensions ([`PLAN.md`](PLAN.md) section 8, specification
@@ -48,7 +78,7 @@ added automatically on macOS hosts).
 
 The Android host unit tests run on `quickjs-kt`'s JVM artifact (host natives): the build swaps it in for the
 Android AAR, whose `libquickjs.so` only exists for Android ABIs (`useQuickJsKtJvmInAndroidHostTests()` in
-`buildSrc`, shared with `:core:quickjs`). `desktopTest`-only tests (`OkHttpHostHttp`, JDK crypto checks, class
+`gradle/build-logic-multiplatform`, shared with `:core:quickjs`). `desktopTest`-only tests (`OkHttpHostHttp`, JDK crypto checks, class
 injection, forged throwables, the engine lifecycle lock and idle threads, out-of-memory crashes) do not run there.
 `OutOfMemoryCrashTest` starts 16 child JVMs (one per scenario and heap limit, ~10 s), so a native crash fails that
 test instead of aborting the run.

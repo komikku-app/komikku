@@ -43,7 +43,7 @@ class DesktopBackupService(
     /**
      * P3: Android's automatic backup (`BackupCreateJob` with `isAutoBackup`): a new `BackupCreator.getFilename()` file in
      * the storage location's automatic backups folder, the newest [MAX_AUTO_BACKUPS] kept, then
-     * `BackupPreferences.lastAutoBackupTimestamp()` set. No notification, like Android.
+     * `BackupPreferences.lastAutoBackupTimestamp` set. No notification, like Android.
      *
      * Unlike the borrowed creator's automatic mode (which deletes the oldest files first and writes the new one in
      * place), the backup goes through [create]: a temporary file renamed once it is complete and validated, and the old
@@ -60,13 +60,13 @@ class DesktopBackupService(
             .sortedByDescending { it.name }
             .drop(MAX_AUTO_BACKUPS)
             .forEach { it.delete() }
-        backupPreferences.lastAutoBackupTimestamp().set(System.currentTimeMillis())
+        backupPreferences.lastAutoBackupTimestamp.set(System.currentTimeMillis())
         file
     }
 
     /** Android `BackupCreator.getFilename()` in `<storage folder>/backup` (no directory is created here). */
     fun defaultBackupFile(): File {
-        val base = FileUris.file(storagePreferences.baseStorageDirectory().get()) ?: app.filesDir
+        val base = FileUris.file(storagePreferences.baseStorageDirectory.get()) ?: app.filesDir
         return File(File(base, "backup"), BackupCreator.getFilename())
     }
 

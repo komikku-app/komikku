@@ -46,11 +46,11 @@ class DesktopAppLockTest {
 
     @BeforeEach
     fun reset() {
-        security.useAuthenticator().delete()
-        security.lockAppAfter().delete()
-        security.lastAppClosed().delete()
-        security.authenticatorTimeRanges().delete()
-        security.authenticatorDays().delete()
+        security.useAuthenticator.delete()
+        security.lockAppAfter.delete()
+        security.lastAppClosed.delete()
+        security.authenticatorTimeRanges.delete()
+        security.authenticatorDays.delete()
         store.getString(Preference.appStateKey(DesktopAppLock.SECRET_KEY), "").delete()
         store.getInt(Preference.appStateKey(DesktopAppLock.FAILURES_KEY), 0).delete()
         store.getLong(Preference.appStateKey(DesktopAppLock.BLOCKED_UNTIL_KEY), 0L).delete()
@@ -70,7 +70,7 @@ class DesktopAppLockTest {
             locked.value shouldBe false
         }
         // Android's "Require unlock" is left alone (review fix: the desktop lock is on while a secret is stored)
-        security.useAuthenticator().get() shouldBe false
+        security.useAuthenticator.get() shouldBe false
         // Only a hash is stored, under an app-state key (never in backups)
         val stored = store.getString(Preference.appStateKey(DesktopAppLock.SECRET_KEY), "").get()
         stored shouldStartWith "pbkdf2-sha256:"
@@ -99,7 +99,7 @@ class DesktopAppLockTest {
     fun `a restored require-unlock can neither switch the lock off nor on`() = runBlocking<Unit> {
         // Review fix (P16): the lock's on / off state is the desktop's own (the stored secret), not the backed-up
         // Android preference "Require unlock"
-        security.useAuthenticator().set(true)
+        security.useAuthenticator.set(true)
         newLock().run {
             enabled.value shouldBe false
             locked.value shouldBe false
@@ -107,11 +107,11 @@ class DesktopAppLockTest {
             locked.value shouldBe false
         }
         // Left as the backup had it: it is Android's setting, carried between Android devices
-        security.useAuthenticator().get() shouldBe true
+        security.useAuthenticator.get() shouldBe true
 
         newLock().enable("1234")
         // A restore writing "Require unlock" off does not turn the lock off: the next start is locked
-        security.useAuthenticator().set(false)
+        security.useAuthenticator.set(false)
         newLock().run {
             enabled.value shouldBe true
             locked.value shouldBe true
@@ -185,20 +185,20 @@ class DesktopAppLockTest {
         lock.unlock("1234")
 
         // Never
-        security.lockAppAfter().set(-1)
+        security.lockAppAfter.set(-1)
         lock.onWindowHidden()
         now += 60 * 60_000
         lock.onWindowShown()
         lock.locked.value shouldBe false
 
         // After 2 minutes: not after one, but after two
-        security.lockAppAfter().set(2)
+        security.lockAppAfter.set(2)
         lock.onWindowHidden()
-        security.lastAppClosed().get() shouldBe now
+        security.lastAppClosed.get() shouldBe now
         now += 60_000
         lock.onWindowShown()
         lock.locked.value shouldBe false
-        security.lastAppClosed().isSet() shouldBe false
+        security.lastAppClosed.isSet() shouldBe false
         lock.onWindowHidden()
         now += 2 * 60_000
         lock.onWindowShown()
@@ -206,7 +206,7 @@ class DesktopAppLockTest {
         lock.unlock("1234")
 
         // Always, but only after the window was hidden (a lone "shown" does not lock)
-        security.lockAppAfter().set(0)
+        security.lockAppAfter.set(0)
         lock.onWindowShown()
         lock.locked.value shouldBe false
         lock.onWindowHidden()
@@ -220,10 +220,10 @@ class DesktopAppLockTest {
         // A Monday, 10:30
         val monday = Calendar.getInstance().apply { set(2026, Calendar.NOVEMBER, 23, 10, 30) }
         monday.get(Calendar.DAY_OF_WEEK) shouldBe Calendar.MONDAY
-        security.lockAppAfter().set(0)
+        security.lockAppAfter.set(0)
 
         // Not on Mondays
-        security.authenticatorDays().set(AppLockRules.LOCK_ALL_DAYS and AppLockRules.LOCK_MONDAY.inv())
+        security.authenticatorDays.set(AppLockRules.LOCK_ALL_DAYS and AppLockRules.LOCK_MONDAY.inv())
         newLock(monday).run {
             unlock("1234")
             onWindowHidden()
@@ -231,8 +231,8 @@ class DesktopAppLockTest {
             locked.value shouldBe false
         }
         // Mondays, but only from 11:00 to 12:00
-        security.authenticatorDays().set(AppLockRules.LOCK_ALL_DAYS)
-        security.authenticatorTimeRanges().set(setOf("660,720"))
+        security.authenticatorDays.set(AppLockRules.LOCK_ALL_DAYS)
+        security.authenticatorTimeRanges.set(setOf("660,720"))
         newLock(monday).run {
             unlock("1234")
             onWindowHidden()
@@ -240,7 +240,7 @@ class DesktopAppLockTest {
             locked.value shouldBe false
         }
         // 10:00 to 11:00 includes 10:30
-        security.authenticatorTimeRanges().set(setOf("600,660", "not a range"))
+        security.authenticatorTimeRanges.set(setOf("600,660", "not a range"))
         newLock(monday).run {
             unlock("1234")
             onWindowHidden()

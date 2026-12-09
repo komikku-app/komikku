@@ -152,7 +152,7 @@ class DiscordAccountsScreenModel : StateScreenModel<DiscordAccountsScreenState>(
 
     init {
         screenModelScope.launch {
-            connectionsPreferences.discordAccounts().changes()
+            connectionsPreferences.discordAccounts.changes()
                 .collect { loadAccounts() }
         }
         loadAccounts()
