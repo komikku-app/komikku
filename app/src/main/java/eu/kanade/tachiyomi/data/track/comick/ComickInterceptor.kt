@@ -80,7 +80,6 @@ class ComickInterceptor(private val comick: Comick) : Interceptor {
             oauth = persisted
             sessionRevision++
             authGeneration++
-            comick.onAuthChanged()
         }
     }
 
@@ -153,7 +152,6 @@ class ComickInterceptor(private val comick: Comick) : Interceptor {
         authGeneration++
         oauth = value
         comick.saveToken(value)
-        comick.onAuthChanged()
     }
 }
 // KMK <--
