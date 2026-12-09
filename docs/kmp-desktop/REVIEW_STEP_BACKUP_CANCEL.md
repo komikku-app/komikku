@@ -1,7 +1,7 @@
 # Review: early backup cancel fix (`f9d0599450`)
 
-Status: Reviewer — done: the review of `f9d0599450`, the re-review of `32eef7eda4` and `f6d17aab2d` (last
-section); Desktop engineer — done: the response to the re-review (last section) — left: a check of that response.
+Status: Reviewer — done: the review of `f9d0599450`, the re-review of `32eef7eda4` / `f6d17aab2d`, and the second
+re-review of `0bb770384d` / `cc0ef27436` (approved, last section) — left: nothing.
 
 **Verdict: approve, with one Low to follow up.** The cause is right, and the fix is correct for `create` / `restore`.
 `createAutomatic` has the same hole and was not touched (finding 1). Two older races around the one-job slot remain
@@ -308,3 +308,76 @@ Gates on `cc0ef27436` (JDK 21, through the lock wrapper): `:desktopApp:spotlessC
 `:desktopApp:test --tests '*DesktopBackupJobsTest' --tests '*DesktopScheduledJobsTest' --tests '*Backup*'`:
 `DesktopBackupJobsTest` 8, `DesktopScheduledJobsTest` 7, `BackupRestoreTest` 2, `BackupUiTest` 1, 0 failures.
 Full `:desktopApp:test` on `cc0ef27436`: 127 classes, 657 tests, 1 skipped, 0 failures.
+
+## Second re-review (`0bb770384d`, `cc0ef27436`)
+
+Reviewer, 2026-12-10. Checked the Response above against the code and the tests, with a mutation for the slot-hold
+test, and looked for new holes.
+
+**Verdict: approve.** No findings above Info. The slot-hold test now also fails against the old `isActive` check
+(mutation below), which settles the open point in the Response's row 4.
+
+| # | Severity | Finding |
+|---|----------|---------|
+| S1 | Info | The fix holds: the final status and the freed slot change in one `synchronized` block (`finish`, `DesktopBackupJobs.kt:145-148`), and `isBusy()` is `job != null` (`:138`). Findings 1, 2 and 3 of the re-review are closed |
+| S2 | Info | The `Error` path: `Failed(kind, message)` is written, and the `Error` still reaches the uncaught-exception path (logged as "Crash" by `DesktopLogFile`), so it is not swallowed |
+| S3 | Info | Tests: the three new tests pin the contract; the slot-hold test fails with `isBusy()` back to `isActive` (mutation, reverted byte for byte) |
+| S4 | Info | Low 2 has no direct test; it is closed by construction, and a test would need a hook in production code. Acceptable |
+
+### S1. The fix
+
+- **One monitor.** `finish` runs under the same monitor as `start`, `createAutomatic` and `cancel`. It writes the
+  final status and then sets `job = null`. A caller that sees the final status and calls `start` either waits for the
+  monitor or finds `job == null`, so it is never refused. No job can start while the old status is still `Running`,
+  so `createAutomatic` cannot take a stale `previous` (re-review finding 2).
+- **Registration order.** In both `start` and `createAutomatic`, `job = …` is set before `invokeOnCompletion`. A job
+  that has already completed by then (a fast body, or a launch into a cancelled scope) runs the handler at once, on the
+  calling thread, under the reentrant monitor. It sets `job = null` after `job` was set, so the slot is never left
+  taken.
+- **No result is lost.** `outcome` is written by the body and read by the handler after completion, so the job's
+  completion orders the two. A finished body's outcome wins over a late cancel. With no outcome: `Cancelled` for a
+  `CancellationException`, `Failed` for anything else (`:168-174`).
+- **`createAutomatic`.** Its handler puts `previous` back for every cause, which covers the early cancel, a normal
+  end and an `Error`. With the slot held until the handler, `previous` is always a final status.
+- **No deadlock.** The handler takes the monitor on the completing thread. Nothing holds the monitor while waiting
+  for a job: `cancelAndJoin` joins outside it, and `cancel()` only calls `Job.cancel()`. A handler that runs inside
+  `cancel()` or `start` on the same thread re-enters the monitor.
+- **Nothing else writes the status after completion.** The restore progress listener runs inside the body, so it runs
+  before completion. `acknowledge()` leaves `Running` alone.
+
+### S2. The `Error` path
+
+- **`start`.** `launch` in a `SupervisorJob` scope hands an uncaught `Error` to the context's
+  `CoroutineExceptionHandler`. Production's scope has none, so it goes to the thread's uncaught-exception handler,
+  which `DesktopLogFile.install` (`DesktopLogFile.kt:110-113`) logs as "Crash" before calling the previous handler.
+  kotlinx.coroutines reports the exception before it runs the completion handlers, so the log comes first and the
+  status `Failed` right after. The test gives its scope a no-op handler only to keep the test output clean.
+- **`createAutomatic`.** The `Error` stays in the `Deferred`. The scheduler's `run.await()` rethrows it, and
+  `DesktopScheduler` catches `Throwable` (`DesktopScheduler.kt:140-142`): `Outcome.Failed`. Not swallowed either.
+
+### S3. Tests
+
+- **`once a final status is observable the next job is accepted`.** A child coroutine keeps each job incomplete for
+  200 ms after its body returns, for all three kinds, so the old window is wide open on every run. It needs no luck,
+  and the author saw it fail before the fix.
+- **`an error in a job is reported as failed`.** It covers `start` and `createAutomatic`, and a new job is accepted
+  afterwards.
+- **`the slot is held until a cancelled job has completed`.** With `isBusy()` mutated to `job?.isActive == true`, only
+  this test fails (`AssertionFailedError`, 1 of 8): a cancelled job that still cleans up is no longer active, so
+  `createAutomatic()` returns a job where the test expects `null`. So it does test the slot hold, and not only on the
+  current code.
+- **The older tests.** "cancel stops the running job" (line 94) and the early-cancel loop (line 115) no longer race:
+  the status they await is written by `finish`, with the slot already free.
+
+### Checks
+
+All Gradle runs through the lock wrapper (JDK 21), on `89c83e2a6d`:
+
+- `:desktopApp:test --tests '*DesktopBackupJobsTest' --tests '*DesktopScheduledJobsTest' --tests
+  '*DesktopNotificationsTest'`: 8 + 7 + 9 tests, 0 failures.
+- Mutation: `isBusy()` → `job?.isActive == true`, then `:desktopApp:test --tests '*DesktopBackupJobsTest'`: 1 of 8
+  fails, `the slot is held until a cancelled job has completed`. A Gradle init script in the scratch folder put the
+  mutant in place only inside that locked build and put the original back right after `:desktopApp:compileKotlin`.
+  Afterwards `DesktopBackupJobs.kt` had the same SHA-1 as before, and `git status` showed it unchanged.
+- Not re-run: the full `:desktopApp:test` (the author ran it on `cc0ef27436`: 657 tests, 0 failures).
+
