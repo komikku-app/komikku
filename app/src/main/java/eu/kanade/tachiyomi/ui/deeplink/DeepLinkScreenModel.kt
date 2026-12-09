@@ -1,16 +1,24 @@
 package eu.kanade.tachiyomi.ui.deeplink
 
+import android.app.Application
 import androidx.compose.runtime.Immutable
 import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
+import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.online.ResolvableSource
 import eu.kanade.tachiyomi.source.online.UriType
+import eu.kanade.tachiyomi.util.system.toast
+import exh.log.xLogE
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.plus
 import mihon.domain.manga.model.toDomainManga
 import mihon.domain.source.interactor.UpdateMangaFromRemote
 import tachiyomi.core.common.util.lang.launchIO
+import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.domain.chapter.interactor.GetChapterByUrlAndMangaId
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
@@ -27,8 +35,20 @@ class DeepLinkScreenModel(
     private val updateMangaFromRemote: UpdateMangaFromRemote = Injekt.get(),
 ) : StateScreenModel<DeepLinkScreenModel.State>(State.Loading) {
 
+    // KMK -->
+    // The extension resolves the link, usually over the network. A failure there (offline, a page that changed, an
+    // Error such as TODO()) would crash the app from this coroutine, so it falls back to a global search for the link,
+    // as for a link no source recognizes.
+    private val resolveFailed = CoroutineExceptionHandler { _, e ->
+        xLogE("Failed to resolve a deep link", e)
+        mutableState.update { State.NoResults }
+    }
+    // KMK <--
+
     init {
-        screenModelScope.launchIO {
+        // KMK -->
+        (screenModelScope + resolveFailed).launchIO {
+            // KMK <--
             val source = sourceManager.getAll()
                 .filterIsInstance<ResolvableSource>()
                 .firstOrNull { it.getUriType(query) != UriType.Unknown }
@@ -37,11 +57,27 @@ class DeepLinkScreenModel(
                 networkToLocalManga(it.toDomainManga(source.id))
             }
 
-            val chapter = if (source?.getUriType(query) == UriType.Chapter && manga != null) {
-                source.getChapter(query)?.let { getChapterFromSChapter(it, manga, source) }
-            } else {
+            // KMK -->
+            // The title already resolved and is saved, so a failure finding the chapter opens the title, with the error
+            // in a toast, instead of falling back to a global search through resolveFailed
+            val chapter = try {
+                // KMK <--
+                if (source?.getUriType(query) == UriType.Chapter && manga != null) {
+                    source.getChapter(query)?.let { getChapterFromSChapter(it, manga, source) }
+                } else {
+                    null
+                }
+                // KMK -->
+            } catch (e: Throwable) {
+                // Rethrows only this coroutine's own cancellation: a CancellationException from the extension (its
+                // own timeout) is a failure like any other
+                ensureActive()
+                this@DeepLinkScreenModel.xLogE("Failed to resolve the chapter of a deep link", e)
+                val context = Injekt.get<Application>()
+                withUIContext { context.toast(with(context) { e.formattedMessage }) }
                 null
             }
+            // KMK <--
 
             mutableState.update {
                 if (manga == null) {

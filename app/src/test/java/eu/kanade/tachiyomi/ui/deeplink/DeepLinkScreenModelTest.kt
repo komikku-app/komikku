@@ -1,0 +1,126 @@
+package eu.kanade.tachiyomi.ui.deeplink
+
+import android.app.Application
+import android.content.Context
+import android.util.Log
+import eu.kanade.tachiyomi.source.model.SManga
+import eu.kanade.tachiyomi.source.online.ResolvableSource
+import eu.kanade.tachiyomi.source.online.UriType
+import eu.kanade.tachiyomi.util.system.toast
+import io.kotest.matchers.shouldBe
+import io.mockk.coEvery
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
+import io.mockk.verify
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
+import tachiyomi.domain.manga.interactor.NetworkToLocalManga
+import tachiyomi.domain.manga.model.Manga
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.InjektScope
+import uy.kohesive.injekt.api.addSingleton
+import uy.kohesive.injekt.registry.default.DefaultRegistrar
+import java.io.IOException
+import kotlin.time.Duration.Companion.seconds
+
+class DeepLinkScreenModelTest {
+
+    @BeforeEach
+    fun setUp() {
+        // screenModelScope runs on the main dispatcher
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        // XLog isn't set up in unit tests, so logging the failure falls back to android.util.Log
+        mockkStatic(Log::class)
+        every { Log.getStackTraceString(any()) } returns ""
+        every { Log.println(any(), any(), any()) } returns 0
+    }
+
+    @AfterEach
+    fun tearDown() {
+        unmockkStatic(Log::class)
+        Dispatchers.resetMain()
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [false, true])
+    fun `a link the extension fails to resolve shows no results instead of crashing`(throwsError: Boolean) =
+        runBlocking<Unit> {
+            // Offline, or an extension calling TODO()
+            val failure = if (throwsError) NotImplementedError("getManga") else IOException("offline")
+            val source = mockk<ResolvableSource> {
+                every { id } returns 1L
+                every { getUriType(any()) } returns UriType.Manga
+                coEvery { getManga(any()) } throws failure
+            }
+            val model = DeepLinkScreenModel(
+                query = "https://source.example/manga/1",
+                sourceManager = mockk { every { getAll() } returns listOf(source) },
+                networkToLocalManga = mockk(),
+                getChapterByUrlAndMangaId = mockk(),
+                updateMangaFromRemote = mockk(),
+            )
+
+            withTimeout(10.seconds) {
+                model.state.first { it != DeepLinkScreenModel.State.Loading }
+            } shouldBe DeepLinkScreenModel.State.NoResults
+        }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["getUriType", "getChapter", "timeout"])
+    fun `a chapter link whose chapter the extension fails to resolve opens the title`(failing: String) =
+        runBlocking<Unit> {
+            // The chapter's error is shown in a toast, from the Application in Injekt
+            val previousInjekt = Injekt
+            try {
+                Injekt = InjektScope(DefaultRegistrar()).apply { addSingleton(mockk<Application>()) }
+                mockkStatic("eu.kanade.tachiyomi.util.system.ToastExtensionsKt")
+                every { any<Context>().toast(any<String>(), any(), any()) } returns mockk()
+                val manga = Manga.create().copy(id = 1L, source = 1L, url = "/manga/1")
+                // Like an extension calling TODO() when checking the link again for its chapter or getting the chapter,
+                // or timing out on its own with withTimeout
+                val failure =
+                    if (failing == "timeout") CancellationException("getChapter") else NotImplementedError("getChapter")
+                val source = mockk<ResolvableSource> {
+                    every { id } returns 1L
+                    if (failing == "getUriType") {
+                        every { getUriType(any()) } returns UriType.Chapter andThenThrows failure
+                    } else {
+                        every { getUriType(any()) } returns UriType.Chapter
+                    }
+                    coEvery { getManga(any()) } returns SManga.create().apply {
+                        url = "/manga/1"
+                        title = "Title"
+                    }
+                    coEvery { getChapter(any()) } throws failure
+                }
+                val model = DeepLinkScreenModel(
+                    query = "https://source.example/chapter/1",
+                    sourceManager = mockk { every { getAll() } returns listOf(source) },
+                    networkToLocalManga = mockk<NetworkToLocalManga> {
+                        coEvery { this@mockk(any<Manga>()) } returns manga
+                    },
+                    getChapterByUrlAndMangaId = mockk(),
+                    updateMangaFromRemote = mockk(),
+                )
+                withTimeout(10.seconds) {
+                    model.state.first { it != DeepLinkScreenModel.State.Loading }
+                } shouldBe DeepLinkScreenModel.State.Result(manga)
+                verify { any<Context>().toast("${failure::class.simpleName}: getChapter", any(), any()) }
+            } finally {
+                unmockkStatic("eu.kanade.tachiyomi.util.system.ToastExtensionsKt")
+                Injekt = previousInjekt
+            }
+        }
+}
