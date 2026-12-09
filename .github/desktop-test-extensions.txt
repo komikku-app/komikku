@@ -7,9 +7,11 @@
 # anything is loaded; a different hash fails the job without running the file. No APK is committed.
 # To bump: `.github/scripts/desktop_test_extensions.sh pin .github/desktop-test-extensions.txt` prints these lines for
 # the current head of the repo branch; replace them in a reviewed commit.
-# A pinned commit stops resolving (404) after a while: Keiyoushi rewrites the repo branch's history, or deletes the
-# release files an older commit's index points to (2026-12-08; an updated extension's previous APK, 2026-12-10), and drops extensions (Hiperdex, 2026-11-28): the script then fails with "PINNED FILE GONE" (maintenance: re-pin). A hash that
-# differs fails with "HASH MISMATCH" (an alarm: do not re-pin blindly). docs/kmp-desktop/CI_TEST_RELEASE.md has the steps.
+# A pin stops working (HTTP 404) after a while: Keiyoushi deletes the previous APK of an extension it updates
+# (MangaDex v1.6.6, 2026-12-08), deletes an older rebuild's release files (found 2026-12-08), drops extensions
+# (Hiperdex, 2026-11-28), or rewrites the repo branch's history: the script then fails with "PINNED FILE GONE"
+# (maintenance: re-pin). A hash that differs fails with "HASH MISMATCH" (an alarm: do not re-pin blindly).
+# docs/kmp-desktop/CI_TEST_RELEASE.md has the steps.
 # Sleepy Translations is the Madara-theme source (theme "madara" in its build.gradle.kts), English, content warning
 # SAFE, not behind Cloudflare; the others cover the rest of the catalogue's shapes.
 eu.kanade.tachiyomi.extension.all.kagane b61a260dd31762120045895dcc0b869d745826f4 447f48bb8c3bf3e49055f0138563e758a5d3715298ad302cefcffde2a1abc06c tachiyomi-all.kagane-v1.6.42.apk
