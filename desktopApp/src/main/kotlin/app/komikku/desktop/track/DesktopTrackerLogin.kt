@@ -252,9 +252,9 @@ object DesktopTrackerLogin {
         tracker.logout()
     }
 
-    /** Android: an enhanced tracker can be enabled when a source it accepts is installed. */
+    /** Android: an enhanced tracker can be enabled when a source it accepts (by source ID) is installed. */
     fun enhancedAvailable(tracker: Tracker, sourceManager: SourceManager): Boolean {
         val accepted = (tracker as? EnhancedTracker)?.getAcceptedSources() ?: return false
-        return sourceManager.getAll().any { it::class.qualifiedName in accepted }
+        return sourceManager.getAll().any { it.id in accepted }
     }
 }

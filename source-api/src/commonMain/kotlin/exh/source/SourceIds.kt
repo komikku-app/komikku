@@ -1,5 +1,7 @@
 package exh.source
 
+import java.security.MessageDigest
+
 // Lewd source IDs
 const val LEWD_SOURCE_SERIES = 6900L
 
@@ -118,6 +120,7 @@ val COMICK_IDS = setOf(
 )
 
 val MANGADEX_IDS = setOf(
+    6404943692147160087, // all
     2499283573021220255, // en
     4638673959522768501, // af
     987803387023224960, // sq
@@ -180,4 +183,57 @@ val MANGADEX_IDS = setOf(
     2838715564514827672, // uz
     9194073792736219759, // vi
 )
+
+/**
+ * Source IDs of extensions that get delegated or tracked. Extensions may obfuscate their class names,
+ * so sources are matched by ID.
+ * Keiyoushi: https://github.com/keiyoushi/extensions/raw/repo/index.json
+ * Cursed Manga: https://raw.githubusercontent.com/mojuru/cursed-manga-repo/refs/heads/repo/index.json
+ */
+val PURURIN_IDS = setOf(
+    4326152278746463981, // all
+    PURURIN_SOURCE_ID, // en
+    995946880114959182, // ja
+)
+
+val NHENTAI_IDS = setOf(
+    NHENTAI_SOURCE_ID, // all
+    3122156392225024195, // en
+    4726175775739752699, // ja
+    2203215402871965477, // zh
+)
+
+val EIGHTMUSES_IDS = setOf(
+    EIGHTMUSES_SOURCE_ID, // en
+)
+
+/**
+ * Same as `HttpSource.generateId`: the first 8 bytes of the MD5 of [key] ("name/lang/versionId").
+ */
+private fun sourceIdOf(key: String): Long {
+    val bytes = MessageDigest.getInstance("MD5").digest(key.toByteArray())
+    return (0..7).map { bytes[it].toLong() and 0xff shl 8 * (7 - it) }.reduce(Long::or) and Long.MAX_VALUE
+}
+
+/**
+ * LANraragi (1) … LANraragi (10). Current versions ship the first 2 (4482480338677079857, 6188058704030343819),
+ * older versions let users add up to 10 sources.
+ */
+val LANRARAGI_IDS = (listOf("lanraragi") + (2..10).map { "lanraragi_$it" })
+    .map { sourceIdOf("$it/all/1") }
+    .toSet()
+
+/**
+ * Komga, Komga (2) … Komga (11). Current versions ship the first 3
+ * (4508733312114627536, 8074481155021144106, 5132811728275817394), older versions let users add up to 10 extra sources.
+ */
+val KOMGA_IDS = (listOf("komga") + (2..11).map { "komga ($it)" })
+    .map { sourceIdOf("$it/en/1") }
+    .toSet()
+
+/** Kavita (1) … Kavita (3), as computed in `Kavita.loadOAuth()`. */
+val KAVITA_IDS = (1..3).map { sourceIdOf("kavita_$it/all/1") }.toSet()
+
+/** Suwayomi, as computed in `SuwayomiApi`. */
+val SUWAYOMI_IDS = setOf(sourceIdOf("tachidesk/en/1"))
 // KMK <--
