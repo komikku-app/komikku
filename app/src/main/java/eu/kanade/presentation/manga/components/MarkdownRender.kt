@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Image
@@ -12,6 +14,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.FirstBaseline
@@ -27,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import com.mikepenz.markdown.coil3.Coil3ImageTransformerImpl
 import com.mikepenz.markdown.compose.LocalBulletListHandler
 import com.mikepenz.markdown.compose.Markdown
+import com.mikepenz.markdown.compose.MarkdownElement
 import com.mikepenz.markdown.compose.components.markdownComponents
 import com.mikepenz.markdown.compose.elements.MarkdownBulletList
 import com.mikepenz.markdown.compose.elements.MarkdownDivider
@@ -44,9 +49,13 @@ import com.mikepenz.markdown.model.MarkdownColors
 import com.mikepenz.markdown.model.MarkdownPadding
 import com.mikepenz.markdown.model.MarkdownTypography
 import com.mikepenz.markdown.model.NoOpImageTransformerImpl
+import com.mikepenz.markdown.model.State
 import com.mikepenz.markdown.model.markdownAnnotator
 import com.mikepenz.markdown.model.rememberMarkdownState
+import org.intellij.markdown.IElementType
+import org.intellij.markdown.MarkdownElementTypes
 import org.intellij.markdown.MarkdownTokenTypes.Companion.HTML_TAG
+import org.intellij.markdown.ast.ASTNode
 import org.intellij.markdown.flavours.MarkdownFlavourDescriptor
 import org.intellij.markdown.flavours.commonmark.CommonMarkFlavourDescriptor
 import org.intellij.markdown.flavours.commonmark.CommonMarkMarkerProcessor
@@ -94,6 +103,92 @@ fun MarkdownRender(
         modifier = modifier,
     )
 }
+
+// KMK -->
+/**
+ * Parses [content] off the main thread, for [markdownItems]. It's [State.Loading] until parsed.
+ */
+@Composable
+fun rememberMarkdownRenderState(
+    content: String,
+    flavour: MarkdownFlavourDescriptor = SimpleMarkdownFlavourDescriptor,
+): State {
+    // Not immediate (only in previews), so it doesn't block the main thread
+    val markdownState = rememberMarkdownState(
+        content = content,
+        flavour = flavour,
+    )
+    val state by markdownState.state.collectAsState()
+    return state
+}
+
+/**
+ * Renders each top-level block of parsed markdown as its own lazy item, like [MarkdownRender]
+ * but for long documents (like release notes), so only the blocks on screen are composed.
+ *
+ * Top-level bullet lists are split into one item per bullet, as a release's list can have dozens
+ * of them. Ordered lists stay whole, as their numbering depends on the items before.
+ */
+fun LazyListScope.markdownItems(
+    state: State,
+    loadImages: Boolean = true,
+) {
+    if (state !is State.Success) return
+    val blocks = state.node.children.flatMap { node ->
+        if (node.type == MarkdownElementTypes.UNORDERED_LIST) {
+            node.children
+                .filter { it.type == MarkdownElementTypes.LIST_ITEM }
+                .mapIndexed { index, item ->
+                    MarkdownBlock(node = SingleListItemNode(node, item), includeSpacer = index == 0)
+                }
+        } else {
+            listOf(MarkdownBlock(node = node, includeSpacer = true))
+        }
+    }
+    items(
+        items = blocks,
+        key = { block -> block.node.startOffset },
+    ) { block ->
+        Markdown(
+            state = state,
+            annotator = remember { markdownAnnotator() },
+            colors = getMarkdownColors(),
+            typography = getMarkdownTypography(),
+            padding = markdownPadding,
+            components = markdownComponents,
+            imageTransformer = remember(loadImages) {
+                if (loadImages) Coil3ImageTransformerImpl else NoOpImageTransformerImpl()
+            },
+            inlineContent = getMarkdownInlineContent(),
+            modifier = Modifier.fillMaxWidth(),
+            success = { successState, components, modifier ->
+                Column(modifier = modifier) {
+                    MarkdownElement(
+                        node = block.node,
+                        components = components,
+                        content = successState.content,
+                        includeSpacer = block.includeSpacer,
+                    )
+                }
+            },
+        )
+    }
+}
+
+private class MarkdownBlock(val node: ASTNode, val includeSpacer: Boolean)
+
+/**
+ * A copy of the bullet [list] with only [item] in it, without reparenting [item] (which
+ * `CompositeASTNode` would do) so the parsed tree stays as it is.
+ */
+private class SingleListItemNode(list: ASTNode, item: ASTNode) : ASTNode {
+    override val type: IElementType = list.type
+    override val startOffset: Int = item.startOffset
+    override val endOffset: Int = item.endOffset
+    override val parent: ASTNode? = list.parent
+    override val children: List<ASTNode> = listOf(item)
+}
+// KMK <--
 
 @Composable
 @ReadOnlyComposable
