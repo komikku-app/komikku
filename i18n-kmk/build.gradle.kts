@@ -11,13 +11,15 @@ plugins {
 kotlin {
     android {
         namespace = "tachiyomi.i18n.kmk"
+
+        // TODO(antsy): Remove when https://youtrack.jetbrains.com/issue/KT-83319 is resolved
+        withHostTest { }
     }
     // KMK --> Desktop (JVM) target for Compose Multiplatform builds
     jvm("desktop")
     // KMK <--
 
     @OptIn(ExperimentalKotlinGradlePluginApi::class)
-    @Suppress("UnstableApiUsage")
     dependencies {
         api(libs.moko.resources)
     }

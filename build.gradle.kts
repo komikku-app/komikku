@@ -1,5 +1,6 @@
 buildscript {
     dependencies {
+        classpath(libs.kotlin.gradle)
         classpath(sylibs.gradleversionsx)
     }
 }
@@ -7,6 +8,7 @@ buildscript {
 plugins {
     alias(libs.plugins.aboutLibraries) apply false
     alias(libs.plugins.android.application) apply false
+    alias(libs.plugins.android.kmp.library) apply false
     alias(libs.plugins.android.library) apply false
     alias(libs.plugins.android.test) apply false
     alias(libs.plugins.firebase.crashlytics) apply false
