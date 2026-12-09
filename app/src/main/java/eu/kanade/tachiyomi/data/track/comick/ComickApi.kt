@@ -137,8 +137,9 @@ class ComickApi(
             .add("code_verifier", verifier)
             .add("resource", RESOURCE_URL)
             .build()
+        val issuedAt = System.currentTimeMillis() / 1000
         val body = client.newCall(POST("$OAUTH_URL/token", body = form)).awaitSuccess().use { it.body.string() }
-        val oauth = json.decodeFromString<ComickOAuth>(body)
+        val oauth = json.decodeFromString<ComickOAuth>(body).copy(createdAt = issuedAt)
         val effectiveScope = oauth.scope.ifBlank { SCOPES }
         if (oauth.refreshToken.isNullOrBlank() || !effectiveScope.split(' ').containsAll(listOf("library:read", "library:write"))) {
             throw IllegalStateException("Comick access requires library write and offline access permissions")
