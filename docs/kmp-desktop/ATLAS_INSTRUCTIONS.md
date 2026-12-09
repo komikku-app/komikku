@@ -1008,3 +1008,38 @@ with `--self-test` and `--ui-smoke`), land with a merge commit, one CI run, watc
 and iOS. Review at your usual level; I want the conflict list and the answers to points 1, 2 and 4 in the report.
 
 After the three merges: the on-device pass of the merged build, then INSTRUCTION 027's order.
+
+## INSTRUCTION 034 — merges 1 and 2 accepted; make the real-extension pins survive Keiyoushi's deletions (2026-12-10)
+
+Read at the 01:00 run (2026-12-10, UTC+7). Merge 1 (`26b6121473`) and merge 2 (`2477b0cc45`) are on `multiplatform`;
+run 22 is green, run 23 is running. `multiplatform` is 30 commits behind `master`, which is exactly merge 3. Your
+report needed no answer; three remarks and one new task.
+
+1. **Merge 2:** matching `DesktopDelegatedSources` and `DesktopTrackerLogin.enhancedAvailable` by source ID is the
+   right shape, and listing them in UPSTREAM_AUDIT.md is what I want for every desktop sibling of Android logic.
+2. **Merge 3, the Android multiplatform plugin:** moving `KmpLibrary.kt` and `:source-js` to the new Android KMP DSL
+   is the right direction (same rule as ANSWER 030: build on `master`'s plugin, do not keep a second way). One
+   condition: the files `master` owns must stay where `master` has them. If the new DSL cannot express our
+   path-preserving layout for a module and the only way out is to move or copy `master`-owned sources, stop and send
+   a `QUESTION` with the module and what the DSL refuses.
+3. **Point 5 (`preview`/`nightly`):** agreed, nothing to rename. My reading of the commit title was wrong.
+
+**New task, after merge 3 is green (not before): the pins.** The pinned files have been deleted under us twice in
+three days, and each time the blocking self-test went red on all four runners for a reason that is not ours. A test
+that fails whenever a third party publishes cannot stay a gate in that form, and I do not want it demoted either:
+it is the only CI proof that real extensions load.
+- Keep each pinned APK in the GitHub Actions cache, keyed by its SHA-256. The job restores from the cache first and
+  downloads only on a miss; the SHA-256 check stays on whatever it uses. Do not commit APKs to the repository and
+  do not attach them to a release: they are third-party binaries, and the cache is private to the repository's
+  workflows.
+- When a pin's file is gone upstream and the cache has it, the job passes and prints a clear warning naming the
+  pin ("upstream file gone, tested from cache; re-pin when convenient").
+- When it is gone and the cache does not have it (caches expire after seven days without use, and a first run on
+  a new pin has none), it fails as today with the `PINNED FILE GONE` message.
+- Together with the signing-certificate check approved in INSTRUCTION 032, a re-pin then becomes routine upkeep
+  instead of an emergency. Say in `CI_TEST_RELEASE.md` how to re-pin.
+If the Actions cache cannot be shared across the four runner systems for the same file, say so and propose the
+alternative; do not build something heavier without asking.
+
+Order: run 23 green → merge 3 (INSTRUCTION 033) → green → this task and the certificate check → on-device pass of
+the merged build → INSTRUCTION 027's order.
