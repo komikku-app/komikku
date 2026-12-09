@@ -7,12 +7,15 @@ import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -175,6 +178,66 @@ class DesktopBackupJobsTest {
         jobs.awaitStatus { it !is DesktopBackupJobs.Status.Running } shouldBe
             DesktopBackupJobs.Status.Cancelled(DesktopBackupJobs.Kind.Create)
         jobs.restore(File("backup.tachibk"), RestoreOptions()) shouldBe true
+    }
+
+    @Test
+    fun `once a final status is observable the next job is accepted`() = runBlocking<Unit> {
+        // A caller that reacts to the final status by starting the next job must not be refused. A child coroutine
+        // that outlives the body widens the window between the body's end and the job's completion
+        suspend fun holdJobAfterBody() {
+            CoroutineScope(currentCoroutineContext()).launch { delay(200) }
+        }
+        val jobs = DesktopBackupJobs(
+            createBackup = { target, _ ->
+                holdJobAfterBody()
+                target
+            },
+            restoreBackup = { _, _, _ -> holdJobAfterBody() },
+            createAutomaticBackup = { holdJobAfterBody() },
+            scope = scope,
+        )
+        jobs.create(File("new.tachibk"), BackupOptions()) shouldBe true
+        jobs.awaitStatus { it !is DesktopBackupJobs.Status.Running } shouldBe
+            DesktopBackupJobs.Status.Created(File("new.tachibk"))
+        jobs.restore(File("backup.tachibk"), RestoreOptions()) shouldBe true
+        jobs.awaitStatus { it !is DesktopBackupJobs.Status.Running }
+            .shouldBeInstanceOf<DesktopBackupJobs.Status.Restored>()
+        jobs.acknowledge()
+        jobs.createAutomatic().shouldNotBeNull()
+        jobs.awaitStatus { it !is DesktopBackupJobs.Status.Running } shouldBe DesktopBackupJobs.Status.Idle
+        jobs.create(File("new.tachibk"), BackupOptions()) shouldBe true
+        jobs.awaitStatus { it !is DesktopBackupJobs.Status.Running }
+
+        // The same without the widened window, many times
+        val quick = DesktopBackupJobs(createBackup = { target, _ -> target }, restoreBackup = { _, _, _ -> }, scope = scope)
+        repeat(200) {
+            quick.create(File("new.tachibk"), BackupOptions()) shouldBe true
+            quick.awaitStatus { it !is DesktopBackupJobs.Status.Running } shouldBe
+                DesktopBackupJobs.Status.Created(File("new.tachibk"))
+        }
+    }
+
+    @Test
+    fun `an error in a job is reported as failed`() = runBlocking<Unit> {
+        // An Error (a class the desktop runtime lacks) must not leave the status Running for ever
+        val errorScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, _ -> })
+        try {
+            val jobs = DesktopBackupJobs(
+                createBackup = { _, _ -> throw NoClassDefFoundError("missing/Class") },
+                restoreBackup = { _, _, _ -> },
+                createAutomaticBackup = { throw NoClassDefFoundError("missing/Class") },
+                scope = errorScope,
+            )
+            jobs.create(File("new.tachibk"), BackupOptions()) shouldBe true
+            jobs.awaitStatus { it !is DesktopBackupJobs.Status.Running } shouldBe
+                DesktopBackupJobs.Status.Failed(DesktopBackupJobs.Kind.Create, "missing/Class")
+            jobs.acknowledge()
+            runCatching { jobs.createAutomatic().shouldNotBeNull().await() }
+            jobs.awaitStatus { it !is DesktopBackupJobs.Status.Running } shouldBe DesktopBackupJobs.Status.Idle
+            jobs.restore(File("backup.tachibk"), RestoreOptions()) shouldBe true
+        } finally {
+            errorScope.cancel()
+        }
     }
 
     @Test
