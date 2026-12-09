@@ -2,7 +2,8 @@
 
 Status: Reviewer — done: review of `0a913a617c..9275052384` on `merge/master-fe08057440`, focus areas 1–5 (0 High,
 1 Medium, 4 Low, 6 Info), and of `9275052384..52b2e91615` in "Second part" (0 High, 0 Medium, 3 Low, 4 Info) — left:
-the items under "Not covered" that "Second part" does not answer.
+the items under "Not covered" that "Second part" does not answer. Re-review of the fixes (last section): changes
+needed, 1 Medium (R1, the quickjs-kt guard cannot fire), 6 Info.
 
 Scope: the merge commit `0a913a617c` and our ten commits after it up to `9275052384` (build logic on the Android KMP
 library plugin, `verifyBorrowedSources`, unit-test aliases, catalog check, Compose Multiplatform 1.13.0 / Skiko 0.156.1,
@@ -380,3 +381,140 @@ re-run on the fixes afterwards (MERGE_STATE_FE08.md "Gates"); the "Verified" cel
 | 16 | Two parity tests say `75966120e7` | `LibraryActionsTest.kt`, `SourceFilterItemUiTest.kt` → `fe08057440` | `62ed928010` | Comment only; both run in `:desktopApp:test` |
 | 17 | Point 5 correct | noted | — | — |
 | 18 | Packaged app results | noted; not re-run on the fixes (they touch neither packaging nor the app's runtime path beyond the tracker dialog and the migration sort) | — | — |
+
+## Re-review of the fixes (`51900ca745..c2f7b33858`)
+
+Reviewer, 2026-12-10. Scope: the Response table against the code of `92621991b7` (finding 1, just before the named
+range) through `c6c187d17f`, and the gate table of `c2f7b33858`. Looked for new problems in the quickjs-kt guard, the
+host-test aliases and `--tests`, `checkSkikoVersion` and its wiring, the tracker login IME port and the migration search
+sort map.
+
+**Verdict: changes needed (one Medium).** Every response matches its code, and each fix does what it says, with one
+exception: finding 1's guard can never fire. Its path test looks for `quickjs-kt-android`, but the AAR reaches a test
+classpath as a transformed jar named after the AAR *file* (`quickjs-release`), not after the module. The exclusion
+itself works. The rest is Info.
+
+| # | Severity | Area | Finding |
+|---|----------|------|---------|
+| R1 | Medium | Finding 1's guard | `QuickJsKt.kt:34` matches `quickjs-kt-android` in classpath paths; the AAR appears as `…/transformed/quickjs-release-runtime.jar` or `…/quickjs-release/jars/classes.jar`, so the guard never fires; "it did not fire" proves nothing |
+| R2 | Info | `checkSkikoVersion` | Right and wired into `check` and `:desktopApp:test` (CI runs it); it compares every *request*, so a future library built for an older Compose Multiplatform would fail it although the resolved Skiko is right |
+| R3 | Info | Aliases, `--tests` | Correct; same behaviour as `com.android.library`'s test tasks, including "no tests found" in a module where the pattern matches nothing |
+| R4 | Info | `src/test/resources` | The code reaches real host-test components (`UnitTest`) in `onVariants`; still not run end to end (no module has the folder) |
+| R5 | Info | Foreign `android` extension | Logs a warning instead of skipping silently, as suggested |
+| R6 | Info | Tracker login, migration sort | Both match `master` `fe08057440` line for line; no test pins Kitsu's label or the `Next` focus move |
+| R7 | Info | Docs (5, 13, 14, 16) | Correct |
+
+### R1. Medium: the quickjs-kt guard cannot fire
+
+`useQuickJsKtJvmInAndroidHostTests` (`gradle/build-logic-multiplatform/src/main/kotlin/mihon/buildlogic/QuickJsKt.kt`)
+adds a `doFirst` to `testAndroidHostTest` that fails when a classpath file's *path* contains `quickjs-kt-android`
+(line 34). The module name is only in the path of the downloaded AAR in Gradle's module cache:
+`files-2.1/io.github.dokar3/quickjs-kt-android/1.0.15/<hash>/quickjs-release.aar`. The Android plugins never put the AAR
+itself on a test classpath. They put its classes jar, made by an artifact transform and named after the AAR file.
+
+Shown with a probe (an init script under the main checkout's scratch folder; no file in this worktree changed). A
+detached configuration with `quickjs-kt-android:1.0.15` and the attributes of `:core:quickjs`'s
+`androidHostTestRuntimeClasspath` gives, per artifact type:
+
+- `android-classes-jar` and `android-classes`: `<gradle cache>/transforms/<hash>/transformed/quickjs-release-runtime.jar`
+- `jar`: `<gradle cache>/transforms/<hash>/transformed/quickjs-release/jars/classes.jar`
+
+None of them contains `quickjs-kt-android`. The real `testAndroidHostTest` classpath shows the same pattern for the
+transformed jar it has (`transformed/android.jar`). So if a later plugin renames the configuration again, the AAR comes
+back as `quickjs-release-runtime.jar`, the guard passes, and the tests pass or fail by classpath order: the exact case
+the guard was added for. The gate row "the guard … did not fire" is true, but it would say the same with the AAR
+there. Nobody saw the guard fail. The exclusion itself is fine: the `dependencies` report in the gates and the probe's
+printout of the real host-test classpath (`quickjs-jvm.jar` only) agree.
+
+**Fix:** test the identity of the artifacts, not their paths. One way, inside the same `doFirst`:
+
+```kotlin
+val aar = configurations.getByName("androidHostTestRuntimeClasspath").incoming.artifacts.artifacts
+    .map { it.id.componentIdentifier }
+    .filterIsInstance<ModuleComponentIdentifier>()
+    .filter { it.group == QUICKJS_KT_GROUP && it.module == QUICKJS_KT_ANDROID }
+```
+
+That still depends on the configuration's name, which is what changed last time. A test that does not depend on names
+at all: count the classpath entries that contain `com/dokar/quickjs/QuickJs.class` (open each jar, or each directory),
+and fail when there is more than one. Either way, show it firing once. A temporary
+`androidHostTestRuntimeOnly("io.github.dokar3:quickjs-kt-android:1.0.15")` does not work, because the exclusion removes
+it. Adding the transformed jar to the task's `classpath` from an init script does work. Note also that a `doFirst` does
+not run when the test task is up to date or comes from the build cache. That is fine here, because a changed classpath
+makes the task run again.
+
+### R2. Info: `checkSkikoVersion`
+
+- **What it checks.** In `desktopApp/build.gradle.kts:106-125`, every `skiko-awt` version that something on the app's
+  `runtimeClasspath` requests must equal `kmp.skiko.awt`, and there must be at least one request. The integrator's
+  mutation (catalog at 0.150.2 → `[0.156.1, 0.150.2]`, failure) shows `:desktop:android-compat`'s request is in that
+  graph. My run on the head passed.
+- **Wiring.** `check` and `test` depend on it, and CI runs `:desktopApp:test` (`build_desktop.yml:123`, `:364`) before
+  the packaging jobs. A local `createDistributable` without tests does not run it, which is acceptable.
+- **Stricter than needed.** A request from any other library (a Compose library built for an older Compose
+  Multiplatform) would fail the check, even though Gradle resolves the newest version and that is the pinned one. The
+  message names the versions, so it would be found at once. The precise rule would be "the *selected* `skiko-awt` is
+  the pin, and Compose Multiplatform's own request is the pin". No change needed now.
+- **Natives not checked.** `skiko-awt-runtime-<os>` (the natives) is not compared. It comes from the same Compose
+  Multiplatform request, so today it cannot differ.
+
+### R3. Info: the aliases with `--tests`
+
+`AndroidHostTestAlias` (`KmpLibrary.kt:212-223`) passes each `--tests` pattern to `testAndroidHostTest`'s filter while
+the command line is parsed. My run on the head: `:domain:testDebugUnitTest --tests "*GetApplicationRelease*"` passed.
+`testAndroidHostTest` was up to date from the integrator's identical run, which also shows the pattern is a task input.
+These match a real `Test` task:
+
+- From the root, `testDebugUnitTest --tests X` reaches every module's alias. A module with host tests but no match
+  fails with "No tests found for given includes", as `com.android.library`'s `testDebugUnitTest` did.
+- A module without host tests runs nothing.
+
+The only difference is when one build runs both `testDebugUnitTest --tests A` and `testReleaseUnitTest`: both share
+one test task, so both get the filter. That is harmless.
+
+### R4. Info: `src/test/resources` for the host tests
+
+The probe printed `variant.hostTests` in `onVariants` for every `mihon.library.kmp` module. Modules with
+`withHostTest {}` have the `UnitTest` component, with non-null `sources.resources` (`core:quickjs`, `source-js`,
+`domain`, `core:common`, `source-api`, `source-local`, the three `i18n*`). Modules without it have none
+(`core:preference`, `data`, `presentation-core`, `app-shared`, `core:archive`, `core-metadata`). So `KmpLibrary.kt:185`
+reaches the right components and is not an empty loop. Nobody has seen a resource read on the host yet: no module has
+`src/test/resources`, and I did not add one (the worktree is read-only for me).
+
+### R5. Info: foreign `android` extension
+
+`KmpLibrary.kt:131-140`: no extension, so the target is added as before; an extension that is not the target → a
+warning that names its class. No warning appeared in the runs, as expected.
+
+### R6. Info: tracker login and migration sort
+
+- **Tracker login** (`c441c2c9d1`, `TrackingSettingsScreen.kt:606-630`) matches `master`'s
+  `SettingsTrackingScreen.kt:186, 261, 292`. The user name field has `ImeAction.Next`, and the password field
+  `KeyboardType.Password` with `ImeAction.Done` and no `onKeyboardAction`. Kitsu gets `MR.strings.email`
+  (`TrackerManager.KITSU`); the other credential trackers keep `MR.strings.username`.
+- **No test pins them.** `TrackingUiTest` still types into both fields. A check of the label for Kitsu and of Enter
+  moving focus would be cheap, but it is not required.
+- **Migration sort** (`bc47c113bd`, `MigrateSearchScreen.kt:177-191`): the `migrationSourceOrder` map, built with
+  `getOrPut` and read with `?: -1`, is `master`'s code line for line, and it keeps `indexOf`'s order. Both properties
+  are `lazy` from the same snapshot of `migrationSources`, as on `master`.
+
+### R7. Info: docs
+
+- **5:** the five statements are dated or updated (`0285335343`), and the `KmpLibrary.kt` KDoc matches finding 8.
+- **13:** three rows were added to MERGE_STATE, and one to UPSTREAM_AUDIT 7.1.
+- **14:** the `DesktopDatabase.kt` note is right now, and out of "Left".
+- **16:** both parity tests say `fe08057440`.
+- **Range.** The Response says the fixes are `92621991b7..c6c187d17f`. This section's range starts one commit later,
+  but it covers `92621991b7` too (R1).
+
+### Checks
+
+- **Gradle**, through the lock wrapper with `FORGE_GRADLE_DIR` on this worktree at `c2f7b33858`, JDK 21. All runs used
+  the probe init script, which changes no file:
+  - `:core:quickjs:reviewerProbe :source-js:reviewerProbe :domain:testDebugUnitTest --tests "*GetApplicationRelease*"
+    :desktopApp:checkSkikoVersion --continue`: BUILD SUCCESSFUL.
+  - Then two `:core:quickjs:reviewerProbe` runs for the classpath forms in R1.
+  - A first attempt to drop the exclusion rule from the configuration failed: Gradle does not allow changing exclude
+    rules there. Hence the detached configuration.
+- **Not re-run:** the full gate set (the integrator's table, on `34f1cdb539`; `c2f7b33858` changes only docs), the
+  packaged app and iOS.
