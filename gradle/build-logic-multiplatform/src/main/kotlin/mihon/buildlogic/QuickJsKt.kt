@@ -4,6 +4,7 @@ import org.gradle.api.GradleException
 import org.gradle.api.Project
 import org.gradle.api.tasks.testing.Test
 import org.gradle.kotlin.dsl.withType
+import java.util.zip.ZipFile
 
 private const val QUICKJS_KT_GROUP = "io.github.dokar3"
 private const val QUICKJS_KT_ANDROID = "quickjs-kt-android"
@@ -16,9 +17,11 @@ private const val QUICKJS_KT_ANDROID = "quickjs-kt-android"
  * configuration. The host tests still compile against the AAR (`androidHostTestCompileClasspath`): the two ship the
  * same classes, and the JVM jar is runtime-only there.
  *
- * Guard: `testAndroidHostTest` fails before running when the AAR is on its classpath, so a renamed configuration in
- * a later Android Gradle plugin cannot silently undo the swap again (both ship the same classes, and the tests would
- * pass or fail by classpath order).
+ * Guard: `testAndroidHostTest` fails before running unless exactly one entry of its classpath has quickjs-kt's
+ * classes ([QUICKJS_KT_CLASS]), so a renamed configuration in a later Android Gradle plugin cannot silently undo the
+ * swap again (both ship the same classes, and the tests would pass or fail by classpath order). It looks at the
+ * classes, not at names: the AAR reaches a test classpath as a transformed jar named after the AAR file
+ * (`…/transformed/quickjs-release-runtime.jar`, `…/quickjs-release/jars/classes.jar`), never after its module.
  */
 fun Project.useQuickJsKtJvmInAndroidHostTests(configuration: String) {
     configurations.matching { config ->
@@ -29,12 +32,25 @@ fun Project.useQuickJsKtJvmInAndroidHostTests(configuration: String) {
     dependencies.add(configuration, kmpLibs.quickjs.kt.jvm)
 
     tasks.withType<Test>().matching { it.name == ANDROID_HOST_TEST_TASK }.configureEach {
-        val test = this
-        doFirst {
-            val aar = test.classpath.files.filter { it.path.contains(QUICKJS_KT_ANDROID) }
-            if (aar.isNotEmpty()) {
-                throw GradleException("quickjs-kt's Android AAR is on ${test.path}'s classpath (the JVM artifact must replace it): $aar")
-            }
+        doFirst { checkSingleQuickJsKt(this as Test) }
+    }
+}
+
+/** A class every quickjs-kt artifact (the JVM jar, the AAR's classes jar) contains. */
+private const val QUICKJS_KT_CLASS = "com/dokar/quickjs/QuickJs.class"
+
+private fun checkSingleQuickJsKt(test: Test) {
+    val withQuickJsKt = test.classpath.files.filter { entry ->
+        when {
+            entry.isDirectory -> entry.resolve(QUICKJS_KT_CLASS).isFile
+            entry.isFile && entry.name.endsWith(".jar") -> ZipFile(entry).use { it.getEntry(QUICKJS_KT_CLASS) != null }
+            else -> false
         }
+    }
+    if (withQuickJsKt.size != 1) {
+        throw GradleException(
+            "${test.path}'s classpath must have quickjs-kt's classes exactly once (its JVM artifact, not the Android " +
+                "AAR), but ${withQuickJsKt.size} entries have them: $withQuickJsKt",
+        )
     }
 }
