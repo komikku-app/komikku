@@ -3,8 +3,8 @@
 Status: Upstream integrator — done: points 1 and 2 of INSTRUCTION 033 (build logic on the Android KMP library
 plugin; Compose Multiplatform 1.13.0 / material3 1.13.0 / Skiko 0.156.1, decided), point 3 (desktop copies re-synced),
 point 5 (no rename; CI's unit test task wording), all gates, Android, desktop and iOS Gradle tests green, the packaged
-macOS app's self-test with real extensions and UI smoke passed — left: the iOS WebKit step, point 4 (not in this
-brief).
+macOS app's self-test with real extensions and UI smoke passed, iOS WebKit step 26 of 26 — left: point 4 (not in
+this brief), the review REVIEW_MERGE_FE08.md.
 
 Branch `merge/master-fe08057440`: `0a913a617c` merges `master` `fe08057440` (30 commits after `a4e8a62831`) with no
 textual conflict; `f0b4d7827e` moves our catalog's `android-gradle` mark to 9.4.1 and adds
@@ -129,11 +129,11 @@ Skiko bump, 5 desktop tests failed with `NoSuchMethodError` at `DesktopFonts.kt:
 | desktop tests of `:core:common` 19, `:core:archive` 9, `:core-metadata` 2, `:source-local` 2, `:source-js` 154, `:core:preference` 22, `:data` 7, `:desktop:android-compat` 133, `:desktop:extension-runtime` 39 | 387 tests, 0 failed, 2 skipped |
 | `:app:testDebugUnitTest` (`master`'s, incl. its new `SearchScreenModelTest` on our hooked `SearchScreenModel`) | 96 tests, 0 failed, 1 skipped |
 | iOS, as `build_ios_check.yml` (Gradle part): `:source-js:compileKotlinIosArm64 :source-js:compileKotlinIosSimulatorArm64 :source-js:compileTestKotlinIosArm64 :source-js:iosSimulatorArm64Test` | green, 176 tests, 0 failed (the WebKit simulator-app step not run) |
+| iOS WebKit step, as `build_ios_check.yml` (the `:source-js` test binary as a simulator app, `KMK_WEBKIT_REQUIRED=1`, the workflow's own script, iOS 27.2 simulator), head `52b2e91615` | **26 of 26** (`WKWebViewHostWebViewTest` 18, `WebViewBridgeTest` 6, `IosJsSourceRuntimeWebViewTest` 2), wait status 0, on the second run. The first run (simulator just booted from cold) failed 15: the once-per-process probe got no JavaScript result from a web view within its 10 s ("WebKit does not run in this process"), so every test needing WebKit failed and the 11 others passed; the same binary passed 26 of 26 at once on the next boot. Recorded as a cold-boot flake of the probe, not of the merge (no iOS source or Kotlin change in it). The test app was uninstalled, the simulator shut down, the bundle deleted |
 | `:app:compileDebugKotlin` | green; `presentation-core`'s `src/main/res` reaches its R class (795 symbols) and `app` compiles against `tachiyomi.presentation.core.R` |
 
 ## Left
 
-- The iOS WebKit simulator-app step (INSTRUCTION 033 point 6; the iOS Gradle part is green, see "Gates").
 - INSTRUCTION 033 point 4 (desktop deadlock fix): not mine in this brief; an uncommitted edit of
   `data/src/desktopMain/kotlin/tachiyomi/data/DesktopDatabase.kt` (a separate transaction dispatcher passed to
   `AndroidDatabaseHandler`) appeared in this worktree during this work and was gone again a few minutes later; not by
