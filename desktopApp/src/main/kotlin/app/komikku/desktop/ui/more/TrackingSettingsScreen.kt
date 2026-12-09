@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.komikku.desktop.platform.DesktopBrowser
@@ -603,7 +604,10 @@ private fun TrackerLoginRow(
 
 @Composable
 private fun CredentialsDialog(tracker: Tracker, state: TrackingSettingsScreenModel.State, model: TrackingSettingsScreenModel) {
-    // State-based fields and a secure password field, as master's SettingsTrackingScreen (fe08057440)
+    // State-based fields and a secure password field, as master's SettingsTrackingScreen (fe08057440); Kitsu logs in
+    // with an email, as master labels it, Enter in the user name field moves to the password (ImeAction.Next) and
+    // Done does not log in (master sets no onKeyboardAction).
+    val usernameLabel = if (tracker.id == TrackerManager.KITSU) MR.strings.email else MR.strings.username
     val username = rememberTextFieldState()
     val password = rememberTextFieldState()
     AlertDialog(
@@ -614,15 +618,16 @@ private fun CredentialsDialog(tracker: Tracker, state: TrackingSettingsScreenMod
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     state = username,
-                    label = { Text(stringResource(MR.strings.username)) },
+                    label = { Text(stringResource(usernameLabel)) },
                     lineLimits = TextFieldLineLimits.SingleLine,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                     modifier = Modifier.fillMaxWidth().testTag("tracker-username"),
                 )
                 OutlinedSecureTextField(
                     state = password,
                     label = { Text(stringResource(MR.strings.password)) },
                     textObfuscationMode = TextObfuscationMode.Hidden,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
                     modifier = Modifier.fillMaxWidth().testTag("tracker-password"),
                 )
                 state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
