@@ -7,13 +7,13 @@
 # anything is loaded; a different hash fails the job without running the file. No APK is committed.
 # To bump: `.github/scripts/desktop_test_extensions.sh pin .github/desktop-test-extensions.txt` prints these lines for
 # the current head of the repo branch; replace them in a reviewed commit.
-# The repo branch's history is rewritten, so a pinned commit stops resolving (404) after a while, and Keiyoushi drops
-# extensions (Hiperdex, 2026-11-28): the script then fails with "PINNED FILE GONE" (maintenance: re-pin). A hash that
+# A pinned commit stops resolving (404) after a while: Keiyoushi rewrites the repo branch's history, or deletes the
+# release files an older commit's index points to (2026-12-08), and drops extensions (Hiperdex, 2026-11-28): the script then fails with "PINNED FILE GONE" (maintenance: re-pin). A hash that
 # differs fails with "HASH MISMATCH" (an alarm: do not re-pin blindly). docs/kmp-desktop/CI_TEST_RELEASE.md has the steps.
 # Sleepy Translations is the Madara-theme source (theme "madara" in its build.gradle.kts), English, content warning
 # SAFE, not behind Cloudflare; the others cover the rest of the catalogue's shapes.
-eu.kanade.tachiyomi.extension.all.kagane 5240c2579e70f64aadd76a5e9a85f88e7e434320 a33071a8aeee4bda256cf6e51052dad2bc928f94aa92b908784127a27c3e86c7 tachiyomi-all.kagane-v1.6.42.apk
-eu.kanade.tachiyomi.extension.all.mangadex 5240c2579e70f64aadd76a5e9a85f88e7e434320 6e7c90200dbfe6cb74967a4b1ecc769fe5011a2c2587d43da8f14cf1b7ab9d69 tachiyomi-all.mangadex-v1.6.5.apk
-eu.kanade.tachiyomi.extension.en.weebcentral 5240c2579e70f64aadd76a5e9a85f88e7e434320 35bf8f15a6f724279bc75a5a0b6b7df8b0d5ea8b6dcbda1cee22d582cf034d4d tachiyomi-en.weebcentral-v1.6.27.apk
-eu.kanade.tachiyomi.extension.ja.shonenjumpplus 5240c2579e70f64aadd76a5e9a85f88e7e434320 b178a2c1e68d32091d884db35718ffe65fa72a83c7c0bf0812b80a4c3e33cf25 tachiyomi-ja.shonenjumpplus-v1.6.3.apk
-eu.kanade.tachiyomi.extension.en.sleepytranslations 5240c2579e70f64aadd76a5e9a85f88e7e434320 c5cd523296b31f333ea9ee5c5eff08a43be3c72e8a486af41d5157f5a9401e6b tachiyomi-en.sleepytranslations-v1.6.63.apk
+eu.kanade.tachiyomi.extension.all.kagane 93f0e7273d73ca719b7796e53a47fa7b1900a047 447f48bb8c3bf3e49055f0138563e758a5d3715298ad302cefcffde2a1abc06c tachiyomi-all.kagane-v1.6.42.apk
+eu.kanade.tachiyomi.extension.all.mangadex 93f0e7273d73ca719b7796e53a47fa7b1900a047 c2ff9f25d12b3e2b92206adda3587cf35629ab5156ab423665f754920d6940d7 tachiyomi-all.mangadex-v1.6.6.apk
+eu.kanade.tachiyomi.extension.en.weebcentral 93f0e7273d73ca719b7796e53a47fa7b1900a047 ae35bbc00e513b7b673524ad002a8e2b5a4a60574cf6d7520c472565efdea545 tachiyomi-en.weebcentral-v1.6.27.apk
+eu.kanade.tachiyomi.extension.ja.shonenjumpplus 93f0e7273d73ca719b7796e53a47fa7b1900a047 41cf7feeb5116ca963b4bd95805d1868a54962103fb895e8cb769a5cb9ace17b tachiyomi-ja.shonenjumpplus-v1.6.3.apk
+eu.kanade.tachiyomi.extension.en.sleepytranslations 93f0e7273d73ca719b7796e53a47fa7b1900a047 8610c2e5966d8ea69fc9432fc6a514cac1c78f293b7751c6f961c982a28c9913 tachiyomi-en.sleepytranslations-v1.6.63.apk
