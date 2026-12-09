@@ -136,11 +136,11 @@ Severity: **race** = only under a thread-timing window, **minor** = small user i
 - **Fix:** keep the running search's channel in a field and, when `search` reuses the previous results for the same query, drain that channel into them before it builds the new item map.
 - **Upstream:** mihon/main doesn't refetch here because it adds each result as soon as it arrives, so nothing is queued when the search is cancelled. But it pays for that by re-sorting the whole result map inside `update` in `SearchViewModel` for every result, which is exactly what causes the CPU storm and ANR described above.
 
-## An extension's `Error` still crashes the manga screen's refresh and migration
+## An extension's `Error` still crashes opening a gallery link in the app
 
-- **Severity:** minor (needs an extension that throws an `Error` instead of an `Exception`)
-- **Where:** `fetchAllFromSource` in `app/src/main/java/eu/kanade/tachiyomi/ui/manga/MangaScreenModel.kt`, and `searchSource` and the cover fetch in `runMigrations` in `app/src/main/java/mihon/feature/migration/list/MigrationListScreenModel.kt`.
-- **What happens:** an extension can throw an `Error` (`NotImplementedError` from `TODO()`, `StackOverflowError`, a `LinkageError` from a class or method missing from the app). Global search, browsing a source, the feeds and `UpdateMangaFromRemote` catch `Throwable`, so there it shows as a failure. These callers still catch only `Exception` around the extension's search or around `updateMangaFromRemote(...).getOrThrow()`, which rethrows the `Error` held in the `Result`, so it passes the catch and crashes the app.
-- **How to hit it:** open or refresh a title whose extension calls `TODO()` in `getMangaDetails` or `getChapterList`, or migrate a title with such an extension among the target sources.
-- **Fix:** catch `Throwable` in these places too, after their `CancellationException` branches, and log an `Error`'s stack trace.
-- **Upstream:** not fixed; mihon/main catches only `Exception` in the same places of `MangaViewModel` and `MigrationListViewModel`, its names for these classes.
+- **Severity:** minor (needs a delegated source whose extension throws an `Error` instead of an `Exception`)
+- **Where:** `addGallery` in `app/src/main/java/exh/GalleryAdder.kt`, called by `loadGalleryEnd` in `app/src/main/java/exh/ui/intercept/InterceptActivity.kt`.
+- **What happens:** an extension can throw an `Error` (`NotImplementedError` from `TODO()`, `StackOverflowError`, a `LinkageError` from a class or method missing from the app). `UpdateMangaFromRemote` returns it as the failure of its `Result`, but `addGallery` calls `getOrThrow()` inside a `catch (e: Exception)`, so the `Error` passes the catch. `InterceptActivity` runs `addGallery` in `lifecycleScope.launchIO` with no handler, so it crashes the app. Batch add has a handler, and a link typed into a source's search goes through browse or global search, which catch `Throwable`.
+- **How to hit it:** open a link to a title of a delegated source (MangaDex, for example) with Komikku while its extension throws an `Error` in `getMangaDetails` or `getChapterList`.
+- **Fix:** catch `Throwable` in `addGallery` too, as the manga screen and migration do, so the link shows as failed.
+- **Upstream:** not fixed; tachiyomiSY/master's `GalleryAdder` catches only `Exception` in the same place.
