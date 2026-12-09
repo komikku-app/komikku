@@ -803,9 +803,11 @@ class MangaScreen(
      */
     @Suppress("LocalVariableName")
     private fun copyMangaUrl(context: Context, manga_: Manga?, source_: Source?) {
-        val manga = manga_ ?: return
-        val source = source_ as? HttpSource ?: return
-        val url = source.getMangaUrl(manga.toSManga())
+        // KMK -->
+        // Through getMangaUrl, which catches the extension's failure (an Error such as TODO(), a class missing from
+        // the app) that would crash the app here
+        val url = getMangaUrl(manga_, source_) ?: return
+        // KMK <--
         context.copyToClipboard(url, url)
     }
 
