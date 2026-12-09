@@ -1,7 +1,9 @@
 # Merge of `master` (`fe08057440`) into `multiplatform`: state
 
-Status: Upstream integrator — done: point 1 (build logic on the Android KMP library plugin; every project configures)
-— left: point 2 (Compose APIs in shared / borrowed files), the gates, the desktop tests.
+Status: Upstream integrator — done: point 1 (build logic on the Android KMP library plugin), point 2 (missing APIs
+listed; Compose Multiplatform 1.13.0 tried as an option, two commits), all seven gates green, Android host tests, app
+unit tests and every desktop test green on 1.13.0 — left: the 1.13.0 decision, packaged-app smoke and iOS checks,
+INSTRUCTION 033 points 3 and 5 (see "Left").
 
 Branch `merge/master-fe08057440`: `0a913a617c` merges `master` `fe08057440` (30 commits after `a4e8a62831`) with no
 textual conflict; `f0b4d7827e` moves our catalog's `android-gradle` mark to 9.4.1 and adds
@@ -94,8 +96,13 @@ The other borrowed files `master` changed need nothing new: `GlobalSearchScreenM
 **Option tried (not decided, Forge / Architect decide):** Compose Multiplatform **1.13.0** with JetBrains material3
 **1.13.0** (= androidx material3 `1.5.0`, exactly the BOM's; both on Maven Central). With them everything compiles:
 `:presentation-core`, `:app-shared:compileKotlinDesktop`, `:desktopApp:compileKotlin`, no new warning, no file forked,
-no source change. It is one commit that only changes `gradle/multiplatform.versions.toml` (two versions and the
-comment), so it can be dropped if the decision goes the other way; the desktop tests below ran on it. INSTRUCTION 033
+no source change in shared code. Two commits, both to drop if the decision goes the other way: `22c9953562`
+(`gradle/multiplatform.versions.toml`: the two versions and the comment) and `f407dbab15` (Skiko 0.150.2 → 0.156.1,
+the one Compose Multiplatform 1.13.0 brings, for `:desktop:android-compat`'s `skiko-awt`; Skiko 0.156 made
+`FontStyle.weight` a `FontWeight` value class, so `DesktopFonts.kt` reads `.weight.value` in two places). Without the
+Skiko bump, 5 desktop tests failed with `NoSuchMethodError` at `DesktopFonts.kt:71` (two Skikos on the classpath:
+`DesktopSelfTestTest` 2, `NotificationSelfTestTest` 1, `TextInterceptorShapeTest` 2). The desktop tests below ran on
+1.13.0 with Skiko 0.156.1. INSTRUCTION 033
 point 2 also asks for the desktop smoke (packaged app `--self-test` / `--ui-smoke`) on the new release: not run here.
 
 ## Gates
@@ -108,6 +115,11 @@ point 2 also asks for the desktop smoke (packaged app `--self-test` / `--ui-smok
 | `:app:verifyBorrowedSources` | green (95 app files compiled by `:app-shared` only, 241 also copied for desktop) |
 | Android host tests through the alias (`:domain`, `:core:common`, `:core:quickjs`, `:source-js`, `:core-metadata`, `:core:preference`, `:app-shared`, `:source-api` `testReleaseUnitTest`) | green: `domain` 122, `core:common` 3, `core:quickjs` 38 (2 skipped), `source-js` 105; 0 failed (the others have no Android tests) |
 | `:data:desktopTest --tests '*DesktopDatabaseTransactionsTest'` (CMP 1.13.0) | green, 1 test |
+| `:app-shared:compileKotlinDesktop` (CMP 1.13.0) | green |
+| `:desktopApp:compileKotlin` (CMP 1.13.0) | green (on 1.12.2: fails in `:presentation-core:compileKotlinDesktop`, point 2) |
+| `:desktopApp:test` (CMP 1.13.0, Skiko 0.156.1) | 652 tests, 0 failed, 1 skipped |
+| desktop tests of `:core:common` 19, `:core:archive` 9, `:core-metadata` 2, `:source-local` 2, `:source-js` 154, `:core:preference` 22, `:data` 7, `:desktop:android-compat` 133, `:desktop:extension-runtime` 39 | 387 tests, 0 failed, 2 skipped |
+| `:app:testDebugUnitTest` (`master`'s, incl. its new `SearchScreenModelTest` on our hooked `SearchScreenModel`) | 96 tests, 0 failed, 1 skipped |
 | `:app:compileDebugKotlin` | green; `presentation-core`'s `src/main/res` reaches its R class (795 symbols) and `app` compiles against `tachiyomi.presentation.core.R` |
 
 ## Left
@@ -119,9 +131,8 @@ point 2 also asks for the desktop smoke (packaged app `--self-test` / `--ui-smok
   `app-shared/src/desktopMain`, the password dialogs, the reader's page slider, the source search box) are not
   re-synced to `master`'s state-based text fields / `SliderState` yet; point 5 (`preview` → `nightly` in our workflows
   and docs) not done.
-- `compileJvmSharedMainKotlinMetadata` now exists in the `mihon.library.kmp` modules (a metadata compilation of the
-  `jvmShared` source set, shared by the Android KMP target and the desktop JVM target). No gate runs it; `assemble` /
-  `build` of a module would. Not checked whether it compiles.
+- Checked, nothing to do: `compileJvmSharedMainKotlinMetadata` is listed in the `mihon.library.kmp` modules but
+  KGP skips it (`SKIPPED`: a source set shared only by JVM-like targets has no metadata compilation).
 
 ## Open questions
 
