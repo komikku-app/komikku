@@ -116,6 +116,7 @@ enum class TrackStatus(val int: Int, val res: StringResource) {
                         eu.kanade.tachiyomi.data.track.mangabaka.MangaBaka.PLAN_TO_READ -> PLAN_TO_READ
                         eu.kanade.tachiyomi.data.track.mangabaka.MangaBaka.DROPPED -> DROPPED
                         eu.kanade.tachiyomi.data.track.mangabaka.MangaBaka.REREADING -> REPEATING
+                        eu.kanade.tachiyomi.data.track.mangabaka.MangaBaka.CONSIDERING -> PLAN_TO_READ
                         else -> null
                     }
                 }

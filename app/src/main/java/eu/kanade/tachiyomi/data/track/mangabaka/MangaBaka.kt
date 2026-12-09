@@ -6,9 +6,11 @@ import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.BaseTracker
 import eu.kanade.tachiyomi.data.track.DeletableTracker
 import eu.kanade.tachiyomi.data.track.mangabaka.dto.MangaBakaOAuth
+import eu.kanade.tachiyomi.data.track.mangabaka.dto.MangaBakaSession
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
@@ -40,6 +42,12 @@ class MangaBaka(id: Long) : BaseTracker(id, "MangaBaka"), DeletableTracker {
     override fun getRereadingStatus() = REREADING
     override fun getCompletionStatus() = COMPLETED
     override fun get10PointScore(track: DomainTrack) = track.score / 10.0
+    override val isLoggedIn: Boolean
+        get() = restoreToken()?.accessToken?.isNotEmpty() == true
+    override val isLoggedInFlow by lazy {
+        trackPreferences.trackToken(this).changes().map { decodeToken(it)?.accessToken?.isNotEmpty() == true }
+    }
+    override fun getUsername(): String = restoreSession()?.username?.takeIf { it.isNotBlank() } ?: super.getUsername()
     override fun indexToScore(index: Int) = scoreRange().elementAt(index).toDouble()
     override fun getScoreList(): ImmutableList<String> = scoreRange().map(Int::toString).toImmutableList()
     override fun displayScore(track: DomainTrack) = track.score.toInt().toString()
@@ -90,42 +98,58 @@ class MangaBaka(id: Long) : BaseTracker(id, "MangaBaka"), DeletableTracker {
     suspend fun loginWithOAuth(code: String, state: String) {
         val verifier = MangaBakaApi.consumeVerifier(state)
             ?: throw IllegalStateException("MangaBaka sign-in expired; try again")
+        val loginAttempt = interceptor.beginLogin()
         val token = api.exchange(code, verifier)
-        interceptor.setAuth(token)
-        interceptor.runIfCurrent(token) {
-            saveCredentials(name, token.accessToken)
+        if (!interceptor.setAuthForLogin(token, loginAttempt, name)) {
+            throw IllegalStateException("MangaBaka sign-in was cancelled; try again")
         }
         // The token is already valid at this point, so a failing profile request must not log out.
         val profile = runCatching { api.profile() }.getOrNull()
-        interceptor.runIfCurrent(token) {
-            if (profile != null) {
-                scorePreference.set(
-                    when (profile.ratingSteps) {
-                        1 -> STEP_1
-                        5 -> STEP_5
-                        10 -> STEP_10
-                        20 -> STEP_20
-                        25 -> STEP_25
-                        else -> STEP_1
-                    },
-                )
+        val username = profile?.nickname ?: profile?.preferredUsername ?: profile?.id ?: name
+        if (!interceptor.completeLogin(loginAttempt, username) {
+                if (profile != null) {
+                    scorePreference.set(
+                        when (profile.ratingSteps) {
+                            1 -> STEP_1
+                            5 -> STEP_5
+                            10 -> STEP_10
+                            20 -> STEP_20
+                            25 -> STEP_25
+                            else -> STEP_1
+                        },
+                    )
+                }
             }
-            saveCredentials(profile?.nickname ?: profile?.preferredUsername ?: profile?.id ?: name, token.accessToken)
+        ) {
+            throw IllegalStateException("MangaBaka sign-in was cancelled; try again")
         }
     }
     fun saveToken(token: MangaBakaOAuth?) {
         val pref = trackPreferences.trackToken(this)
-        if (token == null) pref.delete() else pref.set(json.encodeToString(token))
+        if (token == null) {
+            pref.delete()
+        } else {
+            saveSession(token, getUsername())
+        }
     }
-    fun restoreToken(): MangaBakaOAuth? = runCatching {
-        json.decodeFromString<MangaBakaOAuth>(trackPreferences.trackToken(this).get()).withAbsoluteExpiry()
+    fun saveSession(token: MangaBakaOAuth, username: String) {
+        trackPreferences.trackToken(this).set(json.encodeToString(MangaBakaSession(token.withAbsoluteExpiry(), username)))
+    }
+    fun restoreToken(): MangaBakaOAuth? = decodeToken(trackPreferences.trackToken(this).get())?.withAbsoluteExpiry()
+    private fun restoreSession(): MangaBakaSession? = runCatching {
+        json.decodeFromString<MangaBakaSession>(trackPreferences.trackToken(this).get())
     }.getOrNull()
+    private fun decodeToken(value: String): MangaBakaOAuth? =
+        runCatching { json.decodeFromString<MangaBakaSession>(value).token }
+            .recoverCatching { json.decodeFromString<MangaBakaOAuth>(value) }
+            .getOrNull()
+            ?.withAbsoluteExpiry()
     override fun logout() {
         interceptor.logout()
     }
     fun logoutCredentials() {
-        super.logout()
         trackPreferences.trackToken(this).delete()
+        super.logout()
     }
     override suspend fun delete(track: DomainTrack) = api.delete(track.remoteId)
 
