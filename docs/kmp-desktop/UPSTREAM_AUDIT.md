@@ -411,11 +411,15 @@ a declaration-level line, never behaviour (ANSWER 014).
   `build.gradle.kts` and `gradle.properties` are byte-identical to `master`. Ours is apart: the included build
   `gradle/build-logic-multiplatform/` and the catalog `gradle/multiplatform.versions.toml` (accessor `kmp`). The
   `master`-owned build files with hooks, each inside `// KMK` markers:
-  - **Plugin hooks in nine module scripts.** Reason: a module cannot be both `kotlin-android` and Kotlin
-    Multiplatform. `master`'s `mihonx.plugins.android.library` applies `kotlin-android` ("Cannot add extension with
-    name 'kotlin'" next to KMP), so a module that also builds for desktop uses `master`'s
-    `mihonx.plugins.kotlin.multiplatform` (its Kotlin, Android and compiler settings) plus our `mihon.library.kmp`
-    (desktop target, the `jvmShared` source sets on top of `master`'s hierarchy, path-preserving layout).
+  - **Plugin hooks in nine module scripts.** Reason: a module cannot be both an Android-Kotlin library and Kotlin
+    Multiplatform. `master`'s `mihonx.plugins.android.library` is `com.android.library`, whose Kotlin (built in since
+    the Android Gradle plugin 9; `kotlin-android` before) does not coexist with KMP, so a module that also builds for
+    desktop uses `master`'s `mihonx.plugins.kotlin.multiplatform` (`com.android.kotlin.multiplatform.library`, its
+    Kotlin, Android and compiler settings) plus our `mihon.library.kmp` (desktop target, the `jvmShared` source sets
+    on top of `master`'s hierarchy, path-preserving layout; since the merge of `master` `fe08057440` also the
+    project-level `android` and the top-level dependency configurations `master`'s scripts still use, and their
+    `src/main` Android inputs: MERGE_STATE_FE08.md point 1). The scripts' own `android { namespace }` and
+    `dependencies {}` blocks stay `master`'s.
     - Swap (6): `core-metadata`, `core/archive`, `core/common`, `data`, `domain`, `presentation-core`. `master`'s
       `alias(mihonx.plugins.android.library)` stays as a comment; `alias(mihonx.plugins.kotlin.multiplatform)` and
       `id("mihon.library.kmp")` (`presentation-core`: `id("mihon.library.kmp.compose")`) take its place. At a merge
