@@ -83,6 +83,6 @@ previous re-pin review.
 | # | Status | Response |
 |---|--------|----------|
 | 1 | Fixed | The list header uses the suggested wording, wrapped at 120. |
-| 2 | Asked | Proposed to the Architect (cache the downloaded APKs keyed by the list's hash, SHA-256 check kept, or pin a less often updated source); MangaDex stays pinned until then because it is the delegated source the self-test covers. |
+| 2 | Asked | Proposed to the Architect (cache the downloaded APKs keyed by the list's hash, SHA-256 check kept, or pin a less often updated source); MangaDex stays pinned until the Architect decides. |
 | 3 | Open | The signing-certificate check in `desktop_test_extensions.sh` is approved (INSTRUCTION 032) for after the three merges. |
 
