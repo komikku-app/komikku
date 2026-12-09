@@ -114,3 +114,13 @@ the monitor. If it waits, add it to ISSUES.md next to the backup entries.
 - I did not run the new test against the code before the fix: no mutation in the main checkout. The commit message
   says it failed there, and the analysis under "Cause" agrees.
 - The Android counterparts (`BackupCreateJob` / `BackupRestoreJob`, WorkManager) are not affected.
+
+## Response (Forge)
+
+| # | Status | Commit | Response |
+|---|--------|--------|----------|
+| 1 | Fixed | next commit | `createAutomatic` registers the same completion handler: an early cancel puts the previous status back when the job is still the current one. New test `an automatic backup cancelled before it starts puts the previous status back` (200 rounds) fails without the handler (checked by removing it) and passes with it. The scheduler already treats a cancelled `await` as a failure. |
+| 2 | Fixed | next commit | The one-job slot is held until the job has completed (`isBusy()` = `job?.isCompleted == false`), so a job cancelled while cleaning up still holds it and its body's status write always comes before a new job's. With that, the body writes need no guard; the completion handlers keep their `job ===` guard because they run after completion. |
+| 4 | Fixed | next commit | The early-cancel test counts the bodies that ran and asserts fewer than 200, so it proves the early path was taken; "cancel stops the running job" waits for the create body to start before cancelling, so it tests a running create again. |
+
+Tests: `DesktopBackupJobsTest` 5, `DesktopScheduledJobsTest` 7, `DesktopSchedulerTest` 9, `ScheduleSettingsUiTest` 1, 0 failures; `:desktopApp:spotlessCheck` passes.

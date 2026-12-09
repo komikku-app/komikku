@@ -91,7 +91,7 @@ class DesktopBackupJobs(
      */
     @Synchronized
     fun createAutomatic(): Deferred<Boolean>? {
-        if (job?.isActive == true) return null
+        if (isBusy()) return null
         val previous = _status.value
         val running = Status.Running(Kind.Create)
         _status.value = running
@@ -109,6 +109,11 @@ class DesktopBackupJobs(
             }
         }
         job = result
+        // A cancel before the coroutine starts skips its finally: put the previous status back here
+        result.invokeOnCompletion { cause ->
+            if (cause !is CancellationException) return@invokeOnCompletion
+            synchronized(this) { if (job === result) _status.compareAndSet(running, previous) }
+        }
         return result
     }
 
@@ -130,9 +135,15 @@ class DesktopBackupJobs(
     /** Clears a finished job's result (the screen dismissed it); a running job is left alone. */
     fun acknowledge() = _status.update { if (it is Status.Running) it else Status.Idle }
 
+    /**
+     * One job at a time, until it has completed: a cancelled job is no longer active while it still cleans up and
+     * writes its status, and a job started then would run alongside it and could have its status overwritten.
+     */
+    private fun isBusy() = job?.isCompleted == false
+
     @Synchronized
     private fun start(kind: Kind, block: suspend () -> Status): Boolean {
-        if (job?.isActive == true) return false
+        if (isBusy()) return false
         _status.value = Status.Running(kind)
         val launched = scope.launch {
             val result = try {

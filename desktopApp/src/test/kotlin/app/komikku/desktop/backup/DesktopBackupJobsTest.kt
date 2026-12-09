@@ -2,6 +2,7 @@ package app.komikku.desktop.backup
 
 import eu.kanade.tachiyomi.data.backup.create.BackupOptions
 import eu.kanade.tachiyomi.data.backup.restore.RestoreOptions
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import kotlinx.coroutines.CompletableDeferred
@@ -17,6 +18,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * 8.2 review fix: backup create / restore run in the app-lifetime [DesktopBackupJobs] (not in the screen's
@@ -70,8 +72,12 @@ class DesktopBackupJobsTest {
 
     @Test
     fun `cancel stops the running job and is reported as cancelled`() = runBlocking<Unit> {
+        val createStarted = CompletableDeferred<Unit>()
         val jobs = DesktopBackupJobs(
-            createBackup = { _, _ -> awaitCancellation() },
+            createBackup = { _, _ ->
+                createStarted.complete(Unit)
+                awaitCancellation()
+            },
             restoreBackup = { _, _, listener ->
                 listener.onRestoreProgress("Manga A", 1, 10)
                 awaitCancellation()
@@ -84,9 +90,9 @@ class DesktopBackupJobsTest {
         jobs.awaitStatus { it is DesktopBackupJobs.Status.Cancelled } shouldBe
             DesktopBackupJobs.Status.Cancelled(DesktopBackupJobs.Kind.Restore)
 
-        // The next job can start; creation can be cancelled too
+        // The next job can start; creation can be cancelled too, once it runs
         jobs.create(File("new.tachibk"), BackupOptions()) shouldBe true
-        jobs.awaitStatus { it is DesktopBackupJobs.Status.Running }
+        withTimeout(5_000) { createStarted.await() }
         jobs.cancel()
         jobs.awaitStatus { it is DesktopBackupJobs.Status.Cancelled } shouldBe
             DesktopBackupJobs.Status.Cancelled(DesktopBackupJobs.Kind.Create)
@@ -96,8 +102,12 @@ class DesktopBackupJobsTest {
     fun `a job cancelled before it starts running is reported as cancelled`() = runBlocking<Unit> {
         // The job's coroutine is dispatched to another thread; a cancel that reaches it before it runs must still end
         // the job as cancelled, not leave it running for ever (seen as a CI timeout of the test above)
+        val bodiesRun = AtomicInteger()
         val jobs = DesktopBackupJobs(
-            createBackup = { _, _ -> awaitCancellation() },
+            createBackup = { _, _ ->
+                bodiesRun.incrementAndGet()
+                awaitCancellation()
+            },
             restoreBackup = { _, _, _ -> awaitCancellation() },
             scope = scope,
         )
@@ -106,6 +116,24 @@ class DesktopBackupJobsTest {
             jobs.cancel()
             jobs.awaitStatus { it !is DesktopBackupJobs.Status.Running } shouldBe
                 DesktopBackupJobs.Status.Cancelled(DesktopBackupJobs.Kind.Create)
+        }
+        // Some rounds were cancelled before their body ran, so the early path was taken
+        (bodiesRun.get() < 200) shouldBe true
+    }
+
+    @Test
+    fun `an automatic backup cancelled before it starts puts the previous status back`() = runBlocking<Unit> {
+        val jobs = DesktopBackupJobs(
+            createBackup = { file, _ -> file },
+            restoreBackup = { _, _, _ -> },
+            createAutomaticBackup = { awaitCancellation() },
+            scope = scope,
+        )
+        repeat(200) {
+            val run = jobs.createAutomatic().shouldNotBeNull()
+            jobs.cancel()
+            runCatching { run.await() }
+            jobs.awaitStatus { it !is DesktopBackupJobs.Status.Running } shouldBe DesktopBackupJobs.Status.Idle
         }
     }
 
