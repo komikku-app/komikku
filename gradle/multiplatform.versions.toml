@@ -6,7 +6,7 @@
 # `./gradlew :build-logic-multiplatform:checkMultiplatformCatalog` checks both (a gate, and run in CI).
 
 [versions]
-android-gradle = "8.13.2" # = libs android-gradle
+android-gradle = "9.4.1" # = libs android-gradle
 kotlinx-coroutines = "1.11.0" # = libs kotlinx-coroutines
 xmlutil = "0.91.3" # = libs xmlutil
 okhttp = "5.3.2" # = libs okhttp
