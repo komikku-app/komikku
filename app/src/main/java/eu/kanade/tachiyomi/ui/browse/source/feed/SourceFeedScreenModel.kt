@@ -21,6 +21,7 @@ import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.online.all.MangaDex
 import eu.kanade.tachiyomi.ui.browse.feed.MaxFeedItems
+import exh.log.xLogE
 import exh.source.EH_PACKAGE
 import exh.source.LOCAL_SOURCE_PACKAGE
 import exh.source.getMainSource
@@ -227,7 +228,17 @@ open class SourceFeedScreenModel(
                                 )
                             }
                         }.mangas
-                    } catch (_: Exception) {
+                        // KMK -->
+                        // Throwable, not Exception: an Error from an extension (TODO(), a class missing from the app)
+                        // would crash the app. The feed only shows empty, so log the Error's stack trace.
+                    } catch (e: Throwable) {
+                        if (e is Error) {
+                            this@SourceFeedScreenModel.xLogE(
+                                "Feed failed in ${source.name} (${source.lang}, ${source.id})",
+                                e,
+                            )
+                        }
+                        // KMK <--
                         emptyList()
                     }
 
