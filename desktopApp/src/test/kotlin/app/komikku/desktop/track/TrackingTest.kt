@@ -55,6 +55,7 @@ import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.domain.chapter.model.ChapterUpdate
 import tachiyomi.domain.chapter.repository.ChapterRepository
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.source.model.StubSource
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.track.interactor.DeleteTrack
 import tachiyomi.domain.track.interactor.GetTracks
@@ -165,6 +166,13 @@ class TrackingTest {
             url.queryParameter("client_id").shouldNotBeNull()
         }
         DesktopTrackerLogin.enhancedAvailable(Injekt.get<TrackerManager>().komga, Injekt.get()) shouldBe false
+        // Enhanced trackers match sources by source ID (master a4e8a62831), and never a stub (extension not installed)
+        val enhancedTracker = FakeEnhancedTracker()
+        val accepted = FakeHttpSource("http://localhost:1")
+        DesktopTrackerLogin.enhancedAvailable(enhancedTracker, FixedSourceManager(listOf(accepted))) shouldBe true
+        DesktopTrackerLogin.enhancedAvailable(enhancedTracker, FixedSourceManager(emptyList())) shouldBe false
+        enhancedTracker.accept(accepted) shouldBe true
+        enhancedTracker.accept(StubSource(id = FakeHttpSource.ID, lang = "en", name = accepted.name)) shouldBe false
     }
 
     @Test

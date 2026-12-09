@@ -21,12 +21,17 @@ import eu.kanade.tachiyomi.ui.library.LibraryItem
 import eu.kanade.tachiyomi.ui.library.filterLibraryByQuery
 import exh.metadata.metadata.NHentaiSearchMetadata
 import exh.pref.DelegateSourcePreferences
+import exh.source.EH_SOURCE_ID
+import exh.source.EXH_SOURCE_ID
 import exh.source.EnhancedHttpSource
 import exh.source.LIBRARY_UPDATE_EXCLUDED_SOURCES
+import exh.source.NHENTAI_SOURCE_ID
+import exh.source.PURURIN_IDS
 import exh.source.isMetadataSource
 import exh.source.mangaDexSourceIds
 import exh.source.nHentaiSourceIds
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.types.shouldBeInstanceOf
@@ -123,6 +128,7 @@ class DelegatedSourcesTest {
         isMetadataSource(plainSource.id) shouldBe false
         (extensionSource.id in LIBRARY_UPDATE_EXCLUDED_SOURCES) shouldBe true
         (mangaDexSource.id in LIBRARY_UPDATE_EXCLUDED_SOURCES) shouldBe false
+        LIBRARY_UPDATE_EXCLUDED_SOURCES shouldContainAll PURURIN_IDS + EH_SOURCE_ID + EXH_SOURCE_ID
     }
 
     @Test
@@ -146,6 +152,10 @@ class DelegatedSourcesTest {
         // The in-test extension classes are named like the real ones; their IDs are what makes them match
         DesktopDelegatedSources.delegateFor(extensionSource)?.sourceName shouldBe "NHentai"
         DesktopDelegatedSources.delegateFor(StubSource(id = 1L, lang = "all", name = "NHentai")) shouldBe null
+        // A source whose class is not named like the extension's (an obfuscated extension) is wrapped by its ID
+        val wrapped = DesktopDelegatedSources.wrap(ObfuscatedNHentai(), app)
+        wrapped.shouldBeInstanceOf<EnhancedHttpSource>()
+        wrapped.enhancedSource.shouldBeInstanceOf<NHentaiDelegate>()
         // No source ID is delegated twice (master's DelegatedSourcesTest)
         val ids = DesktopDelegatedSources.delegates.flatMap { it.originalSourceIds }
         ids.size shouldBe ids.toSet().size
@@ -219,6 +229,15 @@ class DelegatedSourcesTest {
         } finally {
             preference.set(true)
         }
+    }
+
+    /** An extension source whose class name an obfuscator changed; only its ID is NHentai's. */
+    private class ObfuscatedNHentai : eu.kanade.tachiyomi.source.online.HttpSource() {
+        override val name = "NHentai"
+        override val lang = "all"
+        override val id = NHENTAI_SOURCE_ID
+        override val baseUrl = "https://nhentai.net"
+        override val supportsLatest = false
     }
 
     /** An extension source whose code fails like borrowed Android code can on desktop (a missing Android class). */

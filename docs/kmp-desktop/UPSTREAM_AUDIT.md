@@ -374,7 +374,15 @@ by the preference property refactor (`c8aa208df1`, `a882e032ec`), which the copi
 
 The two source rows joined at the merge of `a4e8a62831`: `master` now matches delegated and enhanced-tracker sources
 by source ID instead of class name (`542825d97e`, Pururin's IDs `3c8cbe7536`); both copies follow (`DelegatedSourcesTest`
-"sources are matched by source ID").
+"sources are matched by source ID", `TrackingTest` for `enhancedAvailable` and `EnhancedTracker.accept`).
+
+Desktop counterparts that follow `master` behaviour without a row yet (REVIEW_MERGE_A4E8.md 6): at each merge, check
+their `master` files too and give them a header and a row when one changes in a way that needs porting:
+`app-shared/src/desktopMain/kotlin/eu/kanade/tachiyomi/AppInfo.kt` (header: follows `master` at `d126f2779f`), the
+desktop `TrackerManager` (`app-shared/src/desktopMain`, same members, IDs and tracker order as `master`'s),
+`desktopApp/.../source/DesktopSourceManager.kt` (`AndroidSourceManager`: blacklist, stub registration) and
+`desktopApp/.../ui/more/TrackingSettingsScreen.kt` (`SettingsTrackingScreen`). None changed in `75966120e7..a4e8a62831`
+in a way that needs porting.
 
 Tests that pin the parity, written from `master`'s code: `desktopApp` `LibraryActionsTest` (range selection),
 `SourceFilterItemUiTest` (filter rows, `master`'s invalid-filter fix), `core:common` `CloudflareChallengeTest`

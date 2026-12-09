@@ -29,10 +29,10 @@ import kotlinx.coroutines.CancellationException
 /**
  * KMK: the desktop's SY delegated (enhanced) sources, Android's `AndroidSourceManager.toInternalSource` /
  * `DELEGATED_SOURCES` for the delegates borrowed into `:app-shared` (`desktopCopy`, unchanged Android code): an
- * installed extension source whose ID is one of a delegate's [Delegate.originalSourceIds] is wrapped in an [EnhancedHttpSource] over the
- * borrowed delegate (metadata, namespace tags, URL import, page previews where the delegate has them), with the same
- * id, name and language, so library entries, backups and the "use the enhanced source" setting
- * (`DelegateSourcePreferences.delegateSources`) behave as on Android.
+ * installed extension source whose ID is one of a delegate's [Delegate.originalSourceIds] is wrapped in an
+ * [EnhancedHttpSource] over the borrowed delegate (metadata, namespace tags, URL import, page previews where the
+ * delegate has them), with the same id, name and language, so library entries, backups and the "use the enhanced
+ * source" setting (`DelegateSourcePreferences.delegateSources`) behave as on Android.
  *
  * MangaDex works without an account; its MDList login (Android's `MangaDexLoginActivity`) is the desktop's Settings →
  * Tracking OAuth paste (`DesktopTrackerLogin`). Not on desktop yet: MangaDex's settings, follows and similar screens,
@@ -60,7 +60,9 @@ object DesktopDelegatedSources {
     )
 
     /** The delegate for [source]'s ID, if any. */
-    fun delegateFor(source: Source): Delegate? = delegates.firstOrNull { source.id in it.originalSourceIds }
+    fun delegateFor(source: Source): Delegate? = delegates.forSource(source)
+
+    private fun List<Delegate>.forSource(source: Source) = firstOrNull { source.id in it.originalSourceIds }
 
     /**
      * [source] wrapped over its delegate when it has one (Android's `toInternalSource`), otherwise [source] itself.
@@ -69,7 +71,7 @@ object DesktopDelegatedSources {
     fun wrap(source: Source, context: Context, delegates: List<Delegate> = this.delegates): Source {
         if (source !is HttpSource) return source
         return try {
-            val delegate = delegates.firstOrNull { source.id in it.originalSourceIds } ?: return source
+            val delegate = delegates.forSource(source) ?: return source
             xLogD("Delegating source: %s (%s) -> %s!", source.name, source.id, delegate.sourceName)
             EnhancedHttpSource(source, delegate.create(source, context))
         } catch (e: CancellationException) {

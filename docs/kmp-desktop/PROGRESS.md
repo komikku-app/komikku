@@ -1823,7 +1823,9 @@ all covered by `:desktop:android-compat`, and the base classes (`DelegatedHttpSo
 `:source-api`, so no blocker was found and AVIF / JXL stays open.
 
 **What Android does:** `AndroidSourceManager.toInternalSource` wraps an installed extension source whose class name is in
-`DELEGATED_SOURCES` (Pururin, MangaDex, 8Muses, NHentai, LANraragi) in an `EnhancedHttpSource(original, delegate)`;
+`DELEGATED_SOURCES` (Pururin, MangaDex, 8Muses, NHentai, LANraragi) in an `EnhancedHttpSource(original, delegate)`
+(since the merge of `master` `a4e8a62831`: by source ID, on Android and the desktop, as extensions may obfuscate their
+class names);
 `EnhancedHttpSource.source()` picks the delegate while `DelegateSourcePreferences.delegateSources()` is on (default), else
 the extension. The delegates add SY metadata (stored through `MetadataSource` into the metadata tables), namespace tags,
 URL import (a gallery URL typed into the source's search goes through `GalleryAdder`), page previews and, for MangaDex,
