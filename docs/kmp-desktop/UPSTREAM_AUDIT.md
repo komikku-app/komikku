@@ -368,11 +368,14 @@ merge of `master`, re-sync every copy whose `master` file changed:
 | `core/common/src/desktopMain/kotlin/eu/kanade/tachiyomi/network/interceptor/CloudflareChallenge.kt` | `core/common/src/main/kotlin/eu/kanade/tachiyomi/network/interceptor/CloudflareInterceptor.kt` (`shouldIntercept`, `SERVER_CHECK`, `COOKIE_NAMES`) and `core/common/src/main/kotlin/eu/kanade/tachiyomi/util/system/WebViewUtil.kt` (`Headers.toWebViewHeaders`, `isRequestHeaderSafe`) | `fe08057440` |
 | `desktopApp/src/main/kotlin/app/komikku/desktop/source/DesktopDelegatedSources.kt` | `app/src/main/java/eu/kanade/tachiyomi/source/AndroidSourceManager.kt` (`DELEGATED_SOURCES`, `toInternalSource`'s delegate lookup) and `app/src/main/java/exh/source/SourceHelper.kt` (`handleSourceLibrary`) | `fe08057440` |
 | `desktopApp/src/main/kotlin/app/komikku/desktop/track/DesktopTrackerLogin.kt` (`enhancedAvailable` only) | `app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsTrackingScreen.kt` (the enhanced trackers' partition) | `fe08057440` |
+| `desktopApp/src/main/kotlin/app/komikku/desktop/ui/manga/MigrateSearchScreen.kt` (`MigrateSearchScreenModel` only) | `app/src/main/java/eu/kanade/tachiyomi/ui/browse/migration/search/MigrateSearchScreenModel.kt` (sort comparator, `migrationSourceOrder`) | `fe08057440` |
 
 Moved to `fe08057440` at the merge of `fe08057440` (the toolchain merge, MERGE_STATE_FE08.md "Desktop copies"): of
 the files these copies follow, only `SettingsTrackingScreen.kt` changed (its credentials dialog moved to state-based
 text fields and `OutlinedSecureTextField`; the enhanced trackers' partition `DesktopTrackerLogin.kt` follows is
-unchanged). The desktop credentials dialog in `TrackingSettingsScreen.kt` follows that change.
+unchanged). The desktop credentials dialog in `TrackingSettingsScreen.kt` follows that change (with `master`'s IME
+actions and Kitsu's email label, REVIEW_MERGE_FE08.md 12). The `MigrateSearchScreen.kt` row joined then
+(REVIEW_MERGE_FE08.md 13): `master`'s `MigrateSearchScreenModel` gained a source order map, ported.
 
 Moved from `15610e67e4` to `75966120e7` at the merge of `75966120e7`: `master` changed only `LibraryScreenModel.kt` there,
 by the preference property refactor (`c8aa208df1`, `a882e032ec`), which the copies already follow.
