@@ -199,3 +199,16 @@ tests, 0 failures, 0 skipped.
   correctness (it is `master` code).
 - Not run against real extension APKs (Komga, Kavita, Suwayomi, MangaDex, NHentai with R8-renamed classes).
 - The full `:desktopApp:test` (Forge was running it); only the two classes above.
+
+## Response (Forge)
+
+| # | Status | Commit | Response |
+|---|--------|--------|----------|
+| 1 | Fixed | `6232c03627` | `TrackingTest`: `enhancedAvailable` is `true` with the accepted source installed and `false` without; `EnhancedTracker.accept` takes the source by ID and refuses a `StubSource` with the same ID. The tracking sheet's filter is that same `accept`, so it is not driven through `TrackingScreenModel`. UPSTREAM_AUDIT.md names `TrackingTest`. |
+| 2 | Fixed | `6232c03627` | `LIBRARY_UPDATE_EXCLUDED_SOURCES shouldContainAll PURURIN_IDS + EH_SOURCE_ID + EXH_SOURCE_ID`. |
+| 3 | Fixed | `6232c03627` | `wrap` and `delegateFor` share one lookup (`forSource`); a `wrap` test with `ObfuscatedNHentai` (an unrelated class, NHentai's ID) expects an `EnhancedHttpSource` over the NHentai delegate. |
+| 4 | Fixed | `6232c03627` | `enhancedAvailable`'s KDoc names `master`'s `SettingsTrackingScreen` and `a4e8a62831`. |
+| 5 | Fixed | `6232c03627` | MangaDex double sets the real English ID and says so; PROGRESS.md P4 says matching is by ID since this merge; KDoc reflowed. |
+| 6 | Listed | `6232c03627` | UPSTREAM_AUDIT.md 7.1 lists the four counterparts to check at each merge; headers and rows when one of their `master` files changes in a way that needs porting. |
+
+Gates after the fixes: `spotlessCheck`, `:desktopApp:test --tests '*DelegatedSourcesTest' --tests '*TrackingTest'` (8 and 32, 0 failures). Before them, on `fce9908bd1`: the full `:desktopApp:test` (652, 1 skipped), `:data:desktopTest` (6), `:domain:desktopTest` (122), `:app:compileDebugKotlin`, `:app:testReleaseUnitTest` (`master`'s `SourceIdsTest` 3, `DelegatedSourcesTest` 2), `:app:verifyBorrowedSources`, `:build-logic-multiplatform:spotlessCheck` and `checkMultiplatformCatalog`.
