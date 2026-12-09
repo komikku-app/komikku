@@ -1,11 +1,14 @@
 package exh.md.similar
 
+import android.app.Application
+import android.content.Context
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.domain.manga.model.toSManga
 import eu.kanade.tachiyomi.network.HttpException
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.MetadataMangasPage
+import eu.kanade.tachiyomi.source.online.all.MangaDex
 import exh.md.handlers.SimilarHandler
 import exh.md.service.MangaDexService
 import exh.md.service.SimilarService
@@ -59,11 +62,7 @@ internal class MangaDexSimilarPagingSource(
             }.build()
     }
 
-    private val mdLang by lazy {
-        recommendationSource.lang.let { lang ->
-            MdLang.fromExt(lang)
-        } ?: MdLang.ENGLISH
-    }
+    private val dexLang by lazy { MdLang.dexLang(recommendationSource.lang) }
 
     private val mangadexService by lazy {
         MangaDexService(client, headers)
@@ -72,13 +71,22 @@ internal class MangaDexSimilarPagingSource(
         SimilarService(client)
     }
     private val similarHandler by lazy {
-        SimilarHandler(mdLang.lang, mangadexService, similarService)
+        SimilarHandler(dexLang, mangadexService, similarService) {
+            MangaDex.getPreferredTitle(
+                Injekt.get<Application>().getSharedPreferences("source_${recommendationSource.id}", Context.MODE_PRIVATE),
+                dexLang,
+            )
+        }
     }
     // KMK <--
 
     override suspend fun requestNextPage(currentPage: Int): MangasPage {
-        val mangasPage = coroutineScope {
-            try {
+        // KMK -->
+        // The catch must wrap coroutineScope, not sit inside it: a failed async child fails the whole scope,
+        // which then rethrows the exception after any catch inside it has run.
+        val mangasPage = try {
+            coroutineScope {
+                // KMK <--
                 val similarPageDef = async {
                     // KMK -->
                     similarHandler.getSimilar(manga.toSManga())
@@ -97,11 +105,13 @@ internal class MangaDexSimilarPagingSource(
                     false,
                     relatedPage.mangasMetadata + similarPage.mangasMetadata,
                 )
-            } catch (e: HttpException) {
-                when (e.code) {
-                    404 -> throw NoResultsException()
-                    else -> throw e
-                }
+                // KMK -->
+            }
+        } catch (e: HttpException) {
+            // KMK <--
+            when (e.code) {
+                404 -> throw NoResultsException()
+                else -> throw e
             }
         }
 

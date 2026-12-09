@@ -103,7 +103,7 @@ class MangaBakaCoverUpdater(
         keepErrorsFor: Set<Long> = emptySet(),
         onProgress: suspend (manga: Manga, done: Int, total: Int) -> Unit = { _, _, _ -> },
     ): Int = passLock.withLock {
-        if (!libraryPreferences.mangaBakaCovers().get()) return@withLock 0
+        if (!libraryPreferences.mangaBakaCovers.get()) return@withLock 0
         var lastProgress = 0L
         var updated = 0
         var unchanged = 0
@@ -200,7 +200,7 @@ class MangaBakaCoverUpdater(
 
     /** Never throws (except cancellation); any failure leaves the current cover untouched. */
     suspend fun update(manga: Manga, force: Boolean = false): Outcome {
-        if (!libraryPreferences.mangaBakaCovers().get() || manga.isLocal() || !manga.favorite) return Outcome.Skipped
+        if (!libraryPreferences.mangaBakaCovers.get() || manga.isLocal() || !manga.favorite) return Outcome.Skipped
         return try {
             // File and network work, so never on the caller's (possibly main) thread.
             withIOContext { updateInternal(manga, force) }
@@ -231,7 +231,7 @@ class MangaBakaCoverUpdater(
     }
 
     private suspend fun updateInternal(manga: Manga, force: Boolean): Outcome {
-        val language = libraryPreferences.mangaBakaCoverLanguage().get()
+        val language = libraryPreferences.mangaBakaCoverLanguage.get()
         val coverFile = coverCache.getCustomCoverFile(manga.id)
         val markerFile = mangaBakaMarkerFile(coverFile)
         val marker = readMangaBakaMarker(markerFile)
@@ -253,7 +253,7 @@ class MangaBakaCoverUpdater(
 
         val found = findLatestCover(marker, links, language)
         // The lookup took a while: the feature may have been turned off, or the user set a cover, meanwhile.
-        if (!libraryPreferences.mangaBakaCovers().get()) return Outcome.Skipped
+        if (!libraryPreferences.mangaBakaCovers.get()) return Outcome.Skipped
         val current = readMangaBakaMarker(markerFile)
         if (!ownsCover(coverFile, current)) return Outcome.UserCover
 
@@ -314,7 +314,7 @@ class MangaBakaCoverUpdater(
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (bounds.outWidth <= 0) return Outcome.Failed("not an image")
         // Checked once more right before the cover is replaced, as the download took a while too.
-        if (!libraryPreferences.mangaBakaCovers().get()) return Outcome.Skipped
+        if (!libraryPreferences.mangaBakaCovers.get()) return Outcome.Skipped
         if (!ownsCover(coverFile, readMangaBakaMarker(markerFile))) return Outcome.UserCover
 
         val index = found.cover.label

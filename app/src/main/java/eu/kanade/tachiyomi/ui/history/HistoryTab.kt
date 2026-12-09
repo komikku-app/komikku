@@ -76,7 +76,7 @@ data object HistoryTab : Tab {
     override fun isEnabled(): Boolean {
         val scope = rememberCoroutineScope()
         return remember {
-            Injekt.get<UiPreferences>().showNavHistory().asState(scope)
+            Injekt.get<UiPreferences>().showNavHistory.asState(scope)
         }.value
     }
     // SY <--
@@ -89,7 +89,7 @@ data object HistoryTab : Tab {
         val state by screenModel.state.collectAsState()
         // KMK -->
         val settingsScreenModel = rememberScreenModel { HistorySettingsScreenModel() }
-        val usePanoramaCover by settingsScreenModel.historyPreferences.usePanoramaCover().collectAsState()
+        val usePanoramaCover by settingsScreenModel.historyPreferences.usePanoramaCover.collectAsState()
         // KMK <--
 
         HistoryScreen(

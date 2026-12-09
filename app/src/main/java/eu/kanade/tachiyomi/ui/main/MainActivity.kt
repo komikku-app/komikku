@@ -34,7 +34,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -111,6 +114,7 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
@@ -127,6 +131,7 @@ import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.backup.service.BackupPreferences
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.release.interactor.GetApplicationRelease
+import tachiyomi.domain.release.model.Release
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -221,15 +226,15 @@ class MainActivity : BaseActivity() {
             val context = LocalContext.current
 
             var incognito by remember { mutableStateOf(getIncognitoState.await(null)) }
-            val downloadOnly by preferences.downloadedOnly().collectAsState()
+            val downloadOnly by preferences.downloadedOnly.collectAsState()
             val indexing by downloadCache.isInitializing.collectAsState()
             // KMK -->
             val restoringState by backupRestoreStatus.isRunning.collectAsState()
             val syncingState by syncStatus.isRunning.collectAsState()
             val updatingState by libraryUpdateStatus.isRunning.collectAsState()
-            val restoringProgressBanner by backupPreferences.showRestoringProgressBanner().collectAsState()
-            val syncingProgressBanner by syncPreferences.showSyncingProgressBanner().collectAsState()
-            val updatingProgressBanner by libraryPreferences.showUpdatingProgressBanner().collectAsState()
+            val restoringProgressBanner by backupPreferences.showRestoringProgressBanner.collectAsState()
+            val syncingProgressBanner by syncPreferences.showSyncingProgressBanner.collectAsState()
+            val updatingProgressBanner by libraryPreferences.showUpdatingProgressBanner.collectAsState()
             val restoring = restoringState && restoringProgressBanner
             val syncing = syncingState && syncingProgressBanner
             val updating = updatingState && updatingProgressBanner
@@ -260,6 +265,26 @@ class MainActivity : BaseActivity() {
                 )
             }
 
+            // KMK -->
+            // Moved above Navigator so CheckForUpdates can wait for the just-updated dialog
+            val previewLastVersion = Injekt.get<PreferenceStore>().getInt(
+                Preference.appStateKey("preview_last_version_code"),
+                0,
+            )
+            val previewCurrentVersion = BuildConfig.COMMIT_COUNT.toInt()
+            var isCheckingWhatsNew by remember { mutableStateOf(false) }
+
+            // Saved so the just-updated dialog survives recreation (didMigration is false then), and a
+            // pending app update keeps waiting for it
+            var showChangelog by rememberSaveable {
+                mutableStateOf(
+                    (isReleaseBuildType && didMigration) ||
+                        (isPreviewBuildType && previewCurrentVersion > previewLastVersion.get()),
+                )
+            }
+            previewLastVersion.set(previewCurrentVersion)
+            // KMK <--
+
             Navigator(
                 screen = HomeScreen,
                 disposeBehavior = NavigatorDisposeBehavior(disposeNestedNavigators = false, disposeSteps = true),
@@ -272,13 +297,13 @@ class MainActivity : BaseActivity() {
                         handleIntentAction(intent, navigator)
 
                         // Reset Incognito Mode on relaunch
-                        preferences.incognitoMode().set(false)
+                        preferences.incognitoMode.set(false)
 
                         // SY -->
                         initWhenIdle {
                             // Upload settings
-                            if (exhPreferences.enableExhentai().get() &&
-                                exhPreferences.exhShowSettingsUploadWarning().get()
+                            if (exhPreferences.enableExhentai.get() &&
+                                exhPreferences.exhShowSettingsUploadWarning.get()
                             ) {
                                 runExhConfigureDialog = true
                             }
@@ -346,7 +371,7 @@ class MainActivity : BaseActivity() {
 
                 // Pop source-related screens when incognito mode is turned off
                 LaunchedEffect(Unit) {
-                    preferences.incognitoMode().changes()
+                    preferences.incognitoMode.changes()
                         .drop(1)
                         .filter { !it }
                         .onEach {
@@ -360,7 +385,7 @@ class MainActivity : BaseActivity() {
                         .launchIn(this)
 
                     // AM (DISCORD) -->
-                    connectionsPreferences.enableDiscordRPC().changes()
+                    connectionsPreferences.enableDiscordRPC.changes()
                         .drop(1)
                         .onEach {
                             if (it) {
@@ -370,7 +395,7 @@ class MainActivity : BaseActivity() {
                             }
                         }.launchIn(this)
 
-                    connectionsPreferences.discordRPCStatus().changes()
+                    connectionsPreferences.discordRPCStatus.changes()
                         .drop(1)
                         .onEach {
                             with(DiscordRPCService) {
@@ -387,7 +412,14 @@ class MainActivity : BaseActivity() {
                 // KMK -->
                 RearmJobs()
                 // KMK <--
-                CheckForUpdates()
+                CheckForUpdates(
+                    // KMK -->
+                    // Upstream skips CheckForUpdates on recreation; it stays composed here so a saved
+                    // pendingUpdate is still shown, and only the checks run on launch
+                    isLaunch = isLaunch,
+                    isShowingWhatsNew = { showChangelog || isCheckingWhatsNew },
+                    // KMK <--
+                )
                 ShowOnboarding()
             }
 
@@ -402,23 +434,6 @@ class MainActivity : BaseActivity() {
             }
             // SY <--
 
-            // KMK -->
-            val previewLastVersion = Injekt.get<PreferenceStore>().getInt(
-                Preference.appStateKey("preview_last_version_code"),
-                0,
-            )
-            val previewCurrentVersion = BuildConfig.COMMIT_COUNT.toInt()
-            var isCheckingWhatsNew by remember { mutableStateOf(false) }
-            // KMK <--
-
-            var showChangelog by remember {
-                mutableStateOf(
-                    // KMK -->
-                    (isReleaseBuildType && didMigration) ||
-                        (isPreviewBuildType && previewCurrentVersion > previewLastVersion.get()),
-                    // KMK <--
-                )
-            }
             if (showChangelog) {
                 // KMK -->
                 WhatsNewDialog(
@@ -426,9 +441,9 @@ class MainActivity : BaseActivity() {
                     onOpenWhatsNew = {
                         showChangelog = false
                         if (!isCheckingWhatsNew) {
+                            // Set before launching so a pending app update waits for the What's new screen
+                            isCheckingWhatsNew = true
                             scope.launch {
-                                isCheckingWhatsNew = true
-
                                 getReleaseNotes(
                                     context = context,
                                     onAvailableUpdate = { result ->
@@ -450,10 +465,6 @@ class MainActivity : BaseActivity() {
                 )
                 // KMK <--
             }
-            // KMK -->
-            previewLastVersion.set(previewCurrentVersion)
-            // KMK <--
-
             // SY -->
             ConfigureExhDialog(run = runExhConfigureDialog, onRunning = { runExhConfigureDialog = false })
             // SY <--
@@ -466,7 +477,7 @@ class MainActivity : BaseActivity() {
         }
         setSplashScreenExitAnimation(splashScreen)
 
-        if (isLaunch && libraryPreferences.autoClearChapterCache().get()) {
+        if (isLaunch && libraryPreferences.autoClearChapterCache.get()) {
             lifecycleScope.launchIO {
                 chapterCache.clear()
             }
@@ -486,6 +497,16 @@ class MainActivity : BaseActivity() {
             is AssistContentScreen -> {
                 screen.onProvideAssistUrl()?.let { outContent.webUri = it.toUri() }
             }
+        }
+    }
+
+    override fun reportFullyDrawn() {
+        try {
+            super.reportFullyDrawn()
+        } catch (e: SecurityException) {
+            // Some Samsung Android 9 to 11 builds deny the platform's fully drawn broadcast
+            // and the report only feeds startup metrics, so it shouldn't crash the app
+            logcat(LogPriority.WARN, e)
         }
     }
 
@@ -543,26 +564,36 @@ class MainActivity : BaseActivity() {
     // KMK <--
 
     @Composable
-    private fun CheckForUpdates() {
+    private fun CheckForUpdates(
+        // KMK -->
+        isLaunch: Boolean,
+        isShowingWhatsNew: () -> Boolean,
+        // KMK <--
+    ) {
         val context = LocalContext.current
         val navigator = LocalNavigator.currentOrThrow
 
+        // KMK -->
+        // Saved so a found update keeps waiting for the just-updated dialog if the activity is
+        // recreated, as the recreated activity doesn't check again
+        var pendingUpdate by rememberSaveable(stateSaver = PendingReleaseSaver) {
+            mutableStateOf<Release?>(null)
+        }
+        // KMK <--
+
         // App updates
         LaunchedEffect(Unit) {
-            if (updaterEnabled) {
+            if (updaterEnabled /* KMK --> */ && isLaunch /* KMK <-- */) {
                 try {
                     // KMK -->
                     AppUpdateJob.setupTask(context)
                     // KMK <--
                     val result = AppUpdateChecker().checkForUpdate(context)
                     if (result is GetApplicationRelease.Result.NewUpdate) {
-                        val updateScreen = NewUpdateScreen(
-                            versionName = result.release.version,
-                            changelogInfo = result.release.info,
-                            releaseLink = result.release.releaseLink,
-                            downloadLink = result.release.downloadLink,
-                        )
-                        navigator.push(updateScreen)
+                        // KMK -->
+                        // Pushed by the LaunchedEffect(pendingUpdate) below
+                        pendingUpdate = result.release
+                        // KMK <--
                     }
                 } catch (e: Exception) {
                     logcat(LogPriority.ERROR, e)
@@ -570,8 +601,28 @@ class MainActivity : BaseActivity() {
             }
         }
 
+        // KMK -->
+        LaunchedEffect(pendingUpdate) {
+            val release = pendingUpdate ?: return@LaunchedEffect
+            // Show the new update after the just-updated dialog and What's new screen
+            snapshotFlow { isShowingWhatsNew() || navigator.items.any { it is WhatsNewScreen } }
+                .first { !it }
+            val updateScreen = NewUpdateScreen(
+                versionName = release.version,
+                changelogInfo = release.info,
+                releaseLink = release.releaseLink,
+                downloadLink = release.downloadLink,
+            )
+            navigator.push(updateScreen)
+            pendingUpdate = null
+        }
+        // KMK <--
+
         // Extensions updates
         LaunchedEffect(Unit) {
+            // KMK -->
+            if (!isLaunch) return@LaunchedEffect
+            // KMK <--
             try {
                 ExtensionApi().checkForUpdates(context)
             } catch (e: Exception) {
@@ -585,7 +636,7 @@ class MainActivity : BaseActivity() {
         val navigator = LocalNavigator.currentOrThrow
 
         LaunchedEffect(Unit) {
-            if (!preferences.shownOnboardingFlow().get() && navigator.lastItem !is OnboardingScreen) {
+            if (!preferences.shownOnboardingFlow.get() && navigator.lastItem !is OnboardingScreen) {
                 navigator.push(OnboardingScreen())
             }
         }
@@ -665,6 +716,10 @@ class MainActivity : BaseActivity() {
                 navigator.popUntilRoot()
                 HomeScreen.Tab.More(toDownloads = false, toLibraryUpdateErrors = true)
             }
+            Constants.SHORTCUT_MANGADEX_SETTINGS -> {
+                navigator.popUntilRoot()
+                HomeScreen.Tab.More(toDownloads = false, toMangadexSettings = true)
+            }
             // KMK <--
             Intent.ACTION_SEARCH, Intent.ACTION_SEND, "com.google.android.gms.actions.SEARCH_ACTION" -> {
                 // If the intent match the "standard" Android search intent
@@ -729,3 +784,16 @@ class MainActivity : BaseActivity() {
 private const val SPLASH_MIN_DURATION = 500 // ms
 private const val SPLASH_MAX_DURATION = 5000 // ms
 private const val SPLASH_EXIT_ANIM_DURATION = 400L // ms
+
+// KMK -->
+private val PendingReleaseSaver = listSaver<Release?, String>(
+    save = { release ->
+        release?.let { listOf(it.version, it.info, it.releaseLink, it.downloadLink) }.orEmpty()
+    },
+    restore = { saved ->
+        saved.takeIf { it.size == 4 }?.let { (version, info, releaseLink, downloadLink) ->
+            Release(version = version, info = info, releaseLink = releaseLink, downloadLink = downloadLink)
+        }
+    },
+)
+// KMK <--

@@ -23,10 +23,10 @@ class RefreshExtensionStores(
     suspend operator fun invoke(): List<ChangedExtensionStore> {
         val refresh = updateExtensionStores()
         if (refresh.renamed.isNotEmpty()) {
-            sourcePreferences.disabledRepos().getAndSet { it.remapIndexUrls(refresh.renamed) }
+            sourcePreferences.disabledRepos.getAndSet { it.remapIndexUrls(refresh.renamed) }
         }
         // A store that isn't refreshed keeps its URL, so the disabled list doesn't need remapping for it
-        val disabledRepos = sourcePreferences.disabledRepos().get()
+        val disabledRepos = sourcePreferences.disabledRepos.get()
         return refresh.changed.filterNot { it.store.indexUrl in disabledRepos }
     }
 }

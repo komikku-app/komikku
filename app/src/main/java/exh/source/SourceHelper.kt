@@ -52,6 +52,9 @@ fun handleSourceLibrary() {
     LIBRARY_UPDATE_EXCLUDED_SOURCES = listOf(
         EH_SOURCE_ID,
         EXH_SOURCE_ID,
-        PURURIN_SOURCE_ID,
-    ) + nHentaiSourceIds
+    ) +
+        // KMK -->
+        PURURIN_IDS +
+        // KMK <--
+        nHentaiSourceIds
 }

@@ -31,6 +31,8 @@ import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.category.model.Category.Companion.UNCATEGORIZED_ID
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
+import tachiyomi.i18n.sy.SYMR
 import timber.log.Timber
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -52,7 +54,7 @@ class DiscordRPCService : Service() {
         // Create RPC client only if token is valid
         if (token.isBlank()) {
             Timber.tag(TAG).w("Discord RPC disabled due to missing token")
-            connectionsPreferences.enableDiscordRPC().set(false)
+            connectionsPreferences.enableDiscordRPC.set(false)
             stopSelf()
             return
         }
@@ -61,7 +63,7 @@ class DiscordRPCService : Service() {
         notification(this)
         // KMK <--
 
-        val status = when (connectionsPreferences.discordRPCStatus().get()) {
+        val status = when (connectionsPreferences.discordRPCStatus.get()) {
             -1 -> "dnd"
             0 -> "idle"
             else -> "online"
@@ -79,7 +81,7 @@ class DiscordRPCService : Service() {
             }
         } catch (e: Exception) {
             Timber.tag(TAG).e(e, "Failed to initialize Discord RPC: ${e.message}")
-            connectionsPreferences.enableDiscordRPC().set(false)
+            connectionsPreferences.enableDiscordRPC.set(false)
             stopSelf()
         }
         // KMK <--
@@ -123,7 +125,7 @@ class DiscordRPCService : Service() {
                 return
             }
 
-            val status = when (connectionsPreferences.discordRPCStatus().get()) {
+            val status = when (connectionsPreferences.discordRPCStatus.get()) {
                 -1 -> "dnd"
                 0 -> "idle"
                 else -> "online"
@@ -150,10 +152,12 @@ class DiscordRPCService : Service() {
             setSmallIcon(R.drawable.ic_discord_24dp)
             setColor(ContextCompat.getColor(context, R.color.ic_launcher))
             setLargeIcon(BitmapFactory.decodeResource(context.resources, R.drawable.komikku))
-            setContentText(context.getString(R.string.pref_discord_rpc))
             // KMK -->
-            setContentTitle(context.getString(R.string.app_name))
-            addAction(R.drawable.ic_close_24dp, context.getString(R.string.action_stop), stopIntent)
+            setContentText(context.stringResource(KMR.strings.pref_discord_rpc))
+            // KMK <--
+            // KMK -->
+            setContentTitle(context.stringResource(MR.strings.app_name))
+            addAction(R.drawable.ic_close_24dp, context.stringResource(SYMR.strings.action_stop), stopIntent)
             // KMK <--
             setAutoCancel(false)
             setOngoing(true)
@@ -178,10 +182,10 @@ class DiscordRPCService : Service() {
         fun start(context: Context, connectionsManager: ConnectionsManager = Injekt.get()) {
             handler.removeCallbacksAndMessages(null)
             val token = connectionsPreferences.connectionsToken(connectionsManager.discord).get()
-            if (connectionsPreferences.enableDiscordRPC().get()) {
+            if (connectionsPreferences.enableDiscordRPC.get()) {
                 if (token.isBlank()) {
                     Timber.tag(TAG).w("Discord RPC not started due to missing token")
-                    connectionsPreferences.enableDiscordRPC().set(false)
+                    connectionsPreferences.enableDiscordRPC.set(false)
                 } else if (rpc == null) {
                     since = System.currentTimeMillis()
                     context.startForegroundService(Intent(context, DiscordRPCService::class.java))
@@ -216,7 +220,7 @@ class DiscordRPCService : Service() {
 
         fun restart(context: Context, connectionsManager: ConnectionsManager = Injekt.get()) {
             val token = connectionsPreferences.connectionsToken(connectionsManager.discord).get()
-            if (connectionsPreferences.enableDiscordRPC().get() && token.isNotBlank()) {
+            if (connectionsPreferences.enableDiscordRPC.get() && token.isNotBlank()) {
                 val restartIntent = Intent(context, DiscordRPCService::class.java).apply {
                     action = ACTION_RESTART
                 }
@@ -230,7 +234,7 @@ class DiscordRPCService : Service() {
                 }
             } else if (token.isBlank()) {
                 Timber.tag(TAG).w("Discord RPC not started due to missing token")
-                connectionsPreferences.enableDiscordRPC().set(false)
+                connectionsPreferences.enableDiscordRPC.set(false)
             }
         }
 
@@ -266,8 +270,8 @@ class DiscordRPCService : Service() {
             lastUsedScreen = discordScreen
 
             // KMK -->
-            val showProgress = connectionsPreferences.discordShowProgress().get()
-            val showTimestamp = connectionsPreferences.discordShowTimestamp().get()
+            val showProgress = connectionsPreferences.discordShowProgress.get()
+            val showTimestamp = connectionsPreferences.discordShowTimestamp.get()
 
             val (title, state, imageUrl) = when (discordScreen) {
                 DiscordScreen.MANGA -> Triple(
@@ -277,7 +281,9 @@ class DiscordRPCService : Service() {
                 )
                 else -> Triple(
                     null,
-                    context.getString(discordScreen.text),
+                    // KMK -->
+                    context.stringResource(discordScreen.text),
+                    // KMK <--
                     discordScreen.imageUrl,
                 )
             }
@@ -315,23 +321,25 @@ class DiscordRPCService : Service() {
             imageUrl: String,
             timestamps: Activity.Timestamps?,
             sinceTime: Long = since,
-            appName: String = context.getString(R.string.app_name),
+            appName: String = context.stringResource(MR.strings.app_name),
             // KMK <--
         ) {
-            val customMessage = connectionsPreferences.discordCustomMessage().get()
-            val showButtons = connectionsPreferences.discordShowButtons().get()
-            val showDownloadButton = connectionsPreferences.discordShowDownloadButton().get()
-            val showDiscordButton = connectionsPreferences.discordShowDiscordButton().get()
+            val customMessage = connectionsPreferences.discordCustomMessage.get()
+            val showButtons = connectionsPreferences.discordShowButtons.get()
+            val showDownloadButton = connectionsPreferences.discordShowDownloadButton.get()
+            val showDiscordButton = connectionsPreferences.discordShowDiscordButton.get()
 
             val name = title ?: appName
             val details = customMessage.takeIf { it.isNotBlank() }
                 ?: title
-                ?: context.getString(discordScreen.details)
+                // KMK -->
+                ?: context.stringResource(discordScreen.details)
+            // KMK <--
 
             // Build buttons only if needed
             val buttonLabels = mutableListOf<String>().apply {
                 if (showButtons) {
-                    if (showDownloadButton) add(context.getString(DOWNLOAD_BUTTON_LABEL_RES, appName))
+                    if (showDownloadButton) add(/* KMK --> */context.stringResource(DOWNLOAD_BUTTON_LABEL_RES, appName)/* KMK <-- */)
                     if (showDiscordButton) add(DISCORD_BUTTON_LABEL)
                 }
             }
@@ -359,12 +367,14 @@ class DiscordRPCService : Service() {
                     assets = Activity.Assets(
                         largeImage = "$MP_PREFIX$imageUrl",
                         smallImage = "$MP_PREFIX${DiscordScreen.APP.imageUrl}",
-                        largeText = context.getString(
-                            R.string.discord_status_description,
-                            context.getString(discordScreen.details),
-                            title ?: context.getString(discordScreen.text),
+                        // KMK -->
+                        largeText = context.stringResource(
+                            KMR.strings.discord_status_description,
+                            context.stringResource(discordScreen.details),
+                            title ?: context.stringResource(discordScreen.text),
                         ),
-                        smallText = context.getString(R.string.discord_app_description),
+                        smallText = context.stringResource(KMR.strings.discord_app_description),
+                        // KMK <--
                     ),
                     buttons = buttonLabels.takeIf { it.isNotEmpty() },
                     metadata = metadata,
@@ -427,8 +437,8 @@ class DiscordRPCService : Service() {
                 .ifEmpty { listOf(UNCATEGORIZED_ID.toString()) }
 
         private fun isIncognito(categories: List<String>, incognitoMode: Boolean): Boolean {
-            val discordIncognitoMode = connectionsPreferences.discordRPCIncognito().get()
-            val incognitoCategories = connectionsPreferences.discordRPCIncognitoCategories().get()
+            val discordIncognitoMode = connectionsPreferences.discordRPCIncognito.get()
+            val incognitoCategories = connectionsPreferences.discordRPCIncognitoCategories.get()
             val incognitoCategory = categories.fastAny { it in incognitoCategories }
             return discordIncognitoMode || incognitoMode || incognitoCategory
         }
@@ -438,7 +448,7 @@ class DiscordRPCService : Service() {
 
             val chapterNumber = readerData.chapterNumber ?: return null
             val chapterNumberDouble = chapterNumber.toDoubleOrNull()
-            val useChapterTitles = connectionsPreferences.useChapterTitles().get()
+            val useChapterTitles = connectionsPreferences.useChapterTitles.get()
 
             return when {
                 useChapterTitles || chapterNumberDouble == null -> chapterNumber

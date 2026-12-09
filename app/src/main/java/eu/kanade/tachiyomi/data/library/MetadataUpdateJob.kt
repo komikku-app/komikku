@@ -68,7 +68,7 @@ class MetadataUpdateJob(private val context: Context, workerParams: WorkerParame
             val mangaBakaMode = inputData.getString(KEY_MANGABAKA_MODE)
             // Show the in-app progress banner while MangaBaka covers are checked or restored, as a library update
             // does. Not for a plain metadata refresh with the feature off, which stays as it was.
-            val showBanner = mangaBakaMode != null || libraryPreferences.mangaBakaCovers().get()
+            val showBanner = mangaBakaMode != null || libraryPreferences.mangaBakaCovers.get()
             // KMK <--
             try {
                 // KMK -->
