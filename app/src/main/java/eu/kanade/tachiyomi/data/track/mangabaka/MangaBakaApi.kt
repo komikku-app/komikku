@@ -75,53 +75,73 @@ class MangaBakaApi(private val trackerId: Long, baseClient: OkHttpClient, interc
         didReadChapter: Boolean = false,
         remoteEntry: MangaBakaLibraryEntry? = null,
     ) = buildJsonObject {
-        val progress = if (didReadChapter) {
-            maxOf(track.last_chapter_read, remoteEntry?.progressChapter ?: 0.0)
-        } else {
-            track.last_chapter_read
-        }
-        val completesEntry = didReadChapter &&
-            track.total_chapters > 0 &&
-            progress.toLong() == track.total_chapters
-        val state = if (didReadChapter && remoteEntry != null) {
-            when {
-                remoteEntry.state == "completed" || completesEntry -> "completed"
-                remoteEntry.state == "plan_to_read" || remoteEntry.state == "considering" -> track.status.toApiState()
-                else -> remoteEntry.state
-            }
-        } else {
-            track.status.toApiState()
-        }
-        val startDate = if (didReadChapter && remoteEntry != null) {
-            remoteEntry.startDate ?: track.started_reading_date.takeIf { it > 0 }?.toLocalDateString()
-        } else {
-            track.started_reading_date.takeIf { it > 0 }?.toLocalDateString()
-        }
-        val finishDate = if (didReadChapter && remoteEntry != null) {
-            when {
-                remoteEntry.finishDate != null -> remoteEntry.finishDate
-                remoteEntry.state == "completed" || completesEntry ->
-                    track.finished_reading_date.takeIf { it > 0 }?.toLocalDateString() ?: LocalDate.now().toString()
-                else -> null
-            }
-        } else {
-            track.finished_reading_date.takeIf { it > 0 }?.toLocalDateString()
-        }
-
-        put("state", state)
+        val progress = track.progressForUpdate(didReadChapter, remoteEntry)
+        put("state", track.stateForUpdate(didReadChapter, remoteEntry, progress))
         put("progress_chapter", progress.takeIf { it > 0 })
-        put("is_private", if (didReadChapter && remoteEntry != null) remoteEntry.isPrivate else track.private)
-        put(
-            "rating",
-            if (didReadChapter && remoteEntry != null) {
-                remoteEntry.rating?.coerceIn(0, 100)
-            } else {
-                track.score.toInt().coerceIn(0, 100).takeIf { it > 0 }
-            },
-        )
-        put("start_date", startDate)
-        put("finish_date", finishDate)
+        put("is_private", track.privacyForUpdate(didReadChapter, remoteEntry))
+        put("rating", track.ratingForUpdate(didReadChapter, remoteEntry))
+        put("start_date", track.startDateForUpdate(didReadChapter, remoteEntry))
+        put("finish_date", track.finishDateForUpdate(didReadChapter, remoteEntry, progress))
     }.toString()
+
+    private fun Track.progressForUpdate(
+        didReadChapter: Boolean,
+        remoteEntry: MangaBakaLibraryEntry?,
+    ): Double = if (didReadChapter) {
+        maxOf(last_chapter_read, remoteEntry?.progressChapter ?: 0.0)
+    } else {
+        last_chapter_read
+    }
+
+    private fun Track.stateForUpdate(
+        didReadChapter: Boolean,
+        remoteEntry: MangaBakaLibraryEntry?,
+        progress: Double,
+    ): String = when {
+        !didReadChapter || remoteEntry == null -> status.toApiState()
+        remoteEntry.state == "completed" || completesEntry(progress) -> "completed"
+        remoteEntry.state == "plan_to_read" || remoteEntry.state == "considering" -> status.toApiState()
+        else -> remoteEntry.state
+    }
+
+    private fun Track.privacyForUpdate(
+        didReadChapter: Boolean,
+        remoteEntry: MangaBakaLibraryEntry?,
+    ): Boolean = if (didReadChapter && remoteEntry != null) remoteEntry.isPrivate else this.private
+
+    private fun Track.ratingForUpdate(
+        didReadChapter: Boolean,
+        remoteEntry: MangaBakaLibraryEntry?,
+    ): Int? = if (didReadChapter && remoteEntry != null) {
+        remoteEntry.rating?.coerceIn(0, 100)
+    } else {
+        score.toInt().coerceIn(0, 100).takeIf { it > 0 }
+    }
+
+    private fun Track.startDateForUpdate(
+        didReadChapter: Boolean,
+        remoteEntry: MangaBakaLibraryEntry?,
+    ): String? = if (didReadChapter && remoteEntry != null) {
+        remoteEntry.startDate ?: started_reading_date.takeIf { it > 0 }?.toLocalDateString()
+    } else {
+        started_reading_date.takeIf { it > 0 }?.toLocalDateString()
+    }
+
+    private fun Track.finishDateForUpdate(
+        didReadChapter: Boolean,
+        remoteEntry: MangaBakaLibraryEntry?,
+        progress: Double,
+    ): String? = when {
+        !didReadChapter || remoteEntry == null ->
+            finished_reading_date.takeIf { it > 0 }?.toLocalDateString()
+        remoteEntry.finishDate != null -> remoteEntry.finishDate
+        remoteEntry.state == "completed" || completesEntry(progress) ->
+            finished_reading_date.takeIf { it > 0 }?.toLocalDateString() ?: LocalDate.now().toString()
+        else -> null
+    }
+
+    private fun Track.completesEntry(progress: Double): Boolean =
+        total_chapters > 0 && progress.toLong() == total_chapters
 
     private suspend fun getLibraryEntry(id: Long): MangaBakaLibraryEntry =
         with(json) {
