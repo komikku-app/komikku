@@ -216,8 +216,8 @@ must not turn the check off), and it is an input of the package tasks, so adding
 ## ANSWER 013 (signing and what CI downloads)
 
 - (i) `8802da8132`: the macOS key is imported with `-T /usr/bin/codesign`, partition list `apple-tool:,apple:,codesign:`,
-  never `-A`. From the Compose plugin 1.12.2 code: `MacSigner` signs with `/usr/bin/codesign` and only reads the
-  certificate with `/usr/bin/security`; notarization (`xcrun notarytool`, `stapler`) and the DMG tools do not use the key.
+  never `-A`. From the Compose plugin code (read in 1.12.2): `MacSigner` signs with `/usr/bin/codesign` and only reads
+  the certificate with `/usr/bin/security`; notarization (`xcrun notarytool`, `stapler`) and the DMG tools do not use the key.
   BUILDING.md "Signing" marks it untested and has the first-signed-build checklist (expected error if a tool is missing:
   `errSecInternalComponent` / `User interaction is not allowed.`; fix: one more `-T <path>`).
 - (ii) `c2897cd5fe`: **the workflow downloads WiX and points the plugin at it.** The plugin's own `downloadWix` task

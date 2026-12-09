@@ -18,9 +18,10 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
  *   dictates, like the Android-only `mihon.library.compose` modules and the app do. JetBrains
  *   Compose Multiplatform coordinates are deliberately *not* used on Android: since CMP 1.12 their
  *   Android variants are separate `*-android` artifacts that require newer androidx Compose
- *   versions than the BOM (e.g. `org.jetbrains.compose.ui:ui:1.12.2` → `androidx.compose.ui:ui:1.12.1`
- *   while the BOM pins 1.11.4), so they would upgrade the app's Compose; a strict constraint would
- *   instead put JetBrains wrapper artifacts built against a newer androidx on the app's classpath.
+ *   versions than the BOM (as seen with CMP 1.12.2: `org.jetbrains.compose.ui:ui:1.12.2` →
+ *   `androidx.compose.ui:ui:1.12.1` while the BOM then pinned 1.11.4), so they would upgrade the app's
+ *   Compose; a strict constraint would instead put JetBrains wrapper artifacts built against a newer
+ *   androidx on the app's classpath.
  * - `desktopMain` gets the JetBrains runtime (`kmpLibs.compose.multiplatform.runtime`); modules add
  *   the other `kmp.compose.multiplatform.*` coordinates (or the `kmp.bundles.compose.multiplatform`
  *   bundle) there. Material 3 is pinned to the JetBrains build of the BOM's material3 version.

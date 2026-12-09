@@ -129,8 +129,8 @@ become multiplatform in one move, and moving its files would wreck upstream sync
 
 ### D6 — Compose and versions
 
-- Compose Multiplatform version follows the Kotlin version on `master` (currently CMP 1.12.2 for
-  Kotlin 2.4.20). The androidx Compose BOM remains the source of truth for Android versions ("BOM
+- Compose Multiplatform version follows the Kotlin version on `master` (currently CMP 1.13.0 for
+  Kotlin 2.4.20, since the merge of master `fe08057440`). The androidx Compose BOM remains the source of truth for Android versions ("BOM
   wins"). Since CMP 1.12's Android variants require newer androidx Compose than the BOM, KMP Compose
   modules (`mihon.library.kmp.compose`, step 4.0) resolve Compose **per target**: androidx
   coordinates + BOM in `androidMain`, `org.jetbrains.compose.*` in `desktopMain`; shared sources are

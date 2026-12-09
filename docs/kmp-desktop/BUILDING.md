@@ -409,7 +409,7 @@ default entitlements for the JVM are used).
 **The macOS signing key in CI (untested):** the workflow imports the `.p12` into a temporary keychain with
 `security import … -T /usr/bin/codesign` and `security set-key-partition-list -S apple-tool:,apple:,codesign:`, so only
 `codesign` may use the private key (never `-A`, which would let every process on the runner use it). The list comes from
-the Compose plugin 1.12.2 code: `MacSigner` signs with `/usr/bin/codesign` and reads the certificate with
+the Compose plugin code (read in 1.12.2): `MacSigner` signs with `/usr/bin/codesign` and reads the certificate with
 `/usr/bin/security find-certificate` (no key access); jpackage's app-image signing also calls `codesign`; notarization
 (`xcrun notarytool` with the app-specific password, `stapler`) and the DMG tools (`hdiutil`, `osascript`) do not use
 the key; no `.pkg` is built.
