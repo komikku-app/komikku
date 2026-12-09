@@ -5,8 +5,8 @@
  * under `set -e`, so its install failed there (the Linux smoke job's runner, run 46120905511), and so would its
  * removal; the RPM's post only makes rpm warn (dnf reports an error), but its preun stops the erase.
  *
- * Compose passes jpackage its own `--resource-dir` after any extra argument (jpackage keeps the last), so jpackage
- * cannot be given the scripts as templates. The .deb is unpacked and packed again with `dpkg-deb` (which jpackage
+ * Compose passed jpackage its own `--resource-dir` after any extra argument up to 1.12 (jpackage keeps the last) and
+ * passes none to the package tasks since 1.13; this script does not rely on either and gives jpackage no templates. The .deb is unpacked and packed again with `dpkg-deb` (which jpackage
  * itself needs to build a .deb); for the RPM, jpackage keeps its working folder (`--temp`), and the spec's scriptlets
  * are replaced and `rpmbuild` run again as jpackage ran it. The build fails when jpackage's scripts run anything else
  * than the one menu command, so a later jpackage or a new packaging option (file associations, services) is noticed

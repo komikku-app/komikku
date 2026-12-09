@@ -9,9 +9,8 @@
  * Windows) resource folder after any extra argument (up to 1.12) or none at all (1.13). So jpackage first runs as
  * Compose runs it, keeping its working folder (`--temp`) for the main.wxs it wrote; that file gets the component
  * below, and jpackage runs again with Compose's own argument file (build/compose/tmp/<task>.args.txt), a resource
- * folder holding it and, as --input, a copy of the
- * input taken from the first run's app image (Compose has deleted its own by then). The build fails when
- * jpackage's main.wxs has no single place for the component. When the second run cannot start (a path in the
+ * folder holding it and, as --input, a copy of the input taken from the first run's app image (Compose has deleted
+ * its own by then). The build fails when jpackage's main.wxs has no single place for the component. When the second run cannot start (a path in the
  * arguments is gone), fails or does not report using it, what happens depends on the build:
  * - a branch build (`packageMsi` / `packageExe`, CI without a release): the first run's installer (without the
  *   handler) is kept with a warning and the end of the second run's log; the Windows smoke test then fails on the
