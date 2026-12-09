@@ -2,8 +2,8 @@
 
 Status: Reviewer — done: review of `0a913a617c..9275052384` on `merge/master-fe08057440`, focus areas 1–5 (0 High,
 1 Medium, 4 Low, 6 Info), and of `9275052384..52b2e91615` in "Second part" (0 High, 0 Medium, 3 Low, 4 Info) — left:
-the items under "Not covered" that "Second part" does not answer. Re-review of the fixes (last section): changes
-needed, 1 Medium (R1, the quickjs-kt guard cannot fire), 6 Info.
+the items under "Not covered" that "Second part" does not answer. Re-review of the fixes: changes
+needed, 1 Medium (R1, the quickjs-kt guard cannot fire), 6 Info; "Second re-review" (last section): R1 fixed, approved.
 
 Scope: the merge commit `0a913a617c` and our ten commits after it up to `9275052384` (build logic on the Android KMP
 library plugin, `verifyBorrowedSources`, unit-test aliases, catalog check, Compose Multiplatform 1.13.0 / Skiko 0.156.1,
@@ -532,3 +532,54 @@ By the Upstream integrator.
 | R5 | Foreign `android` extension | noted | — | — |
 | R6 | Tracker login, migration sort | noted | — | — |
 | R7 | Docs | noted | — | — |
+
+## Second re-review
+
+Reviewer, 2026-12-10. Scope:
+
+- R1's fix `150c2d04a2` and its Response (`30193d2bec`).
+- The merge of `multiplatform` into this branch (`deb8bbefa7`), and the gate record `ec808f74df`.
+
+**Verdict: approve.** The guard now looks at the classes, not at names: it fails unless exactly one classpath entry has
+quickjs-kt's classes. The integrator showed it firing (3 entries with the exclusion removed). It passes on the normal
+classpath, and the merge is the automatic one.
+
+| # | Severity | Finding |
+|---|----------|---------|
+| T1 | Info | The guard handles directories and jars, and has no false positive on the normal classpath |
+| T2 | Info | If quickjs-kt moves or renames `QuickJs`, the guard fails loudly with "0 entries" (a false alarm at the upgrade, never a silent pass) |
+| T3 | Info | `deb8bbefa7` is the automatic merge: same tree as `git merge-tree`, no resolution edits |
+
+### T1. The guard (`QuickJsKt.kt`, `checkSingleQuickJsKt`)
+
+- **Directories and jars.** For a directory, the guard checks for `com/dokar/quickjs/QuickJs.class` under it; for a
+  `.jar` file, it opens the jar with `ZipFile`. Anything else counts as no. That covers what a JVM test classpath
+  holds: class directories, resource directories and jars. Opening each jar reads only its central directory, so the
+  cost is small. A corrupt jar would throw `ZipException` and fail the task, which is loud, not silent.
+- **What it catches.** Both forms the AAR takes on the classpath, `transformed/quickjs-release-runtime.jar` and
+  `transformed/quickjs-release/jars/classes.jar`. The Response's firing run listed exactly those two next to
+  `quickjs-jvm.jar`. It also fails when the JVM jar is missing (0 entries).
+- **No false positive.** The host tests' own output and resource directories and the module's runtime jar do not
+  contain the class. My run passed: `:core:quickjs:testAndroidHostTest --rerun` on `ec808f74df`, 38 tests, 2 skipped,
+  0 failures. The integrator's gates show the same for `:source-js` (105).
+- **No names.** The guard depends on no configuration name and no file name, so a plugin or transform rename cannot
+  blind it again. As before, a `doFirst` does not run when the test task is up to date or comes from the build cache.
+  That is fine, because a changed classpath makes the task run again.
+
+### T2. If the class moves
+
+If a quickjs-kt release moves or renames `com.dokar.quickjs.QuickJs`, every entry counts 0 and the guard fails with
+"… but 0 entries have them: []". The upgrade then needs the constant changed. That is the right direction to fail. The
+message could add "or quickjs-kt moved `QuickJs`; update QUICKJS_KT_CLASS", but no change is needed.
+
+### T3. The merge `deb8bbefa7`
+
+- **Parents.** `30193d2bec` (this branch) and `89c83e2a6d`, which is in `origin/multiplatform`.
+- **The automatic merge.** `git merge-tree --write-tree 30193d2bec 89c83e2a6d` gives tree `79b46916f4`, the merge
+  commit's tree, and `git show --cc` shows no resolution hunks.
+- **What it brings.** 21 commits of `multiplatform`: the backup cancel fixes, the notification test fix, the re-pin
+  of the test extensions, and docs. Besides `desktopApp/` and `docs/kmp-desktop/`, it touches only
+  `.github/desktop-build-trigger` and `.github/desktop-test-extensions.txt`, both already on `multiplatform`. No
+  `master`-owned file.
+- **Gates.** `ec808f74df` changes only MERGE_STATE_FE08.md (the merge and its gates, all green). Not re-run here
+  beyond the host-test run above.
