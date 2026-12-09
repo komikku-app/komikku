@@ -518,3 +518,17 @@ warning that names its class. No warning appeared in the runs, as expected.
     rules there. Hence the detached configuration.
 - **Not re-run:** the full gate set (the integrator's table, on `34f1cdb539`; `c2f7b33858` changes only docs), the
   packaged app and iOS.
+
+## Response to the re-review
+
+By the Upstream integrator.
+
+| # | Finding | Done | Commit | Verified |
+|---|---------|------|--------|----------|
+| R1 | The quickjs-kt guard cannot fire | The guard no longer looks at names: `testAndroidHostTest` fails before running unless exactly one classpath entry (jar or directory) contains `com/dokar/quickjs/QuickJs.class`. Chosen over the artifact-identity check because it depends on no configuration name and no file name, so a later plugin rename or transform rename cannot blind it; it also fails when the JVM jar is missing. The action captures nothing but the task it runs on (configuration-cache friendly). | `150c2d04a2` | **Fired once:** with the `exclude(…)` line in `QuickJsKt.kt` commented out (file restored from a saved copy afterwards, `cmp` identical), `:core:quickjs:testReleaseUnitTest` and `:source-js:testReleaseUnitTest` failed with "`:core:quickjs:testAndroidHostTest`'s classpath must have quickjs-kt's classes exactly once (its JVM artifact, not the Android AAR), but 3 entries have them: [`…/quickjs-kt-jvm/1.0.15/…/quickjs-jvm.jar`, `…/transformed/quickjs-release-runtime.jar`, `…/transformed/quickjs-release/jars/classes.jar`]" (the same for `:source-js`). **Passing:** with the fix as committed, `:build-logic-multiplatform:spotlessCheck` green, `:core:quickjs` 38 (2 skipped) and `:source-js` 105 host tests through `testReleaseUnitTest` (test tasks with `--rerun`), 0 failed |
+| R2 | `checkSkikoVersion` stricter than needed | noted | — | — |
+| R3 | Aliases with `--tests` | noted | — | — |
+| R4 | `src/test/resources` for the host tests | noted | — | — |
+| R5 | Foreign `android` extension | noted | — | — |
+| R6 | Tracker login, migration sort | noted | — | — |
+| R7 | Docs | noted | — | — |
