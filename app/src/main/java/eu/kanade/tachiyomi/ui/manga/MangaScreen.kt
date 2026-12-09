@@ -83,6 +83,7 @@ import eu.kanade.tachiyomi.ui.webview.WebViewScreen
 import eu.kanade.tachiyomi.util.system.copyToClipboard
 import eu.kanade.tachiyomi.util.system.toShareIntent
 import eu.kanade.tachiyomi.util.system.toast
+import exh.log.xLogE
 import exh.pagepreview.PagePreviewScreen
 import exh.recs.RecommendsScreen
 import exh.source.ExhPreferences
@@ -671,7 +672,14 @@ class MangaScreen(
 
         return try {
             source.getMangaUrl(manga.toSManga())
-        } catch (_: Exception) {
+            // KMK -->
+            // Throwable, not Exception: an Error from the extension (TODO(), a class missing from the app) would crash
+            // the app when opening the title, sharing it or opening it in WebView
+        } catch (e: Throwable) {
+            if (e is Error) {
+                xLogE("Failed to get the URL of ${manga.title} from ${source.name} (${source.lang}, ${source.id})", e)
+            }
+            // KMK <--
             null
         }
     }
