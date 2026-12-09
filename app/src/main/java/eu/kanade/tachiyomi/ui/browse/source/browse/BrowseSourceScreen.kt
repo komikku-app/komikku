@@ -490,8 +490,11 @@ data class BrowseSourceScreen(
             }
             is BrowseSourceScreenModel.Dialog.CreateSavedSearch -> SavedSearchCreateDialog(
                 onDismissRequest = onDismissRequest,
+                // KMK -->
                 currentSavedSearches = dialog.currentSavedSearches,
+                initialSelectedId = dialog.initialSelectedId,
                 saveSearch = screenModel::saveSearch,
+                // KMK <--
             )
             is BrowseSourceScreenModel.Dialog.DeleteSavedSearch -> SavedSearchDeleteDialog(
                 onDismissRequest = onDismissRequest,

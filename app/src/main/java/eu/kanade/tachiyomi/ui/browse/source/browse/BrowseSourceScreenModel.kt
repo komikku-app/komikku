@@ -309,7 +309,7 @@ open class BrowseSourceScreenModel(
                     query = query ?: input.query,
                     filters = filters ?: input.filters,
                     // KMK -->
-                    savedSearchId = savedSearchId,
+                    savedSearchId = savedSearchId ?: input.savedSearchId,
                     // KMK <--
                 ),
                 toolbarQuery = query ?: input.query,
@@ -519,7 +519,12 @@ open class BrowseSourceScreenModel(
 
         // SY -->
         data class DeleteSavedSearch(val idToDelete: Long, val name: String) : Dialog
-        data class CreateSavedSearch(val currentSavedSearches: ImmutableList<String>) : Dialog
+        // KMK -->
+        data class CreateSavedSearch(
+            val currentSavedSearches: ImmutableList<EXHSavedSearch>,
+            val initialSelectedId: Long? = null,
+        ) : Dialog
+        // KMK <--
         // SY <--
     }
 
@@ -553,8 +558,18 @@ open class BrowseSourceScreenModel(
     /** Show a dialog to enter name for new saved search */
     fun onSaveSearch() {
         screenModelScope.launchIO {
-            val names = state.value.savedSearches.map { it.name }.toImmutableList()
-            mutableState.update { it.copy(dialog = Dialog.CreateSavedSearch(names)) }
+            // KMK -->
+            val savedSearches = state.value.savedSearches
+            val currentSavedSearchId = (state.value.listing as? Listing.Search)?.savedSearchId
+            mutableState.update {
+                it.copy(
+                    dialog = Dialog.CreateSavedSearch(
+                        currentSavedSearches = savedSearches,
+                        initialSelectedId = currentSavedSearchId,
+                    ),
+                )
+            }
+            // KMK <--
         }
     }
 
@@ -611,15 +626,19 @@ open class BrowseSourceScreenModel(
     /** Save a search */
     fun saveSearch(
         name: String,
+        // KMK -->
+        savedSearchId: Long? = null,
+        // KMK <--
     ) {
+        val query = state.value.toolbarQuery?.takeUnless {
+            it.isBlank() || it == GetRemoteManga.QUERY_POPULAR || it == GetRemoteManga.QUERY_LATEST
+        }?.trim()
+        val filterList = state.value.filters.ifEmpty { source.getFilterList() }
         screenModelScope.launchNonCancellable {
-            val query = state.value.toolbarQuery?.takeUnless {
-                it.isBlank() || it == GetRemoteManga.QUERY_POPULAR || it == GetRemoteManga.QUERY_LATEST
-            }?.trim()
-            val filterList = state.value.filters.ifEmpty { source.getFilterList() }
-            insertSavedSearch.await(
+            // KMK -->
+            val newSavedSearchId = insertSavedSearch.await(
                 SavedSearch(
-                    id = -1,
+                    id = savedSearchId ?: -1L,
                     source = source.id,
                     name = name.trim(),
                     query = query,
@@ -628,6 +647,11 @@ open class BrowseSourceScreenModel(
                     }.getOrNull(),
                 ),
             )
+            if (newSavedSearchId != null) {
+                reloadSavedSearches()
+                search(query = query, filters = filterList, savedSearchId = newSavedSearchId)
+            }
+            // KMK <--
         }
     }
 
