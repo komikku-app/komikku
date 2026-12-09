@@ -9,13 +9,13 @@ import eu.kanade.tachiyomi.data.track.comick.dto.ComickOAuth
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
-import kotlinx.coroutines.flow.map // KMK --> // KMK <--
-import kotlinx.coroutines.sync.Mutex // KMK --> // KMK <--
-import kotlinx.coroutines.sync.withLock // KMK --> // KMK <--
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
-import tachiyomi.i18n.kmk.KMR // KMK --> // KMK <--
+import tachiyomi.i18n.kmk.KMR
 import uy.kohesive.injekt.injectLazy
-import java.util.concurrent.ConcurrentHashMap // KMK --> // KMK <--
+import java.util.concurrent.ConcurrentHashMap
 import tachiyomi.domain.track.model.Track as DomainTrack
 
 // KMK -->
@@ -38,6 +38,7 @@ class Comick(id: Long) : BaseTracker(id, "ComicK"), DeletableTracker {
     private data class UpdateState(
         val lastChapterRead: Double,
         val status: Long,
+        val score: Double,
     )
     // KMK <--
 
@@ -62,19 +63,31 @@ class Comick(id: Long) : BaseTracker(id, "ComicK"), DeletableTracker {
         if (track.status != COMPLETED && track.status != READING && didReadChapter) track.status = READING
         // KMK -->
         val lock = updateLocks.getOrPut(track.remote_id) { Mutex() }
+        trimUpdateCache(updateLocks)
         return lock.withLock {
-            interceptor.syncAuthState()
+            val sessionRevision = interceptor.syncAuthState()
             latestUpdateStates[track.remote_id]?.let { latest ->
-                if (track.last_chapter_read < latest.lastChapterRead) {
-                    track.last_chapter_read = latest.lastChapterRead
-                    track.status = latest.status
+                if (didReadChapter) {
+                    if (track.last_chapter_read < latest.lastChapterRead) {
+                        track.last_chapter_read = latest.lastChapterRead
+                    }
+                    track.score = latest.score
                 }
             }
             api.updateLibManga(track).also {
-                latestUpdateStates[track.remote_id] = UpdateState(track.last_chapter_read, track.status)
+                if (interceptor.syncAuthState() == sessionRevision) {
+                    latestUpdateStates[track.remote_id] = UpdateState(track.last_chapter_read, track.status, track.score)
+                    trimUpdateCache(latestUpdateStates)
+                }
             }
         }
         // KMK <--
+    }
+
+    private fun <K, V> trimUpdateCache(cache: ConcurrentHashMap<K, V>, limit: Int = 128) {
+        if (cache.size > limit) {
+            cache.keys.firstOrNull()?.let(cache::remove)
+        }
     }
 
     override suspend fun bind(track: Track, hasReadChapters: Boolean): Track {

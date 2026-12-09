@@ -51,8 +51,8 @@ class ComickInterceptor(private val comick: Comick) : Interceptor {
     }
 
     // KMK -->
-    internal fun syncAuthState() {
-        currentSession()
+    internal fun syncAuthState(): Long {
+        return currentSession().second
     }
     // KMK <--
 
@@ -94,9 +94,10 @@ class ComickInterceptor(private val comick: Comick) : Interceptor {
             throw IOException("Unable to refresh Comick session (HTTP ${response.code})")
         }
         val refreshed = response.use { json.decodeFromString<ComickOAuth>(it.body.string()) }
-        if (refreshed.refreshToken.isNullOrBlank()) {
-            logoutIfCurrent(expectedRevision)
-            throw IOException("Comick did not return a replacement refresh token; sign in again")
+        val refreshedWithRefreshToken = if (refreshed.refreshToken.isNullOrBlank()) {
+            refreshed.copy(refreshToken = previous.refreshToken)
+        } else {
+            refreshed
         }
         return synchronized(this) {
             syncTokenFromPreferences()
@@ -104,10 +105,10 @@ class ComickInterceptor(private val comick: Comick) : Interceptor {
                 return@synchronized oauth?.takeUnless { it.isExpired() }
                     ?: throw IOException("Comick session changed during token refresh")
             }
-            oauth = refreshed
+            oauth = refreshedWithRefreshToken
             sessionRevision++
-            comick.saveToken(refreshed)
-            refreshed
+            comick.saveToken(refreshedWithRefreshToken)
+            refreshedWithRefreshToken
         }
     }
 

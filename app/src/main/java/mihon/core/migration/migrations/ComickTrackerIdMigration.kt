@@ -17,16 +17,14 @@ class ComickTrackerIdMigration : Migration {
             "pref_tracker_auth_expired_63",
             "track_token_63",
         )
-        val legacyToken = preferences["__PRIVATE_track_token_63"] as? String
-        val preferLegacyAccount = !legacyToken.isNullOrBlank()
 
         for (suffix in legacySuffixes) {
             val oldKey = "__PRIVATE_$suffix"
             val value = preferences[oldKey] ?: continue
             val newKey = "__PRIVATE_${suffix.removeSuffix("63")}12"
-            // The SQL migration takes tracker 63's row when both IDs exist.
-            // Prefer its credentials only when they identify a logged-in account.
-            if (newKey !in preferences || preferLegacyAccount) {
+            // Preserve existing ID-12 credentials when both IDs exist. An ID-63
+            // token may be revoked and must not replace a usable ID-12 session.
+            if (newKey !in preferences) {
                 when (value) {
                     is String -> preferenceStore.getString(newKey).set(value)
                     is Boolean -> preferenceStore.getBoolean(newKey).set(value)
