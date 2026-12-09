@@ -481,6 +481,32 @@ mark the residual path in both modules.
 
 ## Next session (start here)
 
+- **2026-12-10 ~04:55 (UTC+7): pause (the window ended at 03:00; both members and Forge stopped at the usage limit).**
+  No team member is running.
+  - **Merges 1 and 2 landed and accepted** (INSTRUCTION 034): `26b6121473` and `2477b0cc45`. Run 22 green on every job;
+    run 23 (`4c5bc40028`, merge 2): the blocking Ubuntu package failed on `DesktopBackupJobsTest` "cancel stops the
+    running job …" (a real race, fixed below) and passed on re-run, so every blocking job is green. Non-blocking
+    `Desktop tests (windows-2022)` failed on both attempts (first `SourceCategoriesUiTest`, line 86, a 15 s
+    `waitUntil`); not yet read for the second attempt: look at it, and if it is the same UI test, fix or record it in
+    ISSUES.md.
+  - **Backup cancel race** (on `multiplatform`): `f9d0599450` (a job cancelled before its coroutine runs stayed
+    `Running` for ever), review `REVIEW_STEP_BACKUP_CANCEL.md` (`cf447794e8`, approve, 2 Lows), fixes `32eef7eda4`
+    (`createAutomatic` same hole; one-job slot held until the job completes; tests) with the response in the review
+    file. **The re-review of `32eef7eda4` is not done** (the Reviewer stopped at the limit): do it first.
+  - **Merge 3** (`master` `fe08057440`, INSTRUCTION 033): local branch `merge/master-fe08057440` in
+    `.git/forge/wt-merge3`, head `c6c187d17f`, clean, not pushed. Build logic on `master`'s Android KMP library
+    plugin (no new hook; the Android target registered as the project extension `android`, accepted by Forge),
+    Compose Multiplatform 1.13.0 / material3 1.13.0 / Skiko 0.156.1 (1.12.2 lacks APIs the borrowed code needs), the
+    desktop copies re-synced (tracker login dialog ported), point 5 nothing to rename, the deadlock test fails without
+    `master`'s fix. Gates, Android/desktop/iOS tests, the packaged macOS app's self-test and UI smoke, and the iOS
+    WebKit step (26 of 26) all passed on `52b2e91615`. Review `REVIEW_MERGE_FE08.md`: part 1 (1 Medium, 4 Lows) and
+    part 2 (3 Lows); the integrator committed fixes for all of them (`51900ca745..c6c187d17f`) but **wrote no
+    Response table and re-ran no full gate after them**. Next: the response table, the gates on the head, a
+    re-review, merge `origin/multiplatform` into the branch, land, run 24, then the report to Atlas with the conflict
+    list (none) and the answers to points 1, 2 and 4 (MERGE_STATE_FE08.md has them).
+  - **After merge 3 is green:** INSTRUCTION 034's cached pins (Actions cache keyed by SHA-256) with the
+    signing-certificate check, then the on-device pass, then INSTRUCTION 027's order.
+
 - **2026-12-08 ~01:00 (UTC+7): pause; the `master` merge is ready to land (ANSWER 031), not landed.** No team member
   is running.
   - **Merge branch:** local `merge/master-ef838f3420` in the worktree `.git/forge/wt-merge`, head `7da4ec00f8`, clean,
