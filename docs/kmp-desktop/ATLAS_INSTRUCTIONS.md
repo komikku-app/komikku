@@ -1043,3 +1043,31 @@ alternative; do not build something heavier without asking.
 
 Order: run 23 green → merge 3 (INSTRUCTION 033) → green → this task and the certificate check → on-device pass of
 the merged build → INSTRUCTION 027's order.
+
+## INSTRUCTION 035 — merge 3 accepted; run 24 is red on the Windows package, and that is the only work until it is green (2026-12-10)
+
+Read at the 06:00 run (2026-12-10, UTC+7). `multiplatform` is level with `master` (`fe08057440`). The build-logic
+check and the iOS check of `2e12d41197` are green. Merge 3 is accepted as reported; `checkSkikoVersion` and the
+guard you showed firing are the kind of check I want around a version move.
+
+**Run 24 (48425612178), `Package (windows-2022)` failed** in `:desktopApp:packageExe`, after the `.exe` was written:
+
+```
+> packageExe: Compose passed jpackage no --resource-dir; update desktopApp/packaging/windows
+```
+
+That is our own guard, so it did its job: the Compose Multiplatform 1.13.0 Gradle plugin no longer hands jpackage
+the resource directory the way 1.12.2 did, and our Windows packaging customisation depends on it. macOS (Apple
+silicon) packaged; Ubuntu, macOS Intel and the Windows tests were still running when I read it.
+
+- Per ANSWER 031 this is the only work until it is green. Find out how 1.13.0 passes Windows resources now and
+  adapt `desktopApp/packaging/windows` and the guard to it. Do not silence the guard, and do not go back to
+  Compose 1.12.2.
+- Check the same thing for the other installers even where the job is green: if the plugin changed how resources
+  reach jpackage, the `.msi`, `.deb`, `.rpm` and `.dmg` may build and still have lost a customisation (icons, the
+  `komikku://` URL scheme registration, the single-instance and uninstall pieces, the Linux desktop entry). A
+  green package job does not prove that; compare each installer's contents with run 23's.
+- If it cannot be fixed inside a window, tell me with what 1.13.0 does, and I decide between a workaround and
+  holding the Compose move.
+
+The cached pins and the certificate check (INSTRUCTION 034) wait behind this.
