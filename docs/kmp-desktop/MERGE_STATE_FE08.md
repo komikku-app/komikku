@@ -1,9 +1,10 @@
 # Merge of `master` (`fe08057440`) into `multiplatform`: state
 
-Status: Upstream integrator — done: point 1 (build logic on the Android KMP library plugin), point 2 (missing APIs
-listed; Compose Multiplatform 1.13.0 tried as an option, two commits), all seven gates green, Android host tests, app
-unit tests and every desktop test green on 1.13.0 — left: the 1.13.0 decision, packaged-app smoke and iOS checks,
-INSTRUCTION 033 points 3 and 5 (see "Left").
+Status: Upstream integrator — done: points 1 and 2 of INSTRUCTION 033 (build logic on the Android KMP library
+plugin; Compose Multiplatform 1.13.0 / material3 1.13.0 / Skiko 0.156.1, decided), point 3 (desktop copies re-synced),
+point 5 (no rename; CI's unit test task wording), all gates, Android, desktop and iOS Gradle tests green, the packaged
+macOS app's self-test with real extensions and UI smoke passed — left: the iOS WebKit step, point 4 (not in this
+brief).
 
 Branch `merge/master-fe08057440`: `0a913a617c` merges `master` `fe08057440` (30 commits after `a4e8a62831`) with no
 textual conflict; `f0b4d7827e` moves our catalog's `android-gradle` mark to 9.4.1 and adds
@@ -32,16 +33,15 @@ All in our build logic (`gradle/build-logic-multiplatform/.../KmpLibrary.kt`, `K
    (`data` nests `sqldelight {}` in it). The Android KMP library plugin has no project-level `android` extension (it is
    `kotlin { android {} }`), so our plugin registers the same target object as the project extension `android` (type
    `KotlinMultiplatformAndroidLibraryTarget`) when no `android` exists. The scripts stay byte-identical to the merge
-   result; no new hook. (Alternative, not taken: a `// KMK` hook in each of the six scripts moving `namespace` into
-   `kotlin { android {} }`, plus a 7.2 entry.)
+   result; no new hook. **Accepted (Forge)**; the reason is in `KmpLibrary.kt`'s KDoc and UPSTREAM_AUDIT.md 7.2.
 3. **Top-level dependency configurations.** `com.android.library` created `api`, `implementation`, `compileOnly`,
    `runtimeOnly`, `testImplementation`, `testCompileOnly`, `testRuntimeOnly`, `debugImplementation`; KMP with the new
    plugin creates none ("Configuration with name 'api' not found"). `master`'s scripts use them, so our plugin creates
    them (when absent) as plain dependency scopes; `mirrorDependencies` copies them to `jvmShared*` as before.
    `debugImplementation` (`presentation-core`: `libs.androidx.compose.uiTooling`) has no variant to go to: the new
    plugin builds one variant; the app adds ui-tooling to its own debug build (`app/build.gradle.kts`). It stays an
-   unattached bucket. **Open question:** acceptable, or should it go to `androidMain` `runtimeOnly` (then it would also
-   reach release builds of the app)?
+   unattached bucket. **Decided (Forge):** dropped: `presentation-core`'s debug ui-tooling goes nowhere; the app's own
+   debug build has ui-tooling (`app/build.gradle.kts`, `debugImplementation(libs.androidx.compose.uiTooling)`).
 4. **Android inputs in `src/main`.** The new plugin reads manifest, `res`, `assets` and Java resources from
    `src/androidMain` only and has no source-set DSL to move them. Our plugin adds the module's existing
    `src/main/AndroidManifest.xml`, `src/main/res`, `src/main/assets`, `src/main/resources` to the single variant with
@@ -58,7 +58,8 @@ All in our build logic (`gradle/build-logic-multiplatform/.../KmpLibrary.kt`, `K
    host tests have already been enabled"). `androidHostTest` depends on `jvmSharedTest` (lazily, it exists only after
    `withHostTest`). `testDebugUnitTest` and `testReleaseUnitTest` are registered as aliases of `testAndroidHostTest` (empty in a module
    without host tests, e.g. `core-metadata`, so the root task does not fail there), so CI's root
-   `testReleaseUnitTest` still runs these modules' tests. `master`'s own KMP modules (`i18n*`,
+   `testDebugUnitTest` (`master` moved its CI from `testReleaseUnitTest` in this merge) still runs these modules'
+   tests. `master`'s own KMP modules (`i18n*`,
    `source-api`, `source-local`) have no aliases (as on `master`).
 6. **Compose.** `KmpCompose.kt` no longer sets `LibraryExtension.buildFeatures.compose`: the new plugin has no build
    features; the Compose compiler plugin applies to every Kotlin compilation.
@@ -100,17 +101,17 @@ The other borrowed files `master` changed need nothing new: `GlobalSearchScreenM
 (no Compose API change). `AppBar.kt` is not borrowed (desktop has its own copy, see "Left"); its new
 `TextFieldDefaults.decorator(state, …, lineLimits, outputTransformation)` does not reach the desktop compile.
 
-**Option tried (not decided, Forge / Architect decide):** Compose Multiplatform **1.13.0** with JetBrains material3
+**Decided (Forge): Compose Multiplatform 1.13.0 + material3 1.13.0 + Skiko 0.156.1 stay** (INSTRUCTION 033 point 2's
+first choice). What was tried: Compose Multiplatform **1.13.0** with JetBrains material3
 **1.13.0** (= androidx material3 `1.5.0`, exactly the BOM's; both on Maven Central). With them everything compiles:
 `:presentation-core`, `:app-shared:compileKotlinDesktop`, `:desktopApp:compileKotlin`, no new warning, no file forked,
-no source change in shared code. Two commits, both to drop if the decision goes the other way: `22c9953562`
+no source change in shared code. Two commits: `22c9953562`
 (`gradle/multiplatform.versions.toml`: the two versions and the comment) and `f407dbab15` (Skiko 0.150.2 → 0.156.1,
 the one Compose Multiplatform 1.13.0 brings, for `:desktop:android-compat`'s `skiko-awt`; Skiko 0.156 made
 `FontStyle.weight` a `FontWeight` value class, so `DesktopFonts.kt` reads `.weight.value` in two places). Without the
 Skiko bump, 5 desktop tests failed with `NoSuchMethodError` at `DesktopFonts.kt:71` (two Skikos on the classpath:
 `DesktopSelfTestTest` 2, `NotificationSelfTestTest` 1, `TextInterceptorShapeTest` 2). The desktop tests below ran on
-1.13.0 with Skiko 0.156.1. INSTRUCTION 033
-point 2 also asks for the desktop smoke (packaged app `--self-test` / `--ui-smoke`) on the new release: not run here.
+1.13.0 with Skiko 0.156.1. The packaged-app smoke on it: see "Packaged macOS app".
 
 ## Gates
 
@@ -132,18 +133,61 @@ point 2 also asks for the desktop smoke (packaged app `--self-test` / `--ui-smok
 
 ## Left
 
-- The decision on Compose Multiplatform 1.13.0 (point 2 above); with it: the packaged macOS app `--self-test` /
-  `--ui-smoke` and the iOS WebKit step (INSTRUCTION 033 point 6; the iOS Gradle part is green, see "Gates").
-- INSTRUCTION 033 point 3: the desktop-only copies with a "synced to" header (`AppBar.kt`'s desktop counterpart in
-  `app-shared/src/desktopMain`, the password dialogs, the reader's page slider, the source search box) are not
-  re-synced to `master`'s state-based text fields / `SliderState` yet; point 5 (`preview` → `nightly` in our workflows
-  and docs) not done.
+- The iOS WebKit simulator-app step (INSTRUCTION 033 point 6; the iOS Gradle part is green, see "Gates").
+- INSTRUCTION 033 point 4 (desktop deadlock fix): not mine in this brief; an uncommitted edit of
+  `data/src/desktopMain/kotlin/tachiyomi/data/DesktopDatabase.kt` appeared in this worktree at 01:08 (not by the
+  Upstream integrator; left untouched and uncommitted).
 - Checked, nothing to do: `compileJvmSharedMainKotlinMetadata` is listed in the `mihon.library.kmp` modules but
   KGP skips it (`SKIPPED`: a source set shared only by JVM-like targets has no metadata compilation).
 
+## Desktop copies (INSTRUCTION 033 point 3)
+
+Found by the headers ("synced to" / "follows `master`" / "counterpart of") and UPSTREAM_AUDIT.md 7.1, then each
+checked with `git diff a4e8a62831..fe08057440 -- <master file>` (`67f8f69850`).
+
+| Desktop copy | `master` file | Changed in this merge? | Done |
+|--------------|---------------|------------------------|------|
+| `LibraryActions.kt`, `LibraryFilterSort.kt` (`app-shared` desktopMain) | `LibraryScreenModel.kt` | no (nothing since `75966120e7`) | header and 7.1 row → `fe08057440` |
+| `SourceFilterItems.kt` (`app-shared` desktopMain) | `SourceFilterDialog.kt` | no (borrowed `AutoCompleteItem.kt`, not a copy, only gained the `ExposedDropdownMenu` import) | header and row → `fe08057440` |
+| `CloudflareChallenge.kt` (`core:common` desktopMain) | `CloudflareInterceptor.kt`, `WebViewUtil.kt` | no | header and row → `fe08057440` |
+| `DesktopDelegatedSources.kt` | `AndroidSourceManager.kt`, `exh/source/SourceHelper.kt` | no | header and row → `fe08057440` |
+| `DesktopTrackerLogin.kt` (`enhancedAvailable`) | `SettingsTrackingScreen.kt` (enhanced trackers' partition) | the file yes, the partition no | header and row → `fe08057440` |
+| `TrackingSettingsScreen.kt` (7.1's list of counterparts without a row) | `SettingsTrackingScreen.kt` (credentials dialog) | yes: `TextFieldState` fields, `OutlinedSecureTextField` with `TextObfuscationMode` | **ported**: username `rememberTextFieldState` + `TextFieldLineLimits.SingleLine`, password `OutlinedSecureTextField` (`TextObfuscationMode.Hidden`: the desktop dialog has no show/hide toggle, as before); `TrackingUiTest` 1, `TrackingTest` 32, `DelegatedSourcesTest` 8 green |
+| `AppInfo.kt` (follows `d126f2779f`), desktop `TrackerManager`, `DesktopSourceManager.kt` | `AppInfo.kt`, `TrackerManager.kt`, `AndroidSourceManager.kt` | no | nothing |
+| `SearchDebounce.kt` (AppBar's counterpart: `SEARCH_DEBOUNCE_MILLIS` only) | `AppBar.kt` | yes, only the search field (`TextFieldDefaults.decorator`); the constant is still 250 | nothing to port |
+| desktop `Notifications.kt` (ids), `DownloadJob.kt` (companion) (`app-shared` desktopMain) | `Notifications.kt`, `DownloadJob.kt` | yes, only Android `R` imports | nothing to port |
+
+Named in INSTRUCTION 033, but there is no desktop copy: the password dialogs of `SettingsSecurityScreen` /
+`SettingsConnectionScreen` (desktop `SecuritySettings.kt` and the app lock are desktop-own UI without a header), the
+page preview slider (`exh/pagepreview`: no desktop page preview; the reader's slider in `ReaderScreen.kt` is
+desktop-own, a plain `Slider(value, onValueChange)`), the source search box (`SourceSearchBox.kt`: not borrowed, no
+desktop copy), related titles' locale (`RelatedMangasScreen.kt`, `LocalLocale`: no desktop related-titles screen).
+`AboutScreen.kt` (channel "FOSS" / "Stable"): the desktop About has its own channel line and no FOSS build. No borrowed
+file was forked.
+
+## Point 5: `preview` → `nightly`
+
+Nothing to rename: `master` did not rename `preview`. Its `AGENTS.md` (merged) says `preview` is the build type
+upstream calls `nightly` and Komikku keeps the name `preview` (CI builds `assemblePreview`); no `nightly` anywhere in
+`master`'s workflows or `app/build.gradle.kts`. What `master` did change is CI's unit test task: `testReleaseUnitTest` →
+`testDebugUnitTest` (its five workflows, `AGENTS.md`). Our wording follows (`ce90b84281`, text only):
+`build_desktop.yml` (a comment), `BUILDING.md` (three places), `KmpLibrary.kt`'s KDoc. In our KMP modules both task
+names are aliases of the same host tests, so nothing more than text. History documents (PLAN.md, earlier MERGE_STATE /
+REVIEW files) keep the old name.
+
+## Packaged macOS app (ANSWER 031's check, on Compose Multiplatform 1.13.0)
+
+- `:desktopApp:createDistributable`: BUILD SUCCESSFUL (app image 259 MB).
+- `--self-test` with the real extensions (`.github/scripts/desktop_test_extensions.sh fetch`, the list as on
+  `multiplatform`: Keiyoushi `b61a260dd3`, all 5 downloaded and SHA-256 verified): exit 0, SELF-TEST PASSED, 15 lines
+  OK (runtime modules 35, zip file system, dex2jar fixture, EC crypto, charsets, locale data, Skia text with 9 scripts,
+  SQLite 3.50.1, zstd, QuickJS; Kagane 1.6.42 189 classes, MangaDex 1.6.7 152, Sleepy Translations 92, Weeb Central 68,
+  Shonen Jump+ 128 with the GigaViewer page unscrambled).
+- `--ui-smoke` through `desktop_ui_smoke.sh`: exit 0, UI-SMOKE PASSED, 13 of 13 steps, 0 network attempts (render API
+  Metal, window 1280x800). Screenshots of settings and reader looked right.
+- Each run had its own data and temp folder under `.git/forge/data/`; the app image, the APKs and the data folders are
+  deleted.
+
 ## Open questions
 
-- Point 1 item 2: registering the Android target as the project extension `android`, so `master`'s six scripts keep
-  their top-level `android { namespace }` unchanged. Acceptable as build logic, or should it be a `// KMK` hook in each
-  script (`kotlin { android { namespace } }`) on UPSTREAM_AUDIT.md 7.2?
-- Point 1 item 3 (`debugImplementation`).
+- None open (Forge answered points 1 and 2).
