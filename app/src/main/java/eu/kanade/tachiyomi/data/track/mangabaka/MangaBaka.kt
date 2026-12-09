@@ -46,16 +46,18 @@ class MangaBaka(id: Long) : BaseTracker(id, "MangaBaka"), DeletableTracker {
     override fun hasNotStartedReading(status: Long) = status == PLAN_TO_READ || status == CONSIDERING
 
     override suspend fun update(track: Track, didReadChapter: Boolean): Track {
-        if (didReadChapter && track.status != COMPLETED && track.status != REREADING) {
-            if (track.total_chapters > 0 && track.last_chapter_read.toLong() == track.total_chapters) {
+        if (didReadChapter) {
+            if (track.status != COMPLETED &&
+                track.total_chapters > 0 && track.last_chapter_read.toLong() == track.total_chapters
+            ) {
                 track.status = COMPLETED
                 track.finished_reading_date = System.currentTimeMillis()
-            } else {
+            } else if (track.status != REREADING) {
                 track.status = READING
                 if (track.last_chapter_read == 1.0 && track.started_reading_date == 0L) track.started_reading_date = System.currentTimeMillis()
             }
         }
-        return api.update(track)
+        return api.update(track, didReadChapter)
     }
     override suspend fun bind(track: Track, hasReadChapters: Boolean): Track {
         val remote = api.find(track)
@@ -79,6 +81,7 @@ class MangaBaka(id: Long) : BaseTracker(id, "MangaBaka"), DeletableTracker {
         val remote = api.find(track) ?: error("Could not find manga in MangaBaka library")
         track.copyPersonalFrom(remote)
         track.title = remote.title
+        track.total_chapters = remote.total_chapters
         return track
     }
     override suspend fun login(username: String, password: String) {
@@ -89,21 +92,26 @@ class MangaBaka(id: Long) : BaseTracker(id, "MangaBaka"), DeletableTracker {
             ?: throw IllegalStateException("MangaBaka sign-in expired; try again")
         val token = api.exchange(code, verifier)
         interceptor.setAuth(token)
+        interceptor.runIfCurrent(token) {
+            saveCredentials(name, token.accessToken)
+        }
         // The token is already valid at this point, so a failing profile request must not log out.
         val profile = runCatching { api.profile() }.getOrNull()
-        if (profile != null) {
-            scorePreference.set(
-                when (profile.ratingSteps) {
-                    1 -> STEP_1
-                    5 -> STEP_5
-                    10 -> STEP_10
-                    20 -> STEP_20
-                    25 -> STEP_25
-                    else -> STEP_1
-                },
-            )
+        interceptor.runIfCurrent(token) {
+            if (profile != null) {
+                scorePreference.set(
+                    when (profile.ratingSteps) {
+                        1 -> STEP_1
+                        5 -> STEP_5
+                        10 -> STEP_10
+                        20 -> STEP_20
+                        25 -> STEP_25
+                        else -> STEP_1
+                    },
+                )
+            }
+            saveCredentials(profile?.nickname ?: profile?.preferredUsername ?: profile?.id ?: name, token.accessToken)
         }
-        saveCredentials(profile?.nickname ?: profile?.preferredUsername ?: profile?.id ?: name, token.accessToken)
     }
     fun saveToken(token: MangaBakaOAuth?) {
         val pref = trackPreferences.trackToken(this)
@@ -113,9 +121,11 @@ class MangaBaka(id: Long) : BaseTracker(id, "MangaBaka"), DeletableTracker {
         json.decodeFromString<MangaBakaOAuth>(trackPreferences.trackToken(this).get()).withAbsoluteExpiry()
     }.getOrNull()
     override fun logout() {
+        interceptor.logout()
+    }
+    fun logoutCredentials() {
         super.logout()
         trackPreferences.trackToken(this).delete()
-        interceptor.setAuth(null)
     }
     override suspend fun delete(track: DomainTrack) = api.delete(track.remoteId)
 

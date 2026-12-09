@@ -55,21 +55,32 @@ class MangaBakaApi(private val trackerId: Long, baseClient: OkHttpClient, interc
         }
         track
     }
-    suspend fun update(track: Track): Track = withIOContext {
+    suspend fun update(track: Track, didReadChapter: Boolean = false): Track = withIOContext {
         withLibraryLock(track.remote_id) {
-            authClient.newCall(PUT("$LIBRARY/${track.remote_id}", body = trackBody(track).toRequestBody(jsonMime))).awaitSuccess().close()
+            authClient.newCall(
+                PUT(
+                    "$LIBRARY/${track.remote_id}",
+                    body = trackBody(track, didReadChapter).toRequestBody(jsonMime),
+                ),
+            ).awaitSuccess().close()
         }
         track
     }
     private suspend fun <T> withLibraryLock(id: Long, block: suspend () -> T): T =
         libraryLocks.computeIfAbsent(id) { Mutex() }.withLock { block() }
-    private fun trackBody(track: Track) = buildJsonObject {
-        put("state", track.status.toApiState())
-        put("is_private", track.private)
-        put("progress_chapter", track.last_chapter_read.takeIf { it > 0 })
-        put("rating", track.score.toInt().coerceIn(0, 100).takeIf { it > 0 })
-        put("start_date", track.started_reading_date.takeIf { it > 0 }?.toLocalDateString())
-        put("finish_date", track.finished_reading_date.takeIf { it > 0 }?.toLocalDateString())
+    private fun trackBody(track: Track, didReadChapter: Boolean = false) = buildJsonObject {
+        if (didReadChapter) {
+            put("state", track.status.toApiState())
+            put("progress_chapter", track.last_chapter_read.takeIf { it > 0 })
+            put("start_date", track.started_reading_date.takeIf { it > 0 }?.toLocalDateString())
+            put("finish_date", track.finished_reading_date.takeIf { it > 0 }?.toLocalDateString())
+        } else {
+            put("state", track.status.toApiState())
+            put("is_private", track.private)
+            put("rating", track.score.toInt().coerceIn(0, 100).takeIf { it > 0 })
+            put("start_date", track.started_reading_date.takeIf { it > 0 }?.toLocalDateString())
+            put("finish_date", track.finished_reading_date.takeIf { it > 0 }?.toLocalDateString())
+        }
     }.toString()
     suspend fun find(track: Track): Track? = withIOContext {
         try {
