@@ -32,7 +32,7 @@ class Comick(id: Long) : BaseTracker(id, "ComicK"), DeletableTracker {
         trackPreferences.trackToken(this).changes().map { it.isNotBlank() }
     }
     // KMK -->
-    private val updateLocks = ConcurrentHashMap<Long, Mutex>()
+    private val updateLocks = Array(128) { Mutex() }
     private val latestUpdateStates = ConcurrentHashMap<Long, UpdateState>()
 
     private data class UpdateState(
@@ -62,8 +62,7 @@ class Comick(id: Long) : BaseTracker(id, "ComicK"), DeletableTracker {
     override suspend fun update(track: Track, didReadChapter: Boolean): Track {
         if (track.status != COMPLETED && track.status != READING && didReadChapter) track.status = READING
         // KMK -->
-        val lock = updateLocks.getOrPut(track.remote_id) { Mutex() }
-        trimUpdateCache(updateLocks)
+        val lock = updateLocks[Math.floorMod(track.remote_id.hashCode(), updateLocks.size)]
         return lock.withLock {
             val sessionRevision = interceptor.syncAuthState()
             latestUpdateStates[track.remote_id]?.let { latest ->
@@ -72,6 +71,7 @@ class Comick(id: Long) : BaseTracker(id, "ComicK"), DeletableTracker {
                         track.last_chapter_read = latest.lastChapterRead
                     }
                     track.score = latest.score
+                    track.status = latest.status
                 }
             }
             api.updateLibManga(track).also {

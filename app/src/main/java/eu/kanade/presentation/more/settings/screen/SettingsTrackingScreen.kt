@@ -153,6 +153,11 @@ object SettingsTrackingScreen : SearchableSettings {
                 preference = trackPreferences.autoSyncProgressFromTrackers,
                 title = stringResource(KMR.strings.pref_auto_sync_progress_from_trackers),
             ),
+            Preference.PreferenceItem.SwitchPreference(
+                preference = trackPreferences.comickRecommendationsEnabled,
+                title = stringResource(KMR.strings.pref_comick_recommendations),
+                subtitle = stringResource(KMR.strings.pref_comick_recommendations_summary),
+            ),
             // KMK <--
             // SY -->
             Preference.PreferenceItem.SwitchPreference(

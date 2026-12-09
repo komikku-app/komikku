@@ -18,41 +18,59 @@ class ComickInterceptor(private val comick: Comick) : Interceptor {
 
     @Volatile private var sessionRevision = 0L
 
+    private var authGeneration = 0L
+
     private val refreshLock = Any()
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val initialSession = currentSession()
-        var token = initialSession.first ?: throw IOException("Not authenticated with Comick")
-        var revision = initialSession.second
+        val requestAuthGeneration = initialSession.authGeneration
+        var token = initialSession.token ?: throw IOException("Not authenticated with Comick")
+        var revision = initialSession.revision
         if (token.isExpired()) {
             refresh(chain, token, revision)
-            val refreshedSession = currentSession()
-            token = refreshedSession.first ?: throw IOException("Not authenticated with Comick")
-            revision = refreshedSession.second
+            val refreshedSession = requireSameAuthSession(requestAuthGeneration)
+            token = refreshedSession.token ?: throw IOException("Not authenticated with Comick")
+            revision = refreshedSession.revision
         }
 
         val response = chain.proceed(chain.request().withAuth(token))
         if (response.code != 401) return response
 
         response.close()
-        val latestSession = currentSession()
-        val latestToken = latestSession.first ?: throw IOException("Not authenticated with Comick")
+        val latestSession = requireSameAuthSession(requestAuthGeneration)
+        val latestToken = latestSession.token ?: throw IOException("Not authenticated with Comick")
         token = if (latestToken !== token && !latestToken.isExpired()) {
             latestToken
         } else {
-            refresh(chain, latestToken, latestSession.second)
+            refresh(chain, latestToken, latestSession.revision)
         }
+        requireSameAuthSession(requestAuthGeneration)
         return chain.proceed(chain.request().withAuth(token))
     }
 
-    private fun currentSession(): Pair<ComickOAuth?, Long> = synchronized(this) {
+    private data class AuthSession(
+        val token: ComickOAuth?,
+        val revision: Long,
+        val authGeneration: Long,
+    )
+
+    private fun currentSession(): AuthSession = synchronized(this) {
         syncTokenFromPreferences()
-        oauth to sessionRevision
+        AuthSession(oauth, sessionRevision, authGeneration)
+    }
+
+    private fun requireSameAuthSession(expectedGeneration: Long): AuthSession {
+        val session = currentSession()
+        if (session.authGeneration != expectedGeneration) {
+            throw IOException("Comick account changed while request was in flight")
+        }
+        return session
     }
 
     // KMK -->
     internal fun syncAuthState(): Long {
-        return currentSession().second
+        return currentSession().revision
     }
     // KMK <--
 
@@ -61,6 +79,7 @@ class ComickInterceptor(private val comick: Comick) : Interceptor {
         if (persisted != oauth) {
             oauth = persisted
             sessionRevision++
+            authGeneration++
             comick.onAuthChanged()
         }
     }
@@ -131,6 +150,7 @@ class ComickInterceptor(private val comick: Comick) : Interceptor {
     @Synchronized
     fun setAuth(value: ComickOAuth?) {
         sessionRevision++
+        authGeneration++
         oauth = value
         comick.saveToken(value)
         comick.onAuthChanged()

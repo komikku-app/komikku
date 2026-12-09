@@ -73,5 +73,10 @@ class TrackPreferences(
         Preference.appStateKey("comick_oauth_pending"),
         "",
     )
+
+    val comickRecommendationsEnabled: Preference<Boolean> = preferenceStore.getBoolean(
+        Preference.privateKey("pref_comick_recommendations_enabled"),
+        false,
+    )
     // KMK <--
 }
