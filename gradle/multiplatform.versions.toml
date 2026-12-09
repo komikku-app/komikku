@@ -11,11 +11,12 @@ kotlinx-coroutines = "1.11.0" # = libs kotlinx-coroutines
 xmlutil = "0.91.3" # = libs xmlutil
 okhttp = "5.3.2" # = libs okhttp
 
-compose-multiplatform = "1.12.2"
-# Material 3 for Compose Multiplatform is versioned separately. 1.11.0-alpha03 is the JetBrains
-# build of androidx material3 1.5.0-alpha14, the version the androidx Compose BOM gives Android, so
+# 1.13.0 (option, MERGE_STATE_FE08.md "Point 2"; was 1.12.2): master's Compose BOM 2026.12.00 code needs its APIs.
+compose-multiplatform = "1.13.0"
+# Material 3 for Compose Multiplatform is versioned separately. 1.13.0 is the JetBrains
+# build of androidx material3 1.5.0, the version the androidx Compose BOM gives Android, so
 # shared UI code sees the same Material 3 API on both targets (docs/kmp-desktop/PROGRESS.md, 4.0).
-compose-multiplatform-material3 = "1.11.0-alpha03"
+compose-multiplatform-material3 = "1.13.0"
 # material-icons-extended is frozen in Compose Multiplatform (last release 1.7.3).
 compose-multiplatform-material-icons = "1.7.3"
 # quickjs-kt (both artifacts below must stay on the same release)

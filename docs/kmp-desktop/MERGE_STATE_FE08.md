@@ -73,6 +73,30 @@ Plugins: no BLOCKED. With Gradle 9.8.2 / Android plugin 9.4.1 every project conf
 Compose Multiplatform Gradle plugin 1.12.2, SQLDelight, moko-resources, Kotlin Multiplatform with the iOS targets,
 aboutLibraries 15 (`master`'s).
 
+## Point 2: `master`'s Compose BOM 2026.12.00 code against Compose Multiplatform
+
+With point 1 done, `:desktopApp:compileKotlin` reached the compilers and failed in `:presentation-core:compileKotlinDesktop`
+(the downstream modules could not compile after it). Missing in Compose Multiplatform 1.12.2 / JetBrains material3
+`1.11.0-alpha03` (= androidx material3 `1.5.0-alpha14`; checked in the desktop jar), present in androidx material3
+`1.5.0` (the BOM's):
+
+| API | Used by (`master`'s change) |
+|-----|------------------------------|
+| top-level `androidx.compose.material3.ExposedDropdownMenu` (import; 1.11.0-alpha03 has it only as a member of `ExposedDropdownMenuBoxScope`) | `presentation-core/.../components/SettingsItems.kt` (shared), `app/.../browse/source/browse/AutoCompleteItem.kt` (borrowed) |
+| `rememberSliderState(value, steps, trackRange = …)` (1.11.0-alpha03: `rememberSliderState(value, steps, onValueChangeFinished, valueRange)`) | `presentation-core/.../components/material/Slider.kt` (shared, single-value range hook ours) |
+| `Slider(state, modifier, enabled, onValueChange, onValueChangeFinished, colors, interactionSource, thumb, track)` (1.11.0-alpha03: `Slider(state, modifier, enabled, colors, interactionSource, thumb, track)`, no `onValueChange` / `onValueChangeFinished`) | same `Slider.kt` |
+
+The other borrowed files `master` changed need nothing new: `GlobalSearchScreenModel.kt` and `SearchScreenModel.kt`
+(no Compose API change). `AppBar.kt` is not borrowed (desktop has its own copy, see "Left"); its new
+`TextFieldDefaults.decorator(state, …, lineLimits, outputTransformation)` does not reach the desktop compile.
+
+**Option tried (not decided, Forge / Architect decide):** Compose Multiplatform **1.13.0** with JetBrains material3
+**1.13.0** (= androidx material3 `1.5.0`, exactly the BOM's; both on Maven Central). With them everything compiles:
+`:presentation-core`, `:app-shared:compileKotlinDesktop`, `:desktopApp:compileKotlin`, no new warning, no file forked,
+no source change. It is one commit that only changes `gradle/multiplatform.versions.toml` (two versions and the
+comment), so it can be dropped if the decision goes the other way; the desktop tests below ran on it. INSTRUCTION 033
+point 2 also asks for the desktop smoke (packaged app `--self-test` / `--ui-smoke`) on the new release: not run here.
+
 ## Gates
 
 | Gate | Result |
