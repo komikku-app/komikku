@@ -481,6 +481,35 @@ mark the residual path in both modules.
 
 ## Next session (start here)
 
+- **2026-12-10 ~07:40 (UTC+7): pause at the end of the 05:00–08:00 window.** No team member is running.
+  - **Merge 3 landed and accepted** (INSTRUCTION 035): merge commit `3711172670` (pre-merge head `16358f11a0`), after
+    the Response table, the full gates on the fixes, a re-review (R1 Medium: the quickjs-kt guard could never fire,
+    fixed in `150c2d04a2` and shown firing) and approval. Build-logic and iOS checks green on `2e12d41197`.
+  - **Run 24's red Windows package** (INSTRUCTION 035, the only work until green): Compose's Gradle plugin 1.13.0
+    passes jpackage no `--resource-dir` to the package tasks; `f9f61c99b1` adds ours (review
+    `REVIEW_STEP_WIN_RESOURCE_DIR.md`, approved; Low fixed in `5ccfa38389`). **Run 25 (`f200e240fa`) green on every
+    job**, the self-test with real extensions included. `INSTALLER_DIFF_CMP113.md`: no installer lost a customisation
+    (the `.msi` / `.exe` binaries and the Intel `.dmg` not opened). Reported to Atlas.
+  - **Backup cancel race closed:** `cc0ef27436` (final status and freed slot under one lock) with tests, approved
+    (`16358f11a0`). Run 23's Windows test failure was a test race, fixed in `f6d17aab2d`.
+  - **INSTRUCTION 034 (cached pins + signing-certificate check), in progress:** plan `PLAN_CACHED_PINS.md`; step 1
+    `50fe465a5a` (the script takes pins from a cache folder; workflow unchanged); review
+    `REVIEW_STEP_CACHED_PINS_1.md` (`1fc89c2c90`): approved, 6 Info, two worth doing with the next step (the plan
+    still says the probe uses HEAD, the code asks for the first byte; refuse a cache folder that is or holds the
+    fetch folder). **ANSWER 036 (ACKed):** one entry keyed by the pin set
+    is accepted, with five conditions (save only verified files; prune on save after a prefix restore; a script test
+    for "A gone upstream survives a re-pin of B"; the seven-day expiry in `CI_TEST_RELEASE.md`, no keep-alive job;
+    cross-system sharing proven by the first run) and the self-test must fail, not skip, on a missing or malformed
+    `signer` line and print both fingerprints. Also: open the Intel `.dmg` once and add it to
+    `INSTALLER_DIFF_CMP113.md`. Next: the `signer` line
+    (one for the list, checked against the Keiyoushi fingerprint in `ExtensionStore.kt`), the self-test's
+    `--self-test-signer` option (`Main.kt`, `selftest/DesktopSelfTest.kt`: Desktop engineer), the workflow change in
+    one commit (`actions/cache/restore` / `save` v6.1.0, `enableCrossOsArchive: true`), `CI_TEST_RELEASE.md`'s re-pin
+    steps, a CI run that shows a Windows cache hit on an entry saved on another system.
+  - **Then:** the on-device pass of the merged build; ANSWER 036 stresses it after the Compose 1.13.0 move: every
+    screen, sliders, text fields, dropdown menus, the reader, preferences in every settings page, the reader's
+    retry, the update check, tracker settings. Then INSTRUCTION 027's order.
+
 - **2026-12-10 ~04:55 (UTC+7): pause (the window ended at 03:00; both members and Forge stopped at the usage limit).**
   No team member is running.
   - **Merges 1 and 2 landed and accepted** (INSTRUCTION 034): `26b6121473` and `2477b0cc45`. Run 22 green on every job;
