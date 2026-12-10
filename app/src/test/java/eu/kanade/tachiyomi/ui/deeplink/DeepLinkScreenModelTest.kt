@@ -3,6 +3,9 @@ package eu.kanade.tachiyomi.ui.deeplink
 import android.app.Application
 import android.content.Context
 import android.util.Log
+import cafe.adriel.voyager.core.annotation.InternalVoyagerApi
+import cafe.adriel.voyager.core.model.ScreenModelStore
+import cafe.adriel.voyager.core.screen.Screen
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.ResolvableSource
 import eu.kanade.tachiyomi.source.online.UriType
@@ -15,7 +18,10 @@ import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
 import io.mockk.verify
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -24,6 +30,7 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
@@ -76,6 +83,67 @@ class DeepLinkScreenModelTest {
                 model.state.first { it != DeepLinkScreenModel.State.Loading }
             } shouldBe DeepLinkScreenModel.State.NoResults
         }
+
+    @Test
+    fun `a link whose extension cancels its own resolve shows no results instead of loading`() = runBlocking<Unit> {
+        val source = mockk<ResolvableSource> {
+            every { id } returns 1L
+            every { getUriType(any()) } returns UriType.Manga
+            // Like an extension timing out on its own with withTimeout
+            coEvery { getManga(any()) } throws CancellationException("getManga")
+        }
+        val model = DeepLinkScreenModel(
+            query = "https://source.example/manga/1",
+            sourceManager = mockk { every { getAll() } returns listOf(source) },
+            networkToLocalManga = mockk(),
+            getChapterByUrlAndMangaId = mockk(),
+            updateMangaFromRemote = mockk(),
+        )
+
+        withTimeout(10.seconds) {
+            model.state.first { it != DeepLinkScreenModel.State.Loading }
+        } shouldBe DeepLinkScreenModel.State.NoResults
+    }
+
+    @OptIn(InternalVoyagerApi::class)
+    @Test
+    fun `leaving the screen while a link resolves leaves its state alone`() = runBlocking<Unit> {
+        val started = CompletableDeferred<Unit>()
+        val cancelled = CompletableDeferred<Unit>()
+        val source = mockk<ResolvableSource> {
+            every { id } returns 1L
+            every { getUriType(any()) } returns UriType.Manga
+            coEvery { getManga(any()) } coAnswers {
+                started.complete(Unit)
+                try {
+                    awaitCancellation()
+                } finally {
+                    // Ends the resolve after Voyager has dropped the screen's scope, as a slow network call would
+                    Thread.sleep(100)
+                    cancelled.complete(Unit)
+                }
+            }
+        }
+        // Through the store, as the app creates it, so that closing the screen cancels its scope
+        val holder = "DeepLinkScreenModelTest"
+        val model = ScreenModelStore.getOrPut(holder, null) {
+            DeepLinkScreenModel(
+                query = "https://source.example/manga/1",
+                sourceManager = mockk { every { getAll() } returns listOf(source) },
+                networkToLocalManga = mockk(),
+                getChapterByUrlAndMangaId = mockk(),
+                updateMangaFromRemote = mockk(),
+            )
+        }
+        withTimeout(10.seconds) { started.await() }
+
+        ScreenModelStore.onDispose(mockk<Screen> { every { key } returns holder })
+
+        withTimeout(10.seconds) { cancelled.await() }
+        // Time for the resolve to end and its completion handler to run
+        delay(500)
+        model.state.value shouldBe DeepLinkScreenModel.State.Loading
+    }
 
     @ParameterizedTest
     @ValueSource(strings = ["getUriType", "getChapter", "timeout"])

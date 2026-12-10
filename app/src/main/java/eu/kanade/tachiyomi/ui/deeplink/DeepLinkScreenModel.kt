@@ -11,9 +11,11 @@ import eu.kanade.tachiyomi.source.online.ResolvableSource
 import eu.kanade.tachiyomi.source.online.UriType
 import eu.kanade.tachiyomi.util.system.toast
 import exh.log.xLogE
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.plus
 import mihon.domain.manga.model.toDomainManga
 import mihon.domain.source.interactor.UpdateMangaFromRemote
@@ -47,7 +49,10 @@ class DeepLinkScreenModel(
 
     init {
         // KMK -->
-        (screenModelScope + resolveFailed).launchIO {
+        // Kept for the check when the resolve ends: once the screen closes, Voyager drops its scope, and reading
+        // screenModelScope again returns another scope, which is active
+        val scope = screenModelScope
+        val resolve = (scope + resolveFailed).launchIO {
             // KMK <--
             val source = sourceManager.getAll()
                 .filterIsInstance<ResolvableSource>()
@@ -91,6 +96,17 @@ class DeepLinkScreenModel(
                 }
             }
         }
+
+        // KMK -->
+        // A CancellationException the extension throws itself (its own timeout) ends the resolve as cancelled, which
+        // skips resolveFailed and left the screen loading: fall back to the global search for it too
+        resolve.invokeOnCompletion { cause ->
+            if (cause is CancellationException && scope.isActive) {
+                xLogE("Failed to resolve a deep link", cause)
+                mutableState.update { if (it == State.Loading) State.NoResults else it }
+            }
+        }
+        // KMK <--
     }
 
     private suspend fun getChapterFromSChapter(sChapter: SChapter, manga: Manga, source: Source): Chapter? {
