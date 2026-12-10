@@ -541,6 +541,13 @@ jobs:
   # is read-only, it does not check out the repository (no stored credentials, no post step), and no step runs after
   # the extension code (no later action whose runtime token, which can write caches and artifacts, could be read).
   # Each APK is fetched by the Keiyoushi commit the list pins and checked against its SHA-256 before it is loaded.
+  # KMK -->
+  # The pinned APKs are kept in the Actions cache (INSTRUCTION 034, ANSWER 036, docs/kmp-desktop/PLAN_CACHED_PINS.md):
+  # one entry keyed by the SHA-256 of the pin set, restored (an older entry by the key prefix after a re-pin) and saved
+  # with actions/cache/restore and /save, which have no post step, both before the extension code runs. The script uses
+  # a cached file only after checking its SHA-256, keeps a pin upstream lost (a warning, the job passes) and leaves only
+  # verified current pins in the folder that is saved. Unused entries expire after seven days (CI_TEST_RELEASE.md).
+  # KMK <--
   # It unpacks the installers `package` uploaded (Linux .tar.gz, macOS .dmg, Windows .msi as an administrative image)
   # instead of building again. It never gates `release` (ANSWER 010).
   extension-check:
@@ -634,6 +641,48 @@ jobs:
               "repos/$GITHUB_REPOSITORY/contents/$file?ref=$GITHUB_SHA" > "$file"
           done
 
+      # KMK -->
+      # The cache key: the SHA-256 of the list's pin hashes (sorted; comments, the signer line and the rest of each line
+      # do not count), the same on all four systems, so that one entry serves them all (enableCrossOsArchive)
+      - name: Key of the pinned extensions' cache
+        id: pin_key
+        run: |
+          set -euo pipefail
+          sha() { if command -v sha256sum > /dev/null; then sha256sum; else shasum -a 256; fi | cut -d ' ' -f 1; }
+          digest=$(sed -e 's/#.*//' .github/desktop-test-extensions.txt | tr -d '\r' | awk 'NF == 4 { print $3 }' |
+            LC_ALL=C sort | sha)
+          echo "key=real-extensions-v1-$digest" >> "$GITHUB_OUTPUT"
+
+      # A relative path: the cache version includes the path, and an absolute one differs between Windows and the others
+      - name: Restore the pinned extensions
+        id: pin_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: real-extension-cache
+          key: ${{ steps.pin_key.outputs.key }}
+          restore-keys: real-extensions-v1-
+          enableCrossOsArchive: true
+
+      # PINNED FILE GONE (exit 3) only when neither upstream nor the cache has a pin; HASH MISMATCH (exit 4) as before
+      - name: Fetch the pinned extensions
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          rm -rf self-test-extensions
+          bash .github/scripts/desktop_test_extensions.sh fetch .github/desktop-test-extensions.txt \
+            self-test-extensions real-extension-cache
+
+      # Only after every pin passed its SHA-256 check (the fetch step succeeded) and before any extension code runs;
+      # not after an exact hit (the entry already holds this pin set)
+      - name: Save the pinned extensions
+        if: steps.pin_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: real-extension-cache
+          key: ${{ steps.pin_key.outputs.key }}
+          enableCrossOsArchive: true
+      # KMK <--
+
       # The last step of this job (see the note above the job)
       - name: Self-test with real extensions
         timeout-minutes: 10
@@ -645,9 +694,10 @@ jobs:
             echo "::error::No launcher at $launcher"
             exit 1
           fi
+          # KMK -->
+          # Fetched and verified by "Fetch the pinned extensions"
           extensions=self-test-extensions
-          rm -rf "$extensions"
-          bash .github/scripts/desktop_test_extensions.sh fetch .github/desktop-test-extensions.txt "$extensions"
+          # KMK <--
           # Relative paths: Git Bash would not turn --self-test=/d/... into a Windows path for the launcher
           report=self-test-report.txt
           rm -f "$report"
