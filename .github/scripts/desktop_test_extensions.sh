@@ -128,10 +128,20 @@ check_package() {
   [[ $1 =~ ^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$ ]] && [[ $1 == "$prefix"* ]] || fail "Not an extension package name: '$1'"
 }
 
+# KMK -->
+# check_signer <value> <rest of the line>: the list's `signer <SHA-256>` line, the SHA-256 of the certificate every
+# pinned APK must be signed with (ANSWER 036). The packaged app's `--self-test-signer` checks the APKs against it and
+# fails without it; the script only checks its form, so that a malformed line fails before anything is downloaded.
+check_signer() {
+  [[ $1 =~ ^[0-9a-f]{64}$ ]] && [ -z "$2" ] ||
+    fail "the signer line must be 'signer <lowercase SHA-256 of the signing certificate>', not 'signer $1 $2'"
+}
+# KMK <--
+
 fetch() {
   local list=$1 dir=$2 package commit hash apk rest link actual count=0
   # KMK -->
-  local cache=${3:-} cached kept=() file name from_cache=0
+  local cache=${3:-} cached kept=() file name from_cache=0 signers=0
   # KMK <--
   [ -f "$list" ] || fail "No list file $list"
   mkdir -p "$dir"
@@ -139,6 +149,14 @@ fetch() {
   [ -z "$cache" ] || mkdir -p "$cache"
   # KMK <--
   while read -r package commit hash apk rest; do
+    # KMK -->
+    if [ "$package" = signer ]; then
+      check_signer "$commit" "$hash$apk$rest"
+      signers=$((signers + 1))
+      [ "$signers" -eq 1 ] || fail "more than one signer line in $list"
+      continue
+    fi
+    # KMK <--
     check_package "$package"
     [[ $commit =~ ^[0-9a-f]{40}$ ]] || fail "$package: '$commit' is not a full commit hash"
     [[ $hash =~ ^[0-9a-f]{64}$ ]] || fail "$package: '$hash' is not a SHA-256"
@@ -213,6 +231,10 @@ pin() {
   [[ $commit =~ ^[0-9a-f]{40}$ ]] || fail "'$commit' is not a full commit hash"
   load_index "$commit"
   while read -r package _; do
+    # KMK -->
+    # The signer line stays as it is (a new signer is never re-pinned blindly, ANSWER 036)
+    [ "$package" != signer ] || continue
+    # KMK <--
     check_package "$package"
     short=${package#"$prefix"}
     link=$(url "$index_file" "tachiyomi-${short//./\\.}-v[0-9.]+\.apk")

@@ -12,6 +12,13 @@
 # (Hiperdex, 2026-11-28), or rewrites the repo branch's history: the script then fails with "PINNED FILE GONE"
 # (maintenance: re-pin). A hash that differs fails with "HASH MISMATCH" (an alarm: do not re-pin blindly).
 # docs/kmp-desktop/CI_TEST_RELEASE.md has the steps.
+# KMK -->
+# `signer <SHA-256>`: the SHA-256 of the certificate every pinned APK must be signed with (Keiyoushi's,
+# CN=AntsyLich, O=WorkshopOfAntsyLich; ANSWER 036). It must equal REPO_SIGNATURE in
+# domain/src/main/java/mihon/domain/extension/model/ExtensionStore.kt (desktop_test_extensions_test.sh and the packaged
+# app's `--self-test-signer` check that); a re-pin never changes it. Another signer is an alarm: find out why first.
+signer 9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2
+# KMK <--
 # Sleepy Translations is the Madara-theme source (theme "madara" in its build.gradle.kts), English, content warning
 # SAFE, not behind Cloudflare; the others cover the rest of the catalogue's shapes.
 eu.kanade.tachiyomi.extension.all.kagane b61a260dd31762120045895dcc0b869d745826f4 447f48bb8c3bf3e49055f0138563e758a5d3715298ad302cefcffde2a1abc06c tachiyomi-all.kagane-v1.6.42.apk

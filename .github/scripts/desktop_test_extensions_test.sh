@@ -221,6 +221,38 @@ check "fetch with a cache: files of old pins are removed" 0 "1 extension(s) down
 [ "$(ls "$cache")" = "$good_hash.apk" ] || { echo "FAIL fetch: the cache holds $(ls "$cache" | tr '\n' ' ')"; failures=$((failures + 1)); }
 # KMK <--
 
+# KMK -->
+# The `signer <SHA-256>` line (ANSWER 036): accepted once, in the right form, and never taken for a pin
+signer_hash=9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2
+signed="$scratch/signed.txt"
+{ printf '# a comment\nsigner %s  # the certificate\n' "$signer_hash"; cat "$list"; } > "$signed"
+rm -rf "$dir"
+check "fetch: the signer line is accepted and not counted as a pin" 0 "1 extension(s) downloaded and verified" "" run fetch "$signed" "$dir"
+check "pin: the signer line is skipped" 0 "$package $commit $good_hash $apk" "signer" run pin "$signed" "$commit"
+for bad in "signer" "signer $(printf %s "$signer_hash" | tr a-f A-F)" "signer ${signer_hash:1}" "signer $signer_hash extra"; do
+  { printf '%s\n' "$bad"; cat "$list"; } > "$scratch/bad-signer.txt"
+  check "fetch: a malformed signer line fails ('${bad:0:20}…')" 1 "the signer line must be" "PINNED FILE GONE" run fetch "$scratch/bad-signer.txt" "$dir"
+done
+{ printf 'signer %s\nsigner %s\n' "$signer_hash" "$signer_hash"; cat "$list"; } > "$scratch/two-signers.txt"
+check "fetch: two signer lines fail" 1 "more than one signer line" "" run fetch "$scratch/two-signers.txt" "$dir"
+printf 'signer %s\n' "$signer_hash" > "$scratch/only-signer.txt"
+check "fetch: a list with only a signer line has no extension" 1 "No extension in" "" run fetch "$scratch/only-signer.txt" "$dir"
+
+# The real list: exactly one signer line, equal to the Keiyoushi fingerprint the app trusts (REPO_SIGNATURE)
+root=$(cd "$here/../.." && pwd)
+real_signers=$(sed -e 's/#.*//' "$root/.github/desktop-test-extensions.txt" | awk '$1 == "signer" { print $2 }')
+store=$(sed -n 's/^const val REPO_SIGNATURE = "\([0-9a-f]*\)".*/\1/p' "$root/domain/src/main/java/mihon/domain/extension/model/ExtensionStore.kt")
+if [ -z "$store" ]; then
+  echo "FAIL signer: no REPO_SIGNATURE in ExtensionStore.kt"
+  failures=$((failures + 1))
+elif [ "$real_signers" != "$store" ]; then
+  echo "FAIL signer: the list's signer line(s) '$real_signers' differ from ExtensionStore.kt's REPO_SIGNATURE $store"
+  failures=$((failures + 1))
+else
+  echo "ok   signer: the list's signer line equals ExtensionStore.kt's REPO_SIGNATURE"
+fi
+# KMK <--
+
 if [ "$failures" -ne 0 ]; then
   echo "$failures check(s) failed"
   exit 1
