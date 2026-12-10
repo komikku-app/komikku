@@ -9,7 +9,9 @@
 #       docs/kmp-desktop/PLAN_CACHED_PINS.md): an APK found there as <sha256>.apk with that SHA-256 is used instead of
 #       a download, and upstream is only probed; when upstream has lost it, a warning says "upstream file gone, tested
 #       from cache; re-pin when convenient" and the line passes. A downloaded APK is also copied there, and files no
-#       line names are removed from it. A cached copy with another SHA-256 is ignored and deleted. KMK <--
+#       line names are removed from it. A cached copy with another SHA-256 is ignored and deleted. After every line
+#       passed, the folder holds only files a line names, each with its SHA-256 checked (what the workflow saves).
+#       <cache> must not be <dir>, hold it or lie inside it. KMK <--
 #   desktop_test_extensions.sh pin <list> [<commit>]
 #       Prints the list's lines for the repo branch at <commit> (default: its head), with the APK names and SHA-256 of
 #       that index, for a reviewed commit that bumps the list. Runs nothing it downloads.
@@ -81,6 +83,38 @@ probe() {
     *) echo "::notice::$package: tested from cache; upstream not checked ($link: HTTP $http_status)" ;;
   esac
 }
+
+# check_cache_folder <dir> <cache>: creates the cache folder and refuses one that is the fetch folder, holds it or lies
+# inside it (prune_cache would delete the fetched APKs, or the self-test would load the cached copies too)
+check_cache_folder() {
+  local dir cache existed=0
+  [ ! -e "$2" ] || existed=1
+  mkdir -p "$2"
+  dir=$(cd "$1" && pwd -P)
+  cache=$(cd "$2" && pwd -P)
+  if [ "$cache" = "$dir" ] || [[ $dir == "$cache"/* ]] || [[ $cache == "$dir"/* ]]; then
+    [ "$existed" -eq 1 ] || rmdir "$2"
+    fail "the cache folder $2 must be a folder of its own, not $1, one that holds it or one inside it"
+  fi
+}
+
+# prune_cache <cache> <names>: what the workflow saves (ANSWER 036, conditions 1 and 2). Every file that remains is a
+# <sha256>.apk a list line names and has that SHA-256; anything else (an old pin's file, restored from an older entry by
+# the key prefix, a damaged copy, a stray file or folder) is removed. Runs only when every line passed, so a failed
+# fetch leaves the folder as it was and the workflow does not save it.
+prune_cache() {
+  local file name
+  for file in "$1"/* "$1"/.[!.]*; do
+    [ -e "$file" ] || continue
+    name=${file##*/}
+    if [[ " $2 " != *" $name "* ]]; then
+      rm -rf "$file"
+    elif [ ! -f "$file" ] || [ "$(sha256 "$file")" != "${name%.apk}" ]; then
+      echo "::notice::the cached $name does not have that SHA-256; not kept"
+      rm -rf "$file"
+    fi
+  done
+}
 # KMK <--
 
 # A downloaded file that is not the pinned one: possible tampering (exit code 4)
@@ -141,12 +175,12 @@ check_signer() {
 fetch() {
   local list=$1 dir=$2 package commit hash apk rest link actual count=0
   # KMK -->
-  local cache=${3:-} cached kept=() file name from_cache=0 signers=0
+  local cache=${3:-} cached kept=() from_cache=0 signers=0
   # KMK <--
   [ -f "$list" ] || fail "No list file $list"
   mkdir -p "$dir"
   # KMK -->
-  [ -z "$cache" ] || mkdir -p "$cache"
+  [ -z "$cache" ] || check_cache_folder "$dir" "$cache"
   # KMK <--
   while read -r package commit hash apk rest; do
     # KMK -->
@@ -166,6 +200,8 @@ fetch() {
     if [ -n "$cache" ]; then
       kept+=("$hash.apk")
       cached="$cache/$hash.apk"
+      # Something else under that name (a folder) is not a cached copy: removed, the line goes on as a miss
+      [ ! -e "$cached" ] || [ -f "$cached" ] || rm -rf "$cached"
       if [ -f "$cached" ]; then
         actual=$(sha256 "$cached")
         if [ "$actual" = "$hash" ]; then
@@ -206,14 +242,7 @@ fetch() {
   done < <(entries "$list")
   [ "$count" -gt 0 ] || fail "No extension in $list"
   # KMK -->
-  # The cache entry keeps only the current pins
-  if [ -n "$cache" ]; then
-    for file in "$cache"/*; do
-      [ -e "$file" ] || continue
-      name=${file##*/}
-      [[ " ${kept[*]} " == *" $name "* ]] || rm -rf "$file"
-    done
-  fi
+  [ -z "$cache" ] || prune_cache "$cache" "${kept[*]}"
   if [ "$from_cache" -gt 0 ]; then
     echo "$count extension(s) verified into $dir ($from_cache from the cache)"
     return

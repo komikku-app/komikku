@@ -27,7 +27,11 @@ list="$scratch/list.txt"
 printf '%s %s %s %s\n' "$package" "$commit" "$good_hash" "$apk" > "$list"
 
 test_apk_url="https://github.com/keiyoushi/extensions/releases/download/v1.2.3/$apk"
-index_with_apk() { printf 'x %s y\n' "$test_apk_url" | gzip -c; }
+# KMK -->
+# INDEX_EXTRA: more download URLs in the index (a second pin, for the re-pin case)
+INDEX_EXTRA=''
+index_with_apk() { printf 'x %s y %s\n' "$test_apk_url" "$INDEX_EXTRA" | gzip -c; }
+# KMK <--
 index_without_apk() { printf 'x https://github.com/keiyoushi/extensions/releases/download/v1/tachiyomi-en.other-v1.0.apk y\n' | gzip -c; }
 
 # What the stub answers: INDEX_STATUS (with INDEX_KIND), APK_STATUS (with APK_BODY); CURL_EXIT is curl's own exit code
@@ -37,6 +41,17 @@ INDEX_KIND=with
 CURL_EXIT=0
 APK_STATUS=200
 APK_BODY=$content
+# KMK -->
+# GONE_APK: an APK file name that answers 404 whatever APK_STATUS says; apk_body: APK_BODY for the sample, a body of
+# its own for another APK (no $apk here: inside the script's fetch that name is fetch's own variable)
+GONE_APK=''
+apk_body() {
+  case "$1" in
+    "$test_apk_url") printf '%s' "$APK_BODY" ;;
+    *) printf 'body of %s' "${1##*/}" ;;
+  esac
+}
+# KMK <--
 
 curl() {
   local out='' write='' url='' arg
@@ -58,7 +73,12 @@ curl() {
   [ "$CURL_EXIT" -eq 0 ] || { printf '000'; return "$CURL_EXIT"; }
   case "$url" in
     *index.pb) status=$INDEX_STATUS ;;
-    *.apk) status=$APK_STATUS ;;
+    *.apk)
+      status=$APK_STATUS
+      # KMK -->
+      [ -z "$GONE_APK" ] || [[ $url != *"/$GONE_APK" ]] || status=404
+      # KMK <--
+      ;;
     *) echo "unexpected URL $url" >&2; return 22 ;;
   esac
   if [ "$status" != 200 ]; then
@@ -72,7 +92,9 @@ curl() {
           garbage) printf 'not gzip' > "$out" ;;
         esac
         ;;
-      *.apk) printf '%s' "$APK_BODY" > "$out" ;;
+      # KMK -->
+      *.apk) apk_body "$url" > "$out" ;;
+      # KMK <--
     esac
   fi
   [ "$write" = '%{http_code}' ] && printf '%s' "$status"
@@ -219,6 +241,66 @@ APK_BODY=$content
 printf 'old pin' > "$cache/$(sha 'old pin').apk"
 check "fetch with a cache: files of old pins are removed" 0 "1 extension(s) downloaded and verified" "" run fetch "$list" "$dir" "$cache"
 [ "$(ls "$cache")" = "$good_hash.apk" ] || { echo "FAIL fetch: the cache holds $(ls "$cache" | tr '\n' ' ')"; failures=$((failures + 1)); }
+
+# What is left to save (ANSWER 036 condition 1): only named files with their SHA-256, nothing else
+mkdir -p "$cache/stray-folder"
+printf 'x' > "$cache/.hidden"
+rm -f "$cache/$good_hash.apk"
+mkdir -p "$cache/$good_hash.apk"
+check "fetch with a cache: a folder under a pin's name, stray files and folders are removed" 0 "1 extension(s) downloaded and verified" "" run fetch "$list" "$dir" "$cache"
+[ "$(ls -A "$cache")" = "$good_hash.apk" ] && [ -f "$cache/$good_hash.apk" ] ||
+  { echo "FAIL fetch: the cache holds $(ls -A "$cache" | tr '\n' ' ')"; failures=$((failures + 1)); }
+
+# The cache folder must be a folder of its own (REVIEW_STEP_CACHED_PINS_1.md, Info 5): the fetched APKs stay
+rm -rf "$dir"
+run fetch "$list" "$dir" > /dev/null 2>&1
+check "fetch: a cache folder that is the fetch folder is refused" 1 "must be a folder of its own" "" run fetch "$list" "$dir" "$dir"
+check "fetch: a cache folder inside the fetch folder is refused" 1 "must be a folder of its own" "" run fetch "$list" "$dir" "$dir/cache"
+[ -f "$dir/$apk" ] && [ ! -e "$dir/cache" ] || { echo "FAIL fetch: the fetch folder was changed"; failures=$((failures + 1)); }
+check "fetch: a cache folder that holds the fetch folder is refused" 1 "must be a folder of its own" "" run fetch "$list" "$cache/out" "$cache"
+rm -rf "$cache/out"
+
+# ANSWER 036 condition 3: pin A is gone upstream and only in the cache; B is re-pinned. The new key misses, the key
+# prefix restores the old entry (here: the same folder), A comes from it, B is downloaded, and what is saved holds A
+# and the new B, not the old B
+second=eu.kanade.tachiyomi.extension.en.second
+b_old=tachiyomi-en.second-v1.0.0.apk
+b_new=tachiyomi-en.second-v1.0.1.apk
+b_old_hash=$(sha "body of $b_old")
+b_new_hash=$(sha "body of $b_new")
+INDEX_EXTRA="https://github.com/keiyoushi/extensions/releases/download/v1.0.0/$b_old https://github.com/keiyoushi/extensions/releases/download/v1.0.1/$b_new"
+before="$scratch/before.txt"
+after="$scratch/after.txt"
+{ cat "$list"; printf '%s %s %s %s\n' "$second" "$commit" "$b_old_hash" "$b_old"; } > "$before"
+{ cat "$list"; printf '%s %s %s %s\n' "$second" "$commit" "$b_new_hash" "$b_new"; } > "$after"
+rm -rf "$dir" "$cache"
+check "re-pin: the first run fills the entry with A and the old B" 0 "2 extension(s) downloaded and verified" "" run fetch "$before" "$dir" "$cache"
+GONE_APK=$apk
+rm -rf "$dir"
+cp -R "$cache" "$scratch/restored"
+check "re-pin: A gone upstream still comes from the entry the prefix restored" 0 "$package: upstream file gone, tested from cache" "PINNED FILE GONE" run fetch "$after" "$dir" "$cache"
+rm -rf "$cache" "$scratch/again"
+cp -R "$scratch/restored" "$cache"
+check "re-pin: the new B is downloaded, A from the cache" 0 "2 extension(s) verified into $scratch/again (1 from the cache)" "" run fetch "$after" "$scratch/again" "$cache"
+rm -rf "$scratch/again" "$scratch/restored"
+[ -f "$dir/$apk" ] && [ -f "$dir/$b_new" ] || { echo "FAIL re-pin: $dir holds $(ls "$dir" | tr '\n' ' ')"; failures=$((failures + 1)); }
+expected=$(printf '%s\n' "$good_hash.apk" "$b_new_hash.apk" | sort | tr '\n' ' ')
+[ "$(ls "$cache" | sort | tr '\n' ' ')" = "$expected" ] ||
+  { echo "FAIL re-pin: the entry to save holds $(ls "$cache" | tr '\n' ' '), expected $expected"; failures=$((failures + 1)); }
+rm -rf "$dir"
+check "re-pin: the next run (exact hit on the new entry) still has A" 0 "2 extension(s) verified into $dir (2 from the cache)" "PINNED FILE GONE" run fetch "$after" "$dir" "$cache"
+
+# A failed run leaves the restored entry as it was (the workflow does not save it): B re-pinned to a file already gone
+rm -rf "$dir" "$cache"
+GONE_APK=''
+run fetch "$before" "$dir" "$cache" > /dev/null 2>&1
+GONE_APK=$b_new
+check "re-pin: a new pin already gone upstream fails" 3 "PINNED FILE GONE" "" run fetch "$after" "$dir" "$cache"
+expected=$(printf '%s\n' "$good_hash.apk" "$b_old_hash.apk" | sort | tr '\n' ' ')
+[ "$(ls "$cache" | sort | tr '\n' ' ')" = "$expected" ] ||
+  { echo "FAIL re-pin: a failed run changed the cache to $(ls "$cache" | tr '\n' ' ')"; failures=$((failures + 1)); }
+GONE_APK=''
+INDEX_EXTRA=''
 # KMK <--
 
 # KMK -->
