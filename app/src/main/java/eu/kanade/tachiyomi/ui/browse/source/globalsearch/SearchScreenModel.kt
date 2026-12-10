@@ -9,6 +9,7 @@ import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.presentation.util.ioCoroutineScope
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.source.Source
+import exh.log.xLogE
 import kotlinx.collections.immutable.PersistentMap
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableMap
@@ -244,7 +245,19 @@ abstract class SearchScreenModel(
                             results.send(source to SearchItemResult.Success(titles))
                             // KMK <--
                         }
-                    } catch (e: Exception) {
+                        // KMK -->
+                        // Throwable, not Exception: an Error from an extension (TODO(), a class missing from the app)
+                        // would fail the whole search and crash the app. A cancelled search sends nothing, as before.
+                    } catch (e: Throwable) {
+                        // Unlike a failed request, an Error is a bug in the extension or a mismatch with the app.
+                        // Only its message is shown, so log its stack trace, which the crash it used to cause kept.
+                        if (e is Error) {
+                            this@SearchScreenModel.xLogE(
+                                "Search failed in ${source.name} (${source.lang}, ${source.id})",
+                                e,
+                            )
+                        }
+                        // KMK <--
                         if (isActive) {
                             // KMK -->
                             results.send(source to SearchItemResult.Error(e))

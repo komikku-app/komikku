@@ -62,7 +62,11 @@ abstract class BaseSourcePagingSource(
             // SY -->
             getPageLoadResult(params, mangasPage)
             // SY <--
-        } catch (e: Exception) {
+            // KMK -->
+            // Throwable, not Exception: an Error from an extension (TODO(), a class missing from the app) would crash
+            // the app instead of showing as the page's error
+        } catch (e: Throwable) {
+            // KMK <--
             xLogE("${this::class.simpleName}: Failed to load paging source", e)
             LoadResult.Error(e)
         }
