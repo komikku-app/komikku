@@ -381,6 +381,9 @@ class DownloadManager(
      * @param manga the manga of the chapters.
      */
     suspend fun enqueueChaptersToDelete(chapters: List<Chapter>, manga: Manga) {
+        // KMK -->
+        if (manga.isLocal() && downloadPreferences.disableLocalChapterDelete.get()) return
+        // KMK <--
         pendingDeleter.addChapters(getChaptersToDelete(chapters, manga), manga)
     }
 
@@ -390,6 +393,9 @@ class DownloadManager(
     fun deletePendingChapters() {
         val pendingChapters = pendingDeleter.getPendingChapters()
         for ((manga, chapters) in pendingChapters) {
+            // KMK -->
+            if (manga.isLocal() && downloadPreferences.disableLocalChapterDelete.get()) continue
+            // KMK <--
             val source = sourceManager.get(manga.source) ?: continue
             deleteChapters(chapters, manga, source)
         }
