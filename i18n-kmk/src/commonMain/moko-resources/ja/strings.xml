@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="action_source_search">ソース内検索</string>
-    <string name="action_toggle_nsfw_only">成人向けのみの表示に切り替え</string>
+    <string name="action_toggle_nsfw_only">成人向けのみ表示</string>
     <string name="action_bulk_select">一括選択モード</string>
     <string name="action_faq_and_guides">FAQ とガイド</string>
     <string name="download_cache_renew_interval">ダウンロードキャッシュの更新間隔</string>
@@ -11,7 +11,7 @@
     <string name="download_cache_renew_interval_6hour">6 時間</string>
     <string name="download_cache_renew_interval_12hour">12 時間</string>
     <string name="download_cache_renew_interval_24hour">1 日</string>
-    <string name="download_cache_renew_interval_info">手動に設定した場合は、作品を個別に更新するか、設定の「その他」から「ダウンロードのインデックスを再作成する」を実行してください</string>
+    <string name="download_cache_renew_interval_info">手動に設定した場合は、作品を個別に更新するか、設定の「その他」から「ダウンロードのインデックスを再作成」を実行してください</string>
     <string name="pref_clean_invalid_downloads">無効なダウンロードを削除</string>
     <string name="pref_clean_invalid_downloads_summary">ライブラリに保存されていないすべてのダウンロード、ファイル、フォルダを見つけて削除します</string>
     <string name="invalid_downloads_cleaned">無効なダウンロードを削除しました</string>
@@ -69,7 +69,7 @@
     <string name="pref_show_home_on_related_mangas">おすすめにホームボタンを表示</string>
     <string name="pref_show_home_on_related_mangas_summary">おすすめの閲覧中にホーム画面へ直接戻るためのアイコンを表示します</string>
     <string name="pref_source_related_mangas">おすすめ</string>
-    <string name="pref_source_related_mangas_summary">作品の閲覧時にソースサイトのおすすめ作品を表示する</string>
+    <string name="pref_source_related_mangas_summary">作品詳細画面にソースサイトのおすすめ作品を表示する</string>
     <string name="related_mangas_website_suggestions">ソースサイトのおすすめ</string>
     <string name="action_hide">非表示</string>
     <string name="action_sort_feed">フィードを並べ替える</string>
@@ -129,15 +129,15 @@
     <string name="updating">更新中</string>
     <string name="pref_show_empty_categories_search">検索・フィルター適用時に空のカテゴリーを表示</string>
     <string name="pref_track_on_add_library">ライブラリへの追加時に同期メニューを開く</string>
-    <string name="pref_discord_show_discord_button">Discord ボタンを表示</string>
-    <string name="pref_discord_show_discord_button_summary">Discord サーバーに参加するためのボタンを表示します</string>
+    <string name="pref_discord_show_discord_button">Discordボタンを表示</string>
+    <string name="pref_discord_show_discord_button_summary">Discordサーバーに参加するためのボタンを表示します</string>
     <string name="action_update">更新</string>
     <string name="pref_viewer_nav_smaller_tap_zone">タップゾーンを縮小</string>
     <string name="pref_pinch_to_zoom">ピンチでズーム</string>
     <string name="pref_paged_disable_zoom_in">ズームインを無効にする</string>
     <string name="pref_landscape_zoom_type">横長画像の拡大方式</string>
-    <string name="pref_webtoon_scale_type">ワイド画面での自動拡大縮小</string>
-    <string name="pref_smart_scale_long_strip_gap">余白ありの縦スクロールにも自動拡大縮小を適用</string>
+    <string name="pref_webtoon_scale_type">ワイド画面での表示幅調整</string>
+    <string name="pref_smart_scale_long_strip_gap">間隔付き縦スクロールにも表示幅調整を適用</string>
     <string name="pref_top_align_cover">表紙を上揃え</string>
     <string name="pref_top_align_cover_summary">作品情報と表紙の上端を揃えて表示します</string>
     <string name="action_manual_install">手動インストール</string>
@@ -159,7 +159,7 @@
     <string name="show_chapters_titles_subtitle">現在読んでいる章のタイトルを表示します</string>
     <string name="pref_discord_status">Discordのステータス</string>
     <string name="login_failed">ログインに失敗しました</string>
-    <string name="pref_category_discord_customization">Discord RPC のカスタマイズ</string>
+    <string name="pref_category_discord_customization">Discord RPCのカスタマイズ</string>
     <string name="pref_discord_custom_message">カスタムメッセージ</string>
     <string name="pref_discord_custom_message_summary">Discordに表示するカスタムメッセージ</string>
     <string name="pref_discord_show_timestamp">経過時間を表示</string>
@@ -170,7 +170,7 @@
     <string name="pref_enable_discord_rpc">Discord Rich Presenceを有効にする</string>
     <string name="pref_discord_idle">🌙 離席中</string>
     <string name="pref_discord_online">🟢 オンライン</string>
-    <string name="pref_category_discord_incognito">RPC シークレットモード</string>
+    <string name="pref_category_discord_incognito">RPCのシークレットモード</string>
     <string name="pref_discord_incognito_summary">アプリのシークレットモードが有効な場合は、この設定に関係なくDiscordに閲覧状況を表示しません</string>
     <string name="pref_discord_show_buttons_summary">アプリをダウンロードしたり、Discord サーバーに参加したりするためのボタンを表示します</string>
     <string name="pref_discord_incognito">Discordのシークレットモード</string>
