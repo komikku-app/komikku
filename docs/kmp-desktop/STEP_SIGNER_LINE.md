@@ -1,4 +1,4 @@
-Status: Desktop engineer — done: the `signer` line in the pinned list, the pin script's parser and its test, the
+Status: Desktop engineer — done: the `signer` line in the pinned list, the pin script's parser and its test, the UPDATE: the workflow passes --self-test-signer since 73a5b41559.
 packaged self-test's `--self-test-signer=<list file>` with unit tests — left: wiring the option into
 `extension-check` in `build_desktop.yml` (Test and release engineer's workflow step), one CI run
 

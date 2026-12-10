@@ -1,4 +1,4 @@
-Status: Test and release engineer — done: ANSWER 036 conditions 1–3 in the pin script with tests (`68d10dbc8d`), the workflow's cache steps in one commit (`6c2fb74b84`), CI_TEST_RELEASE.md re-pin steps and expiry, review Info 4 in the plan (`29a3246c71`) — left: wiring `--self-test-signer` into the workflow (the Desktop engineer's option is not committed yet), the CI run (PLAN_CACHED_PINS.md step 6; not triggered)
+Status: Test and release engineer — done: ANSWER 036 conditions 1–3 in the pin script with tests (`68d10dbc8d`), the workflow's cache steps in one commit (`6c2fb74b84`), CI_TEST_RELEASE.md re-pin steps and expiry, review Info 4 in the plan (`29a3246c71`) — left: wiring `--self-test-signer` into the workflow (the Desktop engineer's option is not committed yet), the CI run (PLAN_CACHED_PINS.md step 6; not triggered) UPDATE: the workflow passes --self-test-signer since 73a5b41559.
 
 # Cached real-extension pins, step 2 (workflow, conditions of ANSWER 036)
 

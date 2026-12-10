@@ -30,7 +30,7 @@ restores the old entry, the gone pin comes from it and goes into the new entry; 
 | `upstream not checked` | 0 (notice) | the probe got no answer or a 5xx; the cached copy was verified | nothing |
 | `PINNED FILE GONE` | 3 | the pinned commit or APK answers HTTP 404 and the cache has no copy (`pin`: a package is not in the head's `index.pb` any more) | **maintenance**: re-pin |
 | `HASH MISMATCH` | 4 | the APK downloaded from the pinned commit has another SHA-256 than the list (a cached copy with another hash is only a notice: it is deleted and downloaded again) | **alarm**: possible tampering; re-run the job once (a truncated transfer is the one innocent cause), and if it repeats do not re-pin blindly |
-| `signer …, expected …` (self-test, once `--self-test-signer` is wired in) | self-test fails | an APK is not signed by the certificate of the list's `signer` line | **alarm**: never re-pin past it; find out why first |
+| `signer …, expected …` (self-test, `--self-test-signer`) | self-test fails | an APK is not signed by the certificate of the list's `signer` line | **alarm**: never re-pin past it; find out why first |
 | `the list line is wrong` | 1 | the list names an APK that its commit's `index.pb` does not have; a commit's index never changes, so the line was wrong when it was written (a hand-edited version, another package's name) | fix the line |
 | `must be a folder of its own` | 1 | `fetch`'s cache folder is its target folder, holds it or lies inside it | fix the call |
 | any other (`download failed (HTTP 503)`, no network, a malformed list) | 1 | not the pin's fault | re-run the job |
@@ -45,6 +45,8 @@ pushed in bursts, so after a quiet week the entry is gone, and a pin upstream lo
 green run saves a new entry). There is deliberately no scheduled keep-alive job (ANSWER 036). Entries are scoped to the
 branch that saved them (and readable from branches and pull requests based on it); once the workflow is on `master`, its
 weekly scheduled run uses the default branch's entry.
+
+On the first run that saves a new key, the four runners race for it: three of them warn that they could not save (an entry already exists). That is expected, not a pin problem; the next run must show "Cache restored from key" on all four, Windows included.
 
 Re-pinning (a reviewed commit, nothing is loaded while doing it; routine when only hashes change):
 
