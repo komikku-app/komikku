@@ -75,7 +75,9 @@ the base branch's scope, and a poisoned entry would fail the SHA-256 check anywa
 
 1. **Cache hit:** `<cache>/<sha256>.apk` exists → SHA-256 checked (different: the cached copy is deleted and the line
    continues as a miss; not an alarm, as the cache is ours). Then upstream is **probed** without downloading: the
-   `index.pb` of the pinned commit (fetched once per commit, as now) and a `curl -sSI -L` (HEAD) of the APK URL.
+   `index.pb` of the pinned commit (fetched once per commit, as now) and the APK's first byte
+   (`curl -sSL -r 0-0`, not a HEAD request: a release asset redirects to a signed address that may refuse HEAD; 200
+   and 206 both count as present).
    - both answer: nothing to say;
    - 404 for either: `::warning::<package>: upstream file gone, tested from cache; re-pin when convenient (<URL or
      commit>)` and a line in `$GITHUB_STEP_SUMMARY`; the line passes;

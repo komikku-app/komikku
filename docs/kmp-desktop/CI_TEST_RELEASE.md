@@ -1,4 +1,4 @@
-Status: Test and release engineer — done: run 46120905511 read, R.2 fixed (15/15) and sent to master as a patch (ANSWER 015), ANSWER 013 signing and pinning, Linux notification smoke, compat tests on Windows, Windows test teardown fixes, ChapterCache reflection in one helper behind a test, MangayomiSourceStoreTest flake fixed (20/20), Linux smoke without the menu folder workaround, macOS smoke design note, Windows notification smoke row, RPM install/upgrade/erase step, UI smoke in the smoke job (passed locally on macOS) — left: the next CI run (Windows tests, Linux notification and menu entry rows, the new Windows notification and RPM rows, the first UI smoke run on the three packaged apps), the product bugs listed below (other owners)
+Status: Test and release engineer — done: the pin cache, its messages, expiry and re-pin steps ("A pin can vanish upstream"), run 46120905511 read, R.2 fixed (15/15) and sent to master as a patch (ANSWER 015), ANSWER 013 signing and pinning, Linux notification smoke, compat tests on Windows, Windows test teardown fixes, ChapterCache reflection in one helper behind a test, MangayomiSourceStoreTest flake fixed (20/20), Linux smoke without the menu folder workaround, macOS smoke design note, Windows notification smoke row, RPM install/upgrade/erase step, UI smoke in the smoke job (passed locally on macOS) — left: the next CI run (Windows tests, Linux notification and menu entry rows, the new Windows notification and RPM rows, the first UI smoke run on the three packaged apps), the product bugs listed below (other owners)
 
 # Desktop CI: test and release notes
 
@@ -13,32 +13,62 @@ the pinned commit `37749703` answered 404 for every APK (run 46469503188). The s
 apart (`desktop_test_extensions.sh`, test: `desktop_test_extensions_test.sh`, run by `pr-check`); both fail the job
 before anything is loaded.
 
+**The pin cache (INSTRUCTION 034, ANSWER 036, `6c2fb74b84`).** `extension-check` keeps the pinned APKs in the Actions
+cache: one entry, key `real-extensions-v1-<SHA-256 of the sorted pin hashes>`, folder `real-extension-cache` holding
+`<sha256>.apk` files, shared by the four runners (`enableCrossOsArchive`). The steps, all before the self-test:
+key → `actions/cache/restore` (on a miss, the newest older entry by the prefix `real-extensions-v1-`) → `fetch` with
+the cache folder → `actions/cache/save` (skipped after an exact hit). A cached file is used only after its SHA-256 is
+checked; a pin found there is not downloaded, upstream is only probed (`index.pb` and the APK's first byte). After every
+line passed, the folder holds only current pins, each re-hashed, and only then is it saved; a failed `fetch` saves
+nothing. So a pin upstream lost keeps passing from the cache, also across a re-pin of another extension (the prefix
+restores the old entry, the gone pin comes from it and goes into the new entry; tested in
+`desktop_test_extensions_test.sh`, "re-pin: …").
+
 | Message | Exit code | Meaning | What to do |
 |---|---|---|---|
-| `PINNED FILE GONE` | 3 | the pinned commit or APK answers HTTP 404 (`pin`: a package is not in the head's `index.pb` any more) | **maintenance**: re-pin |
-| `HASH MISMATCH` | 4 | the APK downloaded from the pinned commit has another SHA-256 than the list | **alarm**: possible tampering; re-run the job once (a truncated transfer is the one innocent cause), and if it repeats do not re-pin blindly |
+| `upstream file gone, tested from cache; re-pin when convenient` | 0 (warning, also in the job summary) | upstream lost the pin's commit or APK; the job used the verified cached copy | **maintenance, not urgent**: re-pin within the week (see "Expiry") |
+| `upstream not checked` | 0 (notice) | the probe got no answer or a 5xx; the cached copy was verified | nothing |
+| `PINNED FILE GONE` | 3 | the pinned commit or APK answers HTTP 404 and the cache has no copy (`pin`: a package is not in the head's `index.pb` any more) | **maintenance**: re-pin |
+| `HASH MISMATCH` | 4 | the APK downloaded from the pinned commit has another SHA-256 than the list (a cached copy with another hash is only a notice: it is deleted and downloaded again) | **alarm**: possible tampering; re-run the job once (a truncated transfer is the one innocent cause), and if it repeats do not re-pin blindly |
+| `signer …, expected …` (self-test, once `--self-test-signer` is wired in) | self-test fails | an APK is not signed by the certificate of the list's `signer` line | **alarm**: never re-pin past it; find out why first |
 | `the list line is wrong` | 1 | the list names an APK that its commit's `index.pb` does not have; a commit's index never changes, so the line was wrong when it was written (a hand-edited version, another package's name) | fix the line |
+| `must be a folder of its own` | 1 | `fetch`'s cache folder is its target folder, holds it or lies inside it | fix the call |
 | any other (`download failed (HTTP 503)`, no network, a malformed list) | 1 | not the pin's fault | re-run the job |
 
 A commit's `index.pb` and release assets do not change, so a hash mismatch for a file that still resolves is never
 routine: find out first whether the release asset was replaced (compare the asset's upload date and the release's
 commit in `keiyoushi/extensions`) before touching the list.
 
-Re-pinning (a reviewed commit, nothing is loaded while doing it):
+**Expiry.** GitHub evicts a cache entry that no run has used for seven days (a restore counts as use). This branch is
+pushed in bursts, so after a quiet week the entry is gone, and a pin upstream lost in the meantime fails as
+`PINNED FILE GONE` (exit 3) on the next run, as before the cache. Then re-pin as below; nothing else is needed (the next
+green run saves a new entry). There is deliberately no scheduled keep-alive job (ANSWER 036). Entries are scoped to the
+branch that saved them (and readable from branches and pull requests based on it); once the workflow is on `master`, its
+weekly scheduled run uses the default branch's entry.
 
-1. `bash .github/scripts/desktop_test_extensions.sh pin .github/desktop-test-extensions.txt` prints every line for the
-   current head of the `repo` branch (APK file name and SHA-256 computed from the download); a package that is no
-   longer in the index fails with `PINNED FILE GONE ... removed upstream`.
+Re-pinning (a reviewed commit, nothing is loaded while doing it; routine when only hashes change):
+
+1. `bash .github/scripts/desktop_test_extensions.sh pin .github/desktop-test-extensions.txt` prints every pin line for
+   the current head of the `repo` branch (APK file name and SHA-256 computed from the download) and leaves the `signer`
+   line out; a package that is no longer in the index fails with `PINNED FILE GONE ... removed upstream`. Replace only
+   the lines you mean to change; a pin that still works may keep its old line.
 2. For a removed extension pick a replacement of the same kind (the list's comment says which kind each one covers),
    from `index.json` of that commit: content warning `CONTENT_WARNING_SAFE`, one language, `theme` in its
    `build.gradle.kts` in `keiyoushi/extensions-source` (`gh api repos/keiyoushi/extensions/contents/index.json?ref=<commit>`),
    and a site that does not sit behind Cloudflare (`curl -sI <homeUrl>`: no `server: cloudflare` / `cf-ray`). The line
    is the package, the commit, the SHA-256 and the APK name, taken from the script's output.
-3. Run `fetch` into a scratch folder (it verifies the hashes) and, if the extension is new to the list,
-   `./gradlew :desktopApp:extensionLinkCheck --args="<folder> --all-checks"` (verified classes, source created).
+3. Run `fetch` into a scratch folder (it verifies the hashes) and check the signer of each new APK:
+   `apksigner verify --print-certs <apk>` (Android build tools); the certificate's SHA-256 must equal the list's
+   `signer` line. Another signer: stop and ask; never change the `signer` line in a re-pin. If the extension is new to
+   the list, also `./gradlew :desktopApp:extensionLinkCheck --args="<folder> --all-checks"` (verified classes, source
+   created).
 4. Commit the list alone (`ci(kmp): Re-pin ...`), with the old and new commit in the message. Review the diff of the
    list as a reviewer would a dependency bump: the commit should be one that `keiyoushi/extensions` has on its `repo`
-   branch, and the commit, hash and APK name (it carries the version) columns of kept packages change.
+   branch, and the commit, hash and APK name (it carries the version) columns of kept packages change; the `signer`
+   line does not.
+5. Push and let `extension-check` run: the new key misses, the prefix restores the old entry (unchanged pins, also one
+   upstream lost, come from it), only the new pins are downloaded, and the first green run saves the new entry. Nothing
+   to clean: the old entry expires after seven days unused.
 
 Pins on 2026-12-02: Kagane, MangaDex, Weeb Central, Shonen Jump+ and Sleepy Translations (the Madara-theme source,
 replacing Hiperdex), all at `5240c257`.
