@@ -1,5 +1,10 @@
 package app.komikku.desktop.selftest
 
+import app.komikku.desktop.extension.apk.ApkSignatureResult
+import app.komikku.desktop.extension.apk.ApkSignatures
+import app.komikku.desktop.extension.testing.FixtureApk
+import app.komikku.desktop.extension.testing.TestSigningKey
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.collections.shouldContainExactly
@@ -7,6 +12,8 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldEndWith
 import io.kotest.matchers.string.shouldStartWith
+import io.kotest.matchers.types.shouldBeInstanceOf
+import mihon.domain.extension.model.REPO_SIGNATURE
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
@@ -123,9 +130,91 @@ class DesktopSelfTestTest {
         empty.passed shouldBe false
     }
 
+    /** ANSWER 036: the pinned list's `signer` line, read by `--self-test-signer`, which fails (never skips) without it. */
+    @Test
+    fun `parses the signer option and the list's signer line`() {
+        DesktopSelfTest.signerList(arrayOf("--self-test")) shouldBe null
+        DesktopSelfTest.signerList(arrayOf("--self-test", "--self-test-signer=list.txt")) shouldBe "list.txt"
+        DesktopSelfTest.signerList(arrayOf("--self-test", "--self-test-signer")) shouldBe ""
+
+        DesktopSelfTest.parseSigner("# comment\nsigner $SIGNER  # why\n$PIN\n") shouldBe SIGNER
+        fun failure(text: String) = shouldThrow<IllegalStateException> { DesktopSelfTest.parseSigner(text) }.message!!
+        failure("$PIN\n# signer $SIGNER\n") shouldContain "no 'signer <SHA-256>' line"
+        failure("signer $SIGNER\nsigner $SIGNER\n$PIN\n") shouldContain "2 signer lines"
+        failure("signer\n") shouldContain "malformed signer line"
+        failure("signer ${SIGNER.uppercase()}\n") shouldContain "malformed signer line"
+        failure("signer ${SIGNER.drop(1)}\n") shouldContain "malformed signer line"
+        failure("signer $SIGNER extra\n") shouldContain "malformed signer line"
+    }
+
+    @Test
+    fun `the signer check prints both fingerprints and fails when they differ or the line is missing`() {
+        val list = File(dir, "list.txt").apply { writeText("signer $SIGNER\n$PIN\n") }
+        val same = DesktopSelfTest.run(listOf(DesktopSelfTest.signerCheck(list.path, SIGNER))).last()
+        same.name shouldBe DesktopSelfTest.SIGNER_CHECK
+        same.error shouldBe null
+        same.detail shouldBe "list $SIGNER, ExtensionStore $SIGNER"
+
+        val other = "0".repeat(64)
+        val differs = DesktopSelfTest.run(listOf(DesktopSelfTest.signerCheck(list.path, other))).last()
+        differs.passed shouldBe false
+        differs.toString() shouldContain "the list's signer $SIGNER differs from ExtensionStore's $other"
+
+        fun failure(path: String) = DesktopSelfTest.run(listOf(DesktopSelfTest.signerCheck(path, SIGNER))).last()
+        failure(File(dir, "nosigner.txt").apply { writeText("$PIN\n") }.path).toString() shouldContain "no 'signer"
+        failure(File(dir, "missing.txt").path).toString() shouldContain "no list file"
+        failure("").toString() shouldContain "needs the list file"
+    }
+
+    @Test
+    fun `the repository's pinned list names the signer the app trusts for Keiyoushi`() {
+        // Gradle runs the tests in desktopApp/
+        val list = File("../.github/desktop-test-extensions.txt")
+        val outcome = DesktopSelfTest.run(listOf(DesktopSelfTest.signerCheck(list.path))).last()
+        outcome.error shouldBe null
+        outcome.detail shouldBe "list $REPO_SIGNATURE, ExtensionStore $REPO_SIGNATURE"
+    }
+
+    @Test
+    fun `an extension APK signed by another certificate, or not at all, fails before it is loaded`() {
+        val key = TestSigningKey.rsa("Pinned store")
+        val signed = File(dir, "signed.apk").also { FixtureApk().writeSigned(it, key) }
+        DesktopSelfTest.checkSigner(signed, key.sha256) shouldBe "signed by ${key.sha256}"
+        val stranger = TestSigningKey.rsa("Someone else")
+        shouldThrow<IllegalStateException> { DesktopSelfTest.checkSigner(signed, stranger.sha256) }.message shouldBe
+            "signer ${key.sha256}, expected ${stranger.sha256}"
+        val unsigned = File(dir, "unsigned.apk").also { FixtureApk().writeUnsigned(it) }
+        shouldThrow<IllegalStateException> { DesktopSelfTest.checkSigner(unsigned, key.sha256) }.message shouldBe
+            "unsigned, expected signer ${key.sha256}"
+
+        // Through the extension checks: the self-test fixture with its own signer passes, with another one it fails
+        val apks = File(dir, "apks").apply { mkdirs() }
+        val fixture = File(apks, "fixture.apk")
+        fixture.outputStream().use { out ->
+            DesktopSelfTest::class.java.getResourceAsStream(DesktopSelfTest.EXTENSION_RESOURCE)!!.use { it.copyTo(out) }
+        }
+        val fixtureSigner = ApkSignatures.read(fixture).shouldBeInstanceOf<ApkSignatureResult.Signed>().sha256.single()
+        val passed = DesktopSelfTest.run(DesktopSelfTest.extensionChecks(apks, fixtureSigner)).last()
+        passed.error shouldBe null
+        passed.detail shouldStartWith "signed by $fixtureSigner; "
+        val failed = DesktopSelfTest.run(DesktopSelfTest.extensionChecks(apks, stranger.sha256)).last()
+        failed.toString() shouldBe
+            "FAIL extension fixture.apk: java.lang.IllegalStateException: signer $fixtureSigner, expected ${stranger.sha256}"
+    }
+
+    @Test
+    fun `a missing signer line fails the whole run`() {
+        val list = File(dir, "list.txt").apply { writeText("$PIN\n") }
+        DesktopSelfTest.main(report = null, signerList = list.path) shouldBe 1
+    }
+
     private fun resourceText(path: String) = DesktopSelfTest::class.java.getResourceAsStream(path)!!.readBytes().decodeToString()
 
     private companion object {
+        const val SIGNER = "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2"
+        const val PIN = "eu.kanade.tachiyomi.extension.en.a 0123456789abcdef0123456789abcdef01234567 " +
+            "$SIGNER tachiyomi-en.a-v1.0.apk"
+
         val REQUIRED = listOf(
             "java.base", "java.desktop", "java.logging", "java.management", "java.naming", "java.net.http",
             "java.prefs", "java.scripting", "java.security.jgss", "java.sql", "java.xml", "jdk.charsets",

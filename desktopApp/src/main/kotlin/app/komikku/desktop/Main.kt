@@ -71,8 +71,9 @@ import kotlin.system.exitProcess
  * Komikku desktop entry point: boots the shared stack through Injekt ([DesktopInjekt]: preferences,
  * network, database, repositories, interactors, local source), starts the scheduler ([DesktopScheduler]) and opens
  * the main window. `--self-test[=<report file>]` runs the packaged runtime's self-test ([DesktopSelfTest], M2) instead
- * and exits; `--self-test-extensions=<folder>` adds the extension APKs in that folder to it, `--self-test-notify` one
- * notification through the system notifier. One instance runs per data folder ([DesktopSingleInstance]). An OAuth
+ * and exits; `--self-test-extensions=<folder>` adds the extension APKs in that folder to it, `--self-test-signer=<list>`
+ * checks them against that pinned list's signer line, `--self-test-notify` one notification through the system
+ * notifier. One instance runs per data folder ([DesktopSingleInstance]). An OAuth
  * tracker redirect (`komikku://…`) given as the only argument, the way Windows and Linux open the app's scheme, goes to
  * the running instance, or to this one's [OAuthRedirectInbox], and turns every flag off ([StartArguments]); macOS sends
  * it as an open-URL event instead.

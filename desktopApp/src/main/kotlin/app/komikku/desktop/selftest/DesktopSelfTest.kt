@@ -13,7 +13,10 @@ import app.komikku.desktop.di.DesktopInjekt
 import app.komikku.desktop.extension.ExtensionPackageResult
 import app.komikku.desktop.extension.ExtensionRuntime
 import app.komikku.desktop.extension.LoadedExtension
+import app.komikku.desktop.extension.apk.ApkSignatureResult
+import app.komikku.desktop.extension.apk.ApkSignatures
 import app.komikku.desktop.extension.linkcheck.LinkChecker
+import mihon.domain.extension.model.REPO_SIGNATURE
 import okhttp3.zstd.Zstd
 import okio.Buffer
 import okio.ByteString.Companion.decodeHex
@@ -46,6 +49,11 @@ import javax.net.ssl.SSLContext
  * second macOS test build while the fixture passed). One that unscrambles its pages also unscrambles a generated page
  * served on the loopback interface ([ScrambledPageCheck]).
  *
+ * `--self-test-signer=<list file>` adds the [SIGNER_CHECK] check: the list's `signer <SHA-256>` line (CI's
+ * `.github/desktop-test-extensions.txt`) must be there, well formed and equal to the Keiyoushi fingerprint the app trusts
+ * ([REPO_SIGNATURE]); both are printed. Each extension APK must then be signed with exactly that certificate, read with
+ * the app's own [ApkSignatures] before anything is converted or loaded (ANSWER 036).
+ *
  * `--self-test-notify[=<backend>]` adds the [NOTIFY_CHECK] check: one fixed notification through the OS's system
  * notifier, passed when the backend accepted it ([NotificationSelfTest]; opt-in, as it shows a notification).
  *
@@ -62,6 +70,10 @@ object DesktopSelfTest {
     /** With [ARGUMENT]: posts one notification through the system notifier as well ([NotificationSelfTest]). */
     const val NOTIFY_ARGUMENT = "--self-test-notify"
     const val NOTIFY_CHECK = "system notification"
+
+    /** With [ARGUMENT]: the pinned list whose `signer` line the extension APKs must match ([signerCheck]). */
+    const val SIGNER_ARGUMENT = "--self-test-signer"
+    const val SIGNER_CHECK = "extension signer"
     const val PASSED = "SELF-TEST PASSED"
     const val FAILED = "SELF-TEST FAILED"
 
@@ -73,6 +85,9 @@ object DesktopSelfTest {
     const val EXTENSION_SOURCE_ID = 4243L
 
     private const val MISSING_LISTED = 3
+
+    private val WHITESPACE = Regex("\\s+")
+    private val SHA256 = Regex("[0-9a-f]{64}")
 
     /** `printf 'komikku zstd' | zstd`: OkHttp's Zstd (extensions' clients add it) decodes through the native library. */
     private const val ZSTD_FRAME = "28b52ffd0458610000" + "6b6f6d696b6b75207a737464" + "74dd316c"
@@ -325,17 +340,71 @@ object DesktopSelfTest {
      * so the checks first build the app's graph ([DesktopInjekt]) over a temporary data folder, unless one is there.
      * An extension that unscrambles its pages also has a page put through its interceptor ([ScrambledPageCheck]).
      */
-    fun extensionChecks(dir: File): List<Check> {
+    fun extensionChecks(dir: File, signer: String? = null): List<Check> {
         val apks = dir.listFiles { file -> file.isFile && file.extension == "apk" }.orEmpty().sortedBy { it.name }
         if (apks.isEmpty()) return listOf(Check("extensions in $dir") { error("no .apk files") })
         return apks.map { apk ->
             Check("extension ${apk.name}") { work ->
+                val signed = signer?.let { checkSigner(apk, it) + "; " }.orEmpty()
                 ensureAppGraph()
                 var page: String? = null
-                checkExtension(apk, work, strict = false) { page = ScrambledPageCheck.run(it) } +
+                signed + checkExtension(apk, work, strict = false) { page = ScrambledPageCheck.run(it) } +
                     page?.let { "; $it" }.orEmpty()
             }
         }
+    }
+
+    /**
+     * `--self-test-signer=<list file>`: the list's path, `""` when the option is there without one (the check then
+     * fails), `null` when it is not there.
+     */
+    fun signerList(args: Array<String>): String? =
+        args.lastOrNull { it == SIGNER_ARGUMENT || it.startsWith("$SIGNER_ARGUMENT=") }?.substringAfter('=', "")
+
+    /**
+     * The value of the one `signer <SHA-256>` line in [text] (the pinned list's format: `#` comments, blank lines,
+     * other lines are pins). Fails when there is none, more than one, or it is not a lowercase hex SHA-256.
+     */
+    fun parseSigner(text: String): String {
+        val lines = text.lineSequence()
+            .map { it.substringBefore('#').trim() }
+            .filter { it.split(WHITESPACE).first() == "signer" }
+            .toList()
+        check(lines.isNotEmpty()) { "the list has no 'signer <SHA-256>' line" }
+        check(lines.size == 1) { "the list has ${lines.size} signer lines" }
+        val fields = lines.single().split(WHITESPACE)
+        check(fields.size == 2 && SHA256.matches(fields[1])) {
+            "malformed signer line '${lines.single()}', expected 'signer <lowercase SHA-256 of the certificate>'"
+        }
+        return fields[1]
+    }
+
+    /**
+     * The [SIGNER_CHECK] check: the signer line of [list] ([parseSigner]) equals [expected], the fingerprint the app
+     * trusts for Keiyoushi's store; the result and any failure name both.
+     */
+    fun signerCheck(list: String, expected: String = REPO_SIGNATURE): Check = Check(SIGNER_CHECK) {
+        check(list.isNotBlank()) { "$SIGNER_ARGUMENT needs the list file: $SIGNER_ARGUMENT=<file>" }
+        val file = File(list)
+        check(file.isFile) { "no list file $file" }
+        val signer = parseSigner(file.readText())
+        check(signer == expected) { "the list's signer $signer differs from ExtensionStore's $expected" }
+        "list $signer, ExtensionStore $expected"
+    }
+
+    /**
+     * Fails unless [apk] carries a valid signature by exactly the certificate whose SHA-256 is [signer]. Read before the
+     * APK is converted or loaded.
+     */
+    fun checkSigner(apk: File, signer: String): String {
+        when (val result = ApkSignatures.read(apk)) {
+            is ApkSignatureResult.Signed -> check(result.sha256 == listOf(signer)) {
+                "signer ${result.sha256.joinToString()}, expected $signer"
+            }
+            ApkSignatureResult.Unsigned -> error("unsigned, expected signer $signer")
+            is ApkSignatureResult.Invalid -> error("invalid signature (${result.reason}), expected signer $signer")
+        }
+        return "signed by $signer"
     }
 
     /** Builds the app's Injekt graph over a temporary data folder (deleted on exit) when no application is registered. */
@@ -358,7 +427,8 @@ object DesktopSelfTest {
     fun notificationCheck(test: NotificationSelfTest): Check = Check(NOTIFY_CHECK) { test.run() }
 
     /** The self-test [args] ask for ([reportFile], [extensionsDir], [notification]); returns the exit code. */
-    fun main(args: Array<String>): Int = main(reportFile(args), extensionsDir(args), notification(args))
+    fun main(args: Array<String>): Int =
+        main(reportFile(args), extensionsDir(args), notification(args), signerList(args))
 
     /** Runs every check (each in its own temporary folder, deleted afterwards). */
     fun run(extra: List<Check> = emptyList()): List<Outcome> = (checks + extra).map { check ->
@@ -380,9 +450,14 @@ object DesktopSelfTest {
         report: File?,
         extensions: File? = null,
         notification: NotificationSelfTest? = null,
+        signerList: String? = null,
     ): Int {
+        // The APKs are checked against the list's signer only when that line is sound; otherwise the signer check
+        // fails, and with it the run
+        val signer = signerList?.let { list -> runCatching { parseSigner(File(list).readText()) }.getOrNull() }
         val outcomes = run(
-            extensions?.let(::extensionChecks).orEmpty() +
+            listOfNotNull(signerList?.let { signerCheck(it) }) +
+                extensions?.let { extensionChecks(it, signer) }.orEmpty() +
                 listOfNotNull(notification?.let(::notificationCheck)),
         )
         val runtime = "Java ${System.getProperty("java.runtime.version")} (${System.getProperty("java.home")}), " +
