@@ -702,7 +702,7 @@ jobs:
           report=self-test-report.txt
           rm -f "$report"
           status=0
-          "$launcher" "--self-test=$report" "--self-test-extensions=$extensions" || status=$?
+          "$launcher" "--self-test=$report" "--self-test-extensions=$extensions" "--self-test-signer=.github/desktop-test-extensions.txt" || status=$?
           if [ -f "$report" ]; then cat "$report"; else echo "::error::The self-test wrote no report"; fi
           if [ "$status" -ne 0 ] || [ "$(tail -n 1 "$report" 2>/dev/null | tr -d '\r')" != "SELF-TEST PASSED" ]; then
             echo "::error::The packaged app's self-test with real extensions failed (exit code $status)"
