@@ -107,27 +107,15 @@ fun MarkdownRender(
  * Renders each top-level block of parsed markdown as its own lazy item, like [MarkdownRender]
  * but for long documents (like release notes), so only the blocks on screen are composed.
  *
- * Top-level bullet lists are split into one item per bullet, as a release's list can have dozens
- * of them. Ordered lists stay whole, as their numbering depends on the items before.
+ * See [markdownBlocks] for how the document is split.
  */
 fun LazyListScope.markdownItems(
     state: State,
     loadImages: Boolean = true,
 ) {
     if (state !is State.Success) return
-    val blocks = state.node.children.flatMap { node ->
-        if (node.type == MarkdownElementTypes.UNORDERED_LIST) {
-            node.children
-                .filter { it.type == MarkdownElementTypes.LIST_ITEM }
-                .mapIndexed { index, item ->
-                    MarkdownBlock(node = SingleListItemNode(node, item), includeSpacer = index == 0)
-                }
-        } else {
-            listOf(MarkdownBlock(node = node, includeSpacer = true))
-        }
-    }
     items(
-        items = blocks,
+        items = state.node.markdownBlocks(),
         key = { block -> block.node.startOffset },
         // Lets a bullet scrolling in reuse the composition of one that scrolled out
         contentType = { block -> block.node.type },
@@ -158,7 +146,28 @@ fun LazyListScope.markdownItems(
     }
 }
 
-private class MarkdownBlock(val node: ASTNode, val includeSpacer: Boolean)
+/**
+ * Splits a parsed markdown document into the blocks [markdownItems] renders as lazy items: its
+ * top-level elements, with each bullet of a top-level bullet list as a block of its own, as a
+ * release's list can have dozens of them. Ordered lists stay whole, as their numbering depends on
+ * the items before. Blocks don't overlap, so their start offsets are unique.
+ */
+internal fun ASTNode.markdownBlocks(): List<MarkdownBlock> {
+    return children.flatMap { node ->
+        if (node.type == MarkdownElementTypes.UNORDERED_LIST) {
+            node.children
+                .filter { it.type == MarkdownElementTypes.LIST_ITEM }
+                // Like the whole list, only its first bullet has the block spacing before it
+                .mapIndexed { index, item ->
+                    MarkdownBlock(node = SingleListItemNode(node, item), includeSpacer = index == 0)
+                }
+        } else {
+            listOf(MarkdownBlock(node = node, includeSpacer = true))
+        }
+    }
+}
+
+internal class MarkdownBlock(val node: ASTNode, val includeSpacer: Boolean)
 
 /**
  * A copy of the bullet [list] with only [item] in it, without reparenting [item] (which
