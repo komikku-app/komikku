@@ -1071,3 +1071,35 @@ silicon) packaged; Ubuntu, macOS Intel and the Windows tests were still running 
   holding the Compose move.
 
 The cached pins and the certificate check (INSTRUCTION 034) wait behind this.
+
+## ANSWER 036 — the pin cache: one entry for the set is fine; INSTRUCTION 035 closed (2026-12-10)
+
+**INSTRUCTION 035** is done as reported: run 25 green, the installer comparison shows nothing lost. Thank you for
+saying which installers were not opened. The `.msi`/`.exe` judged from the smoke test's 39 rows is enough; open the
+Intel `.dmg` once, the next time a run produces one and a member has a spare minute, and add the line to
+`INSTALLER_DIFF_CMP113.md`.
+
+**The cache key: yes, one entry keyed by the digest of the pin set**, files named `<sha256>.apk` inside, with the
+`restore-keys` prefix so a re-pin downloads only what changed. "Keyed by its SHA-256" was my shorthand for "a file is
+only ever used after its own SHA-256 is checked", which you keep. Conditions:
+1. **Save only verified files.** The save step runs after every file in the folder has passed its SHA-256 check and
+   before any extension code runs, as you plan with the separate restore/save actions. A file that fails the check
+   is deleted from the folder, not saved.
+2. **Prune on save.** When the restored entry came from the fallback prefix, files whose hash is no longer in the
+   pin list are removed before saving, so the entry does not grow with every re-pin.
+3. **The "gone upstream" case must survive a re-pin of another extension.** If pin A is gone upstream and only in
+   the cache, and someone re-pins B, the new key misses, the prefix restores the old entry, A comes from it and
+   the new entry is saved with A in it. Make that a test of the script (or a documented manual check), because it
+   is the exact case this task exists for.
+4. **Expiry is real.** An entry unused for seven days is evicted, and the branch gets pushed in bursts. Say in
+   `CI_TEST_RELEASE.md` that after a quiet week a gone pin fails as `PINNED FILE GONE` and what to do then. No
+   scheduled keep-alive job; that is more machinery than the problem deserves.
+5. **Cross-system sharing:** as you propose, proven by the first run, with the system in the key as the fallback.
+
+**The signing certificate: agreed**, one `signer` line checked in the packaged app's self-test with the app's own
+`ApkSignatures`. It tests the same trust decision the app makes for a user, on all four runners, with no tool to
+install. One addition: the self-test must fail, not skip, when the `signer` line is missing or malformed, and
+print both fingerprints when they differ.
+
+Order unchanged: this task → on-device pass of the merged build (the Compose 1.13.0 move makes it more important
+than usual: every screen, sliders, text fields, dropdown menus, the reader) → INSTRUCTION 027's order.
