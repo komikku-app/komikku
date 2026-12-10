@@ -1,7 +1,5 @@
 package eu.kanade.presentation.more
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import com.mikepenz.markdown.model.State
@@ -10,7 +8,6 @@ import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
 import tachiyomi.presentation.core.i18n.stringResource
-import tachiyomi.presentation.core.screens.LazyInfoScreen
 
 @Composable
 fun WhatsNewScreen(
@@ -20,19 +17,15 @@ fun WhatsNewScreen(
     onOpenInBrowser: () -> Unit,
     onAcceptUpdate: () -> Unit,
 ) {
-    LazyInfoScreen(
-        icon = Icons.Outlined.NewReleases,
+    ReleaseNotesInfoScreen(
         headingText = stringResource(MR.strings.whats_new),
         subtitleText = stringResource(SYMR.strings.latest_, versionName) +
             " - " + stringResource(KMR.strings.current_, currentVersion),
         acceptText = stringResource(MR.strings.action_ok),
         onAcceptClick = onAcceptUpdate,
-    ) {
-        releaseNotesItems(
-            state = releaseNotes,
-            onOpenInBrowser = onOpenInBrowser,
-        )
-    }
+        releaseNotes = releaseNotes,
+        onOpenInBrowser = onOpenInBrowser,
+    )
 }
 
 @PreviewLightDark

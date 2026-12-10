@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Newspaper
 import androidx.compose.material3.Button
@@ -68,6 +70,10 @@ fun InfoScreen(
 /**
  * [InfoScreen] whose content is lazy list items, so long content (like release notes) only
  * composes and lays out what's on screen.
+ *
+ * @param listState the list's state. Content that loads after the first frame should pass a
+ * throwaway state until it's loaded, or a restored scroll position gets clamped to the few items
+ * shown while loading.
  */
 @Composable
 fun LazyInfoScreen(
@@ -79,6 +85,7 @@ fun LazyInfoScreen(
     canAccept: Boolean = true,
     rejectText: String? = null,
     onRejectClick: (() -> Unit)? = null,
+    listState: LazyListState = rememberLazyListState(),
     content: LazyListScope.() -> Unit,
 ) {
     // KMK <--
@@ -134,6 +141,7 @@ fun LazyInfoScreen(
         // KMK -->
         LazyColumn(
             modifier = Modifier.fillMaxWidth(),
+            state = listState,
             contentPadding = paddingValues + PaddingValues(
                 top = 48.dp,
                 start = MaterialTheme.padding.medium,

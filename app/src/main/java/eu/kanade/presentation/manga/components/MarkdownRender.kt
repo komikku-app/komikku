@@ -14,8 +14,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.FirstBaseline
@@ -105,23 +103,6 @@ fun MarkdownRender(
 }
 
 // KMK -->
-/**
- * Parses [content] off the main thread, for [markdownItems]. It's [State.Loading] until parsed.
- */
-@Composable
-fun rememberMarkdownRenderState(
-    content: String,
-    flavour: MarkdownFlavourDescriptor = SimpleMarkdownFlavourDescriptor,
-): State {
-    // Not immediate (only in previews), so it doesn't block the main thread
-    val markdownState = rememberMarkdownState(
-        content = content,
-        flavour = flavour,
-    )
-    val state by markdownState.state.collectAsState()
-    return state
-}
-
 /**
  * Renders each top-level block of parsed markdown as its own lazy item, like [MarkdownRender]
  * but for long documents (like release notes), so only the blocks on screen are composed.
