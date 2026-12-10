@@ -175,9 +175,12 @@ internal class HttpPageLoader(
         }
     }
 
+    // KMK -->
     /**
-     * Retries a page. This method is only called from user interaction on the viewer.
+     * Retries a page. Called from user interaction on the viewer or automatic cache recovery when a
+     * cached image file is missing.
      */
+    // KMK <--
     override fun retryPage(page: ReaderPage) {
         // KMK -->
         markRetrying(page)
