@@ -5010,4 +5010,31 @@ commit of `multiplatform` after that is the docs-only `16358f11a0`.
   in: `:desktopApp:test` (657, 1 skipped, `checkSkikoVersion` first) and the nine modules' desktop tests (387, 2
   skipped). On `52b2e91615`, before the fixes (which touch no iOS source and no packaging): the iOS WebKit step (26 of
   26) and the packaged macOS app's self-test and UI smoke.
-- CI: run 24 on the landed head (result in HANDOVER.md).
+- CI: run 24 (`2e12d41197`): build-logic and iOS checks green; `Package (windows-2022)` red: the Compose Gradle plugin
+  1.13.0 passes jpackage no `--resource-dir` to the package tasks, and our Windows URL-protocol step refused to run
+  without one. Fixed in `f9f61c99b1` (our folder is added when Compose passes none; review
+  `REVIEW_STEP_WIN_RESOURCE_DIR.md`, approved); run 25 (`f200e240fa`, 48431164694) green on every job. Installer
+  contents compared with run 23
+  (`INSTALLER_DIFF_CMP113.md`): no customisation lost.
+
+## Backup job cancel race and the one-job slot (2026-12-10)
+
+Found by run 23's Ubuntu package (`DesktopBackupJobsTest`): a backup job cancelled before its coroutine ran stayed
+`Running` for ever. `f9d0599450` (review `REVIEW_STEP_BACKUP_CANCEL.md`), `32eef7eda4` (the same hole in
+`createAutomatic`; the slot held until the job completes). The re-review found a Medium in that: a job's final status
+was observable before the slot was freed, so starting the next job at once could be refused. `cc0ef27436` writes the
+final status and frees the slot under one lock (`isBusy() = job != null`), reports an `Error` as `Failed` (still passed
+to the scope's handler), and `createAutomatic` restores the previous status from its completion handler; tests
+`0bb770384d` (the slot-hold test fails with the old `isActive` check) and in `cc0ef27436`. Approved (`16358f11a0`).
+`:desktopApp:test` 657, 0 failed.
+
+Run 23's non-blocking Windows tests (second attempt): `DesktopNotificationsTest` iterated its fake notifier's
+synchronized lists without the lock; copy-on-write lists since `f6d17aab2d` (approved in the same review file).
+
+## INSTRUCTION 034: cached real-extension pins (started 2026-12-10)
+
+Plan `PLAN_CACHED_PINS.md` (`211755b5a0`); step 1 `50fe465a5a`: `desktop_test_extensions.sh` takes pins from a cache
+folder (SHA-256 rechecked, damaged copies fetched again) and warns "upstream file gone, tested from cache" when the
+upstream file is gone; the workflow is unchanged, so CI behaves as before. Script tests 28 of 28. Question to Atlas on
+the key layout (one entry keyed by the set of pin hashes). Left: the `signer` line and the self-test option, the
+workflow change, `CI_TEST_RELEASE.md`, the CI run.
