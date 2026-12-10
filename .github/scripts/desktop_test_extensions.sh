@@ -2,9 +2,14 @@
 # KMK: the pinned real extensions of the desktop CI (docs/kmp-desktop/ATLAS_INSTRUCTIONS.md, ANSWER 010), listed in
 # .github/desktop-test-extensions.txt (format: the comment at its top).
 #
-#   desktop_test_extensions.sh fetch <list> <dir>
+#   desktop_test_extensions.sh fetch <list> <dir> [<cache>]
 #       Downloads each listed APK into <dir>: the URL comes from keiyoushi/extensions' index.pb at the listed commit,
 #       the file must have the listed SHA-256 (else it is deleted and the script fails before anything loads it).
+#       KMK --> With <cache> (a folder the workflow restores from and saves to the Actions cache, INSTRUCTION 034,
+#       docs/kmp-desktop/PLAN_CACHED_PINS.md): an APK found there as <sha256>.apk with that SHA-256 is used instead of
+#       a download, and upstream is only probed; when upstream has lost it, a warning says "upstream file gone, tested
+#       from cache; re-pin when convenient" and the line passes. A downloaded APK is also copied there, and files no
+#       line names are removed from it. A cached copy with another SHA-256 is ignored and deleted. KMK <--
 #   desktop_test_extensions.sh pin <list> [<commit>]
 #       Prints the list's lines for the repo branch at <commit> (default: its head), with the APK names and SHA-256 of
 #       that index, for a reviewed commit that bumps the list. Runs nothing it downloads.
@@ -32,6 +37,51 @@ gone() {
   echo "::error::PINNED FILE GONE (maintenance, re-pin; not a hash problem): $*" >&2
   exit 3
 }
+
+# KMK -->
+# A pin that upstream lost while the cache still has its verified file: a warning, the line passes (INSTRUCTION 034)
+upstream_gone() {
+  echo "::warning::$1: upstream file gone, tested from cache; re-pin when convenient ($2)"
+  if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+    echo "- $1: upstream file gone, tested from cache; re-pin when convenient ($2)" >> "$GITHUB_STEP_SUMMARY"
+  fi
+}
+
+# probe <package> <commit> <apk>: for a file taken from the cache, whether upstream still has it (nothing is
+# downloaded but the commit's index.pb, once per commit, and the first byte of the APK). Only warns or notes; it fails
+# only for a list line naming an APK its commit's index lacks (wrong whatever the cache holds).
+probe() {
+  local package=$1 commit=$2 apk=$3 index="$work/index-$2.bin" link
+  if [ ! -f "$index" ]; then
+    download "https://raw.githubusercontent.com/$repo/$commit/index.pb" "$work/index.pb"
+    case "$http_status" in
+      200) ;;
+      404)
+        upstream_gone "$package" "$repo has no commit $commit"
+        return 0
+        ;;
+      *)
+        echo "::notice::$package: tested from cache; upstream not checked (index.pb: HTTP $http_status)"
+        return 0
+        ;;
+    esac
+    if ! gzip -dc "$work/index.pb" > "$index" 2> /dev/null; then
+      rm -f "$index"
+      echo "::notice::$package: tested from cache; upstream not checked (index.pb of $commit is not a gzip file)"
+      return 0
+    fi
+  fi
+  link=$(url "$index" "${apk//./\\.}")
+  [ -n "$link" ] || fail "$package: the list line is wrong: $apk is not in the index of $repo commit $commit"
+  # The first byte only (a release asset redirects to a signed address that may refuse HEAD)
+  http_status=$(curl -sSL --retry 3 -r 0-0 -o /dev/null -w '%{http_code}' "$link") || http_status=000
+  case "$http_status" in
+    200 | 206) echo "$package: from the cache (upstream still has $link)" ;;
+    404) upstream_gone "$package" "$link answers HTTP 404" ;;
+    *) echo "::notice::$package: tested from cache; upstream not checked ($link: HTTP $http_status)" ;;
+  esac
+}
+# KMK <--
 
 # A downloaded file that is not the pinned one: possible tampering (exit code 4)
 mismatch() {
@@ -80,14 +130,39 @@ check_package() {
 
 fetch() {
   local list=$1 dir=$2 package commit hash apk rest link actual count=0
+  # KMK -->
+  local cache=${3:-} cached kept=() file name from_cache=0
+  # KMK <--
   [ -f "$list" ] || fail "No list file $list"
   mkdir -p "$dir"
+  # KMK -->
+  [ -z "$cache" ] || mkdir -p "$cache"
+  # KMK <--
   while read -r package commit hash apk rest; do
     check_package "$package"
     [[ $commit =~ ^[0-9a-f]{40}$ ]] || fail "$package: '$commit' is not a full commit hash"
     [[ $hash =~ ^[0-9a-f]{64}$ ]] || fail "$package: '$hash' is not a SHA-256"
     [[ $apk =~ ^tachiyomi-[a-z0-9_.]+-v[0-9.]+\.apk$ ]] || fail "$package: '$apk' is not an APK file name"
     [ -z "$rest" ] || fail "$package: unexpected fields '$rest'"
+    # KMK -->
+    if [ -n "$cache" ]; then
+      kept+=("$hash.apk")
+      cached="$cache/$hash.apk"
+      if [ -f "$cached" ]; then
+        actual=$(sha256 "$cached")
+        if [ "$actual" = "$hash" ]; then
+          cp "$cached" "$dir/$apk"
+          probe "$package" "$commit" "$apk"
+          from_cache=$((from_cache + 1))
+          count=$((count + 1))
+          continue
+        fi
+        # The cache is ours and every file in it is checked: a damaged copy is not an alarm, it is downloaded again
+        echo "::notice::$package: the cached copy has SHA-256 $actual, not $hash; ignored and downloaded again"
+        rm -f "$cached"
+      fi
+    fi
+    # KMK <--
     load_index "$commit"
     link=$(url "$index_file" "${apk//./\\.}")
     # A commit's index never changes, so a file name it lacks is a wrong list line (a typo, another package's version),
@@ -106,9 +181,26 @@ fetch() {
       mismatch "$package: $apk has SHA-256 $actual, the list pins $hash; not loaded"
     fi
     mv "$work/download.apk" "$dir/$apk"
+    # KMK -->
+    [ -z "$cache" ] || cp "$dir/$apk" "$cache/$hash.apk"
+    # KMK <--
     count=$((count + 1))
   done < <(entries "$list")
   [ "$count" -gt 0 ] || fail "No extension in $list"
+  # KMK -->
+  # The cache entry keeps only the current pins
+  if [ -n "$cache" ]; then
+    for file in "$cache"/*; do
+      [ -e "$file" ] || continue
+      name=${file##*/}
+      [[ " ${kept[*]} " == *" $name "* ]] || rm -rf "$file"
+    done
+  fi
+  if [ "$from_cache" -gt 0 ]; then
+    echo "$count extension(s) verified into $dir ($from_cache from the cache)"
+    return
+  fi
+  # KMK <--
   echo "$count extension(s) downloaded and verified into $dir"
 }
 
@@ -139,22 +231,22 @@ pin() {
 
 main() {
   if [ "$#" -lt 2 ]; then
-    echo "usage: $0 fetch <list> <dir> | pin <list> [<commit>]" >&2
+    echo "usage: $0 fetch <list> <dir> [<cache>] | pin <list> [<commit>]" >&2
     exit 2
   fi
   work=$(mktemp -d)
   trap 'rm -rf "$work"' EXIT
   case "$1" in
     fetch)
-      [ "$#" -eq 3 ] || fail "usage: $0 fetch <list> <dir>"
-      fetch "$2" "$3"
+      [ "$#" -eq 3 ] || [ "$#" -eq 4 ] || fail "usage: $0 fetch <list> <dir> [<cache>]"
+      fetch "$2" "$3" "${4:-}"
       ;;
     pin)
       [ "$#" -le 3 ] || fail "usage: $0 pin <list> [<commit>]"
       pin "$2" "${3:-}"
       ;;
     *)
-      echo "usage: $0 fetch <list> <dir> | pin <list> [<commit>]" >&2
+      echo "usage: $0 fetch <list> <dir> [<cache>] | pin <list> [<commit>]" >&2
       exit 2
       ;;
   esac

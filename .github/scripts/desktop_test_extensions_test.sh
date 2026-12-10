@@ -8,6 +8,10 @@
 set -uo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# KMK -->
+# The cache cases warn into the job summary; in CI that would be the summary of the job running these tests
+unset GITHUB_STEP_SUMMARY
+# KMK <--
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 
@@ -42,6 +46,9 @@ curl() {
       -o) out=$2; shift ;;
       -w) write=$2; shift ;;
       --retry) shift ;;
+      # KMK -->
+      -r) shift ;;
+      # KMK <--
       -*) ;;
       *) url=$arg ;;
     esac
@@ -157,6 +164,62 @@ INDEX_KIND=with
 INDEX_STATUS=404
 check "pin: a commit that does not exist is a gone pin" 3 "PINNED FILE GONE" "HASH MISMATCH" run pin "$list" "$commit"
 INDEX_STATUS=200
+
+# KMK -->
+# The cache folder (INSTRUCTION 034): a verified cached copy is used and upstream only probed
+cache="$scratch/cache"
+rm -rf "$dir" "$cache"
+check "fetch with a cache: a miss downloads and fills the cache" 0 "1 extension(s) downloaded and verified" "" run fetch "$list" "$dir" "$cache"
+[ -f "$cache/$good_hash.apk" ] || { echo "FAIL fetch: the cache has no $good_hash.apk"; failures=$((failures + 1)); }
+
+rm -rf "$dir"
+check "fetch with a cache: a hit with upstream present says so" 0 "1 extension(s) verified into $dir (1 from the cache)" "upstream file gone" run fetch "$list" "$dir" "$cache"
+[ -f "$dir/$apk" ] || { echo "FAIL fetch: the cached $apk is not in $dir"; failures=$((failures + 1)); }
+
+APK_STATUS=404
+rm -rf "$dir"
+check "fetch with a cache: the APK is gone upstream, tested from cache" 0 "upstream file gone, tested from cache; re-pin when convenient" "PINNED FILE GONE" run fetch "$list" "$dir" "$cache"
+[ -f "$dir/$apk" ] || { echo "FAIL fetch: the cached $apk is not in $dir"; failures=$((failures + 1)); }
+summary="$scratch/summary.md"
+rm -f "$summary"
+GITHUB_STEP_SUMMARY=$summary
+export GITHUB_STEP_SUMMARY
+check "fetch with a cache: the warning goes to the job summary" 0 "" "" run fetch "$list" "$dir" "$cache"
+unset GITHUB_STEP_SUMMARY
+grep -q "upstream file gone" "$summary" 2> /dev/null || { echo "FAIL fetch: no warning in the job summary"; failures=$((failures + 1)); }
+APK_STATUS=200
+
+INDEX_STATUS=404
+check "fetch with a cache: the commit is gone upstream, tested from cache" 0 "upstream file gone, tested from cache" "PINNED FILE GONE" run fetch "$list" "$dir" "$cache"
+INDEX_STATUS=503
+check "fetch with a cache: upstream unreachable is only a notice" 0 "upstream not checked" "upstream file gone" run fetch "$list" "$dir" "$cache"
+INDEX_STATUS=200
+CURL_EXIT=6
+check "fetch with a cache: no network at all is only a notice" 0 "upstream not checked" "upstream file gone" run fetch "$list" "$dir" "$cache"
+CURL_EXIT=0
+INDEX_KIND=without
+check "fetch with a cache: a wrong list line is still wrong" 1 "the list line is wrong" "PINNED FILE GONE" run fetch "$list" "$dir" "$cache"
+INDEX_KIND=with
+
+printf 'damaged' > "$cache/$good_hash.apk"
+check "fetch with a cache: a damaged cached copy is downloaded again" 0 "ignored and downloaded again" "HASH MISMATCH" run fetch "$list" "$dir" "$cache"
+[ "$(cat "$cache/$good_hash.apk")" = "$content" ] || { echo "FAIL fetch: the damaged cached copy was not replaced"; failures=$((failures + 1)); }
+
+printf 'damaged' > "$cache/$good_hash.apk"
+APK_STATUS=404
+check "fetch with a cache: a damaged copy and the file gone upstream" 3 "PINNED FILE GONE" "upstream file gone" run fetch "$list" "$dir" "$cache"
+APK_STATUS=200
+
+rm -f "$cache/$good_hash.apk"
+APK_BODY=$other
+check "fetch with a cache: a miss with another file is still an alarm" 4 "HASH MISMATCH" "" run fetch "$list" "$dir" "$cache"
+[ ! -e "$cache/$good_hash.apk" ] || { echo "FAIL fetch: the mismatching file went into the cache"; failures=$((failures + 1)); }
+APK_BODY=$content
+
+printf 'old pin' > "$cache/$(sha 'old pin').apk"
+check "fetch with a cache: files of old pins are removed" 0 "1 extension(s) downloaded and verified" "" run fetch "$list" "$dir" "$cache"
+[ "$(ls "$cache")" = "$good_hash.apk" ] || { echo "FAIL fetch: the cache holds $(ls "$cache" | tr '\n' ' ')"; failures=$((failures + 1)); }
+# KMK <--
 
 if [ "$failures" -ne 0 ]; then
   echo "$failures check(s) failed"
