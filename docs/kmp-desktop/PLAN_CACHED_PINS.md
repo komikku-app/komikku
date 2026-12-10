@@ -1,10 +1,10 @@
-Status: Test and release engineer — done: design (cache, warnings, signing-certificate check, re-pin steps) — left: the script, workflow, self-test and doc changes (none started in code), their test and one CI run
+Status: Test and release engineer — done: design (cache, warnings, signing-certificate check, re-pin steps); step 1, `fetch <list> <dir> [<cache>]` with its tests (28 cases pass; checked once against the real pins: a miss downloads 5, the next run takes all 5 from the cache and probes upstream) — left: steps 2–6 (signer line, self-test option, workflow, CI_TEST_RELEASE.md, CI run); the workflow does not pass a cache folder yet, so CI behaves as before
 
 # Plan: cached real-extension pins and the signing-certificate check
 
 INSTRUCTION 034 (keep each pinned APK in the Actions cache, keyed by its SHA-256; warn when upstream lost a file the
 cache still has; fail with `PINNED FILE GONE` when neither has it) together with INSTRUCTION 032's approval of the
-signing-certificate check (`REVIEW_STEP_REPIN_93F0.md` finding 3). Nothing below is built yet.
+signing-certificate check (`REVIEW_STEP_REPIN_93F0.md` finding 3). Only step 1 of "Order of the work" is built.
 
 ## How it works today
 
