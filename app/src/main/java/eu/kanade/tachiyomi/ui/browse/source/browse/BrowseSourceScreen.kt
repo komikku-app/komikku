@@ -52,7 +52,9 @@ import eu.kanade.presentation.more.settings.screen.SettingsEhScreen
 import eu.kanade.presentation.util.AssistContentScreen
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.source.ConfigurableSource
+import eu.kanade.tachiyomi.source.getHomeUrlOrNull
 import eu.kanade.tachiyomi.source.online.HttpSource
+import eu.kanade.tachiyomi.source.online.all.MangaDex
 import eu.kanade.tachiyomi.ui.browse.BulkFavoriteScreenModel
 import eu.kanade.tachiyomi.ui.browse.extension.details.SourcePreferencesScreen
 import eu.kanade.tachiyomi.ui.browse.source.SourcesScreen
@@ -64,8 +66,8 @@ import eu.kanade.tachiyomi.util.system.toast
 import exh.md.follows.MangaDexFollowsScreen
 import exh.source.ExhPreferences
 import exh.source.anyIs
+import exh.source.getMainSource
 import exh.source.isEhBasedSource
-import exh.source.isMdBasedSource
 import exh.ui.smartsearch.SmartSearchScreen
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.collectLatest
@@ -152,9 +154,13 @@ data class BrowseSourceScreen(
         val onHelpClick = { uriHandler.openUri(LocalSource.HELP_URL) }
         val onWebViewClick = f@{
             val source = screenModel.source as? HttpSource ?: return@f
+            // KMK -->
+            // An extension that fails to give its URL would crash the app
+            val url = source.getHomeUrlOrNull() ?: return@f
+            // KMK <--
             navigator.push(
                 WebViewScreen(
-                    url = source.getHomeUrl(),
+                    url = /* KMK --> */ url /* KMK <-- */,
                     initialTitle = source.name,
                     sourceId = source.id,
                 ),
@@ -171,8 +177,15 @@ data class BrowseSourceScreen(
         // KMK <--
 
         LaunchedEffect(screenModel.source) {
-            assistUrl = (screenModel.source as? HttpSource)?.getHomeUrl()
+            // KMK -->
+            assistUrl = (screenModel.source as? HttpSource)?.getHomeUrlOrNull()
+            // KMK <--
         }
+
+        // KMK -->
+        // Komikku's MangaDex, which the follows need, not the extension's own source kept when building it failed
+        val isMangaDex = screenModel.source.getMainSource<MangaDex>() != null
+        // KMK <--
 
         // KMK -->
         val mangaList = screenModel.mangaPagerFlowFlow.collectAsLazyPagingItems()
@@ -419,7 +432,7 @@ data class BrowseSourceScreen(
                     // KMK -->
                     onSavedSearchPressDesc = stringResource(KMR.strings.saved_searches_delete),
                     // KMK <--
-                    openMangaDexRandom = if (screenModel.source.isMdBasedSource()) {
+                    openMangaDexRandom = if (/* KMK --> */ isMangaDex /* KMK <-- */) {
                         {
                             screenModel.onMangaDexRandom {
                                 navigator.replace(
@@ -433,7 +446,7 @@ data class BrowseSourceScreen(
                     } else {
                         null
                     },
-                    openMangaDexFollows = if (screenModel.source.isMdBasedSource()) {
+                    openMangaDexFollows = if (/* KMK --> */ isMangaDex /* KMK <-- */) {
                         {
                             // KMK -->
                             // navigator.replace(MangaDexFollowsScreen(sourceId))

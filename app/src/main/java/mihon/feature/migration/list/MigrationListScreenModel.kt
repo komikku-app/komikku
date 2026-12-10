@@ -6,6 +6,7 @@ import cafe.adriel.voyager.core.model.screenModelScope
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.getNameForMangaInfo
+import exh.log.xLogE
 import exh.source.MERGED_SOURCE_ID
 import exh.util.ThrottleManager
 import kotlinx.collections.immutable.ImmutableList
@@ -189,7 +190,11 @@ class MigrationListScreenModel(
                     updateMangaFromRemote(result.first, fetchDetails = true, manualFetch = true).getOrThrow().manga
                 } catch (e: CancellationException) {
                     throw e
-                } catch (_: Exception) {
+                    // KMK -->
+                    // Throwable, not Exception: getOrThrow() rethrows an Error from the extension (TODO(), a class
+                    // missing from the app), which would crash the app instead of leaving the cover out
+                } catch (_: Throwable) {
+                    // KMK <--
                 }
             }
 
@@ -232,13 +237,24 @@ class MigrationListScreenModel(
                     throttleFunc = throttleManager::throttle,
                     // SY <--
                 ).getOrThrow()
-            } catch (e: Exception) {
+                // KMK -->
+                // Throwable, not Exception: getOrThrow() rethrows an Error from the extension (TODO(), a class missing
+                // from the app), which would crash the app instead of keeping the title without its chapters
+            } catch (e: Throwable) {
+                // KMK <--
                 logcat(LogPriority.ERROR, e)
             }
             localManga to getChapterInfo(localManga.id)
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+            // KMK -->
+            // Throwable, not Exception: an Error from the extension's search (TODO(), a class missing from the app)
+            // would crash the app. The source only counts as not found, so log the Error's stack trace.
+        } catch (e: Throwable) {
+            if (e is Error) {
+                xLogE("Migration search failed in ${source.name} (${source.lang}, ${source.id})", e)
+            }
+            // KMK <--
             null
         }
     }
@@ -280,7 +296,11 @@ class MigrationListScreenModel(
                         throttleFunc = throttleManager::throttle,
                         // SY <--
                     ).getOrThrow().manga
-                } catch (_: Exception) {
+                    // KMK -->
+                    // Throwable, not Exception: getOrThrow() rethrows an Error from the extension (TODO(), a class
+                    // missing from the app), which would crash the app instead of showing the title as not found
+                } catch (_: Throwable) {
+                    // KMK <--
                     null
                 }
             }
