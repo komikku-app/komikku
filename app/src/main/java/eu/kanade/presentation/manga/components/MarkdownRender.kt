@@ -129,6 +129,8 @@ fun LazyListScope.markdownItems(
     items(
         items = blocks,
         key = { block -> block.node.startOffset },
+        // Lets a bullet scrolling in reuse the composition of one that scrolled out
+        contentType = { block -> block.node.type },
     ) { block ->
         Markdown(
             state = state,
