@@ -19,13 +19,16 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.plus
 import mihon.domain.manga.model.toDomainManga
 import mihon.domain.source.interactor.UpdateMangaFromRemote
+import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.domain.chapter.interactor.GetChapterByUrlAndMangaId
 import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.chapter.model.NoChaptersException
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
+import tachiyomi.i18n.MR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
@@ -79,7 +82,13 @@ class DeepLinkScreenModel(
                 ensureActive()
                 this@DeepLinkScreenModel.xLogE("Failed to resolve the chapter of a deep link", e)
                 val context = Injekt.get<Application>()
-                withUIContext { context.toast(with(context) { e.formattedMessage }) }
+                // NoChaptersException, from an empty chapter list, has no message of its own
+                val message = if (e is NoChaptersException) {
+                    context.stringResource(MR.strings.no_chapters_error)
+                } else {
+                    with(context) { e.formattedMessage }
+                }
+                withUIContext { context.toast(message) }
                 null
             }
             // KMK <--
@@ -114,7 +123,11 @@ class DeepLinkScreenModel(
 
         return localChapter
             ?: updateMangaFromRemote(manga = manga, fetchChapters = true)
-                .getOrElse { return null }
+                // KMK -->
+                // Thrown to the catch in init, which shows the error in a toast and opens the title: the title screen
+                // only fetches the chapters again, and shows its own error, when the library has none of them
+                .getOrThrow()
+                // KMK <--
                 .newChapters
                 .find { it.url == sChapter.url }
     }

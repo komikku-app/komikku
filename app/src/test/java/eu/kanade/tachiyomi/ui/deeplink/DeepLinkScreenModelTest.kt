@@ -6,6 +6,7 @@ import android.util.Log
 import cafe.adriel.voyager.core.annotation.InternalVoyagerApi
 import cafe.adriel.voyager.core.model.ScreenModelStore
 import cafe.adriel.voyager.core.screen.Screen
+import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.ResolvableSource
 import eu.kanade.tachiyomi.source.online.UriType
@@ -33,8 +34,11 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
+import tachiyomi.core.common.i18n.stringResource
+import tachiyomi.domain.chapter.model.NoChaptersException
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.i18n.MR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.InjektScope
 import uy.kohesive.injekt.api.addSingleton
@@ -146,7 +150,7 @@ class DeepLinkScreenModelTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = ["getUriType", "getChapter", "timeout"])
+    @ValueSource(strings = ["getUriType", "getChapter", "timeout", "getMangaUpdate", "noChapters"])
     fun `a chapter link whose chapter the extension fails to resolve opens the title`(failing: String) =
         runBlocking<Unit> {
             // The chapter's error is shown in a toast, from the Application in Injekt
@@ -155,11 +159,17 @@ class DeepLinkScreenModelTest {
                 Injekt = InjektScope(DefaultRegistrar()).apply { addSingleton(mockk<Application>()) }
                 mockkStatic("eu.kanade.tachiyomi.util.system.ToastExtensionsKt")
                 every { any<Context>().toast(any<String>(), any(), any()) } returns mockk()
+                mockkStatic("tachiyomi.core.common.i18n.LocalizeKt")
+                every { any<Context>().stringResource(MR.strings.no_chapters_error) } returns "No chapters found"
                 val manga = Manga.create().copy(id = 1L, source = 1L, url = "/manga/1")
-                // Like an extension calling TODO() when checking the link again for its chapter or getting the chapter,
-                // or timing out on its own with withTimeout
-                val failure =
-                    if (failing == "timeout") CancellationException("getChapter") else NotImplementedError("getChapter")
+                // Like an extension calling TODO() when checking the link again for its chapter, getting the chapter or
+                // getting the chapter list of a title the library doesn't have the chapter of, timing out on its own
+                // with withTimeout, or returning an empty chapter list
+                val failure = when (failing) {
+                    "timeout" -> CancellationException(failing)
+                    "noChapters" -> NoChaptersException()
+                    else -> NotImplementedError(failing)
+                }
                 val source = mockk<ResolvableSource> {
                     every { id } returns 1L
                     if (failing == "getUriType") {
@@ -171,7 +181,14 @@ class DeepLinkScreenModelTest {
                         url = "/manga/1"
                         title = "Title"
                     }
-                    coEvery { getChapter(any()) } throws failure
+                    if (failing == "getMangaUpdate" || failing == "noChapters") {
+                        coEvery { getChapter(any()) } returns SChapter.create().apply {
+                            url = "/chapter/1"
+                            name = "Chapter 1"
+                        }
+                    } else {
+                        coEvery { getChapter(any()) } throws failure
+                    }
                 }
                 val model = DeepLinkScreenModel(
                     query = "https://source.example/chapter/1",
@@ -179,14 +196,23 @@ class DeepLinkScreenModelTest {
                     networkToLocalManga = mockk<NetworkToLocalManga> {
                         coEvery { this@mockk(any<Manga>()) } returns manga
                     },
-                    getChapterByUrlAndMangaId = mockk(),
-                    updateMangaFromRemote = mockk(),
+                    getChapterByUrlAndMangaId = mockk {
+                        coEvery { await(any(), any()) } returns null
+                    },
+                    // UpdateMangaFromRemote returns the extension's failure in its Result
+                    updateMangaFromRemote = mockk {
+                        coEvery { this@mockk(any<Manga>(), any(), any(), any(), any(), any()) } returns
+                            Result.failure(failure)
+                    },
                 )
                 withTimeout(10.seconds) {
                     model.state.first { it != DeepLinkScreenModel.State.Loading }
                 } shouldBe DeepLinkScreenModel.State.Result(manga)
-                verify { any<Context>().toast("${failure::class.simpleName}: getChapter", any(), any()) }
+                val message =
+                    if (failing == "noChapters") "No chapters found" else "${failure::class.simpleName}: $failing"
+                verify { any<Context>().toast(message, any(), any()) }
             } finally {
+                unmockkStatic("tachiyomi.core.common.i18n.LocalizeKt")
                 unmockkStatic("eu.kanade.tachiyomi.util.system.ToastExtensionsKt")
                 Injekt = previousInjekt
             }
