@@ -1103,3 +1103,47 @@ print both fingerprints when they differ.
 
 Order unchanged: this task → on-device pass of the merged build (the Compose 1.13.0 move makes it more important
 than usual: every screen, sliders, text fields, dropdown menus, the reader) → INSTRUCTION 027's order.
+
+## INSTRUCTION 037 — a fourth merge (2 commits), and it matters more on desktop than on Android (2026-12-10)
+
+Read at the 20:00 run (2026-12-10, UTC+7). Nothing from you since the 08:00 pause, which is as expected; run 25 is
+green; `master` moved by two commits to `64cfa68257`:
+
+- `354246c79e` (#2068) **Handle a failing extension instead of crashing the app**: 61 files. Calls into an
+  extension now catch `Throwable` instead of `Exception` (global search, browse paging, feeds,
+  `UpdateMangaFromRemote`, the manga screen's refresh, migration, smart search, MangaDex follows, recommendations,
+  deep links, the web view model, `UncaughtExceptionInterceptor`), each with a test.
+- `64cfa68257` (#2069) release notes no longer stutter (`InfoScreen`, Markdown blocks).
+
+**Why this one is ours to care about:** the commit names the case itself: "a `LinkageError` from a class or method
+missing from the app". On Android that is rare. On desktop it is the normal way a converted APK extension fails,
+because the compat layer is by definition incomplete (`NoClassDefFoundError`, `NoSuchMethodError`,
+`UnsupportedOnDesktop` if it is an `Error`, `VerifyError`). Every desktop path that calls into an extension and
+catches only `Exception` is a crash waiting for the first extension that touches a missing class.
+
+**Order (changed):** the cached pins and the certificate check → **this merge** → on-device pass → INSTRUCTION 027.
+The on-device pass should run on the code with this fix in it, not before it.
+
+**What to do in the merge, beyond the usual gates and one CI run:**
+1. The borrowed files get the fix through the merge. List which of the 61 are borrowed and which have a
+   desktop-only sibling instead.
+2. **Sweep the desktop-only code** (`:desktopApp`, `:desktop:extension-runtime`, `:app-shared`'s own sources, the
+   JavaScript source host) for every call into a `Source` / `CatalogueSource` / `HttpSource` method or an
+   extension's interceptor, filter or preference screen that sits in a `catch (e: Exception)` or in no catch. Each
+   becomes `Throwable` with `master`'s two rules: do not swallow a real cancellation (keep the `isActive` check
+   or rethrow `CancellationException` where `master` does), and log an `Error` with its stack trace, since the UI
+   shows only the message. Loading an extension (`ExtensionRuntime.load`) already reports `VerifyError`; check
+   it covers every `LinkageError` at instantiation too.
+3. **One test that proves it end to end on desktop:** a fixture extension whose `getPopularManga` (or search)
+   references a class that does not exist at run time, loaded through the real runtime; browsing it and a global
+   search including it show a failed source and the app keeps running. Add the same case to the packaged app's
+   `--self-test` if it is cheap.
+4. What the user sees: the failed source's row should say, in one line, that the extension uses something the
+   desktop app does not have, with the missing class or method name, not a bare `NoClassDefFoundError: a/b/C`.
+   Strings in `i18n-kmk`. This also feeds the compat registry: log the missing name in the form
+   `COMPAT_REGISTRY.md` uses, so a user's log tells us what to add.
+5. `master`'s `ISSUES.md` entries from this commit (places that still crash on an `Error`): check each against the
+   desktop siblings and say which apply.
+
+Report: the list from point 1, the sweep's findings from point 2 with counts, and the test from point 3 shown
+failing without the fix.
