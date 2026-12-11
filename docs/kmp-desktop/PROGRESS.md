@@ -5038,3 +5038,17 @@ folder (SHA-256 rechecked, damaged copies fetched again) and warns "upstream fil
 upstream file is gone; the workflow is unchanged, so CI behaves as before. Script tests 28 of 28. Question to Atlas on
 the key layout (one entry keyed by the set of pin hashes). Left: the `signer` line and the self-test option, the
 workflow change, `CI_TEST_RELEASE.md`, the CI run.
+
+## Fourth merge of `master` (`64cfa68257`, extension Errors, #2068) landed (2026-12-12)
+
+- Merge commit on `multiplatform`; pre-merge head `1e1541a18d`. Master's two commits touched 61 files, none desktop-owned,
+  no build logic; 54 are byte-identical to master, 7 are files `multiplatform` also changed (clean union).
+- INSTRUCTION 037 on desktop: a source's failed row says in one line what the extension uses that the app lacks
+  (`MissingOnDesktop`, string `desktop_source_needs_missing` in `i18n-kmk`) and the log names it in `COMPAT_REGISTRY.md`'s
+  form; browse, source feed, catalogue, global search, settings, manga refresh, reader, WebView, tracker logout and library
+  update catch `Throwable`; an extension's own `CancellationException` is its failure, not the screen's cancellation
+  (`MERGE4_SWEEP.md`, 71 catch sites classified, 2 extension calls fixed).
+- End-to-end test `MissingClassSourceUiTest` (fixture extension through the real runtime, browse and global search),
+  `ExtensionCancellationUiTest`, `DelegatedSourcesTest`, `DexPipelineTest`. Review `REVIEW_MERGE4.md` (2 Medium, fixed).
+- Gates on the branch head before landing: spotlessCheck, `:app:verifyBorrowedSources`, extension-runtime, app-shared and
+  desktopApp tests, `:app:compileDebugKotlin`. Desktop build run 27 follows.
