@@ -158,7 +158,7 @@ class MangaBakaApi(private val trackerId: Long, baseClient: OkHttpClient, interc
                 status = entry.state.toTrackStatus()
                 score = entry.rating?.toDouble() ?: 0.0
                 last_chapter_read = entry.progressChapter ?: 0.0
-                total_chapters = item.totalChapters?.toLongOrNull() ?: 0L
+                total_chapters = item.finalChapter
                 private = entry.isPrivate
                 started_reading_date = entry.startDate.toLocalEpoch()
                 finished_reading_date = entry.finishDate.toLocalEpoch()
@@ -183,7 +183,7 @@ class MangaBakaApi(private val trackerId: Long, baseClient: OkHttpClient, interc
         title = item.bestTitle()
         summary = item.description.orEmpty()
         score = item.rating ?: -1.0
-        total_chapters = item.totalChapters?.toLongOrNull() ?: 0L
+        total_chapters = item.finalChapter
         cover_url = item.cover?.x250?.x1.orEmpty()
         tracking_url = "$BASE/${item.id}"
         start_date = item.published?.startDate.orEmpty()
