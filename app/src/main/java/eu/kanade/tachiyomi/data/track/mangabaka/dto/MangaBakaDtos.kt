@@ -5,6 +5,7 @@ import kotlinx.serialization.Serializable
 
 // KMK -->
 private val TITLE_PRIORITIES = listOf("en", "ja-Latn", "ja", "ko-Latn", "ko", "zh-Latn", "zh")
+private val COMPLETED_STATUSES = setOf("completed", "cancelled")
 
 @Serializable data class MangaBakaSearchResult(val data: List<MangaBakaItem>)
 
@@ -35,6 +36,14 @@ private val TITLE_PRIORITIES = listOf("en", "ja-Latn", "ja", "ko-Latn", "ko", "z
             }?.title
         } ?: all.firstOrNull()?.title ?: "ID: $id - Could not find name!"
     }
+
+    /** The chapter count is final only when the series is completed or cancelled. */
+    val finalChapter: Long
+        get() = if (status in COMPLETED_STATUSES) {
+            totalChapters?.toDoubleOrNull()?.toLong() ?: 0L
+        } else {
+            0L
+        }
 }
 
 @Serializable data class MangaBakaCover(val x250: MangaBakaScaledCover? = null)
