@@ -1,6 +1,6 @@
 ---
 name: pull-request
-description: Open a pull request for the current Komikku feature branch, or take over an open one, and see it through review. Asks whether to open one PR for the whole branch or one PR per commit (a chain, where the first commit's PR opens and each next one opens once the previous one merges), and for a chain, whether to regroup its commits first. Checks the branch, the numbered files other open PRs also take and the PRs it supersedes, verifies the build, writes a friendly, concise title and the description, pushes, opens the PR and turns on Auto-fix. Then handles every review comment by fixing it, rejecting it with evidence, or logging it in ISSUES.md, and asks where each fix goes. In a chain it recommends folding a fix the PR's commit needs into that commit, after a code review at xhigh, and hands an older problem to a new session that adds its fix to the end of the chain. Replies on each thread and resolves it, fixes CI failures and conflicts, and refreshes the title, description and cited hashes after every push. Once a chain's PR merges, it rebases the chain and starts a new session for the next PR. After a merge it cleans up the worktrees and local branches nothing needs anymore. Use when asked to create, open, ship or follow up a PR, to ship a commit chain one PR at a time or open a PR for only the first commit, or to handle a PR's reviews.
+description: Open a pull request for the current Komikku feature branch, or take over an open one, and see it through review. Asks whether to open one PR for the whole branch or one PR per commit, shipping a chain one PR at a time. Checks the branch, the numbered files other open PRs take and the PRs it supersedes, verifies the build, writes a friendly title and the description, pushes, opens the PR and turns on Auto-fix. Handles every review comment by fixing it, rejecting it with evidence or logging it in ISSUES.md, asking where each fix goes, and in a chain hands older problems and the next PR to new sessions. Replies on each thread and resolves it, fixes CI failures and conflicts, refreshes the title and description after every push, and cleans up after the merge. Use when asked to create, open, ship or follow up a PR, to ship a commit chain one PR at a time or open a PR for only the first commit, or to handle a PR's reviews.
 argument-hint: "[<PR number or URL>]"
 ---
 
@@ -43,11 +43,11 @@ In both modes the user is asked where each review fix goes (step 6). A step or s
 - **one PR per commit** when the commits stand apart: a main change followed by separate older fixes or cleanups found along the way, each of which could be reviewed, merged or reverted on its own;
 - **one PR for the whole branch** when the commits belong together: the steps of one feature, an upstream pick and its adaptation or follow-up, or commits that don't build or make sense without each other.
 
-When taking over an open PR, don't ask: keep the mode it was opened in. It is per commit when a local chain branch carries the PR's head commit followed by more (`git branch --list '*-followups' --contains <PR head>`). When unsure, ask. A session started for the next PR of a chain (step 12) skips this whole step: its mode is per commit, and the chain is already grouped and split.
+When taking over an open PR, don't ask: keep the mode it was opened in. It is per commit when a local chain branch contains the PR's head commit (`git branch --list '*-followups' --contains <PR head>`), which holds for the chain's last PR too. When unsure, ask. A session started for the next PR of a chain (step 12) skips this whole step: its mode is per commit, and the chain is already grouped and split.
 
 **Regroup a chain** (per commit only). Before the split, read each commit's diff and ask with AskUserQuestion whether to regroup the commits so that each one is one change: related changes in one commit (a fix and its own follow-up, two halves of one change), unrelated changes in separate commits (a commit that also fixes something unrelated is split). Never fold commits by different authors into one (`git log --format='%h %an %s' origin/master..HEAD`), and each part of a split commit keeps its author. Show the proposed commits, oldest first, each with its subject and the commits it comes from, and recommend keeping the commits as they are when each is already one change. To regroup:
-- replay the branch with a scripted `git rebase -i origin/master` (`GIT_SEQUENCE_EDITOR` set to a script that writes the todo list, since no editor runs here): reorder and `squash` related commits, and split a commit with `edit`, `git reset HEAD^`, and one commit per part by path, made with `git commit -C <original commit>` so it keeps the author and date;
-- write each combined or split commit's message for its own change (`git commit --amend -F <message file>` keeps the author and date);
+- replay the branch on its own base (`git merge-base origin/master HEAD`, so the check below compares like with like; the split's first item moves it onto a newer master) with a scripted `git rebase -i <base>`, `GIT_SEQUENCE_EDITOR` set to a script that writes the todo list since no editor runs here: reorder related commits next to each other and combine them with `fixup` lines, which open no editor; split a commit with `edit`, `git reset HEAD^`, and one commit per part by path, made with `git commit -C <original commit>` so it keeps the author and date;
+- write each combined or split commit's message for its own change with `git commit --amend -F <message file>`, which keeps the author and date (for a combined commit, an `exec git commit --amend -F <message file>` line right after its `fixup` lines);
 - check that only the history changed (`git diff <old tip> HEAD` prints nothing), that every commit is signed, and that the hashes the branch cites still resolve (step 8).
 
 **Split a chain** (per commit only):
@@ -60,18 +60,23 @@ When taking over an open PR, don't ask: keep the mode it was opened in. It is pe
    git reset --hard <first commit>
    ```
 
-   Only do the reset in a folder no other session is editing; otherwise create the PR branch at the first commit instead (`git branch <pr-branch> <first commit>`) and leave the folder as it is.
+   Only do the reset in a folder no other session is editing; otherwise create the PR branch at the first commit instead (`git branch <pr-branch> <first commit>`), leave the folder as it is, and run steps 3 to 5 in a scratchpad worktree checked out on the PR branch.
 
 **The chain branch.** `<type>/<area>-followups` holds the PR's commit followed by the rest of the chain. More than one session writes it (the one with the open PR, and the sessions fixing older problems, step 9), so it stays checked out nowhere: `git worktree list` never shows it. Work on it on a detached HEAD in a scratchpad worktree, with `local.properties` copied in (it is untracked) so Gradle runs there, and move it only with a compare-and-swap, which fails when another session moved it first:
 
 ```bash
 git worktree add --detach <scratchpad>/chain <chain>
+git -C <scratchpad>/chain rev-parse HEAD    # the tip you start from: note this hash
 # rebase, fix and check in <scratchpad>/chain, then:
-git update-ref refs/heads/<chain> "$(git -C <scratchpad>/chain rev-parse HEAD)" <chain tip you started from>
+git update-ref refs/heads/<chain> "$(git -C <scratchpad>/chain rev-parse HEAD)" <tip you started from>
 git worktree remove <scratchpad>/chain
 ```
 
-When `update-ref` fails, rebase your work onto the chain's new tip (`git -C <scratchpad>/chain rebase --onto <chain> <tip you started from>`), re-run the checks, and try again.
+When `update-ref` fails, another session moved the chain first. Resolve its new tip to a hash (`git rev-parse <chain>`) and use that one hash both to redo your work and as the tip you started from in the next try, never the branch name, which can move again in between:
+- an **append** (new commits at the end) is rebased onto it: `git -C <scratchpad>/chain rebase --onto <new tip hash> <tip you started from>`;
+- a **rewrite** (the chain rebase after a fold or a merge, steps 8 and 12) is done again from it: check the new tip out in the scratchpad worktree (`git -C <scratchpad>/chain switch --detach <new tip hash>`) and repeat the rebase. Never replay a rewritten chain on top of the new tip, which would hold every commit twice.
+
+Then re-run the checks and try again.
 
 ## 3. Verify
 
@@ -165,7 +170,7 @@ For every fix, before folding or committing:
 
 1. Run `./gradlew spotlessApply`, `./gradlew spotlessCheck`, and the tests that cover the change.
 2. When the fix is a test, prove it catches the bug: temporarily break the code the way the test should catch (for example, apply each result on its own instead of in batches), run the test, see it fail, then restore the file from a copy made beforehand and check with `git diff` that only the fix remains.
-3. Run the `code-review` skill at `xhigh` on the uncommitted fix (`git diff HEAD`). For each finding: caused by the fix or by the PR's commit, fix it in the same uncommitted change; older than the PR, ask where it goes as for a review comment (step 6). In a session fixing an older problem (step 9), such a finding defaults to another commit at the end of the chain, made in that same session. Re-run the review on the new state until a pass reports nothing new, then re-report the earlier findings with their outcomes.
+3. Run the `code-review` skill at `xhigh` on the uncommitted fix (`git diff HEAD`). For each finding: caused by the fix or by the PR's commit, fix it in the same uncommitted change; older than the PR, ask where it goes as for a review comment (step 6). A session fixing an older problem (step 9) asks too, recommending another commit at the end of the chain, made in that same session. Re-run the review on the new state until a pass reports nothing new, then re-report the earlier findings with their outcomes.
 
 ## 8. Fold, move and push a rewrite
 
@@ -195,13 +200,13 @@ For every fix, before folding or committing:
 - `background`: that this branch of `komikku-app/komikku` ships as a chain, one PR per commit, with the pull-request skill; the chain branch; the open PR (qualified); and that a review of it found this older problem;
 - `prompt`: the problem (the comment's URL, the file and lines, what happens, how to hit it, master's version of the code), and that it is fixed as the pull-request skill's step 9 says for a new session.
 
-Problems of one bug class go to one session. When the app refuses the start because an event started this turn, propose the session instead (`initiation: "own_initiative"`, same brief) and tell the user it waits for their click. Reply on the thread right away (step 6's table) and resolve it. The session's report comes back as a note: check its commit is on the chain (`git log --oneline origin/master..<chain>`) before telling the user it's done.
+Problems of one bug class go to one session. When the app refuses the start because an event started this turn, propose the session instead (`initiation: "own_initiative"`, same brief) and tell the user it waits for their click. Once the session has started, reply on the thread (step 6's table) and resolve it; while it is only proposed, leave the thread open, so the problem isn't marked handled before anyone works on it. The session's report comes back as a note: check its commit is on the chain (`git log --oneline origin/master..<chain>`) before telling the user it's done.
 
 **In the new session.** Its worktree is cut from the chain's tip, on a branch of its own:
 
 1. Note that tip as the base (`git rev-parse HEAD`), and copy `local.properties` in from the main checkout (the first entry of `git worktree list`) if it's missing.
 2. Fix the problem, and every other instance of the same bug class, following AGENTS.md in full; review it (step 7); and commit it, signed, with its own message: why it is older than the PR it was found in (the PR's qualified number), what it fixes, the test that covers it.
-3. Add it to the end of the chain: `git update-ref refs/heads/<chain> HEAD <base>`. When that fails, the chain moved (a fold rebased it, a PR merged, or another fix landed): `git rebase --onto <chain> <base>`, re-run step 7's checks, take the chain's tip as the new base, and try again.
+3. Add it to the end of the chain: `git update-ref refs/heads/<chain> HEAD <base>`. When that fails, the chain moved (a fold rebased it, a PR merged, or another fix landed): resolve its new tip to a hash (`git rev-parse <chain>`), rebase onto that hash (`git rebase --onto <new tip hash> <base>`), re-run step 7's checks, make that same hash the base, and try again. Never rebase onto the branch name and read the tip again afterwards: a commit added in between would pass the check and be dropped.
 4. Push nothing and open no PR: the commit ships when its turn in the chain comes. Then delete the worktree's own branch, which nothing needs now (`git switch --detach`, then `git branch -D <its branch>`), and report the commit (short hash and subject) and the chain's new tip.
 
 ## 10. Reply and resolve every thread
@@ -229,12 +234,13 @@ A review body or top-level comment has no thread to resolve: answer it with one 
 
 ## 12. After every push, and once it merges
 
-- **Refresh the title and description after every push**, a force-push or a new commit alike: read them (`gh pr view <PR> -R komikku-app/komikku --json title,body`) against the branch, and when they no longer match (a fold that changed the approach, a new commit, a part dropped), update them with `gh pr edit`. Keep the title friendly and concise for users (step 4). Change only your own text, and leave bot-written sections, such as a generated summary ("Summary by Sourcery"), as they are.
+- **Refresh the title and description after every push**, a force-push or a new commit alike: read them (`gh pr view <PR> -R komikku-app/komikku --json title,body`) against the branch, and when they no longer match (a fold that changed the approach, a new commit, a part dropped), update them with `gh pr edit`. Keep the title friendly and concise for users (step 4). Change only your own text, and leave bot-written sections, such as a generated summary ("Summary by Sourcery"), as they are. In per-commit mode, also check the line on later chain commits against `git log --oneline origin/master..<chain>`, since sessions fixing older problems add to the chain without pushing.
+- **Learning of the merge:** it reaches the session as an Auto-fix event or from the user. Confirm it with `gh pr view <PR> -R komikku-app/komikku --json state` (`MERGED`) before doing anything below.
 - **Keep the shared notes current**, if the session has a notes folder: the PR and its mode, and in per-commit mode the chain branch, the sessions started for it and the new hashes.
 - **Once it merges:** close each PR it superseded (step 1.6) with a short comment naming the merged commit and thanking its author (`gh pr close <N> -R komikku-app/komikku --comment '…'`). Ask first unless the user already said to.
 - **Per commit, once it merges, hand the next PR to a new session:**
   1. `git fetch origin`, then rebase what is left of the chain onto the new master, dropping the merged commit (it may have been squashed), in a scratchpad worktree as step 2's "The chain branch" says: `git -C <scratchpad>/chain rebase --onto origin/master <PR branch>` (the PR branch's head is the chain's first commit). Then move the chain with `update-ref`.
-  2. When commits are left, start a session for the next one with `mcp__ccd_session__start_session` (`initiation: "user_asked"`, `context: "fresh"`, `use_worktree: true`, `source_branch: <chain>`), titled for that commit's change. Its `background`: the chain and what it still holds (subjects), and the merged PR (qualified). Its `prompt`: open the PR for the chain's first commit, `<short hash> (<subject>)`, with the pull-request skill in per-commit mode, on a branch named for its change (`git switch -c <type>/<short-description> <hash>`), then steps 1 and 3 to 5; the mode and grouping are decided, so don't ask them again; it owns the chain branch now, and when its PR merges, it does this step for the next commit. When the app refuses the start because an event started this turn, propose the session instead (`initiation: "own_initiative"`, same brief) and tell the user it waits for their click.
+  2. When commits are left, start a session for the next one with `mcp__ccd_session__start_session` (`initiation: "user_asked"`, `context: "fresh"`, `use_worktree: true`, `source_branch: <chain>`), titled for that commit's change. Its `background`: the chain and what it still holds (subjects), and the merged PR (qualified). Its `prompt`: open the PR for the chain's first commit, `<short hash> (<subject>)`, with the pull-request skill in per-commit mode, on a branch named for its change (`git switch -c <type>/<short-description> <hash>`, then `git branch -D` on the branch the app made for the worktree, a stale copy of the chain that nothing needs), then steps 1 and 3 to 5; the mode and grouping are decided, so don't ask them again; it owns the chain branch now, and when its PR merges, it does this step for the next commit. When the app refuses the start because an event started this turn, propose the session instead (`initiation: "own_initiative"`, same brief) and tell the user it waits for their click.
   3. When nothing is left, delete the chain branch (`git branch -D <chain>`) and tell the user the chain is shipped.
 - **Clean up once it merges**, removing what nothing needs anymore. When an event says another session shares the folder, leave this to the user.
   1. The scratchpad worktrees this session made: `git worktree list`, then `git worktree remove <path>`.
