@@ -43,9 +43,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import app.komikku.desktop.extensions.MissingOnDesktop
 import app.komikku.desktop.ui.components.SingleLineText
 import app.komikku.desktop.ui.manga.MangaDetailsScreen
 import app.komikku.desktop.ui.tabs.SourceIcons
@@ -284,7 +286,14 @@ internal fun GlobalSearchContent(
                                 onLongClick = onLongClickItem,
                                 onToggleClick = onToggleClickItem,
                             )
-                        is SearchItemResult.Error -> GlobalSearchErrorResultItem(message = result.throwable.message)
+                        is SearchItemResult.Error -> {
+                            // One line naming what the extension needs that desktop lacks (#2068, INSTRUCTION 037)
+                            val context = LocalContext.current
+                            val message = remember(result.throwable) {
+                                MissingOnDesktop.message(context, result.throwable, source.name) ?: result.throwable.message
+                            }
+                            GlobalSearchErrorResultItem(message = message)
+                        }
                     }
                 }
             }

@@ -210,7 +210,8 @@ class DesktopWebView(
         val source = sourceId?.let { sourceManager.get(it) } as? HttpSource ?: return Headers.headersOf()
         return try {
             source.headers
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            // Throwable: the extension's headersBuilder() can throw an Error too (#2068)
             xLogE("Failed to build headers", e)
             Headers.headersOf()
         }

@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import app.komikku.desktop.extensions.MissingOnDesktop
 import app.komikku.desktop.ui.components.SingleLineText
 import app.komikku.desktop.ui.manga.MangaDetailsScreen
 import cafe.adriel.voyager.core.model.StateScreenModel
@@ -426,7 +427,11 @@ class SourceFeedScreenModel(
         } catch (e: Throwable) {
             // Extension code can throw errors too (e.g. a missing Android class): the row's error
             xLogE("Failed to load the feed row ${row.id} of source $sourceId", e)
-            emptyList<Manga>() to (e.message ?: e::class.simpleName.orEmpty())
+            // One line naming what the extension needs that desktop lacks, else the message (#2068, INSTRUCTION 037)
+            emptyList<Manga>() to (
+                MissingOnDesktop.message(uy.kohesive.injekt.Injekt.get<android.app.Application>(), e, source.name)
+                    ?: e.message ?: e::class.simpleName.orEmpty()
+                )
         }
         if (rowJobs[row.id] !== currentCoroutineContext()[Job]) return
         rowJobs.remove(row.id)

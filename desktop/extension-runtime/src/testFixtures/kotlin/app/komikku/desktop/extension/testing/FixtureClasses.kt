@@ -70,6 +70,65 @@ object FixtureClasses {
     }
 
     /**
+     * A class implementing `eu.kanade.tachiyomi.source.CatalogueSource` (constant `id`, `name`, `lang = "en"`,
+     * `supportsLatest = false`) whose `getPopularManga` and `getSearchManga` first call the static `()V` method
+     * [missingCall] (`owner` to `method`): with an owner the app does not have, browsing or searching the source fails
+     * with the JVM's `NoClassDefFoundError` at run time, as a converted extension does when it reaches a class the
+     * compat layer lacks (INSTRUCTION 037). Loading and instantiating it does not touch the owner.
+     */
+    fun catalogueSourceCalling(internalName: String, id: Long, name: String, missingCall: Pair<String, String>): ByteArray {
+        val writer = ClassWriter(ClassWriter.COMPUTE_MAXS)
+        writer.visit(
+            Opcodes.V1_8,
+            Opcodes.ACC_PUBLIC or Opcodes.ACC_SUPER,
+            internalName,
+            null,
+            "java/lang/Object",
+            arrayOf("eu/kanade/tachiyomi/source/CatalogueSource"),
+        )
+        writer.constructor("java/lang/Object")
+        writer.visitMethod(Opcodes.ACC_PUBLIC, "getId", "()J", null, null).apply {
+            visitCode()
+            visitLdcInsn(id)
+            visitInsn(Opcodes.LRETURN)
+            visitMaxs(0, 0)
+            visitEnd()
+        }
+        mapOf("getName" to name, "getLang" to "en").forEach { (method, value) ->
+            writer.visitMethod(Opcodes.ACC_PUBLIC, method, "()Ljava/lang/String;", null, null).apply {
+                visitCode()
+                visitLdcInsn(value)
+                visitInsn(Opcodes.ARETURN)
+                visitMaxs(0, 0)
+                visitEnd()
+            }
+        }
+        writer.visitMethod(Opcodes.ACC_PUBLIC, "getSupportsLatest", "()Z", null, null).apply {
+            visitCode()
+            visitInsn(Opcodes.ICONST_0)
+            visitInsn(Opcodes.IRETURN)
+            visitMaxs(0, 0)
+            visitEnd()
+        }
+        listOf(
+            "getPopularManga" to "(ILkotlin/coroutines/Continuation;)Ljava/lang/Object;",
+            "getSearchManga" to
+                "(ILjava/lang/String;Leu/kanade/tachiyomi/source/model/FilterList;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",
+        ).forEach { (method, descriptor) ->
+            writer.visitMethod(Opcodes.ACC_PUBLIC, method, descriptor, null, null).apply {
+                visitCode()
+                visitMethodInsn(Opcodes.INVOKESTATIC, missingCall.first, missingCall.second, "()V", false)
+                visitInsn(Opcodes.ACONST_NULL)
+                visitInsn(Opcodes.ARETURN)
+                visitMaxs(0, 0)
+                visitEnd()
+            }
+        }
+        writer.visitEnd()
+        return writer.toByteArray()
+    }
+
+    /**
      * A subclass of `eu.kanade.tachiyomi.source.online.HttpSource` named [name], whose `client` getter first calls
      * the static `()V` method [clientCall] (`owner` to `method`) when given, then returns a new `OkHttpClient`, as a
      * source whose client adds an interceptor that cannot load fails there (INSTRUCTION 021). Its other abstract

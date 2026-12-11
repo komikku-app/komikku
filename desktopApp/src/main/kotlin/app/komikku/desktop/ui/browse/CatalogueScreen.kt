@@ -1,5 +1,6 @@
 package app.komikku.desktop.ui.browse
 
+import android.app.Application
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -71,6 +72,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.komikku.desktop.extensions.MissingOnDesktop
 import app.komikku.desktop.ui.CoverImage
 import app.komikku.desktop.ui.components.SingleLineText
 import app.komikku.desktop.ui.manga.MangaDetailsScreen
@@ -94,6 +96,7 @@ import eu.kanade.presentation.browse.components.SourceFeedAddDialog
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.Source
+import eu.kanade.tachiyomi.source.getHomeUrlOrNull
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.browse.BulkFavoriteScreenModel
@@ -171,7 +174,13 @@ class CatalogueScreen(
         val source = model.source
         // P7: Android's WebView action (`BrowseSourceScreen.onWebViewClick`)
         val webView = rememberWebViewLauncher()
-        val onWebViewClick = (source as? HttpSource)?.let { http -> { webView.open(http.getHomeUrl(), http.id) } }
+        // The extension's getHomeUrl() can throw (an Error too): no page then, as Android's getHomeUrlOrNull (#2068)
+        val onWebViewClick = (source as? HttpSource)?.let { http ->
+            {
+                http.getHomeUrlOrNull()?.let { webView.open(it, http.id) }
+                Unit
+            }
+        }
         val context = LocalContext.current
         var savingSearch by remember { mutableStateOf(false) }
         var deletingSearch by remember { mutableStateOf<EXHSavedSearch?>(null) }
@@ -747,7 +756,10 @@ class CatalogueScreenModel(
         Result.failure(e)
     }
 
-    private fun Throwable.errorText(): String = message ?: this::class.simpleName.orEmpty()
+    /** One line: what the extension needs that desktop lacks (#2068, INSTRUCTION 037), else the error's message. */
+    private fun Throwable.errorText(): String =
+        MissingOnDesktop.message(Injekt.get<Application>(), this, source?.name.orEmpty())
+            ?: message ?: this::class.simpleName.orEmpty()
 }
 
 /**

@@ -77,7 +77,9 @@ class ExtensionRuntime(
     fun load(extension: ExtensionPackage): LoadedExtension {
         val conversion = try {
             converter.jarFor(extension.apk.file, extension.apk.sha256)
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            // Throwable: dex2jar can fail with an Error too (StackOverflowError on a deep method); the caller reports
+            // the extension as failed instead of the Error ending the load of every other extension (#2068)
             throw ExtensionLoadException("Could not convert ${extension.pkgName}: ${e.message}", e)
         }
         if (conversion.failedMethods.isNotEmpty()) {
