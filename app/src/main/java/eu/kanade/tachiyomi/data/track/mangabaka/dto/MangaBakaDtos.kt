@@ -72,6 +72,7 @@ private val COMPLETED_STATUSES = setOf("completed", "cancelled")
     val nickname: String? = null,
     @SerialName("preferred_username") val preferredUsername: String? = null,
     @SerialName("rating_steps") val ratingSteps: Int = 1,
+    @SerialName("library_default_state") val libraryDefaultStatus: String? = null,
 )
 
 @Serializable data class MangaBakaOAuth(

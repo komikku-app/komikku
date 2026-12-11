@@ -55,6 +55,10 @@ class TrackPreferences(
 
     // KMK -->
     val mangabakaScoreType: Preference<String> = preferenceStore.getString("mangabaka_score_type", MangaBaka.STEP_1)
+    val mangabakaDefaultStatus: Preference<String> = preferenceStore.getString(
+        "mangabaka_default_status",
+        MangaBaka.PREF_PTR,
+    )
     val mangabakaOAuthPending: Preference<String> = preferenceStore.getString(
         Preference.appStateKey("mangabaka_oauth_pending"),
         "",
