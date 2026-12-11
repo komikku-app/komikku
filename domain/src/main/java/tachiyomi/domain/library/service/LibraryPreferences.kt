@@ -79,6 +79,8 @@ class LibraryPreferences(
     // KMK -->
     val fetchMetadataOnAdd: Preference<Boolean> = preferenceStore.getBoolean("fetch_metadata_on_add", false)
     val fetchChaptersOnAdd: Preference<Boolean> = preferenceStore.getBoolean("fetch_chapters_on_add", false)
+    val mangaBakaCovers: Preference<Boolean> = preferenceStore.getBoolean("mangabaka_covers", false)
+    val mangaBakaCoverLanguage: Preference<String> = preferenceStore.getString("mangabaka_cover_language", "ja")
     // KMK <--
 
     val showContinueReadingButton: Preference<Boolean> = preferenceStore.getBoolean(
