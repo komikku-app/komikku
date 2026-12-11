@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- KMK -> -->
+    <string name="comick_status_reading">Reading</string>
+    <string name="comick_status_completed">Completed</string>
+    <string name="comick_status_on_hold">On hold</string>
+    <string name="comick_status_dropped">Dropped</string>
+    <string name="comick_status_plan_to_read">Plan to read</string>
+    <!-- KMK <- -->
     <!-- Actions -->
     <string name="action_search_for_source">Search for sources</string>
     <string name="action_source_search">Search in source</string>
@@ -117,6 +124,10 @@
     <string name="download_cache_renew_interval_info">If set to "manual", either refresh each manga or using the "Reindex downloads" action in "Advanced"</string>
     <!-- Tracking section -->
     <string name="pref_auto_sync_progress_from_trackers">Auto sync progress from Trackers</string>
+    <!-- KMK -> -->
+    <string name="pref_comick_recommendations">Use ComicK recommendations</string>
+    <string name="pref_comick_recommendations_summary">When no ComicK tracking link exists, send the manga title to ComicK to find recommendations.</string>
+    <!-- KMK <- -->
     <string name="sync_progress_from_trackers_up_to_chapter">Sync progress from Trackers up to chapter %d</string>
     <string name="pref_track_on_add_library">Open track menu on adding to library</string>
     <string name="mangadex_session_expired_notification_title">MangaDex session expired</string>

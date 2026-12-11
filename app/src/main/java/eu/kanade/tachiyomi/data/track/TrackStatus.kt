@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.data.track
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.tachiyomi.data.track.anilist.Anilist
 import eu.kanade.tachiyomi.data.track.bangumi.Bangumi
+import eu.kanade.tachiyomi.data.track.comick.Comick
 import eu.kanade.tachiyomi.data.track.kitsu.Kitsu
 import eu.kanade.tachiyomi.data.track.komga.Komga
 import eu.kanade.tachiyomi.data.track.mangaupdates.MangaUpdates
@@ -89,6 +90,18 @@ enum class TrackStatus(val int: Int, val res: StringResource) {
                         else -> READING
                     }
                 }
+                // KMK -->
+                trackerManager.comick.id -> {
+                    when (status) {
+                        Comick.READING -> READING
+                        Comick.COMPLETED -> COMPLETED
+                        Comick.ON_HOLD -> PAUSED
+                        Comick.PLAN_TO_READ -> PLAN_TO_READ
+                        Comick.DROPPED -> DROPPED
+                        else -> null
+                    }
+                }
+                // KMK <--
                 trackerManager.komga.id -> {
                     when (status) {
                         Komga.READING -> READING
