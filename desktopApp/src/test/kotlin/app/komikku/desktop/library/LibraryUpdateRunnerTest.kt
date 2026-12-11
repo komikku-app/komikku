@@ -155,6 +155,33 @@ class LibraryUpdateRunnerTest {
     }
 
     @Test
+    fun `an extension's own CancellationException fails its entry, not silently, and the update goes on`() = runBlocking {
+        prefs.autoUpdateMangaRestrictions.set(emptySet())
+        prefs.updateCategoriesExclude.set(emptySet())
+        val errors = mutableListOf<Long>()
+        val finished = CompletableDeferred<Unit>()
+        val runner = CoroutineLibraryUpdateRunner(
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+            getLibrary = { (1L..3L).map { entry(it) } },
+            preferences = prefs,
+            fetchWindowUpperBound = { Long.MAX_VALUE },
+            // The extension's own withTimeout firing, returned by UpdateMangaFromRemote and rethrown by getOrThrow()
+            updateManga = { manga -> if (manga.id == 2L) throw kotlinx.coroutines.CancellationException("timed out") else 1 },
+            onError = { manga, _ -> errors += manga.id },
+            onFinished = { finished.complete(Unit) },
+        )
+        runner.start(LibraryUpdateRunner.Target.All) shouldBe true
+        withTimeout(10_000) { finished.await() }
+        val progress = runner.progress.first { it?.finished == true }!!
+        progress.done shouldBe 3
+        progress.failed.map { it.first.id to it.second } shouldBe listOf(2L to "timed out")
+        errors shouldBe listOf(2L)
+        progress.newChapters shouldBe 2
+        progress.cancelled shouldBe false
+        Unit
+    }
+
+    @Test
     fun `the runner waits until the sources are ready before it selects entries`() = runBlocking {
         prefs.autoUpdateMangaRestrictions.set(emptySet())
         val ready = CompletableDeferred<Unit>()

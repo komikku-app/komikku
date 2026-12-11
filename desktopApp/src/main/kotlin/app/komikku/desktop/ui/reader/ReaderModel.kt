@@ -36,6 +36,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -285,9 +286,10 @@ class ReaderModel(
             val initial = chapterList.first { it.chapter.id == initialChapterId }
             loadChapter(initial, initialPage, ChapterStart.Requested)
             Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Throwable) {
+            // Only the reader's own cancellation ends it: a CancellationException the extension throws itself (its own
+            // timeout in getPageList) is the chapter's error, instead of leaving the reader loading (#2068)
+            ensureActive()
             logcat(LogPriority.ERROR, e)
             _state.update { it.copy(isLoading = false, error = e) }
             Result.failure(e)
@@ -572,9 +574,9 @@ class ReaderModel(
                 progressSaver.restartReadTimer()
                 // A preload of this chapter still running is joined (loadPages), never loaded a second time
                 loadChapter(chapter, null, start)
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Throwable) {
+                // Only this load's own cancellation ends it; the extension's own CancellationException is its error (#2068)
+                ensureActive()
                 logcat(LogPriority.ERROR, e)
                 _state.update { it.copy(error = e) }
             } finally {

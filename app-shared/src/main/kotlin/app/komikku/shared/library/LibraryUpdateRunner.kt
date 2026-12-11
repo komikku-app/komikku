@@ -8,6 +8,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -269,9 +271,11 @@ class CoroutineLibraryUpdateRunner(
             _progress.update {
                 it?.copy(newChapters = it.newChapters + added, updated = if (added > 0) it.updated + (manga to added) else it.updated)
             }
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Throwable) {
+            // Only the update's own cancellation ends it: a CancellationException the extension throws itself (its own
+            // timeout), which UpdateMangaFromRemote returns as the failure, is this entry's failure instead of silently
+            // ending the entry without one (#2068, the desktop sibling of ISSUES.md's entry for LibraryUpdateJob)
+            currentCoroutineContext().ensureActive()
             _progress.update { it?.copy(failed = it.failed + (manga to (e.message ?: e::class.simpleName.orEmpty()))) }
             onError(manga, e)
         } finally {

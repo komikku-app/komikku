@@ -713,9 +713,10 @@ class CatalogueScreenModel(
                         isLoading = false,
                     )
                 }
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Throwable) {
+                // Only the listing's own cancellation ends it: a CancellationException the extension throws itself (its
+                // own timeout) is the page's error, instead of leaving the catalogue loading (#2068)
+                currentCoroutineContext().ensureActive()
                 // Extension code can throw errors too (e.g. a missing Android class); they are the source's error
                 xLogE("Failed to load page of source ${source.id}", e)
                 mutableState.update { it.copy(isLoading = false, error = e.errorText()) }

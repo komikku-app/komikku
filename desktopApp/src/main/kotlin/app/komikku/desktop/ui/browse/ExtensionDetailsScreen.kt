@@ -47,6 +47,8 @@ import eu.kanade.domain.extension.interactor.ExtensionSourceItem
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.source.ConfigurableSource
+import eu.kanade.tachiyomi.source.baseUrlOrNull
+import eu.kanade.tachiyomi.source.getHomeUrlOrNull
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.browse.extension.details.ExtensionDetailsEvent
 import eu.kanade.tachiyomi.ui.browse.extension.details.ExtensionDetailsScreenModel
@@ -289,7 +291,7 @@ internal object ExtensionCookies {
     ): Result {
         val urls = extension.sources
             .filterIsInstance<HttpSource>()
-            .flatMap { source -> listOf(runCatching { source.baseUrl }.getOrNull(), runCatching { source.getHomeUrl() }.getOrNull()) }
+            .flatMap { source -> listOf(source.baseUrlOrNull(), source.getHomeUrlOrNull()) }
             .filterNotNull()
             .filter { it.isNotEmpty() }
             .distinct()

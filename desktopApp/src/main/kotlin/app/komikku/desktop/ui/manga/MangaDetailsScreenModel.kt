@@ -21,6 +21,8 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.util.removeCovers
 import exh.log.xLogE
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
@@ -303,9 +305,11 @@ class MangaDetailsScreenModel(
                     ).getOrThrow()
                 }
                 null
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Throwable) {
+                // Only the refresh's own cancellation ends it: a CancellationException the extension throws itself (its
+                // own timeout), which UpdateMangaFromRemote returns as the failure, is the refresh's error instead of
+                // leaving the screen refreshing (#2068)
+                currentCoroutineContext().ensureActive()
                 // Throwable: UpdateMangaFromRemote returns an extension's Error as the failure (#2068); the screen
                 // shows only the message, so log an Error's stack trace
                 if (e is Error) xLogE("Refreshing ${manga.title} failed", e)

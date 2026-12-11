@@ -101,7 +101,10 @@ class TrackingScreenModel(
                 try {
                     val match = tracker.match(manga) ?: throw Exception()
                     tracker.register(match, mangaId)
-                } catch (e: Exception) {
+                } catch (e: Throwable) {
+                    // Throwable: Komga's and Suwayomi's match and register go through the source's extension (its client
+                    // and headers), which can throw an Error (TODO(), a class missing from the desktop app) (#2068).
+                    // NonCancellable: nothing here is this coroutine's cancellation, so a CancellationException is a failure
                     logcat(LogPriority.WARN, e) { "No ${tracker.name} match for manga $mangaId" }
                     app.toast(MR.strings.error_no_match)
                 }
