@@ -208,8 +208,13 @@ class DesktopExtensionManager(
 
         val loaded = try {
             runtime.load(extension)
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            // Throwable: one extension's Error must not end the load of the others (#2068)
             logcat(LogPriority.ERROR, e) { "Extension load error: ${extension.name} (${extension.pkgName})" }
+            // A class or member the extension needs at instantiation, named as COMPAT_REGISTRY.md lists them
+            MissingOnDesktop.of(e)?.let { needs ->
+                logcat(LogPriority.WARN) { "Missing on desktop: `$needs` (needed by the extension ${extension.pkgName})" }
+            }
             // Its converted jar goes with the next prune: a failed load is converted again when next tried
             loadedApkHashes.remove(extension.pkgName)
             val unsupported = generateSequence<Throwable>(e) { it.cause }.filterIsInstance<UnsupportedOnDesktop>().firstOrNull()

@@ -5,9 +5,11 @@ import app.komikku.desktop.extension.dex.DexJarConverter
 import app.komikku.desktop.extension.testing.FixtureApk
 import app.komikku.desktop.extension.testing.FixtureClasses
 import app.komikku.desktop.extension.testing.TestSigningKey
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.types.shouldBeInstanceOf
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -141,6 +143,44 @@ class DexPipelineTest {
             nodeClass.getMethod("number").invoke(instance) shouldBe 5
             nodeClass.getMethod("childNumber").invoke(instance) shouldBe 0
             nodeClass.getField("child").get(instance).javaClass shouldBe nodeClass
+        }
+    }
+
+    /**
+     * master #2068: a source whose constructor reaches a class or a method the app lacks fails with a `LinkageError`
+     * (not only a `VerifyError`) when it is instantiated, wrapped by reflection in an `InvocationTargetException`;
+     * [ExtensionRuntime.load] turns every one into an [ExtensionLoadException] for that extension, naming the
+     * `LinkageError`, instead of letting it end the loading of the others.
+     */
+    @Test
+    fun `a source whose constructor fails with any LinkageError fails only its extension`() {
+        val cases = listOf(
+            // A class missing from the app: NoClassDefFoundError
+            "missingclass" to ("android/gesture/GestureLibraries" to "touch") to NoClassDefFoundError::class.java,
+            // A method missing from a class the app has: NoSuchMethodError
+            "missingmethod" to ("java/lang/Object" to "missingOnDesktop") to NoSuchMethodError::class.java,
+        )
+        cases.forEach { (case, expected) ->
+            val (name, call) = case
+            val work = File(dir, name).apply { mkdirs() }
+            val jar = File(work, "classes.jar")
+            val className = "eu/kanade/tachiyomi/extension/en/$name/Broken"
+            FixtureClasses.jar(jar, mapOf(className to FixtureClasses.source(className, id = 4243L, name = name, constructorCall = call)))
+            val apk = File(work, "$name.apk")
+            FixtureApk(
+                packageName = "eu.kanade.tachiyomi.extension.en.$name",
+                sourceClass = ".Broken",
+                dex = FixtureClasses.dex(jar, work),
+            ).writeSigned(apk, TestSigningKey.rsa())
+            val runtime = ExtensionRuntime(File(dir, "extensions-$name"))
+            val extension = (runtime.inspect(apk) as ExtensionPackageResult.Valid).extension
+
+            val failure = shouldThrow<ExtensionLoadException> { runtime.load(extension) }
+
+            // Unwrapped from reflection's InvocationTargetException, so the message names the missing class or method
+            failure.cause.shouldBeInstanceOf<LinkageError>()
+            failure.cause!!.javaClass shouldBe expected
+            failure.message!! shouldContain expected.name
         }
     }
 

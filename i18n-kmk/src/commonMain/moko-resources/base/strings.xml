@@ -261,6 +261,7 @@
     <string name="desktop_load_more">Load more</string>
     <string name="desktop_pref_not_set">Not set</string>
     <string name="desktop_source_error">Could not load: %1$s</string>
+    <string name="desktop_source_needs_missing">This extension uses %1$s, which the desktop app does not have yet</string>
     <string name="desktop_source_not_installed">This source is not installed</string>
     <string name="desktop_refresh">Refresh</string>
     <string name="desktop_browser_open_failed">Could not open the browser. Open this address yourself:</string>

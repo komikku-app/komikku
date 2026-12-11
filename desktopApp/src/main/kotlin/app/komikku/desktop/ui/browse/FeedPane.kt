@@ -71,6 +71,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -303,9 +304,10 @@ class FeedPaneModel(
                 }
                 manga to null
             }
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Throwable) {
+            // Only the row's own cancellation ends it: a CancellationException the extension throws itself (its own
+            // timeout) is the row's error, instead of leaving the row loading (#2068)
+            currentCoroutineContext().ensureActive()
             // Extension code can throw errors too (e.g. a missing Android class): the row's error
             xLogE("Failed to load the feed row of source ${row.feed.source}", e)
             emptyList<Manga>() to (e.message ?: e::class.simpleName.orEmpty())

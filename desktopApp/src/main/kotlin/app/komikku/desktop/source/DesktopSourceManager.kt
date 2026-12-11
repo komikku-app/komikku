@@ -9,7 +9,6 @@ import eu.kanade.tachiyomi.source.online.HttpSource
 import exh.log.xLogE
 import exh.source.BlacklistedSources
 import exh.source.ExhPreferences
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -116,11 +115,12 @@ class DesktopSourceManager(
         }
     }
 
-    /** [block]'s result, or `null` (logged) when it throws anything but a cancellation. */
+    /**
+     * [block]'s result, or `null` (logged) when it throws anything. [block] never suspends, so a CancellationException
+     * is the extension's own: rethrowing it would end the collector with the manager uninitialized (#2068).
+     */
     private inline fun <T> guarded(what: String, block: () -> T): T? = try {
         block()
-    } catch (e: CancellationException) {
-        throw e
     } catch (e: Throwable) {
         xLogE("Could not load $what", e)
         null

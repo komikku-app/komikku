@@ -170,6 +170,8 @@ class SimpleSearchSource(
     override val lang: String = "en",
     private val prefix: String? = name,
     private val error: String? = null,
+    /** Thrown by [getPopularManga] when set, e.g. the extension's own `CancellationException` (its timeout firing). */
+    private val popularFailure: (() -> Throwable)? = null,
 ) : HttpSource() {
 
     override val baseUrl: String = "https://simple.example.org"
@@ -186,7 +188,10 @@ class SimpleSearchSource(
         hasNextPage = false,
     )
 
-    override suspend fun getPopularManga(page: Int): MangasPage = page(prefix?.let { "$it popular" })
+    override suspend fun getPopularManga(page: Int): MangasPage {
+        popularFailure?.let { throw it() }
+        return page(prefix?.let { "$it popular" })
+    }
 
     override suspend fun getLatestUpdates(page: Int): MangasPage = page(null)
 

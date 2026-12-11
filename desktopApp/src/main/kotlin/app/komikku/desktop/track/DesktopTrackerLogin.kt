@@ -19,7 +19,8 @@ import exh.log.xLogI
 import exh.log.xLogW
 import exh.md.utils.MdConstants
 import exh.md.utils.MdUtil
-import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import tachiyomi.domain.source.service.SourceManager
 import uy.kohesive.injekt.Injekt
@@ -243,9 +244,11 @@ object DesktopTrackerLogin {
         }
         try {
             MdUtil.getEnabledMangaDex(sourcePreferences, sourceManager)?.logout()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            // Throwable: the MangaDex source wraps the extension (its client and headers), which can throw an Error
+            // (TODO(), a class missing from the desktop app), as master #2068 catches in its MangaDex logout. Only this
+            // logout's own cancellation ends it: an extension's CancellationException still logs the tracker out
+            currentCoroutineContext().ensureActive()
             xLogE("MDList: could not revoke the MangaDex session", e)
         }
         tracker.interceptor.setAuth(null)

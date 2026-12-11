@@ -207,7 +207,7 @@ class CatalogueFilterUiTest {
         catalogue()
         waitForText("Changing popular")
         search("broken")
-        waitForText("android/webkit/WebView")
+        waitForText("android.webkit.WebView") // the one-line message names the missing class (INSTRUCTION 037)
         hasText("Found broken") shouldBe false
     }
 
@@ -253,7 +253,7 @@ class CatalogueFilterUiTest {
             waitForText("Completed")
             source.throwFilters = true
             onNodeWithTag("catalogue-apply-filters").performClick()
-            waitForText("android/webkit/WebView")
+            waitForText("android.webkit.WebView") // the one-line message names the missing class (INSTRUCTION 037)
 
             // The catalogue is not stuck loading: it lists the source's popular entries (while the superseded
             // opening is still blocked: the gate times out after 10 s)

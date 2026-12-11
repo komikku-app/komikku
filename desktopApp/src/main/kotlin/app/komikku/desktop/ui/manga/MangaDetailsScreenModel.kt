@@ -21,6 +21,8 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.util.removeCovers
 import exh.log.xLogE
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
@@ -252,7 +254,8 @@ class MangaDetailsScreenModel(
         val source = sourceManager.get(manga.source) as? HttpSource ?: return null
         return try {
             source.getMangaUrl(manga.toSManga())
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            // Throwable: an extension's Error (TODO(), a class missing from the desktop app) too (#2068)
             xLogE("Failed to build the entry's address", e)
             null
         }
@@ -302,9 +305,14 @@ class MangaDetailsScreenModel(
                     ).getOrThrow()
                 }
                 null
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                // Only the refresh's own cancellation ends it: a CancellationException the extension throws itself (its
+                // own timeout), which UpdateMangaFromRemote returns as the failure, is the refresh's error instead of
+                // leaving the screen refreshing (#2068)
+                currentCoroutineContext().ensureActive()
+                // Throwable: UpdateMangaFromRemote returns an extension's Error as the failure (#2068); the screen
+                // shows only the message, so log an Error's stack trace
+                if (e is Error) xLogE("Refreshing ${manga.title} failed", e)
                 if (e is NoChaptersException) NO_CHAPTERS else e.message ?: e::class.simpleName
             }
             mutableState.update { it.copy(isRefreshing = false, error = error) }

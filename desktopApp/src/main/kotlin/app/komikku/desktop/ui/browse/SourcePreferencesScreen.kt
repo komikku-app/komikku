@@ -55,6 +55,8 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.preferenceKey
+import eu.kanade.tachiyomi.util.system.toast
+import exh.log.xLogE
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
@@ -63,6 +65,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import tachiyomi.core.common.i18n.stringResource as contextString
 
 /** A configurable source's settings (`ConfigurableSource.setupPreferenceScreen`), rendered in Compose. */
 class SourcePreferencesScreen(private val sourceId: Long) : Screen() {
@@ -91,11 +94,26 @@ fun SourcePreferencesContent(source: ConfigurableSource, context: Context = Loca
     val screen = remember(source) {
         val manager = PreferenceManager(context).apply { sharedPreferencesName = source.preferenceKey() }
         manager.createPreferenceScreen(context).also { screen ->
-            source.setupPreferenceScreen(screen)
+            // The extension's own code: any Throwable (an Error too, e.g. a class missing from the desktop app) is
+            // logged and shown, and the settings it added before failing are dropped, as on Android (#2068)
+            extensionCall(context) { source.setupPreferenceScreen(screen) }
+                ?: screen.removeAll()
             manager.setPreferences(screen)
         }
     }
     PreferenceScreenContent(screen)
+}
+
+/**
+ * Runs extension code ([block]: building the settings, a preference's click or change listener) on the UI thread:
+ * any Throwable is logged with its stack trace and shown in a toast instead of taking the window down; null then.
+ */
+internal fun <T> extensionCall(context: Context, block: () -> T): T? = try {
+    block()
+} catch (e: Throwable) {
+    context.xLogE("Extension settings failed", e)
+    context.toast(context.contextString(KMR.strings.desktop_source_error, e.message ?: e.toString()))
+    null
 }
 
 /**
@@ -158,12 +176,12 @@ private fun PreferenceRow(
         .clickable(enabled = enabled && preference.isSelectable) {
             when (preference) {
                 is TwoStatePreference -> {
-                    preference.performClick()
+                    extensionCall(preference.context) { preference.performClick() }
                     onChanged()
                 }
                 is DialogPreference -> onOpenDialog(preference)
                 else -> {
-                    preference.performClick()
+                    extensionCall(preference.context) { preference.performClick() }
                     onChanged()
                 }
             }
@@ -198,7 +216,7 @@ private fun summaryText(preference: Preference): String? {
 private fun PreferenceDialog(preference: DialogPreference, onDismiss: () -> Unit, onChanged: () -> Unit) {
     val title = (preference.dialogTitle ?: preference.title)?.toString().orEmpty()
     fun commit(newValue: Any?, apply: () -> Unit) {
-        if (preference.callChangeListener(newValue)) apply()
+        if (extensionCall(preference.context) { preference.callChangeListener(newValue) } == true) apply()
         onChanged()
         onDismiss()
     }
@@ -261,7 +279,7 @@ private fun PreferenceDialog(preference: DialogPreference, onDismiss: () -> Unit
             val editText = remember {
                 EditText(preference.context).apply {
                     setText(preference.text)
-                    preference.getOnBindEditTextListener()?.onBindEditText(this)
+                    extensionCall(preference.context) { preference.getOnBindEditTextListener()?.onBindEditText(this) }
                 }
             }
             var text by remember { mutableStateOf(editText.getText().toString()) }

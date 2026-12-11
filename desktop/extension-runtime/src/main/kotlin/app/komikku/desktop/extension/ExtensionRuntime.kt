@@ -8,6 +8,7 @@ import eu.kanade.tachiyomi.source.SourceFactory
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 import java.io.File
+import java.lang.reflect.InvocationTargetException
 import java.util.zip.ZipFile
 
 /** Thrown when an extension's code cannot be converted, loaded or instantiated. */
@@ -77,7 +78,9 @@ class ExtensionRuntime(
     fun load(extension: ExtensionPackage): LoadedExtension {
         val conversion = try {
             converter.jarFor(extension.apk.file, extension.apk.sha256)
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            // Throwable: dex2jar can fail with an Error too (StackOverflowError on a deep method); the caller reports
+            // the extension as failed instead of the Error ending the load of every other extension (#2068)
             throw ExtensionLoadException("Could not convert ${extension.pkgName}: ${e.message}", e)
         }
         if (conversion.failedMethods.isNotEmpty()) {
@@ -97,7 +100,10 @@ class ExtensionRuntime(
             instantiateSources(extension.sourceClassNames, classLoader)
         } catch (e: Throwable) {
             classLoader.close()
-            throw ExtensionLoadException("Extension load error: ${extension.name} (${extension.pkgName}): $e", e)
+            // A constructor's failure (a LinkageError such as NoClassDefFoundError / NoSuchMethodError, or any other
+            // throwable) arrives wrapped by reflection: the message names the failure itself, not the wrapper
+            val failure = (e as? InvocationTargetException)?.targetException ?: e
+            throw ExtensionLoadException("Extension load error: ${extension.name} (${extension.pkgName}): $failure", failure)
         }
         return LoadedExtension(extension, sources, classLoader, conversion.failedMethods, conversion.jar)
     }

@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import app.komikku.desktop.extensions.MissingOnDesktop
 import app.komikku.desktop.ui.components.SingleLineText
 import app.komikku.desktop.ui.manga.MangaDetailsScreen
 import cafe.adriel.voyager.core.model.StateScreenModel
@@ -61,6 +62,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.launchIn
@@ -421,12 +423,17 @@ class SourceFeedScreenModel(
                     .filter { !hideInLibraryFeedItems.get() || !it.favorite }
             }
             manga to null
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Throwable) {
+            // Only the row's own cancellation ends it: a CancellationException the extension throws itself (its own
+            // timeout) is the row's error, instead of leaving the row loading (#2068)
+            currentCoroutineContext().ensureActive()
             // Extension code can throw errors too (e.g. a missing Android class): the row's error
             xLogE("Failed to load the feed row ${row.id} of source $sourceId", e)
-            emptyList<Manga>() to (e.message ?: e::class.simpleName.orEmpty())
+            // One line naming what the extension needs that desktop lacks, else the message (#2068, INSTRUCTION 037)
+            emptyList<Manga>() to (
+                MissingOnDesktop.message(uy.kohesive.injekt.Injekt.get<android.app.Application>(), e, source.name)
+                    ?: e.message ?: e::class.simpleName.orEmpty()
+                )
         }
         if (rowJobs[row.id] !== currentCoroutineContext()[Job]) return
         rowJobs.remove(row.id)

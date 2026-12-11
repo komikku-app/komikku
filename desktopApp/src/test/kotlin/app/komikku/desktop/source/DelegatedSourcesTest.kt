@@ -248,6 +248,37 @@ class DelegatedSourcesTest {
         override val supportsLatest = false
     }
 
+    /** An extension source whose code throws a CancellationException itself (its own timeout), as extensions can. */
+    private class CancellingSource : eu.kanade.tachiyomi.source.online.HttpSource() {
+        override val name: String get() = throw kotlinx.coroutines.CancellationException("The source timed out")
+        override val lang = "en"
+        override val baseUrl = "http://localhost:3"
+        override val supportsLatest = false
+    }
+
+    @Test
+    fun `an extension's own CancellationException leaves its source out and the manager still initializes`(@TempDir dir: File) {
+        val cancelling = DesktopDelegatedSources.Delegate("Cancelling", setOf(FakeHttpSource.ID)) { _, _ ->
+            throw kotlinx.coroutines.CancellationException("The source timed out")
+        }
+        DesktopDelegatedSources.wrap(plainSource, app, listOf(cancelling)) shouldBeSameInstanceAs plainSource
+
+        val other = DesktopSourceManager(
+            context = app,
+            fileSystem = Injekt.get(),
+            coverManager = Injekt.get(),
+            stubSourceRepository = Injekt.get(),
+            allowHiddenFiles = { false },
+            extensionManager = FixedExtensions(listOf(CancellingSource(), plainSource)),
+        )
+        try {
+            runBlocking { withTimeout(10_000) { other.isInitialized.first { it } } }
+            other.get(plainSource.id) shouldBeSameInstanceAs plainSource
+        } finally {
+            DesktopDelegatedSources.publishSourceIds(manager.getAll())
+        }
+    }
+
     @Test
     fun `a delegate or a source failing with an Error does not stop the other sources from loading`(@TempDir dir: File) {
         // A delegate that cannot start (an Error, not an Exception) keeps the plain extension source
