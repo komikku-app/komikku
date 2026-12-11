@@ -28,7 +28,7 @@ Features: configurable reader, downloads/offline reading, trackers (MyAnimeList,
 
 Before `git push`, confirm the current branch is not `master` or `main` (`git branch --show-current`).
 
-To open a pull request and handle its reviews and CI, use the `pull-request` skill (`.claude/skills/pull-request/SKILL.md`).
+To open a pull request and handle its reviews and CI, use the `pull-request` skill (`.claude/skills/pull-request/SKILL.md`). It asks whether to open one PR for the whole branch or one PR per commit, shipping a chain of commits one PR at a time.
 
 ### Fork markers
 
