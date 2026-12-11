@@ -24,7 +24,6 @@ import exh.source.lanraragiSourceIds
 import exh.source.mangaDexSourceIds
 import exh.source.metadataDelegatedSourceIds
 import exh.source.nHentaiSourceIds
-import kotlinx.coroutines.CancellationException
 
 /**
  * KMK: the desktop's SY delegated (enhanced) sources, Android's `AndroidSourceManager.toInternalSource` /
@@ -74,8 +73,6 @@ object DesktopDelegatedSources {
             val delegate = delegates.forSource(source) ?: return source
             xLogD("Delegating source: %s (%s) -> %s!", source.name, source.id, delegate.sourceName)
             EnhancedHttpSource(source, delegate.create(source, context))
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Throwable) {
             // Not guarded on Android; here a delegate that cannot start keeps the plain extension source usable. Errors
             // too: borrowed Android code can fail with NoClassDefFoundError / ExceptionInInitializerError on desktop

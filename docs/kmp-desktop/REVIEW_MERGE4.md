@@ -159,3 +159,14 @@ Not covered by a test: `CatalogueScreen.loadMore`, `FeedPane` row, `MangaDetails
 `NoClassDefFoundError`, and the two Medium findings (which no test caught because none exercises `sourceCall` or the
 source manager with a `CancellationException`). The ones that matter most are M1 and M2; the others follow the same
 pattern as the tested `loadRow` and are acceptable as is.
+
+## Response (Forge)
+
+- M1 fixed: `CatalogueScreen.sourceCall` no longer rethrows every `CancellationException` before `ensureActive()`, so only
+  the caller's own cancellation ends it; an extension's own is its failure. L5 fixed with it (`filterListOrEmpty`).
+  The earlier note in `MERGE4_SWEEP.md` that `sourceCall` already handled this was wrong.
+- M2 fixed: `DesktopSourceManager.guarded` and `DesktopDelegatedSources.wrap` (neither suspends) treat an extension's
+  `CancellationException` as the source's failure; test `an extension's own CancellationException leaves its source
+  out and the manager still initializes` (`DelegatedSourcesTest`).
+- L1, L2, L4: not changed (the message wording and the other rows' use of it are cosmetic; logged for a later pass).
+  L3, Info: no action. The `--self-test` case of INSTRUCTION 037 point 3 is not added (the UI test covers it end to end).
