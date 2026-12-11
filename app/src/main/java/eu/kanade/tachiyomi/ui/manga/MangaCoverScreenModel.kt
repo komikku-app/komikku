@@ -132,11 +132,15 @@ class MangaCoverScreenModel(
     }
 
     fun deleteCustomCover(context: Context) {
-        val mangaId = state.value?.id ?: return
+        // KMK -->
+        val manga = state.value ?: return
+        // KMK <--
         screenModelScope.launchIO {
             try {
-                coverCache.deleteCustomCover(mangaId)
-                updateManga.awaitUpdateCoverLastModified(mangaId)
+                // KMK -->
+                coverCache.deleteCustomCover(manga)
+                // KMK <--
+                updateManga.awaitUpdateCoverLastModified(manga.id)
                 notifyCoverUpdated(context)
             } catch (e: Exception) {
                 notifyFailedCoverUpdate(context, e)

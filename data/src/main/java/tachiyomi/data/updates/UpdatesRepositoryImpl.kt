@@ -80,6 +80,9 @@ class UpdatesRepositoryImpl(
         @Suppress("UNUSED_PARAMETER") dateUpload: Long,
         dateFetch: Long,
         excludedScanlator: String?,
+        // KMK -->
+        mangaUrl: String,
+        // KMK <--
     ): UpdatesWithRelations = UpdatesWithRelations(
         mangaId = mangaId,
         // SY -->
@@ -99,6 +102,9 @@ class UpdatesRepositoryImpl(
             sourceId = sourceId,
             isMangaFavorite = favorite,
             ogUrl = thumbnailUrl,
+            // KMK -->
+            ogMangaUrl = mangaUrl,
+            // KMK <--
             lastModified = coverLastModified,
         ),
     )
