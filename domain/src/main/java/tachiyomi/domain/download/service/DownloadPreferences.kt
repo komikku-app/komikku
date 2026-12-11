@@ -59,6 +59,11 @@ class DownloadPreferences(
 
     // KMK -->
     val downloadCacheRenewInterval: Preference<Int> = preferenceStore.getInt("download_cache_renew_interval", 1)
+
+    val disableLocalChapterDelete: Preference<Boolean> = preferenceStore.getBoolean(
+        "disable_local_chapter_delete",
+        false,
+    )
     // KMK <--
 
     companion object {

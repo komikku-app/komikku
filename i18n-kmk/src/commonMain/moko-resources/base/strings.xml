@@ -107,6 +107,8 @@
     <string name="ext_store_signing_key_changed">Extension repo %1$s now points to %2$s, which is signed by a different key, so it was not updated. If you trust the new repo, remove %1$s and add it again.</string>
     <!-- Extension repos -->
       <!-- Downloads section -->
+    <string name="pref_disable_local_chapter_delete">Disable local chapter delete</string>
+    <string name="pref_disable_local_chapter_delete_summary">Prevent automatic deletion after reading from removing local source chapters. Explicit deletion is unaffected.</string>
     <string name="download_cache_renew_interval">Download cache renew interval</string>
     <string name="download_cache_renew_interval_manual">Manual</string>
     <string name="download_cache_renew_interval_1hour">1 hour</string>
