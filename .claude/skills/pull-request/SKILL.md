@@ -12,6 +12,8 @@ The fork rules live in AGENTS.md, section **Mandatory rules for AI agents** (git
 
 **Referring to commits.** In conversation, name a commit as its short hash and its subject in parentheses, like `git log --format=reference`. In anything posted to GitHub, qualify every `#N` by its repository: `komikku-app/komikku#N` for this repo, `mihonapp/mihon#N` and `jobobby04/TachiyomiSY#N` for upstream. A bare `#N` links to Komikku's own issue N. Name a commit that isn't on GitHub yet, such as a later commit of a chain, by its subject, since its hash means nothing there. Never write a bare `@name` unless you mean to notify that person.
 
+**Commit messages.** Never add a `Follow-up to <hash> (<subject>).` line to a commit message, whatever the step, and leave it out of the commits another skill makes for this PR too (the cherry-pick skill's review fixes, for one): a commit's message says on its own what it changes and why.
+
 ## Two modes
 
 A PR is opened in one of two modes, chosen in step 2 and kept until it merges:
@@ -137,8 +139,8 @@ Pick one for each comment:
 
 **Where each change goes: ask every time.** Leave fixes and `ISSUES.md` entries uncommitted, then ask with AskUserQuestion, recommending one and saying why:
 - **fold into `<commit>`** when it corrects that commit (a missed adaptation, a wrong pick, its own bug), or, for an `ISSUES.md` entry, into the commit that keeps `ISSUES.md` when the branch has one;
-- **a follow-up commit right after `<commit>`** when it goes beyond that commit's change, with the body line `Follow-up to <hash> (<subject>).`;
-- **a new commit at the tip**, also with a `Follow-up to` line when it follows up a commit;
+- **a new commit right after `<commit>`** when it goes beyond that commit's change;
+- **a new commit at the tip**;
 - **leave it uncommitted.**
 
 Folding and moving rewrite the branch (step 8), and happen only after the user chose an option that does.
@@ -177,7 +179,7 @@ For every fix, before folding or committing:
 - **Fold into the tip commit** (a per-commit PR's one commit, always): `git commit --amend -F <message file>`, in place.
 - **Fold into an earlier commit, or move one:** replay the branch in a scratchpad worktree. For a fold, commit the fix with `git commit --fixup=<commit>` and run `GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash origin/master`.
 - Keep each commit's author and date, and update the message of the commit you fold into so it describes the folded result (what the test checks, what the code does).
-- Check every hash the branch cites still points at a commit on it: `Follow-up to` lines and other hashes in commit messages, `ISSUES.md`, and the Notes column of `cherrypick_log.md`. Each hash must be on the branch, on `master`, or upstream:
+- Check every hash the branch cites still points at a commit on it: hashes in commit messages, `ISSUES.md`, and the Notes column of `cherrypick_log.md`. Each hash must be on the branch, on `master`, or upstream:
 
   ```bash
   { git log --format=%B origin/master..HEAD; cat ISSUES.md; awk -F'|' '{print $9}' cherrypick_log.md; } |
