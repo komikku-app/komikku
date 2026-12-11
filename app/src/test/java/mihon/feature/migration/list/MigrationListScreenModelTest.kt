@@ -138,6 +138,24 @@ class MigrationListScreenModelTest {
     }
 
     @Test
+    fun `a failed source keeps an unmatched title even when unmatched are hidden`() = runBlocking<Unit> {
+        every { sourcePreferences.migrationHideUnmatched } returns
+            InMemoryPreference("hide_unmatched", null, true)
+        coEvery { targetSource.getSearchManga(any(), any(), any()) } throws error
+
+        val model = screenModel()
+        val migrating = migratingManga(model)
+
+        withTimeout(10.seconds) { migrating.searchResult.first { it != SearchResult.Searching } } shouldBe
+            SearchResult.NotFound
+        // A failed search is not a missing match: keep the title so the user can retry it
+        withTimeout(10.seconds) {
+            model.state.first { it.items.isEmpty() || it.finishedCount == 1 }
+        }
+        model.state.value.items.map { it.manga.id } shouldBe listOf(current.id)
+    }
+
+    @Test
     fun `a title picked by hand whose chapters fail with an Error shows as not found`() = runBlocking<Unit> {
         val model = screenModel(runManually = true)
         val migrating = migratingManga(model)
