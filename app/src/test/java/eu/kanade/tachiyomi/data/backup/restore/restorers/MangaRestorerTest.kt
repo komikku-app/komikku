@@ -1,3 +1,4 @@
+import eu.kanade.tachiyomi.data.backup.models.BackupTracking
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
@@ -7,7 +8,6 @@ import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.repository.CustomMangaRepository
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.addSingletonFactory
-import eu.kanade.tachiyomi.data.backup.models.BackupTracking
 
 class MangaRestorerTest {
 

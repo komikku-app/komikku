@@ -13,7 +13,8 @@ data class ComickLibraryEntry(val data: ComickLibraryEntryItem) {
         title = data.title
         status = data.status.toLong().fromApiListStatus()
         last_chapter_read = data.progress?.number?.toDoubleOrNull() ?: 0.0
-        score = data.rating?.toDouble() ?: 0.0
+        // Comick keeps imported decimal ratings even though the site only accepts whole numbers.
+        score = data.rating ?: 0.0
         // KMK --> Avoid treating a current release number as a final total.
         total_chapters = if (data.publicationStatus == 2) data.totalUnits?.toLong() ?: 0L else 0L
         // KMK <--
@@ -26,7 +27,7 @@ data class ComickLibraryEntryItem(
     val title: String,
     val status: Int,
     val progress: ComickLibraryEntryProgress? = null,
-    val rating: Int? = null,
+    val rating: Double? = null,
     @kotlinx.serialization.SerialName("publication_status") val publicationStatus: Int? = null,
     @kotlinx.serialization.SerialName("total_units") val totalUnits: Int? = null,
 )
