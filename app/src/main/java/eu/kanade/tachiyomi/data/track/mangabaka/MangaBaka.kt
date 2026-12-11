@@ -23,6 +23,7 @@ class MangaBaka(id: Long) : BaseTracker(id, "MangaBaka"), DeletableTracker {
     private val interceptor by lazy { MangaBakaInterceptor(this) }
     private val api by lazy { MangaBakaApi(id, client, interceptor) }
     private val scorePreference = trackPreferences.mangabakaScoreType
+    private val defaultStatusPreference = trackPreferences.mangabakaDefaultStatus
     override val supportsReadingDates = true
     override val supportsPrivateTracking = true
 
@@ -69,7 +70,7 @@ class MangaBaka(id: Long) : BaseTracker(id, "MangaBaka"), DeletableTracker {
             if (track.status != COMPLETED && track.status != REREADING && hasReadChapters) track.status = READING
             return update(track)
         }
-        track.status = if (hasReadChapters) READING else PLAN_TO_READ
+        track.status = if (hasReadChapters) READING else getDefaultStatus()
         track.score = 0.0
         return api.add(track)
     }
@@ -110,6 +111,7 @@ class MangaBaka(id: Long) : BaseTracker(id, "MangaBaka"), DeletableTracker {
                         else -> STEP_1
                     },
                 )
+                storeDefaultStatus(profile.libraryDefaultStatus)
             }
         }
         if (!loginCompleted) {
@@ -145,6 +147,17 @@ class MangaBaka(id: Long) : BaseTracker(id, "MangaBaka"), DeletableTracker {
     }
     override suspend fun delete(track: DomainTrack) = api.delete(track.remoteId)
 
+    private fun getDefaultStatus(): Long = when (defaultStatusPreference.get()) {
+        PREF_CONSIDERING -> CONSIDERING
+        PREF_PTR -> PLAN_TO_READ
+        else -> PLAN_TO_READ
+    }
+    private fun storeDefaultStatus(defaultStatus: String?) = when (defaultStatus?.lowercase()) {
+        PREF_PTR -> defaultStatusPreference.set(PREF_PTR)
+        PREF_CONSIDERING -> defaultStatusPreference.set(PREF_CONSIDERING)
+        // Keep the stored choice when the profile response has no usable value.
+        else -> Unit
+    }
     private fun scoreRange() = when (scorePreference.get()) {
         STEP_5 -> 0..100 step 5
         STEP_10 -> 0..100 step 10
@@ -160,6 +173,8 @@ class MangaBaka(id: Long) : BaseTracker(id, "MangaBaka"), DeletableTracker {
         const val PLAN_TO_READ = 5L
         const val REREADING = 6L
         const val CONSIDERING = 7L
+        const val PREF_CONSIDERING = "considering"
+        const val PREF_PTR = "plan_to_read"
         const val STEP_1 = "STEP_1"
         const val STEP_5 = "STEP_5"
         const val STEP_10 = "STEP_10"
