@@ -481,6 +481,27 @@ mark the residual path in both modules.
 
 ## Next session (start here)
 
+- **2026-12-12 ~06:35 (UTC+7): pause (early; the 05:00 window had time left, the next step needs the screen).** No team
+  member is running. Run 26 (cached pins, `1e1541a18d`) was green.
+  - **Merge 4 landed** (INSTRUCTION 037): `master` `64cfa68257` (#2068 extension Errors, #2069) merged with a merge
+    commit, pre-merge head `1e1541a18d`, pushed as `a11497833e`. **Run 27 (`48893993595`) green on every job** (Windows
+    and Linux and both macOS packages, the self-test with real extensions on four systems). The packaged macOS app built
+    from this head: `--self-test` passed, `--ui-smoke` passed. Gates before landing: spotless, `verifyBorrowedSources`,
+    extension-runtime / app-shared / desktopApp tests, `:app:compileDebugKotlin`.
+  - **On desktop:** `MissingOnDesktop` + one-line failed-source message (`i18n-kmk`), `Throwable` across browse, feeds,
+    global search, settings, manga refresh, reader, WebView headers, tracker logout and library update; an extension's own
+    `CancellationException` is its failure; `MERGE4_SWEEP.md` (71 sites), review `REVIEW_MERGE4.md` (2 Medium fixed;
+    Lows L1/L2/L4 open: wording of the message on the global feed row, library-update errors, the manga refresh, the
+    reader and the settings toast; a log line emitted inside composition). Reported to Atlas (comment 7637937964).
+  - **Not done from 037:** the test shown failing without the fix; the `--self-test` case for a missing class.
+  - **INSTRUCTION 034 (cached pins) is done** (run 26 green); ANSWER 036's Intel `.dmg` check is still open
+    (open it once, add it to `INSTALLER_DIFF_CMP113.md`).
+  - **Next, in order:** (1) the on-device pass of the merged build on the screen (every screen after the Compose 1.13.0
+    move: sliders, text fields, dropdown menus, the reader and its retry, preferences in every settings page, the update
+    check, tracker settings; plus a failed source's row); (2) the Intel `.dmg`; (3) INSTRUCTION 027's order.
+  - **Tool note:** `.git/forge/clean-trailers.sh` needed `rg` (not on the PATH here) and emptied commit messages; it uses
+    `grep` now and skips commits already in `master`.
+
 - **2026-12-10 ~07:40 (UTC+7): pause at the end of the 05:00–08:00 window.** No team member is running.
   - **Merge 3 landed and accepted** (INSTRUCTION 035): merge commit `3711172670` (pre-merge head `16358f11a0`), after
     the Response table, the full gates on the fixes, a re-review (R1 Medium: the quickjs-kt guard could never fire,
