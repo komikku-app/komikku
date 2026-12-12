@@ -36,7 +36,7 @@ class UiPreferences(
 
     val preloadLibraryColor: Preference<Boolean> = preferenceStore.getBoolean("pref_preload_library_color_key", true)
 
-    fun autoHideHiddenCategories() = preferenceStore.getBoolean("pref_autohide_hidden_categories_key", true)
+    val autoHideHiddenCategories: Preference<Boolean> = preferenceStore.getBoolean("pref_autohide_hidden_categories_key", true)
     // KMK <--
 
     val relativeTime: Preference<Boolean> = preferenceStore.getBoolean("relative_time_v2", true)

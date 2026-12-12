@@ -378,9 +378,8 @@ object SettingsAdvancedScreen : SearchableSettings {
                     preference = uiPreferences.preloadLibraryColor,
                     title = stringResource(KMR.strings.preload_library_cover_color),
                 ),
-                // KMK -->
                 Preference.PreferenceItem.SwitchPreference(
-                    preference = uiPreferences.autoHideHiddenCategories(),
+                    preference = uiPreferences.autoHideHiddenCategories,
                     title = stringResource(KMR.strings.pref_autohide_hidden_categories_title),
                     subtitle = stringResource(KMR.strings.pref_autohide_hidden_categories_subtitle),
                 ),
