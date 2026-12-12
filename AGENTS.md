@@ -28,7 +28,7 @@ Features: configurable reader, downloads/offline reading, trackers (MyAnimeList,
 
 Before `git push`, confirm the current branch is not `master` or `main` (`git branch --show-current`).
 
-To open a pull request and handle its reviews and CI, use the `pull-request` skill (`.claude/skills/pull-request/SKILL.md`).
+To open a pull request and handle its reviews and CI, use the `pull-request` skill (`.claude/skills/pull-request/SKILL.md`). It asks whether to open one PR for the whole branch or one PR per commit, shipping a chain of commits one PR at a time.
 
 ### Fork markers
 
@@ -87,7 +87,7 @@ Every Komikku addition or modification to existing code **must** be wrapped:
 - **Serialization:** Kotlinx Serialization (JSON/Protobuf)
 - **JS engine:** QuickJS (used by sources)
 - **Concurrency:** Kotlin coroutines + Flow for new code; RxJava 1 remains in `source-api` for extension compatibility
-- **Toolchain:** JDK 21 to build (matches `.github/.java-version`), bytecode targets Java 17, Gradle 9.3+, compileSdk 36
+- **Toolchain:** JDK 21 to build (matches `.github/.java-version`), bytecode targets Java 17, Gradle 9.4+, compileSdk 37.2
 
 Version catalogs in `gradle/`: `libs.versions.toml` (accessor `libs`), `sy.versions.toml` (accessor `sylibs`) and `mihon.versions.toml` (accessor `mihonx`: SDK, NDK and Java versions and the convention plugins).
 
@@ -168,6 +168,8 @@ Reference: `domain/src/main/java/tachiyomi/domain/category/interactor/HideCatego
 
 Build types (`applicationIdSuffix`): `debug` (`.dev`), `release`, `releaseTest` (`.rt`), `foss` (`.foss`), `preview` (`.beta`, CI default), `benchmark` (`.benchmark`).
 
+`preview` is Komikku's Beta channel, and the same build type upstream calls `nightly` (mihon renamed its `preview` to `nightly` in mihonapp/mihon#3760). Komikku keeps the name `preview`: CI and komikku-app/komikku-preview build it with `assemblePreview`, so when picking upstream code, read `nightly` / `isNightlyBuildType` as `preview` / `isPreviewBuildType`.
+
 Gradle `-P` flags (`gradle/build-logic/src/main/kotlin/mihon/gradle/BuildConfig.kt`):
 
 | Flag | Effect |
@@ -185,14 +187,14 @@ Gradle `-P` flags (`gradle/build-logic/src/main/kotlin/mihon/gradle/BuildConfig.
 ./gradlew assemblePreview                  # preview (beta) APK, CI equivalent
 ./gradlew assemblePreview -Pinclude-telemetry -Penable-updater  # full CI build
 ./gradlew assembleRelease                  # release APK
-./gradlew testReleaseUnitTest              # CI unit tests
+./gradlew testDebugUnitTest                # CI unit tests
 ./gradlew test                             # all unit tests
 ./gradlew installDebug                     # install to device/emulator
 ./gradlew :data:generateSqlDelightInterface  # after .sq / .sqm changes
 ```
 
 **Workflows** (`.github/workflows/`):
-- `build_pull_request.yml` – PR validation: dependency review → wrapper validation → `spotlessCheck` → `assemblePreview` → `testReleaseUnitTest` → APK signing (authorized forks)
+- `build_pull_request.yml` – PR validation: dependency review → wrapper validation → `spotlessCheck` → `assemblePreview` → `testDebugUnitTest` → APK signing (authorized forks)
 - `build_push.yml` – push to `master`: full build + signing
 - `build_release.yml` – release builds from `v*` tags
 - `build_preview.yml` – manual preview builder
@@ -204,7 +206,7 @@ Gradle `-P` flags (`gradle/build-logic/src/main/kotlin/mihon/gradle/BuildConfig.
 
 - **Framework:** JUnit (Jupiter) + Kotest assertions + MockK
 - **Locations:** `domain/src/test/`, `app/src/test/` (e.g. `MigratorTest.kt`). No broad UI test suite — focus on domain and critical logic.
-- **Single class:** `./gradlew :domain:testReleaseUnitTest --tests "*.ClassName"`
+- **Single class:** `./gradlew :domain:testDebugUnitTest --tests "*.ClassName"`
 
 ---
 

@@ -8,6 +8,7 @@ import exh.md.dto.SimilarMangaDto
 import exh.md.service.MangaDexService
 import exh.md.service.SimilarService
 import exh.md.utils.MangaDexRelation
+import exh.md.utils.MdPreferredTitle
 import exh.md.utils.MdUtil
 import exh.metadata.metadata.MangaDexSearchMetadata
 import tachiyomi.core.common.util.lang.withIOContext
@@ -16,6 +17,9 @@ class SimilarHandler(
     private val lang: String,
     private val service: MangaDexService,
     private val similarService: SimilarService,
+    // KMK -->
+    private val preferredTitle: () -> MdPreferredTitle,
+    // KMK <--
 ) {
 
     suspend fun getSimilar(manga: SManga): MetadataMangasPage {
@@ -33,8 +37,11 @@ class SimilarHandler(
             it.id
         }
 
+        // KMK -->
+        val preferredTitle = preferredTitle()
+        // KMK <--
         val mangaList = service.viewMangas(ids).data.map {
-            MdUtil.createMangaEntry(it, lang)
+            MdUtil.createMangaEntry(it, lang, /* KMK --> */ preferredTitle /* KMK <-- */)
         }
 
         return MetadataMangasPage(
@@ -61,8 +68,11 @@ class SimilarHandler(
             .mapNotNull { it.relationships.firstOrNull() }
             .map { it.id }
 
+        // KMK -->
+        val preferredTitle = preferredTitle()
+        // KMK <--
         val mangaList = service.viewMangas(ids).data.map {
-            MdUtil.createMangaEntry(it, lang)
+            MdUtil.createMangaEntry(it, lang, /* KMK --> */ preferredTitle /* KMK <-- */)
         }
 
         return MetadataMangasPage(

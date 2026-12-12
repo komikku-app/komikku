@@ -12,6 +12,7 @@ import eu.kanade.tachiyomi.source.PagePreviewPage
 import eu.kanade.tachiyomi.source.PagePreviewSource
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
+import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.source.online.MetadataSource
 import eu.kanade.tachiyomi.source.online.NamespaceSource
@@ -51,6 +52,10 @@ class Lanraragi(delegate: HttpSource, val context: Context) :
         return READER_ID_REGEX.find(url)?.groupValues?.get(1) ?: ""
     }
 
+    // KMK -->
+    private fun isTankoubon(manga: SManga) = TANKOUBON_ID_REGEX.containsMatchIn(manga.url)
+    // KMK <--
+
     private fun getThumbnailId(url: String): String {
         return THUMBNAIL_ID_REGEX.find(url)?.groupValues?.get(1) ?: ""
     }
@@ -78,8 +83,32 @@ class Lanraragi(delegate: HttpSource, val context: Context) :
 
     override val overridesMangaDetails = true
 
+    // KMK -->
+    override suspend fun getMangaUpdate(
+        manga: SManga,
+        chapters: List<SChapter>,
+        fetchDetails: Boolean,
+        fetchChapters: Boolean,
+    ): SMangaUpdate {
+        // A tankoubon groups archives and has no archive metadata of its own, so all of it comes from the
+        // extension, in one call: KeiSource refuses two updates of the same manga at once
+        if (isTankoubon(manga)) {
+            ensureDelegateCompatible()
+            return delegate.getMangaUpdate(manga, chapters, fetchDetails, fetchChapters)
+        }
+        return super<DelegatedHttpSource>.getMangaUpdate(manga, chapters, fetchDetails, fetchChapters)
+    }
+    // KMK <--
+
     @Deprecated("Use the combined suspend API instead", replaceWith = ReplaceWith("getMangaUpdate"))
     override fun fetchMangaDetails(manga: SManga): Observable<SManga> {
+        // KMK -->
+        if (isTankoubon(manga)) {
+            // See getMangaUpdate
+            @Suppress("DEPRECATION")
+            return super<DelegatedHttpSource>.fetchMangaDetails(manga)
+        }
+        // KMK <--
         return runAsObservable {
             val response = client.newCall(customMangaDetailsRequest(manga)).awaitSuccess()
             parseToManga(manga, response)
@@ -151,6 +180,9 @@ class Lanraragi(delegate: HttpSource, val context: Context) :
     )
 
     override suspend fun getPagePreviewList(manga: SManga, chapters: List<SChapter>, page: Int): PagePreviewPage {
+        // KMK -->
+        if (isTankoubon(manga)) return PagePreviewPage(page, emptyList(), false, 1)
+        // KMK <--
         val metadata = fetchOrLoadMetadata(manga.id()) {
             client.newCall(customMangaDetailsRequest(manga)).awaitSuccess()
         }
@@ -233,6 +265,10 @@ class Lanraragi(delegate: HttpSource, val context: Context) :
         }
 
         private val READER_ID_REGEX = Regex("""/reader\?id=(\w{40})""")
+
+        // KMK -->
+        private val TANKOUBON_ID_REGEX = Regex("""TANK_[0-9]{10}""")
+        // KMK <--
         private val THUMBNAIL_ID_REGEX = Regex("""/(\w{40})/thumbnail""")
     }
 }

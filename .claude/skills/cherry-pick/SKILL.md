@@ -457,7 +457,7 @@ elsewhere or reads credentials, and ask before building if anything does.
    compile check (AGENTS.md), such as with `quick` (Input).
 3. Then, by what the pick touches:
    - **Tests:** the unit tests of each touched module that has them, e.g.
-     `./gradlew :domain:testReleaseUnitTest :app:testReleaseUnitTest`.
+     `./gradlew :domain:testDebugUnitTest :app:testDebugUnitTest`.
    - **Database:** `./gradlew :data:generateSqlDelightInterface` and `./gradlew verifySqlDelightMigration`.
    - **Backups:** build a backup with the parent commit's debug build and restore it with the new one, or the reverse,
      when the models changed.

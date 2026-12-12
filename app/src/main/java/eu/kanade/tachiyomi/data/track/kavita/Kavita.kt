@@ -9,6 +9,7 @@ import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.sourcePreferences
+import exh.source.KAVITA_IDS
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import tachiyomi.domain.manga.model.Manga
@@ -16,6 +17,7 @@ import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.i18n.MR
 import uy.kohesive.injekt.injectLazy
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicIntegerArray
 import tachiyomi.domain.track.model.Track as DomainTrack
 
 class Kavita(id: Long) : BaseTracker(id, "Kavita"), EnhancedTracker {
@@ -32,6 +34,14 @@ class Kavita(id: Long) : BaseTracker(id, "Kavita"), EnhancedTracker {
     val api by lazy { KavitaApi(client, interceptor) }
 
     private val sourceManager: SourceManager by injectLazy()
+
+    // KMK -->
+    /** One lock per Kavita source, so parallel requests to a server without a token fetch it only once. */
+    private val tokenLocks = List(3) { Any() }
+
+    /** How many token requests each Kavita source has made, so a request that waited for one uses its result. */
+    private val tokenAttempts = AtomicIntegerArray(3)
+    // KMK <--
 
     override fun getLogo(): Int = R.drawable.brand_kavita
 
@@ -92,7 +102,9 @@ class Kavita(id: Long) : BaseTracker(id, "Kavita"), EnhancedTracker {
         saveCredentials("user", "pass")
     }
 
-    override fun getAcceptedSources() = listOf("eu.kanade.tachiyomi.extension.all.kavita.Kavita")
+    // KMK -->
+    override fun getAcceptedSources() = KAVITA_IDS
+    // KMK <--
 
     override suspend fun match(manga: Manga): TrackSearch? =
         try {
@@ -111,8 +123,15 @@ class Kavita(id: Long) : BaseTracker(id, "Kavita"), EnhancedTracker {
             null
         }
 
-    fun loadOAuth() {
-        val oauth = OAuth()
+    // KMK -->
+    /**
+     * Fetches a token for each configured Kavita source that has none yet, or only for the one whose API URL is
+     * [apiUrl]. Tokens already fetched for the other servers are kept, so one server's failure doesn't log the
+     * others out.
+     */
+    fun loadOAuth(apiUrl: String? = null) {
+        val oauth = synchronized(this) { authentications ?: OAuth().also { authentications = it } }
+        // KMK <--
         for (id in 1..3) {
             val authentication = oauth.authentications[id - 1]
             val sourceId by lazy {
@@ -121,7 +140,11 @@ class Kavita(id: Long) : BaseTracker(id, "Kavita"), EnhancedTracker {
                 (0..7).map { bytes[it].toLong() and 0xff shl 8 * (7 - it) }
                     .reduce(Long::or) and Long.MAX_VALUE
             }
-            val preferences = (sourceManager.get(sourceId) as ConfigurableSource).sourcePreferences()
+            // KMK -->
+            // The source is missing when the extension isn't installed or sources haven't loaded yet
+            val source = sourceManager.get(sourceId) as? ConfigurableSource ?: continue
+            val preferences = source.sourcePreferences()
+            // KMK <--
 
             val prefApiUrl = preferences.getString("APIURL", "")
             val prefApiKey = preferences.getString("APIKEY", "")
@@ -129,15 +152,35 @@ class Kavita(id: Long) : BaseTracker(id, "Kavita"), EnhancedTracker {
                 // Source not configured. Skip
                 continue
             }
+            // KMK -->
+            // Another server's failure must not hold up or abort a request to this one
+            if (apiUrl != null && prefApiUrl != apiUrl) continue
+            // KMK <--
 
-            val token = api.getNewToken(apiUrl = prefApiUrl, apiKey = prefApiKey)
+            // KMK -->
+            val attemptsBefore = tokenAttempts[id - 1]
+            val token = synchronized(tokenLocks[id - 1]) {
+                val fetched = oauth.getToken(prefApiUrl)
+                when {
+                    // A request that waited here finds the token the one before it fetched
+                    !fetched.isNullOrEmpty() -> fetched
+                    // Another request tried while this one waited and got no token (e.g. timed out): don't try again
+                    // right away, or every waiting request would wait for its own attempt in turn
+                    tokenAttempts[id - 1] != attemptsBefore -> null
+                    else -> try {
+                        api.getNewToken(apiUrl = prefApiUrl, apiKey = prefApiKey)?.also { newToken ->
+                            if (newToken.isNotEmpty()) authentication.set(prefApiUrl, newToken)
+                        }
+                    } finally {
+                        tokenAttempts.incrementAndGet(id - 1)
+                    }
+                }
+            }
+            // KMK <--
             if (token.isNullOrEmpty()) {
                 // Source is not accessible. Skip
                 continue
             }
-
-            authentication.apiUrl = prefApiUrl
-            authentication.jwtToken = token
         }
         authentications = oauth
     }

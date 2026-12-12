@@ -7,6 +7,7 @@ import eu.kanade.tachiyomi.data.track.BaseTracker
 import eu.kanade.tachiyomi.data.track.EnhancedTracker
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.source.Source
+import exh.source.SUWAYOMI_IDS
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import tachiyomi.i18n.MR
@@ -84,12 +85,18 @@ class Suwayomi(id: Long) : BaseTracker(id, "Suwayomi"), EnhancedTracker {
         saveCredentials("user", "pass")
     }
 
-    override fun getAcceptedSources(): List<String> = listOf("eu.kanade.tachiyomi.extension.all.tachidesk.Tachidesk")
+    // KMK -->
+    override fun getAcceptedSources(): Set<Long> = SUWAYOMI_IDS
+    // KMK <--
 
     override suspend fun match(manga: DomainManga): TrackSearch? =
         try {
             api.getTrackSearch(manga.url.getMangaId())
-        } catch (e: Exception) {
+            // KMK -->
+            // Throwable, not Exception: matching reads the extension (its client, its headers), where an Error
+            // (TODO(), a class missing from the app) would crash the app when adding a title to the library
+        } catch (e: Throwable) {
+            // KMK <--
             null
         }
 
