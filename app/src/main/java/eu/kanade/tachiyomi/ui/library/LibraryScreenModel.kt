@@ -23,6 +23,7 @@ import eu.kanade.domain.sync.SyncPreferences
 import eu.kanade.presentation.components.SEARCH_DEBOUNCE_MILLIS
 import eu.kanade.presentation.library.components.LibraryToolbarTitle
 import eu.kanade.presentation.manga.DownloadAction
+import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.data.cache.CoverCache
 import eu.kanade.tachiyomi.data.download.DownloadCache
 import eu.kanade.tachiyomi.data.download.DownloadManager
@@ -35,6 +36,7 @@ import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.source.online.all.MergedSource
 import eu.kanade.tachiyomi.util.chapter.getNextUnread
 import eu.kanade.tachiyomi.util.removeCovers
+import eu.kanade.tachiyomi.util.system.toast
 import exh.favorites.FavoritesSyncHelper
 import exh.log.xLogE
 import exh.md.utils.FollowStatus
@@ -90,6 +92,7 @@ import tachiyomi.core.common.util.lang.compareToWithCollator
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.launchNonCancellable
 import tachiyomi.core.common.util.lang.withIOContext
+import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.category.interactor.SetMangaCategories
 import tachiyomi.domain.category.model.Category
@@ -1044,12 +1047,32 @@ class LibraryScreenModel(
     @OptIn(DelicateCoroutinesApi::class)
     fun syncMangaToDex() {
         launchIO {
+            // KMK -->
+            var failure: Throwable? = null
+            // KMK <--
             MdUtil.getEnabledMangaDex(sourcePreferences, sourceManager)?.let { mdex ->
                 state.value.selectedManga.fastFilter { it.source in mangaDexSourceIds }.fastForEach { manga ->
-                    mdex.updateFollowStatus(MdUtil.getMangaId(manga.url), FollowStatus.READING)
+                    // KMK -->
+                    // Nothing caught a failure here (offline, an error from MangaDex, an Error from the extension),
+                    // which crashed the app and skipped the rest of the titles
+                    try {
+                        // KMK <--
+                        mdex.updateFollowStatus(MdUtil.getMangaId(manga.url), FollowStatus.READING)
+                        // KMK -->
+                    } catch (e: Throwable) {
+                        this@LibraryScreenModel.xLogE("Failed to add ${manga.title} to the MangaDex follows", e)
+                        failure = e
+                    }
+                    // KMK <--
                 }
             }
             clearSelection()
+            // KMK -->
+            failure?.let { e ->
+                val context = Injekt.get<Application>()
+                withUIContext { context.toast(with(context) { e.formattedMessage }) }
+            }
+            // KMK <--
         }
     }
 

@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.browse.source.globalsearch
 
+import android.util.Log
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.FilterList
@@ -14,6 +15,9 @@ import io.kotest.matchers.types.shouldBeInstanceOf
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
+import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -46,10 +50,15 @@ class SearchScreenModelTest {
     fun setUp() {
         // screenModelScope runs on the main dispatcher
         Dispatchers.setMain(UnconfinedTestDispatcher())
+        // XLog isn't set up in unit tests, so logging a source's Error falls back to android.util.Log
+        mockkStatic(Log::class)
+        every { Log.getStackTraceString(any()) } returns ""
+        every { Log.println(any(), any(), any()) } returns 0
     }
 
     @AfterEach
     fun tearDown() {
+        unmockkStatic(Log::class)
         Dispatchers.resetMain()
     }
 
@@ -83,6 +92,11 @@ class SearchScreenModelTest {
         }
 
         items.shouldBeResultsOf(sources, "query")
+        // The sources that threw an Error are logged, with the source; the ones whose request failed are not
+        verify(exactly = sources.count { it.throwsError }) { Log.println(Log.ERROR, any(), any()) }
+        verify(exactly = sources.count { it.throwsError }) {
+            Log.println(Log.ERROR, any(), match { it.startsWith("Search failed in ") })
+        }
         // One sort when the search starts, then one per batch of results: never one again for a retry, nor one
         // per result. The collector waits RESULTS_BATCH_INTERVAL after each batch, so every batch after the
         // first took at least that long.
@@ -302,6 +316,7 @@ class SearchScreenModelTest {
         override val name: String,
         override val lang: String,
         val fails: Boolean,
+        val throwsError: Boolean,
         val paths: List<String>,
         val pinned: Boolean,
         private val beforeResult: suspend (query: String) -> Unit,
@@ -314,7 +329,7 @@ class SearchScreenModelTest {
 
         override suspend fun getSearchManga(page: Int, query: String, filters: FilterList): MangasPage {
             beforeResult(query)
-            if (fails) throw IOException(errorFor(query))
+            if (fails) throw if (throwsError) NotImplementedError(errorFor(query)) else IOException(errorFor(query))
             return MangasPage(urlsFor(query).map { url -> SManga.create().also { it.url = url } }, hasNextPage = false)
         }
 
@@ -344,6 +359,8 @@ class SearchScreenModelTest {
                 name = if (i % 2 == 0) "Source ${i / 2}" else "SOURCE ${i / 2}",
                 lang = if (i / 2 % 3 == 0) "all" else "en",
                 fails = i % 5 == 4,
+                // Like an extension calling TODO(): an Error, which must not crash the search
+                throwsError = i % 10 == 9,
                 paths = if (i % 4 == 0) emptyList() else listOf("/manga/$i"),
                 pinned = i % 7 == 0,
             ) { query -> beforeResult(i, query) }

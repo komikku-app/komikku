@@ -10,6 +10,7 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.browse.ExtensionDetailsScreen
 import eu.kanade.presentation.util.Screen
+import eu.kanade.tachiyomi.source.baseUrlOrNull
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.webview.WebViewScreen
 import kotlinx.coroutines.flow.collectLatest
@@ -41,10 +42,12 @@ data class ExtensionDetailsScreen(
             onClickSourcePreferences = { navigator.push(SourcePreferencesScreen(it)) },
             // KMK -->
             onOpenWebView = if (source != null && source is HttpSource) {
-                {
+                f@{
+                    // An extension that fails to give its URL would crash the app
+                    val url = source.baseUrlOrNull() ?: return@f
                     navigator.push(
                         WebViewScreen(
-                            url = source.baseUrl,
+                            url = url,
                             initialTitle = source.name,
                             sourceId = source.id,
                         ),
