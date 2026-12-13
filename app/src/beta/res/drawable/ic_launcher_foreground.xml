@@ -4,13 +4,6 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
     <!-- KMK -->
-    <path android:fillColor="#101424" android:pathData="M27,39 L63,22 L83,31 L87,70 L53,89 L27,80 Z" />
-    <path android:fillColor="#7772D9" android:pathData="M26,34 L61,19 L81,29 L86,66 L52,85 L25,76 Z" />
-    <path android:fillColor="#36336F" android:pathData="M26,34 L61,19 L81,29 L56,40 Z" />
-    <path android:fillColor="#22264C" android:pathData="M26,36 L56,41 L81,31 L85,65 L52,83 L26,74 Z" />
-    <path android:fillColor="#385B81" android:pathData="M26,36 L56,41 L52,83 L26,74 Z" />
-    <path android:fillColor="#465986" android:pathData="M61,20 L81,29 L69,34 L49,26 Z" />
-    <path android:fillColor="#A7EDEA" android:pathData="M66,23 L81,29 L72,33 L73,27 Z M52,82 L85,64 L85,67 L52,85 L25,76 L26,73 Z" />
     <path android:fillColor="#A7EDEA" android:pathData="M26,31 L27,35 L31,36 L27,37 L26,41 L25,37 L21,36 L25,35 Z M82,75 L83,78 L86,79 L83,80 L82,83 L81,80 L78,79 L81,78 Z" />
     <group android:scaleX="0.86" android:scaleY="0.86" android:pivotX="54" android:pivotY="54" android:translateY="2">
         <group android:translateY="2">
