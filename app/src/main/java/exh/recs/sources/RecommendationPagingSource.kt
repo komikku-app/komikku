@@ -60,6 +60,9 @@ abstract class RecommendationPagingSource(
                 add(MangaUpdatesCommunityPagingSource(manga))
                 add(MangaUpdatesSimilarPagingSource(manga))
                 add(MyAnimeListPagingSource(manga))
+                // KMK -->
+                add(MangaBakaPagingSource(manga))
+                // KMK <--
 
                 // Only include MangaDex if the delegate sources are enabled and the source is MD-based
                 if (
