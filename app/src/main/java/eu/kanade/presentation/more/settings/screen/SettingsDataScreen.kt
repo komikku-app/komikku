@@ -129,7 +129,9 @@ object SettingsDataScreen : SearchableSettings {
 
         return persistentListOf(
             getStorageLocationPref(storagePreferences = storagePreferences),
-            Preference.PreferenceItem.InfoPreference(stringResource(MR.strings.pref_storage_location_info)),
+            // KMK -->
+            Preference.PreferenceItem.InfoPreference(stringResource(KMR.strings.pref_storage_location_info_covers)),
+            // KMK <--
 
             getBackupAndRestoreGroup(backupPreferences = backupPreferences),
             getDataGroup(),
