@@ -32,6 +32,7 @@ import eu.kanade.tachiyomi.source.getFilterListOrEmpty
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.online.MetadataSource
 import eu.kanade.tachiyomi.source.online.all.MangaDex
+import eu.kanade.tachiyomi.util.lang.toBlacklistNormalizedTitle
 import eu.kanade.tachiyomi.util.removeCovers
 import eu.kanade.tachiyomi.util.system.toast
 import exh.log.xLogE
@@ -163,6 +164,9 @@ open class BrowseSourceScreenModel(
                 listing = listing,
                 filters = /* KMK --> */ source.getFilterListOrEmpty() /* KMK <-- */,
                 toolbarQuery = query,
+                // KMK -->
+                blacklistedTitles = sourcePreferences.blacklistedTitles(),
+                // KMK <--
             )
         }
 
@@ -202,6 +206,14 @@ open class BrowseSourceScreenModel(
             .onEach {
                 if (!it) sourcePreferences.lastUsedSource.set(source.id)
                 incognitoMode.value = it
+            }
+            .launchIn(screenModelScope)
+
+        sourcePreferences.blacklistedTitlesChanges()
+            .onEach { blacklistedTitles ->
+                mutableState.update {
+                    it.copy(blacklistedTitles = blacklistedTitles)
+                }
             }
             .launchIn(screenModelScope)
         // KMK <--
@@ -244,6 +256,23 @@ open class BrowseSourceScreenModel(
                     .filter { !hideInLibraryItems || !it.value.first.favorite }
             }
                 .cachedIn(ioCoroutineScope)
+                // KMK -->
+                .let { pagingFlow ->
+                    state.map { it.blacklistedTitles }
+                        .distinctUntilChanged()
+                        .flatMapLatest { titles ->
+                            if (titles.isEmpty()) {
+                                pagingFlow
+                            } else {
+                                pagingFlow.map { pagingData ->
+                                    pagingData.filter { mangaFlow ->
+                                        mangaFlow.value.first.title.toBlacklistNormalizedTitle() !in titles
+                                    }
+                                }
+                            }
+                        }
+                }
+            // KMK <--
         }
         .stateIn(ioCoroutineScope, SharingStarted.Lazily, emptyFlow())
 
@@ -539,6 +568,9 @@ open class BrowseSourceScreenModel(
         val savedSearches: ImmutableList<EXHSavedSearch> = persistentListOf(),
         val filterable: Boolean = true,
         // SY <--
+        // KMK -->
+        val blacklistedTitles: Set<String> = emptySet(),
+        // KMK <--
     ) {
         val isUserQuery get() = listing is Listing.Search && !listing.query.isNullOrEmpty()
     }
