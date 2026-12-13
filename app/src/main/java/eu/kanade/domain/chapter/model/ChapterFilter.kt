@@ -45,7 +45,9 @@ fun List<Chapter>.applyFilters(
                 downloaded || isLocalManga
             }
         }
-        .sortedWith(getChapterSort(manga))
+        // KMK -->
+        .sortedWith(getChapterSort(manga, useCustomOrder = any { it.customNumber != null }))
+    // KMK <--
 }
 
 /**
@@ -57,9 +59,14 @@ fun List<ChapterList.Item>.applyFilters(manga: Manga): Sequence<ChapterList.Item
     val unreadFilter = manga.unreadFilter
     val downloadedFilter = manga.downloadedFilter
     val bookmarkedFilter = manga.bookmarkedFilter
+    // KMK -->
+    val sort = getChapterSort(manga, useCustomOrder = any { it.chapter.customNumber != null })
+    // KMK <--
     return asSequence()
         .filter { (chapter) -> applyFilter(unreadFilter) { !chapter.read } }
         .filter { (chapter) -> applyFilter(bookmarkedFilter) { chapter.bookmark } }
         .filter { applyFilter(downloadedFilter) { it.isDownloaded || isLocalManga } }
-        .sortedWith { (chapter1), (chapter2) -> getChapterSort(manga).invoke(chapter1, chapter2) }
+        // KMK -->
+        .sortedWith { (chapter1), (chapter2) -> sort(chapter1, chapter2) }
+    // KMK <--
 }

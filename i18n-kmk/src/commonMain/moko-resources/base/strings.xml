@@ -248,4 +248,11 @@
     <string name="doujin_tracker_create_entry">Create entry in Doujin Tracker</string>
     <!-- KMK -->
     <string name="action_update_series_tracker_after_reading">Update tracker progress after reading</string>
+    <!-- KMK -->
+    <string name="nessu_app_name" translatable="false">Nessu</string>
+    <string name="nessu_edit_chapter">Edit chapter</string>
+    <string name="nessu_chapter_name">Custom name</string>
+    <string name="nessu_chapter_number">Custom number</string>
+    <string name="nessu_chapter_number_hint">Use a number such as 6 or 6.5 to set the reading order. Leave blank to use the source number.</string>
+    <string name="nessu_drive_backup_failed">Sync completed, but the downloadable Google Drive backup could not be saved.</string>
 </resources>

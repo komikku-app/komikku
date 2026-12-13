@@ -76,12 +76,16 @@ class GetMergedChaptersByMangaId(
             MergedMangaReference.CHAPTER_SORT_PRIORITY -> dedupeByPriority(mangaReferences, chapterList)
             MergedMangaReference.CHAPTER_SORT_MOST_CHAPTERS -> {
                 findSourceWithMostChapters(chapterList)?.let { mangaId ->
-                    chapterList.filter { it.mangaId == mangaId }
+                    // KMK -->
+                    chapterList.filter { it.mangaId == mangaId || it.customNumber != null }
+                    // KMK <--
                 } ?: chapterList
             }
             MergedMangaReference.CHAPTER_SORT_HIGHEST_CHAPTER_NUMBER -> {
                 findSourceWithHighestChapterNumber(chapterList)?.let { mangaId ->
-                    chapterList.filter { it.mangaId == mangaId }
+                    // KMK -->
+                    chapterList.filter { it.mangaId == mangaId || it.customNumber != null }
+                    // KMK <--
                 } ?: chapterList
             }
             else -> chapterList
@@ -112,11 +116,12 @@ class GetMergedChaptersByMangaId(
                 existingChapterIndex = -1
                 chapters.forEach { chapter ->
                     val oldChapterIndex = existingChapterIndex
-                    if (chapter.isRecognizedNumber) {
+                    // KMK -->
+                    if (chapter.readingNumber >= 0) {
                         existingChapterIndex = sortedChapterList.indexOfFirst {
                             // check if the chapter is not already there
-                            it.isRecognizedNumber &&
-                                it.chapterNumber == chapter.chapterNumber &&
+                            it.readingNumber == chapter.readingNumber &&
+                                // KMK <--
                                 // allow multiple chapters of the same number from the same source
                                 it.mangaId != chapter.mangaId
                         }

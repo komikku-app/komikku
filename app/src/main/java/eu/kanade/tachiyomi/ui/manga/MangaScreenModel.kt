@@ -1263,7 +1263,10 @@ class MangaScreenModel(
 
     private fun getUnreadChaptersSorted(): List<Chapter> {
         val manga = successState?.manga ?: return emptyList()
-        val chaptersSorted = getUnreadChapters().sortedWith(getChapterSort(manga))
+        // KMK -->
+        val unreadChapters = getUnreadChapters()
+        val chaptersSorted = unreadChapters.sortedWith(getChapterSort(manga, useCustomOrder = unreadChapters.any { it.customNumber != null }))
+            // KMK <--
             // SY -->
             .let {
                 if (manga.isEhBasedManga()) it.reversed() else it
@@ -1912,6 +1915,7 @@ class MangaScreenModel(
 
         // KMK -->
         data object ClearManga : Dialog
+        data class EditChapter(val chapter: Chapter) : Dialog
         // KMK <--
 
         data object SettingsSheet : Dialog
@@ -1926,6 +1930,21 @@ class MangaScreenModel(
     fun showDeleteChapterDialog(chapters: List<Chapter>) {
         updateSuccessState { it.copy(dialog = Dialog.DeleteChapters(chapters)) }
     }
+
+    // KMK -->
+    fun showEditChapterDialog(chapter: Chapter) {
+        updateSuccessState { it.copy(dialog = Dialog.EditChapter(chapter)) }
+    }
+
+    fun editChapter(chapterId: Long, name: String?, number: Double?) {
+        dismissDialog()
+        toggleAllSelection(false)
+        screenModelScope.launchIO {
+            val chapter = Injekt.get<tachiyomi.domain.chapter.interactor.GetChapter>().await(chapterId) ?: return@launchIO
+            updateChapter.await(ChapterUpdate(id = chapterId, memo = chapter.withCustomMetadata(name, number)))
+        }
+    }
+    // KMK <--
 
     fun showSettingsDialog() {
         updateSuccessState { it.copy(dialog = Dialog.SettingsSheet) }
@@ -2096,11 +2115,16 @@ class MangaScreenModel(
                 val unreadFilter = manga.unreadFilter
                 val downloadedFilter = manga.downloadedFilter
                 val bookmarkedFilter = manga.bookmarkedFilter
+                // KMK -->
+                val sort = getChapterSort(manga, useCustomOrder = any { it.chapter.customNumber != null })
+                // KMK <--
                 return asSequence()
                     .filter { (chapter) -> applyFilter(unreadFilter) { !chapter.read } }
                     .filter { (chapter) -> applyFilter(bookmarkedFilter) { chapter.bookmark } }
                     .filter { applyFilter(downloadedFilter) { it.isDownloaded || isLocalManga } }
-                    .sortedWith { (chapter1), (chapter2) -> getChapterSort(manga).invoke(chapter1, chapter2) }
+                    // KMK -->
+                    .sortedWith { (chapter1), (chapter2) -> sort(chapter1, chapter2) }
+                // KMK <--
             }
         }
     }

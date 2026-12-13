@@ -1,6 +1,8 @@
 package tachiyomi.domain.chapter.model
 
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
 import mihon.core.common.extensions.EMPTY
 
 data class Chapter(
@@ -20,6 +22,26 @@ data class Chapter(
     val version: Long,
     val memo: JsonObject,
 ) {
+    // KMK -->
+    val customName: String?
+        get() = (memo["nessuChapterName"] as? JsonPrimitive)?.content
+    val customNumber: Double?
+        get() = (memo["nessuChapterNumber"] as? JsonPrimitive)?.doubleOrNull?.takeIf { it.isFinite() && it >= 0 }
+    val displayName: String
+        get() = customName ?: name
+    val readingNumber: Double
+        get() = customNumber ?: chapterNumber
+
+    fun withCustomMetadata(name: String?, number: Double?): JsonObject = JsonObject(
+        memo.toMutableMap().apply {
+            remove("nessuChapterName")
+            remove("nessuChapterNumber")
+            name?.let { put("nessuChapterName", JsonPrimitive(it)) }
+            number?.let { put("nessuChapterNumber", JsonPrimitive(it)) }
+        },
+    )
+    // KMK <--
+
     val isRecognizedNumber: Boolean
         get() = chapterNumber >= 0f
 

@@ -326,7 +326,9 @@ class ReaderViewModel @JvmOverloads constructor(
         }
 
         chaptersForReader
-            .sortedWith(getChapterSort(manga, sortDescending = false))
+            // KMK -->
+            .sortedWith(getChapterSort(manga, sortDescending = false, useCustomOrder = chapters.any { it.customNumber != null }))
+            // KMK <--
             .run {
                 if (readerPreferences.skipDupe.get()) {
                     removeDuplicates(selectedChapter)

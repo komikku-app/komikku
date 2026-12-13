@@ -115,6 +115,9 @@ class SyncChaptersWithSource(
                 }
                 newChapters.add(toAddChapter)
             } else {
+                // KMK -->
+                chapter = chapter.copy(memo = chapter.withCustomMetadata(dbChapter.customName, dbChapter.customNumber))
+                // KMK <--
                 if (shouldUpdateDbChapter.await(dbChapter, chapter)) {
                     val shouldRenameChapter = downloadProvider.isChapterDirNameChanged(dbChapter, chapter) &&
                         downloadManager.isChapterDownloaded(
