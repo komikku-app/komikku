@@ -3,6 +3,7 @@
 #.vscode
 .kotlin
 build
+/app/release/
 
 # IDE files
 *.iml
