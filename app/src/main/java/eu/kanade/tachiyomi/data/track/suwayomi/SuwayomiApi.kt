@@ -10,6 +10,7 @@ import eu.kanade.tachiyomi.network.parseAs
 import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.source.sourcePreferences
+import exh.source.SUWAYOMI_IDS
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.addAll
 import kotlinx.serialization.json.buildJsonObject
@@ -21,7 +22,6 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.domain.source.service.SourceManager
 import uy.kohesive.injekt.injectLazy
-import java.security.MessageDigest
 
 class SuwayomiApi(private val trackId: Long) {
 
@@ -182,11 +182,9 @@ class SuwayomiApi(private val trackId: Long) {
         return getTrackSearch(track.remote_id)
     }
 
-    private val sourceId by lazy {
-        val key = "tachidesk/en/1"
-        val bytes = MessageDigest.getInstance("MD5").digest(key.toByteArray())
-        (0..7).map { bytes[it].toLong() and 0xff shl 8 * (7 - it) }.reduce(Long::or) and Long.MAX_VALUE
-    }
+    // KMK -->
+    private val sourceId: Long = SUWAYOMI_IDS.single()
+    // KMK <--
 
     companion object {
         private val MangaFragment = """
