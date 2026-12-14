@@ -350,7 +350,15 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                         false
                     }
 
-                    MANGA_NON_COMPLETED in restrictions && it.manga.status.toInt() == SManga.COMPLETED -> {
+                    // KMK -->
+                    // 62 is the legacy cancelled status stored by some sources (see EditMangaDialog).
+                    MANGA_NON_COMPLETED in restrictions &&
+                        (
+                            it.manga.status.toInt() == SManga.COMPLETED ||
+                                it.manga.status.toInt() == SManga.CANCELLED ||
+                                it.manga.status.toInt() == 62
+                            ) -> {
+                    // KMK <--
                         skippedUpdates.add(it.manga to context.stringResource(MR.strings.skipped_reason_completed))
                         false
                     }

@@ -116,7 +116,17 @@ class StatsScreenModel(
             included && !excluded
         }
             .fastCountNot {
-                (MANGA_NON_COMPLETED in updateRestrictions && it.manga.status.toInt() == SManga.COMPLETED) ||
+                // KMK -->
+                // 62 is the legacy cancelled status stored by some sources (see EditMangaDialog).
+                (
+                    MANGA_NON_COMPLETED in updateRestrictions &&
+                        (
+                            it.manga.status.toInt() == SManga.COMPLETED ||
+                                it.manga.status.toInt() == SManga.CANCELLED ||
+                                it.manga.status.toInt() == 62
+                            )
+                    ) ||
+                    // KMK <--
                     (MANGA_HAS_UNREAD in updateRestrictions && it.unreadCount != 0L) ||
                     (MANGA_NON_READ in updateRestrictions && it.totalChapters > 0 && !it.hasStarted)
             }
