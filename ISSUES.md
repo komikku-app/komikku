@@ -116,16 +116,6 @@ Severity: **race** = only under a thread-timing window, **minor** = small user i
 - **Not fixed in komikku-app/komikku's chore/source-id-matching:** that branch only replaces class-name matching with ID matching, and both files are mihon code; changing how they find their source is a separate change to upstream code.
 - **Upstream:** not applicable (mihon matches these trackers by class name and computes the IDs only in the tracker code).
 
-## Delegated source IDs are kept after their extension is uninstalled
-
-- **Severity:** minor (until the app restarts)
-- **Where:** `toInternalSource` and `currentDelegatedSources` in `app/src/main/java/eu/kanade/tachiyomi/source/AndroidSourceManager.kt`, and `handleSourceLibrary` in `app/src/main/java/exh/source/SourceHelper.kt`.
-- **What happens:** `toInternalSource` adds an entry to `currentDelegatedSources` for every delegated extension source, and nothing removes one. When a delegated extension (MangaDex, NHentai, Pururin, 8Muses, LANraragi) is uninstalled, its IDs stay in `mangaDexSourceIds`, `nHentaiSourceIds`, `lanraragiSourceIds` and `metadataDelegatedSourceIds` until the process restarts, so its manga are still treated as delegated (for example by the MangaDex follows sync in `LibraryUpdateJob`, or `isMetadataSource`).
-- **How to hit it:** uninstall the MangaDex extension while the app runs, then run a library update with MangaDex follows sync on.
-- **Fix:** rebuild `currentDelegatedSources` from the delegated sources of each extension-list emission (replace its contents in one step, so `handleSourceLibrary` runs once), instead of only adding to it.
-- **Not fixed in komikku-app/komikku's chore/source-id-matching:** the problem predates that branch (class-name matching had it too), and the fix changes how the map is filled, beyond replacing class names with IDs.
-- **Upstream:** not fixed; SY master fills the map the same way.
-
 ## Switching the global search filter refetches results that were waiting for the next batch
 
 - **Severity:** minor (a few extra network requests)

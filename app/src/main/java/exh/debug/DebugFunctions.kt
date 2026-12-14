@@ -77,11 +77,13 @@ object DebugFunctions {
     }
     private val throttleManager = ThrottleManager()
 
-    fun getDelegatedSourceList(): String = AndroidSourceManager.currentDelegatedSources.map {
-        // KMK -->
-        it.value.sourceName + " : " + it.value.sourceId + " : " + it.value.newSourceClass.simpleName
-        // KMK <--
-    }.joinToString(separator = "\n")
+    // KMK -->
+    fun getDelegatedSourceList(): String = synchronized(AndroidSourceManager.currentDelegatedSources) {
+        AndroidSourceManager.currentDelegatedSources.map {
+            it.value.sourceName + " : " + it.value.sourceId + " : " + it.value.newSourceClass.simpleName
+        }.joinToString(separator = "\n")
+    }
+    // KMK <--
 
     fun resetEHGalleriesForUpdater() {
         throttleManager.resetThrottle()
