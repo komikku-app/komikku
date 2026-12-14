@@ -977,8 +977,20 @@ class VersionsPresentTest(unittest.TestCase):
             if args[0] == "log":
                 pattern = next(a[2:] for a in args if a.startswith("-G"))
                 prefix, suffix = m.name_pattern("\0").split("\0")
-                self.assertTrue(pattern.startswith(prefix) and pattern.endswith(suffix))
-                needle = re.sub(r"\\(.)", r"\1", pattern[len(prefix) : -len(suffix)])
+                # `name_patterns` combines alternatives with top-level `|`; the whole-name one is first.
+                depth, whole = 0, ""
+                for i, ch in enumerate(pattern):
+                    if ch == "(":
+                        depth += 1
+                    elif ch == ")":
+                        depth -= 1
+                        if depth == 0:
+                            whole = pattern[1:i]
+                            break
+                    elif i and depth == 1 and ch == "|":
+                        break
+                self.assertTrue(whole.startswith(prefix) and whole.endswith(suffix))
+                needle = re.sub(r"\\(.)", r"\1", whole[len(prefix) : -len(suffix) if suffix else len(whole)])
                 self.searches.append((needle, args[args.index("--") + 1 :]))
                 return "".join(f"{h}\n" for h in (added or {}).get(needle, []))
             rev, path = args[1].split(":", 1)
@@ -1042,6 +1054,11 @@ class VersionsPresentTest(unittest.TestCase):
                 'core = { module = "androidx.core:core-ktx", version = "1" }',
                 'bom-stable = { module = "androidx.compose:compose-bom", version = "1" }',
                 'core-plain = "androidx.core:core:1.2.0"',
+                'grouped-beta = { group = "org.example", name = "grouped-lib-beta", version.ref = "v" }',
+                'grouped = { group = "org.example", name = "grouped-lib", version.ref = "v" }',
+                'reversed = { name = "reversed-lib", group = "org.example", version.ref = "v" }',
+                'quoted = { "group" = "org.example", "name" = "quoted-lib", version.ref = "v" }',
+                'split = { group = "org.example", name = "other-lib" }, stray = { name = "grouped-lib" }',
             ]
             hashes = []
             for i in range(len(lines)):
@@ -1056,6 +1073,11 @@ class VersionsPresentTest(unittest.TestCase):
             self.assertEqual(builder.added_by("up", "androidx.core:core"), hashes[3])
             self.assertEqual(builder.added_by("up", "androidx.core:core-ktx"), hashes[1])
             self.assertIsNone(builder.added_by("up", "androidx.core:core-splashscreen"))
+            self.assertEqual(builder.added_by("up", "org.example:grouped-lib"), hashes[5])
+            self.assertEqual(builder.added_by("up", "org.example:reversed-lib"), hashes[6])
+            self.assertEqual(builder.added_by("up", "org.example:quoted-lib"), hashes[7])
+            # the stray name on the split line does not join onto the earlier line's group field
+            self.assertEqual(builder.added_by("up", "org.example:other-lib"), hashes[8])
 
     def test_adder_listed_in_this_run_is_a_new_row(self):
         """An adding commit listed for the first time has no old row yet, but it isn't from before ``since``."""

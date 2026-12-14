@@ -807,12 +807,35 @@ def compare_bumps(bumps: dict[str, Decl], have: dict[str, list[Decl]]) -> tuple[
 NAME_CHARS = "[:alnum:]_.-"
 
 
+def _escaped(name: str) -> str:
+    return re.sub(r"([.^$*+?()\[\]{}|\\])", r"\\\1", name)
+
+
 def name_pattern(name: str) -> str:
     """A POSIX extended regex (``git log -G``) for `name` as a whole name: not a part of a longer one, so
     ``androidx.compose:compose-bom`` doesn't match ``androidx.compose:compose-bom-beta``, nor ``androidx.core:core``
     ``androidx.core:core-ktx``. A version may follow (``g:a:1.0``)."""
-    escaped = re.sub(r"([.^$*+?()\[\]{}|\\])", r"\\\1", name)
+    escaped = _escaped(name)
     return f"(^|[^{NAME_CHARS}]){escaped}([^{NAME_CHARS}]|$)"
+
+
+def group_name_patterns(name: str) -> list[str]:
+    """POSIX regexes for a ``group:artifact`` dependency declared as ``group =``, ``name =`` fields (either
+    order), as never contains ``group:artifact`` as one text. Empty when `name` is not ``group:artifact``."""
+    group, sep, artifact = name.partition(":")
+    if not sep or not group or not artifact:
+        return []
+    def field(key: str, value: str) -> str:
+        return f'["\']?{key}["\']?[[:space:]]*=[[:space:]]*["\']{_escaped(value)}["\']'
+    return [
+        f"{field('group', group)}[^}}]*{field('name', artifact)}",
+        f"{field('name', artifact)}[^}}]*{field('group', group)}",
+    ]
+
+
+def name_patterns(name: str) -> str:
+    """`name_pattern` combined with the ``group =``/``name =`` forms, for one ``git log -G`` search."""
+    return "|".join(f"({pattern})" for pattern in [name_pattern(name), *group_name_patterns(name)])
 
 
 @dataclass
@@ -1163,14 +1186,14 @@ class Builder:
     def added_by(self, repo: str, key: str) -> str | None:
         """The `repo` commit (full hash) that first added dependency `key` (a ``dependency_bumps`` key) to its catalogs,
         build scripts or workflows: the oldest upstream commit with a changed line naming it (``git log -G``,
-        `name_pattern`). None when it isn't found."""
+        `name_patterns`, including the ``group =``/``name =`` catalog form). None when it isn't found."""
         if (repo, key) not in self._added_by:
             up = next((u for u in self.cfg.upstreams if u.name == repo), None)
             kind, _, name = key.partition(":") if key.startswith(("plugin:", "action:")) else ("", "", key)
             paths = [WORKFLOW_PREFIX] if kind == "action" else ["gradle/", "*.gradle.kts", "*.gradle"]
             found = None
             if up and name:
-                out = git("log", "--reverse", "--format=%H", f"-G{name_pattern(name)}", up.ref, "--", *paths, cwd=self.root, check=False)
+                out = git("log", "--reverse", "--format=%H", f"-G{name_patterns(name)}", up.ref, "--", *paths, cwd=self.root, check=False)
                 found = next(iter(out.split()), None)
             self._added_by[(repo, key)] = found
         return self._added_by[(repo, key)]
