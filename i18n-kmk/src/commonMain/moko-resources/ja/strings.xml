@@ -203,7 +203,7 @@
     <string name="pref_webdav_url_summ">WebDAVサーバーのアドレスを入力してください</string>
     <string name="pref_webdav_username_summ">WebDAVアカウントのユーザー名を入力してください</string>
     <string name="pref_webdav_password_summ">WebDAVアカウントのパスワードを入力してください</string>
-    <string name="pref_webdav_folder">WebDAVのデータ保存先フォルダー</string>
+    <string name="pref_webdav_folder">WebDAV のデータ保存先フォルダー</string>
     <string name="pref_webdav_folder_summ">同期データをこのフォルダーに保存します</string>
     <string name="downloaded_data">ダウンロード済みデータ</string>
     <string name="chapters_from_database">データベース内の章情報と閲覧履歴</string>
