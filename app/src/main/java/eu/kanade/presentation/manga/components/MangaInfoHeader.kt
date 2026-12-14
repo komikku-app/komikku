@@ -826,6 +826,9 @@ private fun ColumnScope.MangaContentInfo(
                 },
                 overflow = TextOverflow.Ellipsis,
                 maxLines = 1,
+                // KMK -->
+                modifier = Modifier.weight(1f, fill = false),
+                // KMK <--
             )
             // KMK -->
             if (isSourceIncognito) {
@@ -853,17 +856,21 @@ private fun ColumnScope.MangaContentInfo(
             }
             Text(
                 text = sourceName,
-                modifier = Modifier.clickableNoIndication(
+                modifier = Modifier
+                    .clickableNoIndication(
+                        // KMK -->
+                        onLongClick = {
+                            tagSelected = sourceName
+                            showMenu = true
+                        },
+                        onClick = {
+                            onSourceClick()
+                        },
+                        // KMK <--
+                    )
                     // KMK -->
-                    onLongClick = {
-                        tagSelected = sourceName
-                        showMenu = true
-                    },
-                    onClick = {
-                        onSourceClick()
-                    },
-                    // KMK <--
-                ),
+                    .weight(1f, fill = false),
+                // KMK <--
                 overflow = TextOverflow.Ellipsis,
                 maxLines = 1,
             )
