@@ -23,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -36,7 +37,9 @@ import tachiyomi.core.common.preference.Preference
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.manga.model.Manga
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration
@@ -131,6 +134,60 @@ class SearchScreenModelTest {
         }
 
         items.shouldBeResultsOf(sources, "second")
+    }
+
+    @Test
+    fun `switching the filter with the same query keeps queued results without refetching`() = runBlocking<Unit> {
+        // Even sources hold at the gate; odd ones land first and form the collector's first batch
+        val gate = CompletableDeferred<Unit>()
+        val calls = ConcurrentHashMap<Int, Int>()
+        val passedGate = AtomicInteger()
+        val sources = createSources { index, _ ->
+            calls.merge(index, 1) { a, b -> a + b }
+            if (index % 2 == 0) {
+                gate.await()
+                passedGate.incrementAndGet()
+            }
+        }
+        val model = TestSearchScreenModel(sources)
+        // Hold the collector inside its first putItems (sort #2; #1 is the initial items): its published
+        // batch is unwritten, and gated results can only queue in the channel behind it — deterministically.
+        val batchHeld = CountDownLatch(1)
+        val releaseBatch = CountDownLatch(1)
+        model.beforeSort = {
+            if (model.sortCount.get() == 2) {
+                batchHeld.countDown()
+                releaseBatch.await(10, TimeUnit.SECONDS)
+            }
+        }
+
+        try {
+            model.updateSearchQuery("query")
+            model.search()
+            check(batchHeld.await(10, TimeUnit.SECONDS)) { "collector never reached its first batch" }
+            gate.complete(Unit)
+            // Wait until every gated pinned source has passed the gate; the held collector cannot drain
+            // the channel meanwhile, so their results stay queued until the switch below.
+            val gatedPinned = sources.indices.count { it % 2 == 0 && it % 7 == 0 }
+            withTimeout(10.seconds) {
+                while (passedGate.get() < gatedPinned) delay(10)
+            }
+            delay(50) // settle: let the passed-gate sources finish mapping and send (collector still held)
+            model.setSourceFilterState(SourceFilter.All)
+            model.search()
+            releaseBatch.countDown()
+            withTimeout(10.seconds) {
+                model.state.first { it.progress == SOURCE_COUNT }
+            }
+        } finally {
+            gate.complete(Unit)
+            releaseBatch.countDown()
+        }
+
+        // Every source was fetched exactly once: queued pinned results were drained, not refetched
+        sources.forEachIndexed { index, _ ->
+            require((calls[index] ?: 0) == 1) { "source $index fetched ${calls[index]} times" }
+        }
     }
 
     @Test
@@ -299,6 +356,10 @@ class SearchScreenModelTest {
         preferences = preferences,
     ) {
         val sortCount = AtomicInteger()
+
+        fun setSourceFilterState(filter: SourceFilter) {
+            mutableState.update { it.copy(sourceFilter = filter) }
+        }
 
         // Runs inside update {}, on the thread writing the items, before they are sorted
         @Volatile

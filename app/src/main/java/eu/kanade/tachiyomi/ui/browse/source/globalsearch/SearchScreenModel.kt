@@ -56,6 +56,14 @@ abstract class SearchScreenModel(
     // KMK -->
     // Numbers the searches, so a batch from one that a newer search replaced is never written into its items
     private var lastSearchId = 0
+    // The running search's results channel and the collector's not-yet-written batch, kept so a filter
+    // switch with the same query can drain queued results instead of refetching their sources.
+    private var resultsChannel: Channel<Pair<Source, SearchItemResult>>? = null
+    private var resultsQuery: String? = null
+    private val drainLock = Any()
+
+    @Volatile
+    private var pendingBatch: Map<Source, SearchItemResult> = emptyMap()
     // KMK <--
 
     private val enabledLanguages = sourcePreferences.enabledLanguages.get()
@@ -191,6 +199,9 @@ abstract class SearchScreenModel(
 
         searchJob?.cancel()
         // KMK -->
+        // Drain what the cancelled search produced but had not written yet, so those sources keep their
+        // results in the reuse map below instead of being fetched again.
+        val drainedResults = if (sameQuery) drainQueuedResults() else emptyMap()
         val searchId = ++lastSearchId
         // KMK <--
 
@@ -198,7 +209,9 @@ abstract class SearchScreenModel(
 
         // Reuse previous results if possible
         if (sameQuery) {
-            val existingResults = state.value.items
+            // KMK -->
+            val existingResults = state.value.items + drainedResults
+            // KMK <--
             updateItems(
                 sources
                     .associateWith { existingResults[it] ?: SearchItemResult.Loading }
@@ -218,10 +231,18 @@ abstract class SearchScreenModel(
             )
         }
 
+        // KMK -->
+        // Created and published here, on the calling thread, so a drain can never pick up the previous
+        // search's channel (and its results) before this search's job gets to run.
+        val results = Channel<Pair<Source, SearchItemResult>>(Channel.UNLIMITED)
+        resultsChannel = results
+        resultsQuery = query
+        pendingBatch = emptyMap()
+        // KMK <--
+
         searchJob = ioCoroutineScope.launch {
             // KMK -->
             // Sources hand their results to a single collector, which adds them to the state in batches
-            val results = Channel<Pair<Source, SearchItemResult>>(Channel.UNLIMITED)
             launch { collectResults(results, searchId) }
             // KMK <--
             sources.map { source ->
@@ -240,11 +261,15 @@ abstract class SearchScreenModel(
                             .distinctBy { it.url }
                             .let { networkToLocalManga(it) }
 
-                        if (isActive) {
-                            // KMK -->
-                            results.send(source to SearchItemResult.Success(titles))
-                            // KMK <--
+                        // KMK -->
+                        // Under drainLock with the active check, so a result cannot slip into the old
+                        // channel after a filter switch drained it.
+                        synchronized(drainLock) {
+                            if (isActive) {
+                                results.trySend(source to SearchItemResult.Success(titles))
+                            }
                         }
+                        // KMK <--
                         // KMK -->
                         // Throwable, not Exception: an Error from an extension (TODO(), a class missing from the app)
                         // would fail the whole search and crash the app. A cancelled search sends nothing, as before.
@@ -258,16 +283,21 @@ abstract class SearchScreenModel(
                             )
                         }
                         // KMK <--
-                        if (isActive) {
-                            // KMK -->
-                            results.send(source to SearchItemResult.Error(e))
-                            // KMK <--
+                        // KMK -->
+                        synchronized(drainLock) {
+                            if (isActive) {
+                                results.trySend(source to SearchItemResult.Error(e))
+                            }
                         }
+                        // KMK <--
                     }
                 }
             }
                 .awaitAll()
             // KMK -->
+            // The closed channel stays in resultsChannel until the next search replaces it synchronously:
+            // its remaining entries are exactly what a filter switch drains, and clearing the field here
+            // would make them unreachable while the collector is still draining the channel.
             results.close()
             // KMK <--
         }
@@ -303,11 +333,46 @@ abstract class SearchScreenModel(
     private suspend fun collectResults(results: ReceiveChannel<Pair<Source, SearchItemResult>>, searchId: Int) {
         for ((source, result) in results) {
             val batch = mutableMapOf(source to result)
+            // Published incrementally (a snapshot copy per result), so a filter switch draining at any
+            // point in this loop sees every result already taken from the channel.
+            var published = batch.toMap()
+            pendingBatch = published
             while (true) {
                 batch += results.tryReceive().getOrNull() ?: break
+                published = batch.toMap()
+                pendingBatch = published
             }
             putItems(batch, searchId)
+            // Only the collector that published this batch clears it: a newer collector may own it by now.
+            if (pendingBatch === published) {
+                pendingBatch = emptyMap()
+            }
             delay(RESULTS_BATCH_INTERVAL)
+        }
+    }
+
+    /**
+     * Results the running search already produced but has not written to the state yet: the collector's
+     * pending batch plus everything still queued in its channel. Draining races the collector, which is
+     * fine: each queued result goes to exactly one consumer, anything the collector then writes for the
+     * replaced search is dropped by its search-id check, and the drained copy is merged into the new
+     * search's reused results by the caller.
+     */
+    internal fun drainQueuedResults(): Map<Source, SearchItemResult> {
+        // Only results of the current query may be reused; the channel is published synchronously with
+        // its query in search(), so a stale channel can never be drained into a new query's items.
+        if (resultsQuery != lastQuery) return emptyMap()
+        return synchronized(drainLock) {
+            val drained = pendingBatch.toMutableMap()
+            val channel = resultsChannel
+            if (channel != null) {
+                while (true) {
+                    val (source, result) = channel.tryReceive().getOrNull() ?: break
+                    drained[source] = result
+                }
+            }
+            pendingBatch = emptyMap()
+            drained
         }
     }
 
