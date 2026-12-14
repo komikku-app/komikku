@@ -231,7 +231,23 @@ class DownloadCache(
             if (sourceDir == null) {
                 val source = sourceManager.get(manga.source) ?: return
                 val sourceUniFile = provider.findSourceDir(source) ?: return
-                sourceDir = SourceDirectory(sourceUniFile)
+                // KMK -->
+                // A stub and an installed source can share a download folder. Reuse the existing directory
+                // for that folder so both ids stay linked to one SourceDirectory, as renewCache links them.
+                sourceDir = rootDownloadsDir.sourceDirs.values
+                    .firstOrNull { it.dir?.uri == sourceUniFile.uri }
+                    ?: SourceDirectory(sourceUniFile)
+                // Register it for every source id whose folder is this one too, so lookups by those ids
+                // find the downloads immediately instead of after the next cache renew.
+                val sourceDirName = provider.getSourceDirName(source).lowercase()
+                getSources()
+                    .filter { provider.getSourceDirName(it).lowercase() == sourceDirName }
+                    .forEach { other ->
+                        if (provider.findSourceDir(other)?.uri == sourceUniFile.uri) {
+                            rootDownloadsDir.sourceDirs += other.id to sourceDir
+                        }
+                    }
+                // KMK <--
                 rootDownloadsDir.sourceDirs += manga.source to sourceDir
             }
 
