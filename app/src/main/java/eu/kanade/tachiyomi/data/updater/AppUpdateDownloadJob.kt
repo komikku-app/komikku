@@ -156,9 +156,12 @@ class AppUpdateDownloadJob(private val context: Context, workerParams: WorkerPar
             override fun update(bytesRead: Long, contentLength: Long, done: Boolean) {
                 // KMK -->
                 val downloadedSize: Long
-                if (totalSize == 0L) {
+                if (totalSize == 0L || contentLength > totalSize) {
+                    // A larger content length than seen so far means the server restarted the download
+                    // with the whole file (200 after a 206), so restart progress accounting from it.
                     totalSize = contentLength
                     downloadedSize = bytesRead
+                    savedProgress = 0
                 } else {
                     downloadedSize = totalSize - contentLength + bytesRead
                 }

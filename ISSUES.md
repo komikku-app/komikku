@@ -97,16 +97,6 @@ Severity: **race** = only under a thread-timing window, **minor** = small user i
 - **Not fixed in komikku-app/komikku's feat/app-update:** the trigger is rare and the fix changes the shared network helper in `core/common`, which is beyond that branch's update-check changes.
 - **Upstream:** not applicable (Komikku's own resume download; mihon and SY download the update without it).
 
-## A resumed app update download is corrupted when the server ignores `Range`
-
-- **Severity:** minor (GitHub's release downloads honor `Range`; needs a server or proxy that doesn't)
-- **Where:** `downloadFileWithResume` and `saveResponseToFile` in `core/common/src/main/kotlin/eu/kanade/tachiyomi/network/NetworkHelper.kt`.
-- **What happens:** a resumed request sends `Range: bytes=<length>-`, and any successful response is written from that offset. A server that ignores the header answers 200 with the whole file, which is then written after the bytes already there: the APK grows by the part already downloaded and fails to install. `downloadApk` keeps a partial `update.apk` of the same URL on purpose so that it resumes, so every interrupted download goes through this path.
-- **How to hit it:** interrupt an app update download, then resume it through a proxy or mirror that strips `Range` or answers 200.
-- **Fix:** write from the offset only for a 206. For a 200 with `downloadedBytes > 0`, truncate the file (`setLength(0)`) and write from 0.
-- **Not fixed in komikku-app/komikku's feat/app-update:** unlikely with GitHub, and the small fix belongs with the cancellation fix above in the shared helper.
-- **Upstream:** not applicable (Komikku's own resume download).
-
 ## Kavita and Suwayomi source IDs are computed in two places
 
 - **Severity:** minor (no user impact today; the copies can drift apart)
