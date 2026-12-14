@@ -94,10 +94,19 @@ class MangaRestorer(
             }
 
             // KMK -->
-            // Applying the synced library state fires the favorite trigger, which stamps this device's time on it.
-            // Keep the synced time, so the next sync doesn't take this copy as the latest library change.
-            if (isSync) {
-                manga.favoriteModifiedAt?.let { mangasQueries.setFavoriteModifiedAt(it, restoredManga.id) }
+            // favoriteModifiedAt is stored in seconds (strftime('%s',...)); INSERT does not fire the UPDATE trigger.
+            // Apply for any restore path. Use the effective restored favorite state so a merge that keeps a
+            // favorite is not stamped with the other side's removal time, and keep the newest matching timestamp.
+            val isFavorite = restoredManga.favorite
+            val ts = buildList {
+                manga.favoriteModifiedAt?.takeIf { manga.favorite == isFavorite }?.let { add(it) }
+                dbManga?.let { db ->
+                    db.favoriteModifiedAt?.takeIf { db.favorite == isFavorite }?.let { add(it) }
+                }
+            }.maxOrNull()
+                ?: (manga.dateAdded / 1000L).takeIf { isFavorite && manga.dateAdded > 0L }
+            if (ts != null) {
+                mangasQueries.setFavoriteModifiedAt(ts, restoredManga.id)
             }
             // KMK <--
 
