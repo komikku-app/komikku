@@ -1380,47 +1380,26 @@ private fun LazyListScope.sharedChapterItems(
             }
             is ChapterList.Item -> {
                 MangaChapterListItem(
-                    title = if (manga.displayMode == Manga.CHAPTER_DISPLAY_NUMBER) {
-                        stringResource(
-                            MR.strings.display_mode_chapter,
-                            formatChapterNumber(item.chapter.chapterNumber),
-                        )
-                    } else {
-                        item.chapter.name
-                    },
-                    date = item.chapter.dateUpload
-                        .takeIf { it > 0L }
-                        ?.let {
-                            // SY -->
-                            if (manga.isEhBasedManga()) {
-                                MetadataUtil.EX_DATE_FORMAT
-                                    .format(ZonedDateTime.ofInstant(Instant.ofEpochMilli(it), ZoneId.systemDefault()))
-                            } else {
-                                relativeDateText(item.chapter.dateUpload)
-                            }
-                            // SY <--
-                        },
-                    readProgress = item.chapter.lastPageRead
-                        .takeIf {
-                            /* SY --> */(!item.chapter.read || alwaysShowReadingProgress)/* SY <-- */ && it > 0L
-                        }
-                        ?.let {
-                            stringResource(
-                                MR.strings.chapter_progress,
-                                it + 1,
-                            )
-                        },
-                    scanlator = item.chapter.scanlator.takeIf {
-                        !it.isNullOrBlank() /* SY --> */ && item.showScanlator /* SY <-- */
-                    },
+                    // KMK -->
+                    title = chapterTitle(manga, item),
+                    date = chapterDate(manga, item),
+                    readProgress = chapterReadProgress(item, alwaysShowReadingProgress),
+                    scanlator = chapterScanlator(item),
+                    // KMK <--
                     // SY -->
                     sourceName = item.sourceName,
                     // SY <--
                     read = item.chapter.read,
                     bookmark = item.chapter.bookmark,
                     selected = item.selected,
-                    downloadIndicatorEnabled =
-                    !isAnyChapterSelected && !(mergedData?.manga?.get(item.chapter.mangaId) ?: manga).isLocal(),
+                    // KMK -->
+                    downloadIndicatorEnabled = isDownloadIndicatorEnabled(
+                        manga = manga,
+                        mergedData = mergedData,
+                        item = item,
+                        isAnyChapterSelected = isAnyChapterSelected,
+                    ),
+                    // KMK <--
                     downloadStateProvider = { item.downloadState },
                     downloadProgressProvider = { item.downloadProgress },
                     chapterSwipeStartAction = chapterSwipeStartAction,
@@ -1475,6 +1454,70 @@ private fun onChapterItemClick(
         else -> onChapterClicked(chapterItem.chapter)
     }
 }
+
+// KMK -->
+// Extracted from sharedChapterItems to keep its complexity down; the
+// expressions are moved verbatim (SY branches kept intact).
+@Composable
+private fun chapterTitle(manga: Manga, item: ChapterList.Item): String {
+    return if (manga.displayMode == Manga.CHAPTER_DISPLAY_NUMBER) {
+        stringResource(
+            MR.strings.display_mode_chapter,
+            formatChapterNumber(item.chapter.chapterNumber),
+        )
+    } else {
+        item.chapter.name
+    }
+}
+
+@Composable
+private fun chapterDate(manga: Manga, item: ChapterList.Item): String? {
+    return item.chapter.dateUpload
+        .takeIf { it > 0L }
+        ?.let {
+            // SY -->
+            if (manga.isEhBasedManga()) {
+                MetadataUtil.EX_DATE_FORMAT
+                    .format(ZonedDateTime.ofInstant(Instant.ofEpochMilli(it), ZoneId.systemDefault()))
+            } else {
+                relativeDateText(item.chapter.dateUpload)
+            }
+            // SY <--
+        }
+}
+
+@Composable
+private fun chapterReadProgress(
+    item: ChapterList.Item,
+    alwaysShowReadingProgress: Boolean,
+): String? {
+    return item.chapter.lastPageRead
+        .takeIf {
+            /* SY --> */(!item.chapter.read || alwaysShowReadingProgress)/* SY <-- */ && it > 0L
+        }
+        ?.let {
+            stringResource(
+                MR.strings.chapter_progress,
+                it + 1,
+            )
+        }
+}
+
+private fun chapterScanlator(item: ChapterList.Item): String? {
+    return item.chapter.scanlator.takeIf {
+        !it.isNullOrBlank() /* SY --> */ && item.showScanlator /* SY <-- */
+    }
+}
+
+private fun isDownloadIndicatorEnabled(
+    manga: Manga,
+    mergedData: MergedMangaData?,
+    item: ChapterList.Item,
+    isAnyChapterSelected: Boolean,
+): Boolean {
+    return !isAnyChapterSelected && !(mergedData?.manga?.get(item.chapter.mangaId) ?: manga).isLocal()
+}
+// KMK <--
 
 // SY -->
 typealias MetadataDescriptionComposable = @Composable (
