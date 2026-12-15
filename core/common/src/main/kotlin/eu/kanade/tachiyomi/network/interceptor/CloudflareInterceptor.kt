@@ -309,6 +309,10 @@ class CloudflareInterceptor(
 
         // Throw exception if we failed to bypass Cloudflare
         if (!cloudflareBypassed) {
+            // KMK -->
+            // The WebView screen may have earned a clearance meanwhile: retry with it rather than remove it
+            if (!challengeFailed && isCleared(originalRequest.url, originalClearance)) return
+            // KMK <--
             // A clearance from a failed challenge would only be rejected again
             cookieManager.remove(originalRequest.url, COOKIE_NAMES, 0)
             // Prompt user to update WebView if it seems too outdated
