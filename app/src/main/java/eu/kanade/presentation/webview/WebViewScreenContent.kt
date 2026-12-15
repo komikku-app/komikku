@@ -182,6 +182,10 @@ fun WebViewScreenContent(
 
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                 // KMK -->
+                // The WebView outlives the screen, and navigating up then would close the screen the user is on now
+                if (!isActive) return true
+                // KMK <--
+                // KMK -->
                 // The WebViews of popup windows stay alive with this client and share the renderer, so each one
                 // reports its death; close the screen only once
                 if (isRendererGone) return true
