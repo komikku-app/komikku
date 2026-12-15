@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -83,10 +84,21 @@ class DiscordLoginScreen : Screen() {
         val context = LocalContext.current
 
         var currentUrl by remember { mutableStateOf(DISCORD_LOGIN_URL) }
+        // KMK -->
+        var isActive by remember { mutableStateOf(true) }
+
+        DisposableEffect(Unit) {
+            onDispose { isActive = false }
+        }
+        // KMK <--
 
         val webViewClient = remember {
             object : AccompanistWebViewClient() {
                 override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                    // KMK -->
+                    // The WebView outlives the screen, and popping then would close the screen the user is on now
+                    if (!isActive) return true
+                    // KMK <--
                     // Not handling it kills the app along with the page
                     logcat(LogPriority.ERROR) {
                         "Discord login WebView renderer gone: crashed=${detail.didCrash()}, " +
