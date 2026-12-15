@@ -50,6 +50,12 @@ class CloudflareInterceptor(
     private val solveAttempts = ConcurrentHashMap<String, Int>()
     // KMK <--
 
+    // KMK -->
+    // Which of a host's attempts was the last for each site it redirects to, as one for another site says nothing about
+    // this one's challenge. The same host if it didn't redirect.
+    private val lastAttempts = ConcurrentHashMap<Pair<String, String>, Int>()
+    // KMK <--
+
     private val listenerScript = """
         addEventListener("message", ({data}) => {
             if (data?.source === "cloudflare-challenge") {
@@ -80,9 +86,18 @@ class CloudflareInterceptor(
         // wait for a request of its own to the same host on another thread, which would never get the write lock while
         // this one held the read lock. Reading the clearance before sending also notices one earned meanwhile outside
         // the lock, by the WebView screen or a request to another subdomain.
-        val (clearance, attempt) = lock.read { clearance(request.url) to solveAttempts[host] }
+        val (clearanceBefore, attempt) = lock.read { clearance(request.url) to solveAttempts[host] }
         val response = chain.proceed(request)
         if (!shouldIntercept(response)) return response
+        // The site may have redirected the request and challenged it there. That is where it has to be solved, and where
+        // the clearance is stored: one for https isn't even visible from http.
+        val challenged = response.request
+        val clearance = if (challenged.url.origin() == request.url.origin()) {
+            clearanceBefore
+        } else {
+            response.sentClearance()
+        }
+        val site = host to challenged.url.host
         var isClearedMeanwhile = false
         // KMK <--
         // KMK <--
@@ -93,7 +108,7 @@ class CloudflareInterceptor(
         // KMK <--
         lock.write {
             // Another request may have solved the challenge while this one waited
-            if (isCleared(request.url, clearance)) {
+            if (isCleared(/* KMK --> */ challenged.url /* KMK <-- */, clearance)) {
                 response.close()
                 // KMK -->
                 isClearedMeanwhile = true
@@ -102,7 +117,7 @@ class CloudflareInterceptor(
                 // KMK -->
                 // Another request tried to solve it while this one waited and failed, so opening another WebView for
                 // the same challenge would only fail again after keeping every request to the host waiting
-                if (solveAttempts[host] != attempt) {
+                if (/* KMK --> */ (lastAttempts[site] ?: 0) > (attempt ?: 0) /* KMK <-- */) {
                     response.close()
                     throw IOException(context.stringResource(MR.strings.information_cloudflare_bypass_failure))
                 }
@@ -110,9 +125,9 @@ class CloudflareInterceptor(
                 if (!prepareWebView()) return response
                 // KMK -->
                 try {
-                    solve(request, response, clearance)
+                    solve(/* KMK --> */ challenged /* KMK <-- */, response, clearance)
                 } finally {
-                    solveAttempts.merge(host, 1, Int::plus)
+                    /* KMK --> */ lastAttempts[site] = /* KMK <-- */ solveAttempts.merge(host, 1, Int::plus)!!
                 }
                 // KMK <--
             }
@@ -126,13 +141,26 @@ class CloudflareInterceptor(
     }
 
     override fun intercept(chain: Interceptor.Chain, request: Request, response: Response): Response {
-        solve(request, response, clearance(request.url))
+        // KMK -->
+        solve(response.request, response, clearance(response.request.url))
+        // KMK <--
         return chain.proceed(request)
     }
 
     private fun clearance(url: HttpUrl): String? {
         return cookieManager.get(url).firstOrNull { it.name == "cf_clearance" }?.value
     }
+
+    // KMK -->
+    /** The clearance this response's request was sent with, which only the request OkHttp sent over the network has. */
+    private fun Response.sentClearance(): String? {
+        return networkResponse?.request?.header("Cookie").orEmpty()
+            .split(";")
+            .map { it.trim() }
+            .firstOrNull { it.startsWith("cf_clearance=") }
+            ?.substringAfter("=")
+    }
+    // KMK <--
 
     private fun isCleared(url: HttpUrl, previousClearance: String?): Boolean {
         val clearance = clearance(url)
