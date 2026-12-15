@@ -9,6 +9,7 @@ import android.webkit.WebView
 import androidx.webkit.UserAgentMetadata
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
+import exh.log.xLogE
 import kotlinx.coroutines.suspendCancellableCoroutine
 import logcat.LogPriority
 import okhttp3.Headers
@@ -128,7 +129,10 @@ fun WebView.setUserAgent(userAgent: String) {
 
     if (!WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) return
 
-    val versionMatch = CHROME_VERSION_REGEX.find(userAgent) ?: return
+    val versionMatch = CHROME_VERSION_REGEX.find(userAgent)
+        // KMK -->
+        ?: return setNonChromeClientHints(userAgent)
+    // KMK <--
     val majorVersion = versionMatch.groupValues[1]
     val fullVersion = majorVersion + versionMatch.groupValues[2].ifEmpty { ".0.0.0" }
 
@@ -149,12 +153,97 @@ fun WebView.setUserAgent(userAgent: String) {
             UserAgentMetadata.Builder(metadata)
                 .setBrandVersionList(brandVersionList)
                 .setFullVersion(hintFullVersion)
+                // KMK -->
+                .setDevice(userAgent)
+                // KMK <--
                 .build(),
         )
     } catch (e: Exception) {
         logcat(LogPriority.ERROR, e) { "Failed to set user agent metadata" }
     }
 }
+
+// KMK -->
+/**
+ * Firefox and Safari send no client hints, but a WebView can't be told to send none: an empty brand list brings its own
+ * brands back. Keep only the meaningless GREASE brand it adds to them, so that the hints don't name Chromium.
+ */
+private fun WebView.setNonChromeClientHints(userAgent: String) {
+    try {
+        val metadata = WebSettingsCompat.getUserAgentMetadata(settings)
+        val greaseBrands = metadata.brandVersionList.filter { it.brand != WEBVIEW_BRAND && it.brand != CHROMIUM_BRAND }
+        val builder = UserAgentMetadata.Builder(metadata)
+            .setDevice(userAgent)
+            // Blank as without any metadata of ours, or a site could ask for the real ones
+            .setPlatformVersion("")
+            .setModel("")
+            .setArchitecture("")
+            .setBitness(UserAgentMetadata.BITNESS_DEFAULT)
+        greaseBrands.firstOrNull()?.let {
+            builder.setBrandVersionList(greaseBrands).setFullVersion(it.fullVersion)
+        }
+        WebSettingsCompat.setUserAgentMetadata(settings, builder.build())
+    } catch (e: Exception) {
+        xLogE("Failed to set user agent metadata", e)
+    }
+}
+
+/** Sets the hints about the device, which are otherwise the real one's: an Android phone or tablet. */
+private fun UserAgentMetadata.Builder.setDevice(userAgent: String): UserAgentMetadata.Builder {
+    val device = ClientHintDevice.of(userAgent) ?: return this
+
+    setMobile(device.isMobile)
+    if (WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA_FORM_FACTORS)) {
+        val formFactor = when {
+            device.isMobile -> UserAgentMetadata.FORM_FACTOR_MOBILE
+            device.isDesktop -> UserAgentMetadata.FORM_FACTOR_DESKTOP
+            else -> UserAgentMetadata.FORM_FACTOR_TABLET
+        }
+        setFormFactors(listOf(formFactor))
+    }
+    // The real version and model fit any Android user agent, as Chrome's own hides both ("Android 10; K")
+    if (device.platform == ClientHintDevice.ANDROID) return this
+
+    return setPlatform(device.platform)
+        .setPlatformVersion(device.platformVersion)
+        .setModel("")
+        .setArchitecture(if (device.isDesktop) "x86" else "")
+        .setBitness(if (device.isDesktop) 64 else UserAgentMetadata.BITNESS_DEFAULT)
+}
+
+/** The device a user agent claims to be, with the platform names and versions Chrome uses in its client hints. */
+internal data class ClientHintDevice(
+    val platform: String,
+    val platformVersion: String,
+    val isMobile: Boolean,
+) {
+    val isDesktop get() = platform != ANDROID && platform != IOS
+
+    companion object {
+        const val ANDROID = "Android"
+        const val IOS = "iOS"
+
+        /** Returns null if [userAgent] names no platform. */
+        fun of(userAgent: String): ClientHintDevice? {
+            // The versions are the ones Chrome's user agent is frozen at on each platform
+            val (platform, version) = when {
+                // Also says Linux
+                "Android" in userAgent -> ANDROID to ""
+                // Also says "like Mac OS X"
+                IOS_REGEX.containsMatchIn(userAgent) -> IOS to ""
+                "Windows" in userAgent -> "Windows" to "10.0.0"
+                "Macintosh" in userAgent -> "macOS" to "10.15.7"
+                "CrOS" in userAgent -> "Chrome OS" to "14541.0.0"
+                "Linux" in userAgent -> "Linux" to ""
+                else -> return null
+            }
+            return ClientHintDevice(platform, version, isMobile = "Mobile" in userAgent)
+        }
+
+        private val IOS_REGEX = "iPhone|iPad|iPod".toRegex()
+    }
+}
+// KMK <--
 
 fun Headers.toWebViewHeaders(): Map<String, String> {
     return this
@@ -212,6 +301,11 @@ private val BRAND_ORDERS = listOf(
     intArrayOf(2, 0, 1),
     intArrayOf(2, 1, 0),
 )
+// KMK -->
+// The WebView's own brands, which setNonChromeClientHints drops
+private const val WEBVIEW_BRAND = "Android WebView"
+private const val CHROMIUM_BRAND = "Chromium"
+// KMK <--
 private val CHROME_VERSION_REGEX = """Chrome/(\d+)(\.[\d.]+)?""".toRegex()
 
 private fun WebView.getWebViewMajorVersion(): Int {
