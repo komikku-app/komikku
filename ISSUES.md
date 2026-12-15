@@ -33,6 +33,24 @@ Severity: **race** = only under a thread-timing window, **minor** = small user i
 - **Fix:** when the composable leaves composition (a `DisposableEffect` over the screen), destroy every window's `webView`.
 - **Upstream:** not fixed; mihon/main's dispose logic is unchanged, including after its Navigation 3 rewrite (`c0d3aeaeb5`).
 
+## Other apps on the device can tunnel through the WebView proxy while it's on
+
+- **Severity:** minor (only while a Cloudflare solve or the WebView screen is open, and the other app gains only Komikku's network identity)
+- **Where:** `TunnelServer` in `core/common/src/main/kotlin/eu/kanade/tachiyomi/network/WebViewProxy.kt`.
+- **What happens:** while `WebViewProxy` is held, `TunnelServer` listens on a random port of `127.0.0.1` and accepts a `CONNECT` to any host and port off the device from any local client, with no authentication. Targets on the device (loopback, link-local and multicast addresses) are refused, so it can't be used to reach other apps' local servers. Another app on the device that finds the port can relay its own connections through Komikku. It needs the `INTERNET` permission to reach the port at all, so it can't do anything it couldn't do directly, except that its traffic leaves as Komikku's: per-app firewall, VPN or data-saver rules meant for it apply Komikku's instead.
+- **How to hit it:** open a source's site in WebView, find the listening port (for example by trying the ports of `127.0.0.1`), and send it `CONNECT example.com:443`.
+- **Fix:** no simple one. A `Proxy-Authorization` secret would need every WebView of the app, including ones extensions create, to answer the proxy's challenge. Accepting only `CONNECT` to port 443 would narrow what can be relayed, but would also break HTTPS sites on other ports in the WebView screen while the proxy is on.
+- **Upstream:** not applicable; the proxy is Komikku's own, ported from Anikku `ad80399b` (komikku-app/anikku#376, for komikku-app/anikku#375), and neither mihon nor SY has one.
+
+## Cookies removed with `AndroidCookieJar.remove` come back if the app is killed right after
+
+- **Severity:** minor (only when the app is killed within moments of clearing cookies)
+- **Where:** `remove` in `core/common/src/main/kotlin/eu/kanade/tachiyomi/network/AndroidCookieJar.kt`, called by "Clear cookies" in `WebViewScreenModel`, `WebViewActivity` and `ExtensionDetailsScreenModel`, by `DiscordLoginScreen` and by `CloudflareInterceptor`.
+- **What happens:** `remove` expires the cookies in `CookieManager` but never calls `CookieManager.flush()`, so the change stays in memory until the WebView's cookie store writes to disk on its own schedule. If the app is killed before that, the next start reads the removed cookies back from disk.
+- **How to hit it:** open a source's site in WebView, choose "Clear cookies", force-stop the app right away and open the site again: its cookies, `cf_clearance` included, are back.
+- **Fix:** call `CookieManager.flush()` after removing. It blocks on disk I/O, and the WebView screen calls `remove` on the main thread, so flush from a background thread there.
+- **Upstream:** not fixed; mihon/main and SY master don't flush in `remove` either.
+
 ## `CloudflareInterceptor.hostLocks` is never pruned
 
 - **Severity:** leak (small)

@@ -13,6 +13,7 @@ import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import eu.kanade.tachiyomi.network.AndroidCookieJar
+import eu.kanade.tachiyomi.network.WebViewProxy
 import eu.kanade.tachiyomi.util.system.isOutdated
 import eu.kanade.tachiyomi.util.system.toWebViewHeaders
 import eu.kanade.tachiyomi.util.system.toast
@@ -94,6 +95,9 @@ class CloudflareInterceptor(
                 // KMK <--
                 if (!prepareWebView()) return response
                 // KMK -->
+                retryWithNewClearance(chain, request, response)?.let { return it }
+                // KMK <--
+                // KMK -->
                 try {
                     solve(request, response, clearance)
                 } finally {
@@ -120,11 +124,41 @@ class CloudflareInterceptor(
         return !clearance.isNullOrBlank() && clearance != previousClearance
     }
 
+    // KMK -->
+    /**
+     * A clearance may have been earned outside the host's lock since this request was sent, by the WebView screen or a
+     * request to another subdomain: try it, as removing it would fail the retry of whoever earned it. Returns null if
+     * there is none or it doesn't work either.
+     */
+    private fun retryWithNewClearance(chain: Interceptor.Chain, request: Request, response: Response): Response? {
+        val sentRequest = response.networkResponse?.request ?: return null
+        val sentClearance = sentRequest.header("Cookie").orEmpty()
+            .split(";")
+            .map { it.trim() }
+            .firstOrNull { it.startsWith("cf_clearance=") }
+            ?.substringAfter("=")
+        if (!isCleared(request.url, sentClearance)) return null
+        response.close()
+        val retried = chain.proceed(request)
+        if (!shouldIntercept(retried)) return retried
+        retried.close()
+        return null
+    }
+    // KMK <--
+
     private fun solve(request: Request, response: Response, clearance: String?) {
         try {
             response.close()
             cookieManager.remove(request.url, COOKIE_NAMES, 0)
-            resolveWithWebView(request, clearance)
+            // KMK -->
+            // The clearance only works from the address it was earned from, so the WebView has to use OkHttp's.
+            // Released after the WebView, which is destroyed on the main thread too.
+            WebViewProxy.acquireBlocking().use {
+                // KMK <--
+                resolveWithWebView(request, clearance)
+                // KMK -->
+            }
+            // KMK <--
         }
         // Because OkHttp's enqueue only handles IOExceptions, wrap the exception so that
         // we don't crash the entire app

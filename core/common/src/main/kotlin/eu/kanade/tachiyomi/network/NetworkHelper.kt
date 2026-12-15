@@ -56,6 +56,10 @@ import kotlin.random.Random
         // KMK <--
 
         // KMK -->
+        builder.addNetworkInterceptor(WebViewProxy.okHttpAddressRecorder)
+        // KMK <--
+
+        // KMK -->
         if (EHLogLevel.isExtraLogging()) {
             // KMK <--
             val httpLoggingInterceptor = HttpLoggingInterceptor().apply {
