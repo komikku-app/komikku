@@ -65,25 +65,39 @@ class CloudflareInterceptor(
         return response.header("cf-mitigated") == "challenge" && response.header("Server") in SERVER_CHECK
     }
 
-    override fun intercept(chain: Interceptor.Chain): Response {
+    // KMK -->
+    override fun intercept(chain: Interceptor.Chain): Response = intercept(chain, isRetry = false)
+
+    private fun intercept(chain: Interceptor.Chain, isRetry: Boolean): Response {
+        // KMK <--
         val request = chain.request()
         val lock = hostLocks.computeIfAbsent(request.url.host) { ReentrantReadWriteLock() }
 
         // KMK -->
         val host = request.url.host
-        val (response, clearance, attempt) = lock.read {
-            val response = chain.proceed(request)
-            if (!shouldIntercept(response)) return response
-            Triple(response, clearance(request.url), solveAttempts[host])
-        }
+        // KMK -->
+        // Only wait here for a solve that is running, and send the request without the lock: a source's interceptor can
+        // wait for a request of its own to the same host on another thread, which would never get the write lock while
+        // this one held the read lock. Reading the clearance before sending also notices one earned meanwhile outside
+        // the lock, by the WebView screen or a request to another subdomain.
+        val (clearance, attempt) = lock.read { clearance(request.url) to solveAttempts[host] }
+        val response = chain.proceed(request)
+        if (!shouldIntercept(response)) return response
+        var isClearedMeanwhile = false
+        // KMK <--
         // KMK <--
 
-        // write releases the read hold of a request made from within another to the same host, like an extension
-        // refreshing a token, which would otherwise wait on itself
+        // KMK -->
+        // No request is sent while its thread holds this lock, so one made from within another to the same host, like an
+        // extension refreshing a token, can't wait on itself
+        // KMK <--
         lock.write {
             // Another request may have solved the challenge while this one waited
             if (isCleared(request.url, clearance)) {
                 response.close()
+                // KMK -->
+                isClearedMeanwhile = true
+                // KMK <--
             } else {
                 // KMK -->
                 // Another request tried to solve it while this one waited and failed, so opening another WebView for
@@ -95,9 +109,6 @@ class CloudflareInterceptor(
                 // KMK <--
                 if (!prepareWebView()) return response
                 // KMK -->
-                retryWithNewClearance(chain, request, response)?.let { return it }
-                // KMK <--
-                // KMK -->
                 try {
                     solve(request, response, clearance)
                 } finally {
@@ -107,6 +118,10 @@ class CloudflareInterceptor(
             }
         }
 
+        // KMK -->
+        // Solve the challenge after all if the new clearance doesn't work either
+        if (isClearedMeanwhile && !isRetry) return intercept(chain, isRetry = true)
+        // KMK <--
         return chain.proceed(request)
     }
 
@@ -123,28 +138,6 @@ class CloudflareInterceptor(
         val clearance = clearance(url)
         return !clearance.isNullOrBlank() && clearance != previousClearance
     }
-
-    // KMK -->
-    /**
-     * A clearance may have been earned outside the host's lock since this request was sent, by the WebView screen or a
-     * request to another subdomain: try it, as removing it would fail the retry of whoever earned it. Returns null if
-     * there is none or it doesn't work either.
-     */
-    private fun retryWithNewClearance(chain: Interceptor.Chain, request: Request, response: Response): Response? {
-        val sentRequest = response.networkResponse?.request ?: return null
-        val sentClearance = sentRequest.header("Cookie").orEmpty()
-            .split(";")
-            .map { it.trim() }
-            .firstOrNull { it.startsWith("cf_clearance=") }
-            ?.substringAfter("=")
-        if (!isCleared(request.url, sentClearance)) return null
-        response.close()
-        val retried = chain.proceed(request)
-        if (!shouldIntercept(retried)) return retried
-        retried.close()
-        return null
-    }
-    // KMK <--
 
     private fun solve(request: Request, response: Response, clearance: String?) {
         try {
