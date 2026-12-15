@@ -901,6 +901,9 @@ class LibraryScreenModel(
             DownloadAction.NEXT_5_CHAPTERS -> downloadNextChapters(5)
             DownloadAction.NEXT_10_CHAPTERS -> downloadNextChapters(10)
             DownloadAction.NEXT_25_CHAPTERS -> downloadNextChapters(25)
+            // KMK -->
+            DownloadAction.CUSTOM_RANGE -> Unit
+            // KMK <--
             DownloadAction.UNREAD_CHAPTERS -> downloadNextChapters(null)
             DownloadAction.BOOKMARKED_CHAPTERS -> downloadBookmarkedChapters()
         }

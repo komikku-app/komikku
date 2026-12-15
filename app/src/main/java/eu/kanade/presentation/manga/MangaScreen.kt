@@ -208,6 +208,7 @@ fun MangaScreen(
     coverRatio: MutableFloatState,
     onPaletteScreenClick: () -> Unit,
     hazeState: HazeState,
+    onDownloadRangeChapterClicked: ((ChapterList.Item) -> Unit)?,
     // KMK <--
 ) {
     val context = LocalContext.current
@@ -277,6 +278,7 @@ fun MangaScreen(
             coverRatio = coverRatio,
             onPaletteScreenClick = onPaletteScreenClick,
             hazeState = hazeState,
+            onDownloadRangeChapterClicked = onDownloadRangeChapterClicked,
             // KMK <--
         )
     } else {
@@ -339,6 +341,7 @@ fun MangaScreen(
             coverRatio = coverRatio,
             onPaletteScreenClick = onPaletteScreenClick,
             hazeState = hazeState,
+            onDownloadRangeChapterClicked = onDownloadRangeChapterClicked,
             // KMK <--
         )
     }
@@ -418,6 +421,7 @@ private fun MangaScreenSmallImpl(
     coverRatio: MutableFloatState,
     onPaletteScreenClick: () -> Unit,
     hazeState: HazeState,
+    onDownloadRangeChapterClicked: ((ChapterList.Item) -> Unit)?,
     // KMK <--
 ) {
     val chapterListState = rememberLazyListState()
@@ -449,9 +453,11 @@ private fun MangaScreenSmallImpl(
     val readButtonPosition = uiPreferences.readButtonPosition
     // KMK <--
 
-    BackHandler(enabled = isAnySelected) {
+    // KMK -->
+    BackHandler(enabled = isAnySelected || state.isSelectingDownloadRange) {
         onAllChapterSelected(false)
     }
+    // KMK <--
 
     Scaffold(
         topBar = {
@@ -503,6 +509,19 @@ private fun MangaScreenSmallImpl(
                 onCancelActionMode = { onAllChapterSelected(false) },
                 onSelectAll = { onAllChapterSelected(true) },
                 onInvertSelection = { onInvertSelection() },
+                // KMK -->
+                actionModeTitle = if (state.isSelectingDownloadRange) {
+                    stringResource(
+                        if (state.downloadRangeStartId == null) {
+                            KMR.strings.select_starting_chapter
+                        } else {
+                            KMR.strings.select_ending_chapter
+                        },
+                    )
+                } else {
+                    null
+                },
+                // KMK <--
                 titleAlphaProvider = { titleAlpha },
                 backgroundAlphaProvider = { backgroundAlpha },
                 // KMK -->
@@ -515,7 +534,9 @@ private fun MangaScreenSmallImpl(
                 chapters.filter { it.selected }
             }
             SharedMangaBottomActionMenu(
-                selected = selectedChapters,
+                // KMK -->
+                selected = if (state.isSelectingDownloadRange) emptyList() else selectedChapters,
+                // KMK <--
                 onMultiBookmarkClicked = onMultiBookmarkClicked,
                 onMultiMarkAsReadClicked = onMultiMarkAsReadClicked,
                 onMarkPreviousAsReadClicked = onMarkPreviousAsReadClicked,
@@ -527,7 +548,10 @@ private fun MangaScreenSmallImpl(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         floatingActionButton = {
             val isFABVisible = remember(chapters) {
-                chapters.fastAny { !it.chapter.read } && !isAnySelected
+                chapters.fastAny { !it.chapter.read } && !isAnySelected &&
+                    // KMK -->
+                    !state.isSelectingDownloadRange
+                // KMK <--
             }
             SmallExtendedFloatingActionButton(
                 text = {
@@ -797,6 +821,13 @@ private fun MangaScreenSmallImpl(
                         onDownloadChapter = onDownloadChapter,
                         onChapterSelected = onChapterSelected,
                         onChapterSwipe = onChapterSwipe,
+                        // KMK -->
+                        onDownloadRangeChapterClicked = if (state.isSelectingDownloadRange) {
+                            onDownloadRangeChapterClicked
+                        } else {
+                            null
+                        },
+                        // KMK <--
                     )
                 }
             }
@@ -878,6 +909,7 @@ private fun MangaScreenLargeImpl(
     coverRatio: MutableFloatState,
     onPaletteScreenClick: () -> Unit,
     hazeState: HazeState,
+    onDownloadRangeChapterClicked: ((ChapterList.Item) -> Unit)?,
     // KMK <--
 ) {
     val layoutDirection = LocalLayoutDirection.current
@@ -913,9 +945,11 @@ private fun MangaScreenLargeImpl(
 
     val chapterListState = rememberLazyListState()
 
-    BackHandler(enabled = isAnySelected) {
+    // KMK -->
+    BackHandler(enabled = isAnySelected || state.isSelectingDownloadRange) {
         onAllChapterSelected(false)
     }
+    // KMK <--
 
     Scaffold(
         topBar = {
@@ -954,6 +988,19 @@ private fun MangaScreenLargeImpl(
                 actionModeCounter = selectedChapterCount,
                 onSelectAll = { onAllChapterSelected(true) },
                 onInvertSelection = { onInvertSelection() },
+                // KMK -->
+                actionModeTitle = if (state.isSelectingDownloadRange) {
+                    stringResource(
+                        if (state.downloadRangeStartId == null) {
+                            KMR.strings.select_starting_chapter
+                        } else {
+                            KMR.strings.select_ending_chapter
+                        },
+                    )
+                } else {
+                    null
+                },
+                // KMK <--
                 titleAlphaProvider = { 1f },
                 backgroundAlphaProvider = { 1f },
                 // KMK -->
@@ -970,7 +1017,9 @@ private fun MangaScreenLargeImpl(
                     chapters.filter { it.selected }
                 }
                 SharedMangaBottomActionMenu(
-                    selected = selectedChapters,
+                    // KMK -->
+                    selected = if (state.isSelectingDownloadRange) emptyList() else selectedChapters,
+                    // KMK <--
                     onMultiBookmarkClicked = onMultiBookmarkClicked,
                     onMultiMarkAsReadClicked = onMultiMarkAsReadClicked,
                     onMarkPreviousAsReadClicked = onMarkPreviousAsReadClicked,
@@ -983,7 +1032,10 @@ private fun MangaScreenLargeImpl(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         floatingActionButton = {
             val isFABVisible = remember(chapters) {
-                chapters.fastAny { !it.chapter.read } && !isAnySelected
+                chapters.fastAny { !it.chapter.read } && !isAnySelected &&
+                    // KMK -->
+                    !state.isSelectingDownloadRange
+                // KMK <--
             }
             SmallExtendedFloatingActionButton(
                 text = {
@@ -1232,6 +1284,13 @@ private fun MangaScreenLargeImpl(
                                 onDownloadChapter = onDownloadChapter,
                                 onChapterSelected = onChapterSelected,
                                 onChapterSwipe = onChapterSwipe,
+                                // KMK -->
+                                onDownloadRangeChapterClicked = if (state.isSelectingDownloadRange) {
+                                    onDownloadRangeChapterClicked
+                                } else {
+                                    null
+                                },
+                                // KMK <--
                             )
                         }
                     }
@@ -1297,6 +1356,9 @@ private fun LazyListScope.sharedChapterItems(
     onDownloadChapter: ((List<ChapterList.Item>, ChapterDownloadAction) -> Unit)?,
     onChapterSelected: (ChapterList.Item, Boolean, Boolean) -> Unit,
     onChapterSwipe: (ChapterList.Item, LibraryPreferences.ChapterSwipeAction) -> Unit,
+    // KMK -->
+    onDownloadRangeChapterClicked: ((ChapterList.Item) -> Unit)? = null,
+    // KMK <--
 ) {
     items(
         items = chapters,
@@ -1365,15 +1427,27 @@ private fun LazyListScope.sharedChapterItems(
                     chapterSwipeEndAction = chapterSwipeEndAction,
                     onLongClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onChapterSelected(item, !item.selected, true)
+                        // KMK -->
+                        if (onDownloadRangeChapterClicked != null) {
+                            onDownloadRangeChapterClicked(item)
+                        } else {
+                            onChapterSelected(item, !item.selected, true)
+                        }
+                        // KMK <--
                     },
                     onClick = {
-                        onChapterItemClick(
-                            chapterItem = item,
-                            isAnyChapterSelected = isAnyChapterSelected,
-                            onToggleSelection = { onChapterSelected(item, !item.selected, false) },
-                            onChapterClicked = onChapterClicked,
-                        )
+                        // KMK -->
+                        if (onDownloadRangeChapterClicked != null) {
+                            onDownloadRangeChapterClicked(item)
+                        } else {
+                            onChapterItemClick(
+                                chapterItem = item,
+                                isAnyChapterSelected = isAnyChapterSelected,
+                                onToggleSelection = { onChapterSelected(item, !item.selected, false) },
+                                onChapterClicked = onChapterClicked,
+                            )
+                        }
+                        // KMK <--
                     },
                     onDownloadClick = if (onDownloadChapter != null) {
                         { onDownloadChapter(listOf(item), it) }
