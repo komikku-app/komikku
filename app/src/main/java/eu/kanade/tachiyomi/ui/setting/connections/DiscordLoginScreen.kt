@@ -9,8 +9,6 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
-import android.webkit.JavascriptInterface
-import android.webkit.JsResult
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebStorage
@@ -35,7 +33,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import com.kevinnzou.web.AccompanistWebChromeClient
 import com.kevinnzou.web.AccompanistWebViewClient
 import com.kevinnzou.web.LoadingState
 import com.kevinnzou.web.WebView
@@ -47,13 +44,16 @@ import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.data.connections.ConnectionsManager
 import eu.kanade.tachiyomi.data.connections.discord.DiscordAccount
+import eu.kanade.tachiyomi.network.HttpException
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.util.system.isDebugBuildType
 import eu.kanade.tachiyomi.util.system.setDefaultSettings
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
@@ -65,12 +65,44 @@ import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.i18n.stringResource
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import kotlin.coroutines.resume
+import kotlin.time.Duration.Companion.seconds
 
 private const val DISCORD_DOMAIN = "https://discord.com"
 private const val DISCORD_LOGIN_URL = "$DISCORD_DOMAIN/login"
 private const val DISCORD_USER_API_URL = "$DISCORD_DOMAIN/api/v10/users/@me"
-private const val JS_TOKEN_NULL = "null"
-private const val JS_TOKEN_ERROR = "error"
+
+// KMK -->
+private const val TOKEN_READ_ATTEMPTS = 10
+
+/**
+ * Evaluates to the account token, or null if there is none.
+ *
+ * Links can lead the WebView to other sites. The origin is checked in the page itself, which can't fake it, and the app
+ * reads the result instead of offering a bridge that any page or frame could call with its own token.
+ */
+private const val JS_READ_TOKEN = """
+(function() {
+    if (window.location.origin !== "$DISCORD_DOMAIN") return null;
+    var frame = null;
+    try {
+        var storage = window.localStorage;
+        if (!storage) {
+            // Discord removes localStorage from its window, but a new frame still has it
+            frame = document.createElement("iframe");
+            document.body.appendChild(frame);
+            storage = frame.contentWindow.localStorage;
+        }
+        var token = JSON.parse(storage.getItem("token"));
+        return typeof token === "string" ? token : null;
+    } catch (e) {
+        return null;
+    } finally {
+        if (frame) frame.remove();
+    }
+})();
+"""
+// KMK <--
 
 @SuppressLint("SetJavaScriptEnabled")
 class DiscordLoginScreen : Screen() {
@@ -86,6 +118,7 @@ class DiscordLoginScreen : Screen() {
         var currentUrl by remember { mutableStateOf(DISCORD_LOGIN_URL) }
         // KMK -->
         var isActive by remember { mutableStateOf(true) }
+        var isTokenRead by remember { mutableStateOf(false) }
 
         DisposableEffect(Unit) {
             onDispose { isActive = false }
@@ -113,44 +146,19 @@ class DiscordLoginScreen : Screen() {
                     super.onPageFinished(view, url)
                     url?.let {
                         if (url.contains("/channels/@me") || url.contains("/app")) {
-                            view.evaluateJavascript(
-                                """
-                                (function() {
-                                    function fallbackTokenAlert() {
-                                        // fallback to alert (kizzy's logic)
-                                        try {
-                                            var i = document.createElement('iframe');
-                                            document.body.appendChild(i);
-                                            setTimeout(function() {
-                                                try {
-                                                    var alt = i.contentWindow.localStorage.token;
-                                                    if (alt) {
-                                                        alert(alt.slice(1, -1));
-                                                    } else {
-                                                        alert("$JS_TOKEN_NULL");
-                                                    }
-                                                } catch (e) {
-                                                    alert("$JS_TOKEN_ERROR");
-                                                }
-                                            }, 1000);
-                                        } catch (e) {
-                                            alert("$JS_TOKEN_ERROR");
-                                        }
-                                    }
-                                    try {
-                                        var token = localStorage.getItem("token");
-                                        if (token) {
-                                            Android.onRetrieveToken(token.slice(1, -1));
-                                        } else {
-                                            fallbackTokenAlert();
-                                        }
-                                    } catch (e) {
-                                        fallbackTokenAlert();
-                                    }
-                                })();
-                                """.trimIndent(),
-                                null,
-                            )
+                            // KMK -->
+                            scope.launch {
+                                val token = view.awaitDiscordToken() ?: return@launch
+                                // Every page load reads the token, only the first one may log in and close the screen
+                                if (isTokenRead) return@launch
+                                isTokenRead = true
+
+                                login(token, context)
+                                view.loadUrl("about:blank")
+                                // Popping after the user went back would close the screen behind
+                                if (navigator.lastItem == this@DiscordLoginScreen) navigator.pop()
+                            }
+                            // KMK <--
                         }
                     }
                 }
@@ -182,27 +190,6 @@ class DiscordLoginScreen : Screen() {
                     url?.let {
                         currentUrl = it
                     }
-                }
-            }
-        }
-
-        val webChromeClient = remember {
-            object : AccompanistWebChromeClient() {
-                override fun onJsAlert(
-                    view: WebView,
-                    url: String,
-                    message: String,
-                    result: JsResult,
-                ): Boolean {
-                    if (message != JS_TOKEN_NULL && message != JS_TOKEN_ERROR) {
-                        login(message, context)
-                        scope.launch(Dispatchers.Main) {
-                            view.loadUrl("about:blank")
-                            navigator.pop()
-                        }
-                    }
-                    result.confirm()
-                    return true
                 }
             }
         }
@@ -268,29 +255,25 @@ class DiscordLoginScreen : Screen() {
                     clearCookies(DISCORD_LOGIN_URL)
 
                     WebStorage.getInstance().deleteOrigin(DISCORD_DOMAIN)
-
-                    webView.addJavascriptInterface(
-                        object {
-                            @Suppress("unused")
-                            @JavascriptInterface
-                            fun onRetrieveToken(token: String) {
-                                if (token != JS_TOKEN_NULL && token != JS_TOKEN_ERROR) {
-                                    login(token, context)
-                                    scope.launch(Dispatchers.Main) {
-                                        webView.loadUrl("about:blank")
-                                        navigator.pop()
-                                    }
-                                }
-                            }
-                        },
-                        "Android",
-                    )
                 },
                 client = webViewClient,
-                chromeClient = webChromeClient,
             )
         }
     }
+
+    // KMK -->
+    /** Discord may store the token a moment after its page has loaded. */
+    private suspend fun WebView.awaitDiscordToken(): String? {
+        repeat(TOKEN_READ_ATTEMPTS) {
+            val result = suspendCancellableCoroutine { continuation ->
+                evaluateJavascript(JS_READ_TOKEN) { continuation.resume(it) }
+            }
+            Json.decodeFromString<String?>(result)?.takeIf { it.isNotBlank() }?.let { return it }
+            delay(1.seconds)
+        }
+        return null
+    }
+    // KMK <--
 
     private fun login(token: String, context: Context) {
         val connectionsManager: ConnectionsManager by lazy { Injekt.get() }
@@ -323,6 +306,10 @@ class DiscordLoginScreen : Screen() {
                             "Discord",
                             "Logged In",
                         )
+                    } else {
+                        // KMK -->
+                        throw HttpException(response.code)
+                        // KMK <--
                     }
                 }
                 // Show toast on main thread

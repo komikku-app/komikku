@@ -65,6 +65,11 @@ import kotlin.random.Random
             // KMK <--
             val httpLoggingInterceptor = HttpLoggingInterceptor().apply {
                 level = HttpLoggingInterceptor.Level.HEADERS
+                // KMK -->
+                // These carry the Discord and tracker login tokens, Kavita sends its API key in the URL
+                redactHeader("Authorization")
+                redactQueryParams("access_token", "api_key", "apiKey")
+                // KMK <--
             }
             builder.addNetworkInterceptor(httpLoggingInterceptor)
         }

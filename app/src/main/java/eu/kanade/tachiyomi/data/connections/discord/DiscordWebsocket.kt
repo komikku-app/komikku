@@ -142,9 +142,11 @@ open class DiscordWebSocketImpl(
 
         @Suppress("MagicNumber")
         override fun onMessage(webSocket: WebSocket, text: String) {
-            Timber.tag(TAG).d("Message received : $text")
-
             val map = json.decodeFromString<Res>(text)
+            // KMK -->
+            // Never log the message itself, READY contains the user's account details
+            Timber.tag(TAG).d("Message received : op=${map.op}, event=${map.t}")
+            // KMK <--
             seq = map.s
 
             when (map.op) {
