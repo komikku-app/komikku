@@ -5,6 +5,7 @@ import eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor
 import eu.kanade.tachiyomi.network.interceptor.MangaDexUserAgentInterceptor
 import eu.kanade.tachiyomi.network.interceptor.UncaughtExceptionInterceptor
 import eu.kanade.tachiyomi.network.interceptor.UserAgentInterceptor
+import eu.kanade.tachiyomi.network.interceptor.isAndroidChrome
 import exh.log.EHLogLevel
 import logcat.LogPriority
 import okhttp3.Cache
@@ -88,7 +89,14 @@ import kotlin.random.Random
     /* SY --> */ open /* SY <-- */ val client /* KMK --> */ by lazy /* KMK <-- */ {
         clientBuilder()
             .addInterceptor(
-                CloudflareInterceptor(context, cookieJar, ::defaultUserAgentProvider),
+                CloudflareInterceptor(
+                    context,
+                    cookieJar,
+                    ::defaultUserAgentProvider,
+                    // KMK -->
+                    ::androidUserAgentProvider,
+                    // KMK <--
+                ),
             )
             .build()
     }
@@ -103,7 +111,14 @@ import kotlin.random.Random
         callTimeout: Long = 120,
     ) = clientBuilder(connectTimeout, readTimeout, callTimeout)
         .addInterceptor(
-            CloudflareInterceptor(context, cookieJar, ::defaultUserAgentProvider),
+            CloudflareInterceptor(
+                context,
+                cookieJar,
+                ::defaultUserAgentProvider,
+                // KMK -->
+                ::androidUserAgentProvider,
+                // KMK <--
+            ),
         )
         .build()
 
@@ -203,6 +218,13 @@ import kotlin.random.Random
         get() = client
 
     fun defaultUserAgentProvider() = preferences.defaultUserAgent.get().trim()
+
+    // KMK -->
+    /** The default user agent, or the one the app comes with if the user changed it to another browser's. */
+    private fun androidUserAgentProvider(): String {
+        return defaultUserAgentProvider().takeIf(::isAndroidChrome) ?: preferences.defaultUserAgent.defaultValue()
+    }
+    // KMK <--
 
     companion object {
         // KMK -->
