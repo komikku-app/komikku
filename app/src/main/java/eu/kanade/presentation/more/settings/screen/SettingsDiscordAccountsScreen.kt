@@ -167,7 +167,10 @@ class DiscordAccountsScreenModel : StateScreenModel<DiscordAccountsScreenState>(
             mutableState.update { it.copy(isLoading = true, error = null) }
             runCatching {
                 val accounts = discord.getAccounts()
-                logcat(logcat.LogPriority.DEBUG) { "Debug: Loaded accounts: $accounts" } // Debug log
+                // KMK -->
+                // Never log the accounts themselves, they contain the Discord token
+                logcat(logcat.LogPriority.DEBUG) { "Debug: Loaded ${accounts.size} accounts" }
+                // KMK <--
                 if (accounts.isEmpty()) {
                     mutableState.update {
                         it.copy(
