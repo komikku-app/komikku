@@ -17,6 +17,7 @@ import eu.kanade.tachiyomi.network.WebViewProxy
 import eu.kanade.tachiyomi.util.system.isOutdated
 import eu.kanade.tachiyomi.util.system.toWebViewHeaders
 import eu.kanade.tachiyomi.util.system.toast
+import exh.log.xLogE
 import logcat.LogPriority
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
@@ -114,6 +115,13 @@ class CloudflareInterceptor(
         // extension refreshing a token, can't wait on itself
         // KMK <--
         lock.write {
+            // KMK -->
+            // The wait for another request's solve can be long enough for this one to not be needed anymore
+            if (chain.call().isCanceled()) {
+                response.close()
+                throw IOException("Canceled")
+            }
+            // KMK <--
             // Another request may have solved the challenge while this one waited
             if (isCleared(/* KMK --> */ challenged.url /* KMK <-- */, clearance)) {
                 response.close()
@@ -234,6 +242,10 @@ class CloudflareInterceptor(
         catch (e: CloudflareBypassException) {
             throw IOException(context.stringResource(MR.strings.information_cloudflare_bypass_failure), e)
         } catch (e: Exception) {
+            // KMK -->
+            // Throwing it cleared the flag, which whoever runs this thread may still check
+            if (e is InterruptedException) Thread.currentThread().interrupt()
+            // KMK <--
             throw IOException(e)
         }
     }
@@ -273,7 +285,23 @@ class CloudflareInterceptor(
         }
         val headers = originalRequest.headers.toWebViewHeaders()
 
-        executor.execute {
+        // KMK -->
+        var hasWebViewFailed = false
+
+        // Anything the WebView throws on the main thread, like while it is being updated, would kill the app
+        fun executeCatching(block: () -> Unit) = executor.execute {
+            try {
+                block()
+            } catch (e: Throwable) {
+                // Only the host, as this also goes to the log file and Crashlytics
+                xLogE("WebView failed during Cloudflare bypass: host=${originalRequest.url.host}", e)
+                hasWebViewFailed = true
+                latch.countDown()
+            }
+        }
+        // KMK <--
+
+        /* KMK --> */ executeCatching /* KMK <-- */ {
             webview = createWebView(originalRequest)
 
             fun onChallengeEvent(event: String) {
@@ -371,24 +399,36 @@ class CloudflareInterceptor(
             webview.loadUrl(challengeUrl, headers)
         }
 
-        latch.awaitFor30Seconds()
+        // KMK -->
+        // The WebView has to be destroyed even if this thread is interrupted
+        val interruption = try {
+            // KMK <--
+            latch.awaitFor30Seconds()
+            // KMK -->
+            null
+        } catch (e: InterruptedException) {
+            e
+        }
+        // KMK <--
 
-        executor.execute {
+        /* KMK --> */ executeCatching /* KMK <-- */ {
             // KMK -->
             // A toast can only be shown from here: it throws on the request's own thread, which has no looper
             val isRetried = hasFallback && (isInteractive || challengeFailed)
+            // After a failed setup, only destroy the WebView: what threw there may throw here too
             // KMK <--
             // Only destroy can be called on a WebView whose renderer is gone
             if (
                 !cloudflareBypassed && !isRenderProcessGone &&
-                /* KMK --> */ !isRetried && /* KMK <-- */ webview?.isOutdated() == true
+                /* KMK --> */ !hasWebViewFailed && interruption == null && !isRetried && /* KMK <-- */
+                webview?.isOutdated() == true
             ) {
                 // Prompt user to update WebView if it seems too outdated
                 context.toast(MR.strings.information_webview_outdated, Toast.LENGTH_LONG)
             }
 
             webview?.run {
-                if (!isRenderProcessGone) {
+                if (!isRenderProcessGone/* KMK --> */ && !hasWebViewFailed/* KMK <-- */) {
                     if (useIsolatedWorld) {
                         WebViewCompat.removeWebMessageListener(
                             this,
@@ -401,9 +441,14 @@ class CloudflareInterceptor(
                     listenerScriptHandler?.remove()
                     stopLoading()
                 }
-                destroy()
             }
         }
+        // KMK -->
+        // Apart from the block above, so it runs even if that one throws
+        executeCatching { webview?.destroy() }
+
+        if (interruption != null) throw interruption
+        // KMK <--
 
         // Throw exception if we failed to bypass Cloudflare
         if (!cloudflareBypassed) {
