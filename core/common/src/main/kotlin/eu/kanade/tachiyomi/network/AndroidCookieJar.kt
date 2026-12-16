@@ -61,17 +61,23 @@ class AndroidCookieJar : CookieJar {
     /**
      * A cookie is only replaced by one with the same name, domain and path, and the one above is a host-only cookie on
      * the url's own path. Sites set cookies like `cf_clearance` on their domain and the root path, so also expire the
-     * name there, on the url's host and each parent domain up to the site's.
+     * name there, on the url's host and each parent domain up to the site's. Cloudflare also partitions its clearance,
+     * and a partitioned cookie is only replaced by another partitioned one.
      */
     private fun expireOnSite(url: HttpUrl, name: String, maxAge: Int) {
         val urlString = url.toString()
         val attributes = "Max-Age=$maxAge;Path=/" + if (url.isHttps) ";Secure" else ""
-        manager.setCookie(urlString, "$name=;$attributes")
+        fun expire(domain: String) {
+            manager.setCookie(urlString, "$name=;$attributes$domain")
+            // Only a secure cookie can be partitioned
+            if (url.isHttps) manager.setCookie(urlString, "$name=;$attributes$domain;SameSite=None;Partitioned")
+        }
+        expire(domain = "")
 
         val siteDomain = url.topPrivateDomain() ?: return
         var domain = url.host
         while (true) {
-            manager.setCookie(urlString, "$name=;$attributes;Domain=$domain")
+            expire(domain = ";Domain=$domain")
             if (domain == siteDomain || '.' !in domain) break
             domain = domain.substringAfter('.')
         }
