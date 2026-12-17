@@ -187,6 +187,12 @@ class LocalSource(
             summary = newSummary,
             writer = newWriter,
             penciller = newPenciller,
+            // The app has one aggregate artist field; clear the other artist fields so stale XML
+            // values don't reappear when refresh merges them back into artist.
+            inker = null,
+            colorist = null,
+            letterer = null,
+            coverArtist = null,
             genre = newGenre,
             // Tags and Categories are merged into Genre when read back, so clear them to avoid
             // stale values restoring removed or edited tags.
@@ -226,9 +232,18 @@ class LocalSource(
 
     // Manga details related
     private suspend fun getMangaDetails(manga: SManga): SManga = withIOContext {
-        coverManager.find(manga.url)?.let {
-            manga.thumbnail_url = it.uri.toString()
+        // KMK -->
+        // Keep an external cover URL selected in Edit Info; only fall back to the local cover file
+        // when no web cover is set.
+        val hasExternalCover = manga.thumbnail_url?.let {
+            it.startsWith("http://") || it.startsWith("https://")
+        } == true
+        if (!hasExternalCover) {
+            coverManager.find(manga.url)?.let {
+                manga.thumbnail_url = it.uri.toString()
+            }
         }
+        // KMK <--
 
         // Augment manga details based on metadata files
         try {
