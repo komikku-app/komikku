@@ -381,7 +381,12 @@ class DownloadManager(
      * @param manga the manga of the chapters.
      */
     suspend fun enqueueChaptersToDelete(chapters: List<Chapter>, manga: Manga) {
-        pendingDeleter.addChapters(getChaptersToDelete(chapters, manga), manga)
+        // KMK -->
+        val filteredChapters = getChaptersToDelete(chapters, manga)
+        if (filteredChapters.isNotEmpty()) {
+            pendingDeleter.addChapters(filteredChapters, manga)
+        }
+        // KMK <--
     }
 
     /**
@@ -496,6 +501,16 @@ class DownloadManager(
         ignoreCategoryExclusion: Boolean = false,
         // KMK <--
     ): List<Chapter> {
+        // KMK -->
+        if (
+            !ignoreCategoryExclusion &&
+            manga.isLocal() &&
+            downloadPreferences.removeExcludeLocalSource.get()
+        ) {
+            return emptyList()
+        }
+        // KMK <--
+
         // KMK -->
         val filteredCategoryManga = if (ignoreCategoryExclusion) {
             chapters
