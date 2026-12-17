@@ -50,15 +50,15 @@ import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.util.system.isDebugBuildType
 import eu.kanade.tachiyomi.util.system.setDefaultSettings
 import eu.kanade.tachiyomi.util.system.toast
+import exh.log.xLogD
+import exh.log.xLogE
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import logcat.LogPriority
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import tachiyomi.core.common.util.lang.launchIO
-import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -88,10 +88,10 @@ class DiscordLoginScreen : Screen() {
             object : AccompanistWebViewClient() {
                 override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                     // Not handling it kills the app along with the page
-                    logcat(LogPriority.ERROR) {
+                    xLogE(
                         "Discord login WebView renderer gone: crashed=${detail.didCrash()}, " +
-                            "priority=${detail.rendererPriorityAtExit()}"
-                    }
+                            "priority=${detail.rendererPriorityAtExit()}",
+                    )
                     context.toast(MR.strings.information_webview_crashed, Toast.LENGTH_LONG)
                     navigator.pop()
                     return true
@@ -318,7 +318,7 @@ class DiscordLoginScreen : Screen() {
                     context.toast(MR.strings.login_success)
                 }
             } catch (e: Exception) {
-                logcat(LogPriority.ERROR, e) { "Discord login error: ${e.message}" }
+                xLogE("Discord login error: ${e.message}", e)
                 // Show toast on main thread
                 withContext(Dispatchers.Main) {
                     context.toast(KMR.strings.login_failed)
@@ -332,7 +332,7 @@ class DiscordLoginScreen : Screen() {
 
         url.toHttpUrlOrNull()?.let {
             val cleared = networkHelper.cookieJar.remove(it)
-            logcat { "Cleared $cleared cookies for: $url" }
+            xLogD("Cleared $cleared cookies for: $url")
         }
     }
 }
