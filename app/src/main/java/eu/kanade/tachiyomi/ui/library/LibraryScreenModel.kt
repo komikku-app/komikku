@@ -1509,9 +1509,11 @@ class LibraryScreenModel(
                 !isSearchActive &&
                 previousSearchCategoryId != null &&
                 state.activeCategoryId == previousSearchCategoryId &&
-                state.displayedCategories.none { it.id == previousSearchCategoryId }
+                state.displayedCategories.none { it.id == previousSearchCategoryId } &&
+                state.libraryData.categories.any { it.id == previousSearchCategoryId }
             ) {
-                // Keep the category selected before search while the filtered list is still showing
+                // Keep the category selected before search while the filtered list is still showing.
+                // If the category was deleted, fall through so the user can pick an available one.
                 return@updateAndGet state
             }
             val newCategoryId = state.displayedCategories.getOrNull(index)?.id

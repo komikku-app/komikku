@@ -262,17 +262,10 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
         // Check if specific manga IDs are provided for targeted update
         val targetMangaIds = inputData.getLongArray(KEY_MANGA_IDS)?.toSet()
         if (targetMangaIds != null) {
-            // Filter to only the specified manga IDs
+            // Filter to only the specified manga IDs. Targeted retries force failed manga through even when their
+            // update strategy is ONLY_FETCH_ONCE and they already have chapters.
             mangaToUpdate = libraryManga
-                .filter {
-                    it.manga.id in targetMangaIds &&
-                        when {
-                            // Apply update restrictions even for targeted updates
-                            it.manga.updateStrategy == UpdateStrategy.ONLY_FETCH_ONCE && it.totalChapters > 0L -> false
-                            // Skip other restrictions for targeted updates to allow forced refresh
-                            else -> true
-                        }
-                }
+                .filter { it.manga.id in targetMangaIds }
 
             notifier.showQueueSizeWarningNotificationIfNeeded(mangaToUpdate)
             return
@@ -913,6 +906,15 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
 
             val syncPreferences: SyncPreferences = Injekt.get()
 
+            // KMK -->
+            // A targeted retry must not be silently dropped when a manual update is queued but not yet running.
+            val existingWorkPolicy = if (mangaIds != null) {
+                ExistingWorkPolicy.REPLACE
+            } else {
+                ExistingWorkPolicy.KEEP
+            }
+            // KMK <--
+
             // Always sync the data before library update if syncing is enabled.
             if (syncPreferences.isSyncEnabled()) {
                 // Check if SyncDataJob is already running
@@ -933,9 +935,11 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                     .setInputData(inputData)
                     .build()
 
-                wm.beginUniqueWork(WORK_NAME_MANUAL, ExistingWorkPolicy.KEEP, syncDataJob)
+                // KMK -->
+                wm.beginUniqueWork(WORK_NAME_MANUAL, existingWorkPolicy, syncDataJob)
                     .then(libraryUpdateJob)
                     .enqueue()
+                // KMK <--
             } else {
                 val request = OneTimeWorkRequestBuilder<LibraryUpdateJob>()
                     .addTag(TAG)
@@ -943,7 +947,9 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                     .setInputData(inputData)
                     .build()
 
-                wm.enqueueUniqueWork(WORK_NAME_MANUAL, ExistingWorkPolicy.KEEP, request)
+                // KMK -->
+                wm.enqueueUniqueWork(WORK_NAME_MANUAL, existingWorkPolicy, request)
+                // KMK <--
             }
 
             return true

@@ -699,7 +699,7 @@ class MangaScreenModel(
                 ogThumbnailUrl = thumbnailUrl?.trimOrNull(),
                 ogDescription = description?.trimOrNull(),
                 ogGenre = tags?.nullIfEmpty(),
-                ogStatus = status ?: 0,
+                ogStatus = status ?: manga.status,
                 lastUpdate = manga.lastUpdate + 1,
             )
             (sourceManager.get(LocalSource.ID) as LocalSource).updateMangaInfo(manga.toSManga())
@@ -715,7 +715,7 @@ class MangaScreenModel(
                         thumbnailUrl = newThumbnailUrl.orEmpty(),
                         description = newDesc.orEmpty(),
                         genre = tags.orEmpty(),
-                        status = status ?: 0,
+                        status = status ?: manga.status,
                         // KMK <--
                     ),
                 )

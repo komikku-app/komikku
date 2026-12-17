@@ -250,6 +250,8 @@ class DownloadManager(
         // KMK -->
         /** Ignore categories exclusion */
         ignoreCategoryExclusion: Boolean = false,
+        /** Apply the Local source exclusion to automatic read-deletion only */
+        excludeLocalSource: Boolean = false,
         // KMK <--
     ) {
         launchIO {
@@ -258,6 +260,7 @@ class DownloadManager(
                 manga,
                 // KMK -->
                 ignoreCategoryExclusion,
+                excludeLocalSource,
                 // KMK <--
             )
             if (filteredChapters.isEmpty()) {
@@ -394,7 +397,7 @@ class DownloadManager(
      */
     suspend fun enqueueChaptersToDelete(chapters: List<Chapter>, manga: Manga) {
         // KMK -->
-        val filteredChapters = getChaptersToDelete(chapters, manga)
+        val filteredChapters = getChaptersToDelete(chapters, manga, excludeLocalSource = true)
         if (filteredChapters.isNotEmpty()) {
             pendingDeleter.addChapters(filteredChapters, manga)
         }
@@ -408,7 +411,7 @@ class DownloadManager(
         val pendingChapters = pendingDeleter.getPendingChapters()
         for ((manga, chapters) in pendingChapters) {
             val source = sourceManager.get(manga.source) ?: continue
-            deleteChapters(chapters, manga, source)
+            deleteChapters(chapters, manga, source, excludeLocalSource = true)
         }
     }
 
@@ -511,11 +514,13 @@ class DownloadManager(
         // KMK -->
         /** Ignore categories exclusion */
         ignoreCategoryExclusion: Boolean = false,
+        /** Apply the Local source exclusion to automatic read-deletion only */
+        excludeLocalSource: Boolean = false,
         // KMK <--
     ): List<Chapter> {
         // KMK -->
         if (
-            !ignoreCategoryExclusion &&
+            excludeLocalSource &&
             manga.isLocal() &&
             downloadPreferences.removeExcludeLocalSource.get()
         ) {

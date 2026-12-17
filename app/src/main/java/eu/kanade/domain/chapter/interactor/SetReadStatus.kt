@@ -80,18 +80,19 @@ class SetReadStatus(
         }
 
         // KMK -->
-        if (read && downloadPreferences.removeAfterMarkedAsRead.get()) {
+        if (read) {
             val readChapters = chaptersToUpdate
                 .map { it.copy(read = true) } // mark as read so it will respect category exclusion
 
             removeReadChaptersFromDownloadQueue?.await(readChapters)
 
-            if (manually) {
+            if (manually && downloadPreferences.removeAfterMarkedAsRead.get()) {
                 readChapters
                     .groupBy { it.mangaId }
                     .forEach { (mangaId, chapters) ->
                         deleteDownload.awaitAll(
                             manga = mangaRepository.getMangaById(mangaId),
+                            excludeLocalSource = true,
                             chapters = chapters.toTypedArray(),
                         )
                     }
