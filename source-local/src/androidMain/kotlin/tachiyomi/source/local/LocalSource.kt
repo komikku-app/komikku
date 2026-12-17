@@ -58,6 +58,9 @@ class LocalSource(
     // SY -->
     private val allowHiddenFiles: () -> Boolean,
     // SY <--
+    // KMK -->
+    private val sortByFilename: () -> Boolean,
+    // KMK <--
 ) : Source, UnmeteredSource {
 
     private val json: Json by injectLazy()
@@ -503,7 +506,15 @@ class LocalSource(
                 }
             }
             .sortedWith { c1, c2 ->
-                c2.name.compareToCaseInsensitiveNaturalOrder(c1.name)
+                // KMK -->
+                if (sortByFilename()) {
+                    val c1Name = c1.url.substringAfterLast('/')
+                    val c2Name = c2.url.substringAfterLast('/')
+                    c2Name.compareToCaseInsensitiveNaturalOrder(c1Name)
+                } else {
+                    c2.name.compareToCaseInsensitiveNaturalOrder(c1.name)
+                }
+                // KMK <--
             }
 
         // Copy the cover from the first chapter found if not available

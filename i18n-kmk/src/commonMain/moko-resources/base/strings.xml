@@ -104,6 +104,8 @@
     <string name="pref_fetch_manga_chapters_on_add_description">Automatically fetches the chapter list of a new manga when adding it to the library</string>
     <string name="pref_remove_exclude_local_source">Exclude Local source</string>
     <string name="pref_remove_exclude_local_source_summary">Keep chapters from Local source when automatically deleting read chapters</string>
+    <string name="pref_local_source_sort_by_filename">Sort Local source chapters by filename</string>
+    <string name="pref_local_source_sort_by_filename_summary">Sort chapters by their file name instead of their metadata title</string>
     <!-- Extension section -->
     <string name="extensions_page_need_refresh">Refresh extension page to update list.</string>
     <string name="extensions_page_more">More extensions...</string>
