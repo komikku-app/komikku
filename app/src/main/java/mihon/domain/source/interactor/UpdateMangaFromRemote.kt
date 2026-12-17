@@ -202,10 +202,14 @@ class UpdateMangaFromRemote(
                 id = localManga.id,
                 title = title,
                 coverLastModified = coverLastModified,
-                author = remoteManga.author,
-                artist = remoteManga.artist,
-                description = remoteManga.description,
-                genre = remoteManga.getGenres(),
+                // KMK -->
+                // For local source, metadata comes from ComicInfo.xml, so absent fields clear the stored values.
+                // The update query coalesces nulls, so empty values are needed to clear them.
+                author = if (localManga.isLocal()) remoteManga.author.orEmpty() else remoteManga.author,
+                artist = if (localManga.isLocal()) remoteManga.artist.orEmpty() else remoteManga.artist,
+                description = if (localManga.isLocal()) remoteManga.description.orEmpty() else remoteManga.description,
+                genre = if (localManga.isLocal()) remoteManga.getGenres().orEmpty() else remoteManga.getGenres(),
+                // KMK <--
                 thumbnailUrl = thumbnailUrl,
                 status = remoteManga.status.toLong(),
                 updateStrategy = remoteManga.update_strategy,

@@ -708,12 +708,15 @@ class MangaScreenModel(
                     MangaUpdate(
                         manga.id,
                         title = newTitle,
-                        author = newAuthor,
-                        artist = newArtist,
-                        thumbnailUrl = newThumbnailUrl,
-                        description = newDesc,
-                        genre = tags,
-                        status = status,
+                        // KMK -->
+                        // The repository's update query coalesces nulls, so empty values are needed to clear fields.
+                        author = newAuthor.orEmpty(),
+                        artist = newArtist.orEmpty(),
+                        thumbnailUrl = newThumbnailUrl.orEmpty(),
+                        description = newDesc.orEmpty(),
+                        genre = tags.orEmpty(),
+                        status = status ?: 0,
+                        // KMK <--
                     ),
                 )
             }

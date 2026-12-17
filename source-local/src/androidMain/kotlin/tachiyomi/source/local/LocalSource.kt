@@ -177,22 +177,31 @@ class LocalSource(
                     xml.decodeFromReader<ComicInfo>(xmlReader)
                 }
             }
-        val newComicInfo = if (existingComicInfo != null) {
-            manga.run {
-                existingComicInfo.copy(
-                    series = ComicInfo.Series(title),
-                    summary = description?.let { ComicInfo.Summary(it) },
-                    writer = author?.let { ComicInfo.Writer(it) },
-                    penciller = artist?.let { ComicInfo.Penciller(it) },
-                    genre = genre?.let { ComicInfo.Genre(it) },
-                    publishingStatus = ComicInfo.PublishingStatusTachiyomi(
-                        ComicInfoPublishingStatus.toComicInfoValue(status.toLong()),
-                    ),
-                )
-            }
-        } else {
-            manga.getComicInfo()
-        }
+        // KMK -->
+        val newSummary = manga.description?.takeIf { it.isNotBlank() }?.let { ComicInfo.Summary(it) }
+        val newWriter = manga.author?.takeIf { it.isNotBlank() }?.let { ComicInfo.Writer(it) }
+        val newPenciller = manga.artist?.takeIf { it.isNotBlank() }?.let { ComicInfo.Penciller(it) }
+        val newGenre = manga.genre?.takeIf { it.isNotBlank() }?.let { ComicInfo.Genre(it) }
+        val newComicInfo = existingComicInfo?.copy(
+            series = ComicInfo.Series(manga.title),
+            summary = newSummary,
+            writer = newWriter,
+            penciller = newPenciller,
+            genre = newGenre,
+            // Tags and Categories are merged into Genre when read back, so clear them to avoid
+            // stale values restoring removed or edited tags.
+            tags = null,
+            categories = null,
+            publishingStatus = ComicInfo.PublishingStatusTachiyomi(
+                ComicInfoPublishingStatus.toComicInfoValue(manga.status.toLong()),
+            ),
+        ) ?: manga.getComicInfo().copy(
+            summary = newSummary,
+            writer = newWriter,
+            penciller = newPenciller,
+            genre = newGenre,
+        )
+        // KMK <--
 
         fileSystem.getMangaDirectory(manga.url)?.let {
             copyComicInfoFile(

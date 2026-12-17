@@ -100,6 +100,36 @@ class UpdateMangaFromRemoteTest {
         updateMangaFromRemote(source, manga, fetchDetails = true, fetchChapters = true).exceptionOrNull() shouldBe error
     }
 
+    @Test
+    fun `local update clears metadata absent from ComicInfo`() = runBlocking<Unit> {
+        val localManga = Manga.create().copy(
+            id = 1L,
+            source = 0L,
+            url = "/manga/local",
+            ogTitle = "Local",
+            ogAuthor = "Old author",
+            ogArtist = "Old artist",
+            ogDescription = "Old description",
+            ogGenre = listOf("Old tag"),
+        )
+        val source = mockk<Source> {
+            coEvery { getMangaUpdate(any(), any(), true, true) } answers {
+                val details = SManga.create().apply {
+                    url = localManga.url
+                    title = localManga.title
+                }
+                SMangaUpdate(details, secondArg())
+            }
+        }
+
+        updateMangaFromRemote(source, localManga, fetchDetails = true, fetchChapters = true).isSuccess shouldBe true
+
+        mangaUpdate.captured.author shouldBe ""
+        mangaUpdate.captured.artist shouldBe ""
+        mangaUpdate.captured.description shouldBe ""
+        mangaUpdate.captured.genre shouldBe emptyList()
+    }
+
     private companion object {
         const val SOURCE_URL = "https://source.example/cover.jpg"
         const val NEW_SOURCE_URL = "https://source.example/cover-v2.jpg"
