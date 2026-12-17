@@ -705,6 +705,7 @@ class CopyCheckTest(unittest.TestCase):
             '-    val a = "Open ${MihonSettings.name} in Mihon"',
             '-    val b = "Open $MihonSettings in Mihon"',
             '-    val c = "Escaped \\$Mihon in Mihon"',
+            '-    val d = "Open \\\\$MihonSettings in Mihon"',
         )
         self.assertEqual(
             m.diff_lines(text),
@@ -713,6 +714,69 @@ class CopyCheckTest(unittest.TestCase):
                     ("-", 'val a = "Open ${MihonSettings.name} in <app>"'): 1,
                     ("-", 'val b = "Open $MihonSettings in <app>"'): 1,
                     ("-", 'val c = "Escaped \\$<app> in <app>"'): 1,
+                    ("-", 'val d = "Open \\\\$MihonSettings in <app>"'): 1,
+                }),
+            },
+        )
+
+    def test_nested_and_multiline_block_comments_are_not_normalized(self):
+        text = unified(
+            "app/A.kt",
+            '-    /* outer /* inner "Tachiyomi" */ still "Mihon" */ "Komikku"',
+            '-    /* opens "Mihon"',
+            '-    still comment "Tachiyomi" */ "Mihon"',
+        )
+        self.assertEqual(
+            m.diff_lines(text),
+            {
+                "app/A.kt": Counter({
+                    ("-", '/* outer /* inner "Tachiyomi" */ still "Mihon" */ "<app>"'): 1,
+                    ("-", '/* opens "Mihon"'): 1,
+                    ("-", 'still comment "Tachiyomi" */ "<app>"'): 1,
+                }),
+            },
+        )
+
+    def test_language_specific_comments_are_not_normalized(self):
+        text = (
+            unified("tool.py", '-    # "Mihon"', '-    x = "Mihon"')
+            + unified("db.sq", '-    -- "Mihon"', '-    SELECT "Mihon"')
+            + unified("res/layout.xml", '-    <!-- "Mihon" -->', '-    <x a="Mihon" />')
+        )
+        self.assertEqual(
+            m.diff_lines(text),
+            {
+                "tool.py": Counter({
+                    ("-", '# "Mihon"'): 1,
+                    ("-", 'x = "<app>"'): 1,
+                }),
+                "db.sq": Counter({
+                    ("-", '-- "Mihon"'): 1,
+                    ("-", 'SELECT "<app>"'): 1,
+                }),
+                "res/layout.xml": Counter({
+                    ("-", '<!-- "Mihon" -->'): 1,
+                    ("-", '<x a="<app>" />'): 1,
+                }),
+            },
+        )
+
+    def test_app_names_in_multiline_string_continuations_are_normalized(self):
+        text = unified(
+            "app/A.kt",
+            '-    val a = """Stored in Mihon',
+            '-    and Tachiyomi"""',
+            '-    val b = """Mihon',
+            '-    ${MihonSettings.name} and Tachiyomi"""',
+        )
+        self.assertEqual(
+            m.diff_lines(text),
+            {
+                "app/A.kt": Counter({
+                    ("-", 'val a = """Stored in <app>'): 1,
+                    ("-", 'and <app>"""'): 1,
+                    ("-", 'val b = """<app>'): 1,
+                    ("-", '${MihonSettings.name} and <app>"""'): 1,
                 }),
             },
         )

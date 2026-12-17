@@ -366,69 +366,158 @@ def is_string_resource(path: str) -> bool:
     return any(part.startswith("i18n") for part in parts[:-1]) and parts[-1] in STRING_RESOURCE_NAMES
 
 
-def replace_app_names_in_literals(line: str, backticks: bool = False) -> str:
-    """Replace app names inside string literals of a code line, leaving identifiers, comments and interpolations alone."""
-    out: list[str] = []
-    i, n = 0, len(line)
-    while i < n:
-        ch = line[i]
-        if line.startswith("//", i):
-            out.append(line[i:])  # comments are not user-facing text
-            break
-        if line.startswith("/*", i):
-            end = line.find("*/", i + 2)
-            if end < 0:
+def _comment_syntax(path: str) -> tuple[tuple[str, ...], str | None, str | None, bool, bool, bool]:
+    """Line-comment tokens, block-comment pair, nesting, backtick strings, Kotlin and JS interpolation flags."""
+    name = path.rsplit("/", 1)[-1]
+    ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+    if ext in ("py", "sh", "bash", "zsh", "yml", "yaml", "toml"):
+        return ("#",), None, None, False, False, False
+    if ext in ("sq", "sql"):
+        return ("--",), "/*", "*/", True, False, False
+    if ext in ("xml", "html", "htm", "svg"):
+        return (), "<!--", "-->", False, False, False
+    if ext in ("js", "jsx", "mjs", "cjs", "ts", "tsx"):
+        return ("//",), "/*", "*/", False, True, False
+    # Kotlin, Java and other C-style code.
+    nested = ext in ("kt", "kts") or path.endswith(".gradle.kts")
+    return ("//",), "/*", "*/", nested, False, nested
+
+
+class AppNameNormalizer:
+    """Normalize app names in code lines while tracking comments and multiline string state across lines."""
+
+    def __init__(self, path: str, backticks: bool = False) -> None:
+        (
+            self.line_tokens,
+            self.block_open,
+            self.block_close,
+            self.block_nested,
+            self.backticks,
+            self.kotlin_interpolation,
+        ) = _comment_syntax(path)
+        self.backticks = self.backticks or backticks
+        self.block_depth = 0
+        self.triple_delimiter: str | None = None
+        self.triple_interpolate = (False, False)
+        self.continued_quote: tuple[str, bool, bool] | None = None  # backtick string continued from previous line
+
+    def _literal_flags(self, quote: str) -> tuple[bool, bool]:
+        if quote == '"' and self.kotlin_interpolation:
+            return True, True
+        if quote == "`" and self.backticks:
+            return True, False
+        return False, False
+
+    def normalize_line(self, line: str) -> str:
+        out: list[str] = []
+        i, n = 0, len(line)
+        while i < n:
+            if self.block_depth > 0:
+                if self.block_nested and self.block_open and line.startswith(self.block_open, i):
+                    self.block_depth += 1
+                    out.append(self.block_open)
+                    i += len(self.block_open)
+                elif self.block_close and line.startswith(self.block_close, i):
+                    self.block_depth -= 1
+                    out.append(self.block_close)
+                    i += len(self.block_close)
+                else:
+                    out.append(line[i])
+                    i += 1
+                continue
+            if self.triple_delimiter:
+                end = line.find(self.triple_delimiter, i)
+                allow_brace, allow_ident = self.triple_interpolate
+                if end < 0:
+                    out.append(replace_app_names_in_literal_body(line[i:], allow_brace, allow_ident))
+                    break
+                out.append(replace_app_names_in_literal_body(line[i:end], allow_brace, allow_ident))
+                out.append(self.triple_delimiter)
+                i = end + len(self.triple_delimiter)
+                self.triple_delimiter = None
+                continue
+            if self.continued_quote:
+                quote, allow_brace, allow_ident = self.continued_quote
+                j = 0
+                while j < n:
+                    if line[j] == "\\":
+                        j += 2
+                        continue
+                    if line[j] == quote:
+                        j += 1
+                        break
+                    j += 1
+                closed = j > 0 and line[j - 1] == quote
+                body_end = j - 1 if closed else n
+                out.append(replace_app_names_in_literal_body(line[:body_end], allow_brace, allow_ident))
+                i = j
+                if closed:
+                    out.append(quote)
+                    self.continued_quote = None
+                    continue
+                break
+            ch = line[i]
+            if any(line.startswith(token, i) for token in self.line_tokens):
                 out.append(line[i:])
                 break
-            out.append(line[i : end + 2])
-            i = end + 2
-            continue
-        if ch in "\"'" or (backticks and ch == "`"):
-            triple = ch * 3
-            if ch in "\"'" and line.startswith(triple, i):
-                end = line.find(triple, i + 3)
-                if end < 0:
-                    out.append(
-                        triple + replace_app_names_in_literal_body(line[i + 3 :], ch == "\"")
-                    )
-                    break
-                out.append(
-                    triple
-                    + replace_app_names_in_literal_body(line[i + 3 : end], ch == "\"")
-                    + triple
-                )
-                i = end + 3
+            if self.block_open and line.startswith(self.block_open, i):
+                out.append(self.block_open)
+                self.block_depth = 1
+                i += len(self.block_open)
                 continue
-            j = i + 1
-            while j < n:
-                if line[j] == "\\":
-                    j += 2
-                    continue
-                if line[j] == ch:
+            if ch in "\"'" and line.startswith(ch * 3, i):
+                self.triple_delimiter = ch * 3
+                self.triple_interpolate = self._literal_flags(ch)
+                out.append(self.triple_delimiter)
+                i += 3
+                continue
+            if ch in "\"'" or (self.backticks and ch == "`"):
+                j = i + 1
+                while j < n:
+                    if line[j] == "\\":
+                        j += 2
+                        continue
+                    if line[j] == ch:
+                        j += 1
+                        break
                     j += 1
-                    break
-                j += 1
-            closed = j <= n and j - 1 > i and line[j - 1] == ch
-            body_end = j - 1 if closed else n
-            interpolate = ch == '"' or (backticks and ch == "`")
-            body = replace_app_names_in_literal_body(line[i + 1 : body_end], interpolate)
-            out.append(ch + body + (ch if closed else ""))
-            i = j
-            continue
-        out.append(ch)
-        i += 1
-    return "".join(out)
+                closed = j <= n and j - 1 > i and line[j - 1] == ch
+                body_end = j - 1 if closed else n
+                allow_brace, allow_ident = self._literal_flags(ch)
+                body = replace_app_names_in_literal_body(line[i + 1 : body_end], allow_brace, allow_ident)
+                out.append(ch + body + (ch if closed else ""))
+                i = j
+                if not closed and ch == "`" and self.backticks:
+                    self.continued_quote = (ch, allow_brace, allow_ident)
+                continue
+            out.append(ch)
+            i += 1
+        return "".join(out)
 
 
-def replace_app_names_in_literal_body(body: str, interpolate: bool) -> str:
+def replace_app_names_in_literals(line: str, backticks: bool = False, path: str = "app/A.kt") -> str:
+    """Replace app names inside string literals of a code line, leaving identifiers, comments and interpolations alone."""
+    return AppNameNormalizer(path, backticks).normalize_line(line)
+
+
+def _is_escaped(text: str, index: int) -> bool:
+    """True when the character at `index` is preceded by an odd number of backslashes."""
+    count = 0
+    j = index - 1
+    while j >= 0 and text[j] == "\\":
+        count += 1
+        j -= 1
+    return count % 2 == 1
+
+
+def replace_app_names_in_literal_body(body: str, allow_brace: bool, allow_ident: bool) -> str:
     """Normalize literal text while preserving template interpolation expressions unchanged."""
     out: list[str] = []
     start = 0
     i, n = 0, len(body)
     while i < n:
-        if interpolate and body[i] == "$":
-            escaped = i > 0 and body[i - 1] == "\\"
-            if not escaped and i + 1 < n and body[i + 1] == "{":
+        if body[i] == "$" and not _is_escaped(body, i):
+            if allow_brace and i + 1 < n and body[i + 1] == "{":
                 if i > start:
                     out.append(APP_NAME_RE.sub(APP_NAME_REPLACEMENT, body[start:i]))
                 depth, j = 0, i + 1
@@ -444,7 +533,7 @@ def replace_app_names_in_literal_body(body: str, interpolate: bool) -> str:
                 out.append(body[i:j])
                 i = start = j
                 continue
-            if not escaped:
+            if allow_ident:
                 match = re.match(r"\$[A-Za-z_][A-Za-z0-9_]*", body[i:])
                 if match:
                     if i > start:
@@ -470,11 +559,13 @@ def diff_lines(text: str) -> dict[str, Counter]:
     file counts as one ``("~", "binary <name>")`` pair.
     """
     files: dict[str, Counter] = defaultdict(Counter)
+    normalizers: dict[tuple[str, str], AppNameNormalizer] = {}
     path, header, version_re, string_resource, backticks = "", False, None, False, False
     for line in text.splitlines():
         if line.startswith("diff --git "):
             path, header = line.rsplit(" b/", 1)[-1], True
             files[path]  # a file with only trivial changes still counts as changed
+            normalizers = {}
             string_resource = is_string_resource(path)
             backticks = path.endswith((".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx"))
             if path.endswith((".gradle.kts", ".gradle")):
@@ -487,6 +578,7 @@ def diff_lines(text: str) -> dict[str, Counter]:
         if header:
             if line.startswith("@@"):
                 header = False
+                normalizers = {}
             elif line.startswith("Binary files "):
                 files[path][("~", f"binary {path.rsplit('/', 1)[-1]}")] += 1
             continue
@@ -496,7 +588,12 @@ def diff_lines(text: str) -> dict[str, Counter]:
         if string_resource:
             content = APP_NAME_RE.sub(APP_NAME_REPLACEMENT, content)
         else:
-            content = replace_app_names_in_literals(content, backticks)
+            key = (path, line[0])
+            normalizer = normalizers.get(key)
+            if normalizer is None:
+                normalizer = AppNameNormalizer(path, backticks)
+                normalizers[key] = normalizer
+            content = normalizer.normalize_line(content)
         if content and not TRIVIAL_DIFF_LINE_RE.match(content) and not (version_re and version_re.match(content)):
             files[path][(line[0], content)] += 1
     for lines in files.values():
