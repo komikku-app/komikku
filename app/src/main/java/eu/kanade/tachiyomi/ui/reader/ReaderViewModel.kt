@@ -10,6 +10,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.chapter.model.toDbChapter
+import eu.kanade.domain.download.interactor.RemoveReadChaptersFromDownloadQueue
 import eu.kanade.domain.manga.interactor.SetMangaViewerFlags
 import eu.kanade.domain.manga.model.readerOrientation
 import eu.kanade.domain.manga.model.readingMode
@@ -120,6 +121,9 @@ class ReaderViewModel @JvmOverloads constructor(
     val readerPreferences: ReaderPreferences = Injekt.get(),
     private val basePreferences: BasePreferences = Injekt.get(),
     private val downloadPreferences: DownloadPreferences = Injekt.get(),
+    // KMK -->
+    private val removeReadChaptersFromDownloadQueue: RemoveReadChaptersFromDownloadQueue = Injekt.get(),
+    // KMK <--
     private val trackPreferences: TrackPreferences = Injekt.get(),
     private val trackChapter: TrackChapter = Injekt.get(),
     private val getManga: GetManga = Injekt.get(),
@@ -861,12 +865,19 @@ class ReaderViewModel @JvmOverloads constructor(
         // SY -->
         if (manga?.isEhBasedManga() == true) {
             viewModelScope.launchNonCancellable {
-                val chapterUpdates = unfilteredChapterList
+                // KMK -->
+                val chaptersToMarkRead = unfilteredChapterList
                     .filter { it.sourceOrder > readerChapter.chapter.source_order }
-                    .map { chapter ->
-                        ChapterUpdate(id = chapter.id, read = true)
-                    }
+                val chapterUpdates = chaptersToMarkRead.map { chapter ->
+                    ChapterUpdate(id = chapter.id, read = true)
+                }
+                // KMK <--
                 updateChapter.awaitAll(chapterUpdates)
+                // KMK -->
+                removeReadChaptersFromDownloadQueue.await(
+                    chaptersToMarkRead.map { it.copy(read = true) },
+                )
+                // KMK <--
             }
         }
         // SY <--
@@ -874,26 +885,36 @@ class ReaderViewModel @JvmOverloads constructor(
         updateTrackChapterRead(readerChapter)
         deleteChapterIfNeeded(readerChapter)
 
+        // KMK -->
+        readerChapter.chapter.toDomainChapter()?.copy(read = true)?.let { readChapter ->
+            removeReadChaptersFromDownloadQueue.await(listOf(readChapter))
+        }
+        if (downloadPreferences.removeAfterMarkedAsRead.get() || downloadPreferences.removeAfterReadSlots.get() >= 0) {
+            // Don't re-queue a finished chapter when leaving the reader.
+            chapterToDownload = null
+        }
+        // KMK <--
+
         val markDuplicateAsRead = libraryPreferences.markDuplicateReadChapterAsRead.get()
             .contains(LibraryPreferences.MARK_DUPLICATE_CHAPTER_READ_EXISTING)
         if (!markDuplicateAsRead) return
 
-        val duplicateUnreadChapters = unfilteredChapterList
-            .mapNotNull { chapter ->
-                if (
-                    !chapter.read &&
+        // KMK -->
+        val duplicateChapters = unfilteredChapterList
+            .filter { chapter ->
+                !chapter.read &&
                     chapter.isRecognizedNumber &&
                     chapter.chapterNumber.toFloat() == readerChapter.chapter.chapter_number
-                ) {
-                    ChapterUpdate(id = chapter.id, read = true)
-                        // KMK -->
-                        .also { deleteDupChapterIfNeeded(ReaderChapter(chapter.copy(read = true))) }
-                    // KMK <--
-                } else {
-                    null
-                }
             }
+        val duplicateUnreadChapters = duplicateChapters.map { chapter ->
+            ChapterUpdate(id = chapter.id, read = true)
+                .also { deleteDupChapterIfNeeded(ReaderChapter(chapter.copy(read = true))) }
+        }
         updateChapter.awaitAll(duplicateUnreadChapters)
+        removeReadChaptersFromDownloadQueue.await(
+            duplicateChapters.map { it.copy(read = true) },
+        )
+        // KMK <--
     }
 
     fun restartReadTimer() {

@@ -224,6 +224,18 @@ class DownloadManager(
         removeFromDownloadQueue(downloads.map { it.chapter })
     }
 
+    // KMK -->
+    /**
+     * Removes the given chapters from the download queue if they are queued.
+     *
+     * @param chapters the chapters to remove.
+     */
+    fun removeChaptersFromQueue(chapters: List<Chapter>) {
+        if (chapters.isEmpty()) return
+        removeFromDownloadQueue(chapters)
+    }
+    // KMK <--
+
     /**
      * Deletes the directories of a list of downloaded chapters.
      *

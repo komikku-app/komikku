@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.core.net.toUri
+import eu.kanade.domain.download.interactor.RemoveReadChaptersFromDownloadQueue
 import eu.kanade.tachiyomi.data.backup.restore.BackupRestoreJob
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
@@ -48,6 +49,9 @@ class NotificationReceiver : BroadcastReceiver() {
     private val getChapter: GetChapter by injectLazy()
     private val updateChapter: UpdateChapter by injectLazy()
     private val downloadManager: DownloadManager by injectLazy()
+    // KMK -->
+    private val removeReadChaptersFromDownloadQueue: RemoveReadChaptersFromDownloadQueue by injectLazy()
+    // KMK <--
 
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
@@ -221,6 +225,9 @@ class NotificationReceiver : BroadcastReceiver() {
             val toUpdate = chapterUrls.mapNotNull { getChapter.await(it, mangaId) }
                 .map {
                     val chapter = it.copy(read = true)
+                    // KMK -->
+                    removeReadChaptersFromDownloadQueue.await(listOf(chapter))
+                    // KMK <--
                     if (downloadPreferences.removeAfterMarkedAsRead.get()) {
                         val manga = getManga.await(mangaId)
                         if (manga != null) {

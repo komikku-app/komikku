@@ -1,5 +1,6 @@
 package eu.kanade.domain.track.interactor
 
+import eu.kanade.domain.download.interactor.RemoveReadChaptersFromDownloadQueue
 import eu.kanade.domain.track.model.toDbTrack
 import eu.kanade.tachiyomi.data.track.EnhancedTracker
 import eu.kanade.tachiyomi.data.track.Tracker
@@ -16,6 +17,9 @@ class SyncChapterProgressWithTrack(
     private val updateChapter: UpdateChapter,
     private val insertTrack: InsertTrack,
     private val getChaptersByMangaId: GetChaptersByMangaId,
+    // KMK -->
+    private val removeReadChaptersFromDownloadQueue: RemoveReadChaptersFromDownloadQueue? = null,
+    // KMK <--
 ) {
     /**
      * Sync chapter progress with the [EnhancedTracker]
@@ -61,14 +65,14 @@ class SyncChapterProgressWithTrack(
          * Some mangas has name such as Volume 2 Chapter 1 which will corrupt the order
          * if we sort by chapterNumber.
          */
-        val chapterUpdates = dbChapters
+        val chaptersToMarkRead = dbChapters
             .takeWhile { chapter ->
                 lastCheckChapter = checkingChapter
                 checkingChapter = chapter.chapterNumber
                 chapter.chapterNumber >= lastCheckChapter && chapter.chapterNumber <= remoteTrack.lastChapterRead
             }
             .filter { chapter -> !chapter.read }
-            // KMK <--
+        val chapterUpdates = chaptersToMarkRead
             .map { it.copy(read = true).toChapterUpdate() }
 
         // only take into account continuous reading
@@ -90,6 +94,9 @@ class SyncChapterProgressWithTrack(
                 !tracker.hasNotStartedReading(remoteTrack.status)
             ) {
                 updateChapter.awaitAll(chapterUpdates)
+                removeReadChaptersFromDownloadQueue?.await(
+                    chaptersToMarkRead.map { it.copy(read = true) },
+                )
                 return lastRead.toInt()
             }
             // KMK <--
