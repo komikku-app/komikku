@@ -708,13 +708,13 @@ class LibraryScreenModel(
                 }
                 // SY -->
                 LibrarySort.Type.TagList -> {
-                    val manga1IndexOfTag = listOfTags.indexOfFirst {
-                        manga1.libraryManga.manga.genre?.contains(it) ?: false
-                    }
-                    val manga2IndexOfTag = listOfTags.indexOfFirst {
-                        manga2.libraryManga.manga.genre?.contains(it) ?: false
-                    }
-                    manga1IndexOfTag.compareTo(manga2IndexOfTag)
+                    // KMK -->
+                    compareMangaByTagPriority(
+                        manga1.libraryManga.manga.genre,
+                        manga2.libraryManga.manga.genre,
+                        listOfTags,
+                    )
+                    // KMK <--
                 }
                 // SY <--
             }
