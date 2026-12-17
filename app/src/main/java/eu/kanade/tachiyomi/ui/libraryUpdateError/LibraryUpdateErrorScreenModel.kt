@@ -7,6 +7,7 @@ import cafe.adriel.voyager.core.model.screenModelScope
 import eu.kanade.core.util.addOrRemove
 import eu.kanade.presentation.libraryUpdateError.components.LibraryUpdateErrorUiModel
 import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
+import eu.kanade.tachiyomi.data.library.LibraryUpdateNotifier
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
@@ -35,6 +36,7 @@ class LibraryUpdateErrorScreenModel(
             target = LibraryUpdateJob.Target.CHAPTERS,
         )
     },
+    private val libraryUpdateNotifier: LibraryUpdateNotifier = LibraryUpdateNotifier(Injekt.get<Application>()),
     // KMK <--
 ) : StateScreenModel<LibraryUpdateErrorScreenState>(LibraryUpdateErrorScreenState()) {
 
@@ -46,6 +48,11 @@ class LibraryUpdateErrorScreenModel(
         screenModelScope.launchIO {
             getLibraryUpdateErrorWithRelations.subscribeAll()
                 .collectLatest { errors ->
+                    // KMK -->
+                    if (errors.isEmpty()) {
+                        libraryUpdateNotifier.cancelUpdateErrorNotification()
+                    }
+                    // KMK <--
                     val errorMessages = getLibraryUpdateErrorMessages.await()
                     mutableState.update {
                         it.copy(
