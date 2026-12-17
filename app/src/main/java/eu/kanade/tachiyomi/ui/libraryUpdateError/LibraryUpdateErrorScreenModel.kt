@@ -1,10 +1,12 @@
 package eu.kanade.tachiyomi.ui.libraryUpdateError
 
+import android.app.Application
 import androidx.compose.runtime.Immutable
 import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import eu.kanade.core.util.addOrRemove
 import eu.kanade.presentation.libraryUpdateError.components.LibraryUpdateErrorUiModel
+import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
@@ -25,6 +27,15 @@ class LibraryUpdateErrorScreenModel(
     private val getLibraryUpdateErrorMessages: GetLibraryUpdateErrorMessages = Injekt.get(),
     private val deleteLibraryUpdateErrors: DeleteLibraryUpdateErrors = Injekt.get(),
     private val sourceManager: SourceManager = Injekt.get(),
+    // KMK -->
+    private val startLibraryUpdate: (List<Long>) -> Boolean = { mangaIds ->
+        LibraryUpdateJob.startNow(
+            context = Injekt.get<Application>(),
+            mangaIds = mangaIds,
+            target = LibraryUpdateJob.Target.CHAPTERS,
+        )
+    },
+    // KMK <--
 ) : StateScreenModel<LibraryUpdateErrorScreenState>(LibraryUpdateErrorScreenState()) {
 
     // First and last selected index in list
@@ -168,6 +179,33 @@ class LibraryUpdateErrorScreenModel(
             }
         }
     }
+
+    // KMK -->
+    /**
+     * Retries the failed updates for every manga currently listed in the error screen.
+     * The library update job clears each error once its manga updates successfully and writes
+     * back an error for manga that still fail.
+     */
+    fun retryAll(): Boolean {
+        val mangaIds = state.value.items.map { it.error.mangaId }.distinct()
+        if (mangaIds.isEmpty()) return false
+        return startLibraryUpdate(mangaIds)
+    }
+
+    /**
+     * Retries the failed updates for the selected manga and exits selection mode when the update
+     * starts.
+     */
+    fun updateSelected(): Boolean {
+        val mangaIds = state.value.selected.map { it.error.mangaId }.distinct()
+        if (mangaIds.isEmpty()) return false
+        val started = startLibraryUpdate(mangaIds)
+        if (started) {
+            toggleAllSelection(false)
+        }
+        return started
+    }
+    // KMK <--
 }
 
 @Immutable
