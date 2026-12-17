@@ -321,16 +321,21 @@ class LibraryScreenModel(
             libraryPreferences.categoryTabs.changes(),
             libraryPreferences.categoryNumberOfItems.changes(),
             libraryPreferences.showContinueReadingButton.changes(),
-        ) { a, b, c -> arrayOf(a, b, c) }
-            .onEach { (showCategoryTabs, showMangaCount, showMangaContinueButton) ->
-                mutableState.update { state ->
-                    state.copy(
-                        showCategoryTabs = showCategoryTabs,
-                        showMangaCount = showMangaCount,
-                        showMangaContinueButton = showMangaContinueButton,
-                    )
-                }
+            // KMK -->
+            libraryPreferences.pullToRefresh.changes(),
+            // KMK <--
+        ) { showCategoryTabs, showMangaCount, showMangaContinueButton, pullToRefresh ->
+            mutableState.update { state ->
+                state.copy(
+                    showCategoryTabs = showCategoryTabs,
+                    showMangaCount = showMangaCount,
+                    showMangaContinueButton = showMangaContinueButton,
+                    // KMK -->
+                    pullToRefresh = pullToRefresh,
+                    // KMK <--
+                )
             }
+        }
             .launchIn(screenModelScope)
 
         combine(
@@ -1755,6 +1760,7 @@ class LibraryScreenModel(
         private val activeCategoryIndex: Int = 0,
         // KMK -->
         private val activeCategoryId: Long? = null,
+        val pullToRefresh: Boolean = true,
         // KMK <--
         private val groupedFavorites: Map<Category, List</* LibraryItem */ Long>> = emptyMap(),
         // SY -->
