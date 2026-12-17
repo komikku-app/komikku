@@ -66,14 +66,34 @@ class CloudflareInterceptor(
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
-        val lock = hostLocks.computeIfAbsent(request.url.host) { ReentrantReadWriteLock() }
 
         // KMK -->
+        // Requests to a host share its lock while a challenge is solved under it alone, so concurrent requests wait for
+        // one WebView instead of each opening their own.
         val host = request.url.host
-        val (response, clearance, attempt) = lock.read {
-            val response = chain.proceed(request)
+        val existingLock = hostLocks[host]
+        val response: Response
+        val clearance: String?
+        val attempt: Int?
+        val lock: ReentrantReadWriteLock
+        if (existingLock != null) {
+            val result = existingLock.read {
+                val proceeded = chain.proceed(request)
+                if (!shouldIntercept(proceeded)) return proceeded
+                Triple(proceeded, this.clearance(request.url), solveAttempts[host])
+            }
+            response = result.first
+            clearance = result.second
+            attempt = result.third
+            lock = existingLock
+        } else {
+            // Snapshot before the request and only create a lock if it gets challenged, so hosts that never return a
+            // challenge don't leave entries behind
+            attempt = solveAttempts[host]
+            clearance = this.clearance(request.url)
+            response = chain.proceed(request)
             if (!shouldIntercept(response)) return response
-            Triple(response, clearance(request.url), solveAttempts[host])
+            lock = hostLocks.computeIfAbsent(host) { ReentrantReadWriteLock() }
         }
         // KMK <--
 
