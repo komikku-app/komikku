@@ -23,6 +23,15 @@ data class Chapter(
     val isRecognizedNumber: Boolean
         get() = chapterNumber >= 0f
 
+    // KMK -->
+    /**
+     * Whether this is a regular chapter with a whole chapter number, excluding
+     * extra/bonus/half chapters which are given fractional numbers (e.g. 5.5, 5.99).
+     */
+    val isRegularNumber: Boolean
+        get() = isRecognizedNumber && chapterNumber % 1.0 == 0.0
+    // KMK <--
+
     fun copyFrom(other: Chapter): Chapter {
         return copy(
             name = other.name,

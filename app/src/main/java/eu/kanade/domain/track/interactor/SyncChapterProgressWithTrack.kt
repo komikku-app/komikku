@@ -51,6 +51,12 @@ class SyncChapterProgressWithTrack(
             .sortedByDescending { it.sourceOrder }
             // KMK <--
             .filter { it.isRecognizedNumber }
+            // KMK -->
+            // Ignore extra/bonus/half chapters (fractional numbers such as 5.5) in both
+            // directions: tracker sync must not mark skipped extras as read, and a read
+            // extra must not interrupt or advance reading progress.
+            .filter { it.isRegularNumber }
+            // KMK <--
 
         val sortedChapters = dbChapters
             .sortedBy { it.chapterNumber }
