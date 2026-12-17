@@ -33,10 +33,10 @@ data class Chapter(
     val isExtraOrBonus: Boolean
         get() {
             if (!isRecognizedNumber) return false
+            if (EXTRA_CHAPTER_NAME.containsMatchIn(name)) return true
             val fractional = chapterNumber - chapterNumber.toInt()
             if (fractional == 0.0) return false
-            if (fractional >= 0.95) return true
-            return EXTRA_CHAPTER_NAME.containsMatchIn(name)
+            return fractional >= 0.95
         }
     // KMK <--
 

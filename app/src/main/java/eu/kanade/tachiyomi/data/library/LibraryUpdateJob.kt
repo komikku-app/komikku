@@ -907,9 +907,10 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
             val syncPreferences: SyncPreferences = Injekt.get()
 
             // KMK -->
-            // A targeted retry must not be silently dropped when a manual update is queued but not yet running.
+            // A targeted retry must not be dropped or cancel a queued manual update: append it to the
+            // existing manual work chain instead of keeping or replacing it.
             val existingWorkPolicy = if (mangaIds != null) {
-                ExistingWorkPolicy.REPLACE
+                ExistingWorkPolicy.APPEND_OR_REPLACE
             } else {
                 ExistingWorkPolicy.KEEP
             }

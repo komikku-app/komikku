@@ -234,20 +234,22 @@ class DownloadCache(
                 // KMK -->
                 // A folder can be shared by several source ids (e.g. a stub and an installed
                 // source with the same name), so reuse a cached copy or link all those ids
+                val sourceDirName = provider.getSourceDirName(source).lowercase()
+                val sourceIds = getSources()
+                    .filter { provider.getSourceDirName(it).lowercase() == sourceDirName }
+                    .map { it.id }
+                    .toSet() + manga.source
                 val existingSourceDir = rootDownloadsDir.sourceDirs.values.firstOrNull {
                     it.dir?.uri == sourceUniFile.uri
                 }
                 if (existingSourceDir != null) {
                     sourceDir = existingSourceDir
-                    rootDownloadsDir.sourceDirs += manga.source to existingSourceDir
+                    sourceIds.forEach { sourceId ->
+                        rootDownloadsDir.sourceDirs += sourceId to existingSourceDir
+                    }
                 } else {
                     val newSourceDir = SourceDirectory(sourceUniFile)
                     sourceDir = newSourceDir
-                    val sourceDirName = provider.getSourceDirName(source).lowercase()
-                    val sourceIds = getSources()
-                        .filter { provider.getSourceDirName(it).lowercase() == sourceDirName }
-                        .map { it.id }
-                        .toSet() + manga.source
                     sourceIds.forEach { sourceId ->
                         rootDownloadsDir.sourceDirs += sourceId to newSourceDir
                     }

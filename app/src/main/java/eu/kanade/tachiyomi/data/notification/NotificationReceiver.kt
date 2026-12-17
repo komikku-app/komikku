@@ -222,31 +222,28 @@ class NotificationReceiver : BroadcastReceiver() {
         val sourceManager: SourceManager = Injekt.get()
 
         launchIO {
-            val toUpdate = chapterUrls.mapNotNull { getChapter.await(it, mangaId) }
-                .map {
-                    val chapter = it.copy(read = true)
-                    // KMK -->
-                    removeReadChaptersFromDownloadQueue.await(listOf(chapter))
-                    // KMK <--
-                    if (downloadPreferences.removeAfterMarkedAsRead.get()) {
-                        val manga = getManga.await(mangaId)
-                        if (manga != null) {
-                            val source = sourceManager.get(manga.source)
-                            if (source != null) {
-                                downloadManager.deleteChapters(
-                                    listOf(it),
-                                    manga,
-                                    source,
-                                    // KMK -->
-                                    excludeLocalSource = true,
-                                    // KMK <--
-                                )
-                            }
-                        }
-                    }
-                    chapter.toChapterUpdate()
+            val readChapters = chapterUrls.mapNotNull { getChapter.await(it, mangaId) }
+                .map { it.copy(read = true) }
+            updateChapter.awaitAll(readChapters.map { it.toChapterUpdate() })
+            // KMK -->
+            // Persist the read state before removing queued/deleted downloads so a process stop
+            // cannot leave an unread chapter without its queued download.
+            removeReadChaptersFromDownloadQueue.await(readChapters)
+            // KMK <--
+            if (downloadPreferences.removeAfterMarkedAsRead.get()) {
+                val manga = getManga.await(mangaId) ?: return@launchIO
+                val source = sourceManager.get(manga.source) ?: return@launchIO
+                readChapters.forEach { chapter ->
+                    downloadManager.deleteChapters(
+                        listOf(chapter),
+                        manga,
+                        source,
+                        // KMK -->
+                        excludeLocalSource = true,
+                        // KMK <--
+                    )
                 }
-            updateChapter.awaitAll(toUpdate)
+            }
         }
     }
 

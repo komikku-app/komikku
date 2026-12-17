@@ -25,6 +25,7 @@ class ChapterTest {
         chapter(5.99).isExtraOrBonus shouldBe true
         chapter(5.5, "Chapter 5.5 Bonus").isExtraOrBonus shouldBe true
         chapter(5.5, "Chapter 5.5 Extra").isExtraOrBonus shouldBe true
+        chapter(5.0, "Chapter 5 Bonus").isExtraOrBonus shouldBe true
         chapter(5.5, "Side Story").isExtraOrBonus shouldBe true
     }
 

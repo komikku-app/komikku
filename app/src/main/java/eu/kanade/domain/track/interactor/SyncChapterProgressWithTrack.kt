@@ -80,6 +80,12 @@ class SyncChapterProgressWithTrack(
             .filter { chapter -> !chapter.read }
         val chapterUpdates = chaptersToMarkRead
             .map { it.copy(read = true).toChapterUpdate() }
+        // KMK -->
+        val newlyReadIds = chaptersToMarkRead.map { it.id }.toSet()
+        val readChaptersForCleanup = dbChapters
+            .map { if (it.read || it.id in newlyReadIds) it.copy(read = true) else it }
+            .filter { it.read }
+        // KMK <--
 
         // only take into account continuous reading
         val localLastRead = sortedChapters.takeWhile { it.read }.lastOrNull()?.chapterNumber ?: 0F
@@ -100,11 +106,11 @@ class SyncChapterProgressWithTrack(
                 !tracker.hasNotStartedReading(remoteTrack.status)
             ) {
                 updateChapter.awaitAll(chapterUpdates)
-                removeReadChaptersFromDownloadQueue?.await(
-                    chaptersToMarkRead.map { it.copy(read = true) },
-                )
+                removeReadChaptersFromDownloadQueue?.await(readChaptersForCleanup)
                 return lastRead.toInt()
             }
+            // Also retry cleanup for chapters already read from an earlier interrupted sync.
+            removeReadChaptersFromDownloadQueue?.await(readChaptersForCleanup)
             // KMK <--
         } catch (e: Throwable) {
             logcat(LogPriority.WARN, e)

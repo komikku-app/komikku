@@ -851,6 +851,15 @@ class ReaderViewModel @JvmOverloads constructor(
                 ),
             )
 
+            // KMK -->
+            // Remove the finished chapter from the download queue only after its read state is saved.
+            if (readerChapter.chapter.read) {
+                readerChapter.chapter.toDomainChapter()?.copy(read = true)?.let { readChapter ->
+                    removeReadChaptersFromDownloadQueue.await(listOf(readChapter))
+                }
+            }
+            // KMK <--
+
             // SY -->
             // Check if syncing is enabled for chapter open:
             if (isSyncEnabled && syncTriggerOpt.syncOnChapterOpen && readerChapter.chapter.last_page_read == 0) {
@@ -886,9 +895,6 @@ class ReaderViewModel @JvmOverloads constructor(
         deleteChapterIfNeeded(readerChapter)
 
         // KMK -->
-        readerChapter.chapter.toDomainChapter()?.copy(read = true)?.let { readChapter ->
-            removeReadChaptersFromDownloadQueue.await(listOf(readChapter))
-        }
         if (downloadPreferences.removeAfterMarkedAsRead.get() || downloadPreferences.removeAfterReadSlots.get() >= 0) {
             // Don't re-queue a finished chapter when leaving the reader.
             chapterToDownload = null
