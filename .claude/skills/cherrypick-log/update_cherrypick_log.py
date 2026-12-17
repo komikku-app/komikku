@@ -158,8 +158,12 @@ BUILD_VERSION_LINE_RE = re.compile(r"^(?:versionCode|versionName)\s*=")
 MIGRATION_VERSION_LINE_RE = re.compile(r"^override val version: Float =")
 # Inline fork markers (`/* SY --> */`, `// KMK <--` at a line's end), removed before comparing.
 INLINE_MARKER_RE = re.compile(r"\s*(?:/\*\s*(?:SY|EXH|KMK)\s*(?:-->|<--)?\s*\*/|//\s*(?:SY|EXH|KMK)\s*(?:-->|<--)\s*$)")
-# App names each fork puts in its strings ("… stored in Mihon"), compared as one.
-APP_NAME_RE = re.compile(r"\b(?:TachiyomiSY|Tachiyomi|Mihon|Komikku)")
+# App names each fork puts in its user-facing strings ("… stored in Mihon"), compared as one.
+# Word boundaries keep identifiers such as `MihonSettings` and `TachiyomiSettings` distinct.
+APP_NAME_RE = re.compile(r"\b(?:TachiyomiSY|Tachiyomi|Mihon|Komikku)\b")
+APP_NAME_REPLACEMENT = "<app>"
+# String resources whose changed lines are all user-facing text (not code).
+STRING_RESOURCE_NAMES = ("strings.xml", "plurals.xml")
 # Details text of a secondary row whose O came only from its primary original and whose change differs from it.
 COPY_DIFF_MARK = "differs from"
 # Details of a secondary row naming the primary commits it copies: "pick of mihon `abc`, `def` …".
@@ -356,22 +360,70 @@ def unpicked_files(
     return missing, applicable
 
 
+def is_string_resource(path: str) -> bool:
+    """True for an Android/moko string resource file (``i18n*/**/strings.xml`` or ``plurals.xml``)."""
+    parts = path.split("/")
+    return any(part.startswith("i18n") for part in parts[:-1]) and parts[-1] in STRING_RESOURCE_NAMES
+
+
+def replace_app_names_in_literals(line: str, backticks: bool = False) -> str:
+    """Replace app names inside string literals of a code line, leaving identifiers and comments alone."""
+    out: list[str] = []
+    i, n = 0, len(line)
+    while i < n:
+        ch = line[i]
+        if line.startswith("//", i) or line.startswith("/*", i):
+            out.append(line[i:])  # comments are not user-facing text
+            break
+        if ch in "\"'" or (backticks and ch == "`"):
+            triple = ch * 3
+            if ch in "\"'" and line.startswith(triple, i):
+                end = line.find(triple, i + 3)
+                if end < 0:
+                    out.append(triple + APP_NAME_RE.sub(APP_NAME_REPLACEMENT, line[i + 3 :]))
+                    break
+                out.append(triple + APP_NAME_RE.sub(APP_NAME_REPLACEMENT, line[i + 3 : end]) + triple)
+                i = end + 3
+                continue
+            j = i + 1
+            while j < n:
+                if line[j] == "\\":
+                    j += 2
+                    continue
+                if line[j] == ch:
+                    j += 1
+                    break
+                j += 1
+            closed = j <= n and j - 1 > i and line[j - 1] == ch
+            body_end = j - 1 if closed else n
+            body = APP_NAME_RE.sub(APP_NAME_REPLACEMENT, line[i + 1 : body_end])
+            out.append(ch + body + (ch if closed else ""))
+            i = j
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
 def diff_lines(text: str) -> dict[str, Counter]:
     """Changed lines per file of a ``git show --format= --no-renames -U0`` diff, normalized for `copy_differences`.
 
     Each line is a (``+`` / ``-``, text) pair with whitespace collapsed, inline fork markers removed and app names
-    (Mihon, TachiyomiSY, …) made the same. Lines that don't tell two copies of a change apart are left out: blank lines,
-    imports (they follow the code), fork markers (``// SY -->``, ``// KMK <--``, ``// EXH``), ``versionCode`` /
-    ``versionName`` in a Gradle build file (each upstream's own release), an app migration's ``version``, and a line
-    removed and added back unchanged in the same file (a re-indent). A binary file counts as one
-    ``("~", "binary <name>")`` pair.
+    (Mihon, TachiyomiSY, …) made the same in user-facing text: string resources (``i18n*/**/strings.xml``,
+    ``plurals.xml``) and string literals in code lines, while identifiers stay distinct. Lines that don't tell two copies
+    of a change apart are left out: blank lines, imports (they follow the code), fork markers (``// SY -->``,
+    ``// KMK <--``, ``// EXH``), ``versionCode`` / ``versionName`` in a Gradle build file (each upstream's own release),
+    an app migration's ``version``, and a line removed and added back unchanged in the same file (a re-indent). A binary
+    file counts as one ``("~", "binary <name>")`` pair.
     """
     files: dict[str, Counter] = defaultdict(Counter)
-    path, header, version_re = "", False, None
+    path, header, version_re, string_resource, backticks = "", False, None, False, False
     for line in text.splitlines():
         if line.startswith("diff --git "):
             path, header = line.rsplit(" b/", 1)[-1], True
             files[path]  # a file with only trivial changes still counts as changed
+            string_resource = is_string_resource(path)
+            backticks = path.endswith((".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx"))
             if path.endswith((".gradle.kts", ".gradle")):
                 version_re = BUILD_VERSION_LINE_RE
             elif "/migrations/" in path and path.endswith(".kt"):
@@ -387,7 +439,11 @@ def diff_lines(text: str) -> dict[str, Counter]:
             continue
         if line[:1] not in ("+", "-"):
             continue
-        content = APP_NAME_RE.sub("<app>", " ".join(INLINE_MARKER_RE.sub("", line[1:]).split()))
+        content = " ".join(INLINE_MARKER_RE.sub("", line[1:]).split())
+        if string_resource:
+            content = APP_NAME_RE.sub(APP_NAME_REPLACEMENT, content)
+        else:
+            content = replace_app_names_in_literals(content, backticks)
         if content and not TRIVIAL_DIFF_LINE_RE.match(content) and not (version_re and version_re.match(content)):
             files[path][(line[0], content)] += 1
     for lines in files.values():
@@ -427,9 +483,9 @@ def copy_check(root: Path, copy: str, originals: list[str], primary: Upstream) -
     """Compare a secondary commit with the primary commits it copies: empty when they make the same change.
 
     Otherwise a Details text saying how much differs. Trivial differences don't count: line numbers, context, whitespace,
-    imports, fork markers, app names, version codes, files the secondary doesn't have, and lines of the primary's
-    ``partial_ignore_paths`` the copy leaves out (see `diff_lines` and `copy_differences`). Lines are compared without
-    their path, so a SQLDelight migration the copy renumbers still matches.
+    imports, fork markers, app names in user-facing strings, version codes, files the secondary doesn't have, and lines
+    of the primary's ``partial_ignore_paths`` the copy leaves out (see `diff_lines` and `copy_differences`). Lines are
+    compared without their path, so a SQLDelight migration the copy renumbers still matches.
     """
 
     def show(rev: str) -> dict[str, Counter]:

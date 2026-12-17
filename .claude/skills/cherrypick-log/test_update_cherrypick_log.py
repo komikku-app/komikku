@@ -611,7 +611,7 @@ class CopyCheckTest(unittest.TestCase):
                 "app/A.kt": Counter({
                     ("+", "val x = 1"): 1,
                     ("-", "-- a SQL comment the header check must not take for a file header"): 1,
-                    ("+", '<string name="a">Stored in <app></string>'): 1,
+                    ("+", '<string name="a">Stored in Mihon</string>'): 1,
                 }),
                 "app/res/icon.png": Counter({("~", "binary icon.png"): 1}),
             },
@@ -633,10 +633,55 @@ class CopyCheckTest(unittest.TestCase):
             },
         )
 
-    def test_app_names_compare_as_one(self):
-        mihon = m.diff_lines(unified("i18n/tr.xml", "-Mihonda saklanan"))
-        sy = m.diff_lines(unified("i18n/tr.xml", "-Tachiyomida saklanan"))
-        self.assertEqual(mihon["i18n/tr.xml"], sy["i18n/tr.xml"])
+    def test_app_names_compare_as_one_in_user_facing_text(self):
+        strings = "i18n/src/commonMain/moko-resources/base/strings.xml"
+        mihon = m.diff_lines(unified(strings, '-<string name="a">Stored in Mihon</string>'))
+        sy = m.diff_lines(unified(strings, '-<string name="a">Stored in Tachiyomi</string>'))
+        self.assertEqual(mihon[strings], sy[strings])
+        self.assertEqual(mihon[strings], Counter({("-", '<string name="a">Stored in <app></string>'): 1}))
+
+        plurals = "i18n-sy/src/commonMain/moko-resources/base/plurals.xml"
+        mihon = m.diff_lines(unified(plurals, "-<item>Mihon entries</item>"))
+        komikku = m.diff_lines(unified(plurals, "-<item>Komikku entries</item>"))
+        self.assertEqual(mihon[plurals], komikku[plurals])
+
+        code_mihon = m.diff_lines(unified("app/A.kt", '-    val name = "Stored in Mihon"'))
+        code_sy = m.diff_lines(unified("app/A.kt", '-    val name = "Stored in Tachiyomi"'))
+        self.assertEqual(code_mihon["app/A.kt"], code_sy["app/A.kt"])
+        self.assertEqual(code_mihon["app/A.kt"], Counter({("-", 'val name = "Stored in <app>"'): 1}))
+
+    def test_app_names_in_code_identifiers_stay_distinct(self):
+        mihon = m.diff_lines(unified("app/Settings.kt", "-class MihonSettings", "+    val x = MihonSettings"))
+        sy = m.diff_lines(unified("app/Settings.kt", "-class TachiyomiSettings", "+    val x = TachiyomiSettings"))
+        self.assertNotEqual(mihon["app/Settings.kt"], sy["app/Settings.kt"])
+        self.assertEqual(
+            mihon["app/Settings.kt"],
+            Counter({("-", "class MihonSettings"): 1, ("+", "val x = MihonSettings"): 1}),
+        )
+        # The trailing word boundary applies in string resources too.
+        strings = "i18n/src/commonMain/moko-resources/base/strings.xml"
+        self.assertEqual(
+            m.diff_lines(unified(strings, "-MihonSettings")),
+            {strings: Counter({("-", "MihonSettings"): 1})},
+        )
+
+    def test_app_names_in_code_literals_ignore_comments_and_escapes(self):
+        text = unified(
+            "app/A.kt",
+            '-    // "Mihon"',
+            '-    val a = "Mihon \\"Settings\\"" + MihonSettings',
+            '-    val b = """Stored in Tachiyomi"""',
+        )
+        self.assertEqual(
+            m.diff_lines(text),
+            {
+                "app/A.kt": Counter({
+                    ("-", '// "Mihon"'): 1,
+                    ("-", 'val a = "<app> \\"Settings\\"" + MihonSettings'): 1,
+                    ("-", 'val b = """Stored in <app>"""'): 1,
+                }),
+            },
+        )
 
     def test_copy_differences(self):
         original = m.diff_lines(
