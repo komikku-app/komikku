@@ -1274,6 +1274,14 @@ class ReaderViewModel @JvmOverloads constructor(
         val notifier = SaveImageNotifier(context)
         notifier.onClear()
 
+        // KMK -->
+        val relativePath = if (readerPreferences.folderPerManga.get()) {
+            DiskUtil.buildValidFilename(manga.title)
+        } else {
+            ""
+        }
+        // KMK <--
+
         // Copy file in background.
         viewModelScope.launchNonCancellable {
             try {
@@ -1282,7 +1290,9 @@ class ReaderViewModel @JvmOverloads constructor(
                     page2 = secondPage,
                     isLTR = isLTR,
                     bg = bg,
-                    location = Location.Pictures.create(DiskUtil.buildValidFilename(manga.title)),
+                    // KMK -->
+                    location = Location.Pictures.create(relativePath),
+                    // KMK <--
                     manga = manga,
                 )
                 eventChannel.send(Event.SavedImage(SaveImageResult.Success(uri)))
