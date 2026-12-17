@@ -683,6 +683,40 @@ class CopyCheckTest(unittest.TestCase):
             },
         )
 
+    def test_app_names_after_closed_block_comment_are_normalized(self):
+        text = unified(
+            "app/A.kt",
+            '-    val a = /* comment */ "Mihon" + 1',
+            '-    val b = /* open /* "Mihon"',
+        )
+        self.assertEqual(
+            m.diff_lines(text),
+            {
+                "app/A.kt": Counter({
+                    ("-", 'val a = /* comment */ "<app>" + 1'): 1,
+                    ("-", 'val b = /* open /* "Mihon"'): 1,
+                }),
+            },
+        )
+
+    def test_app_names_in_template_interpolations_are_preserved(self):
+        text = unified(
+            "app/A.kt",
+            '-    val a = "Open ${MihonSettings.name} in Mihon"',
+            '-    val b = "Open $MihonSettings in Mihon"',
+            '-    val c = "Escaped \\$Mihon in Mihon"',
+        )
+        self.assertEqual(
+            m.diff_lines(text),
+            {
+                "app/A.kt": Counter({
+                    ("-", 'val a = "Open ${MihonSettings.name} in <app>"'): 1,
+                    ("-", 'val b = "Open $MihonSettings in <app>"'): 1,
+                    ("-", 'val c = "Escaped \\$<app> in <app>"'): 1,
+                }),
+            },
+        )
+
     def test_copy_differences(self):
         original = m.diff_lines(
             unified("CHANGELOG.md", "+- Fixed a crash")

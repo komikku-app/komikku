@@ -367,22 +367,36 @@ def is_string_resource(path: str) -> bool:
 
 
 def replace_app_names_in_literals(line: str, backticks: bool = False) -> str:
-    """Replace app names inside string literals of a code line, leaving identifiers and comments alone."""
+    """Replace app names inside string literals of a code line, leaving identifiers, comments and interpolations alone."""
     out: list[str] = []
     i, n = 0, len(line)
     while i < n:
         ch = line[i]
-        if line.startswith("//", i) or line.startswith("/*", i):
+        if line.startswith("//", i):
             out.append(line[i:])  # comments are not user-facing text
             break
+        if line.startswith("/*", i):
+            end = line.find("*/", i + 2)
+            if end < 0:
+                out.append(line[i:])
+                break
+            out.append(line[i : end + 2])
+            i = end + 2
+            continue
         if ch in "\"'" or (backticks and ch == "`"):
             triple = ch * 3
             if ch in "\"'" and line.startswith(triple, i):
                 end = line.find(triple, i + 3)
                 if end < 0:
-                    out.append(triple + APP_NAME_RE.sub(APP_NAME_REPLACEMENT, line[i + 3 :]))
+                    out.append(
+                        triple + replace_app_names_in_literal_body(line[i + 3 :], ch == "\"")
+                    )
                     break
-                out.append(triple + APP_NAME_RE.sub(APP_NAME_REPLACEMENT, line[i + 3 : end]) + triple)
+                out.append(
+                    triple
+                    + replace_app_names_in_literal_body(line[i + 3 : end], ch == "\"")
+                    + triple
+                )
                 i = end + 3
                 continue
             j = i + 1
@@ -396,12 +410,51 @@ def replace_app_names_in_literals(line: str, backticks: bool = False) -> str:
                 j += 1
             closed = j <= n and j - 1 > i and line[j - 1] == ch
             body_end = j - 1 if closed else n
-            body = APP_NAME_RE.sub(APP_NAME_REPLACEMENT, line[i + 1 : body_end])
+            interpolate = ch == '"' or (backticks and ch == "`")
+            body = replace_app_names_in_literal_body(line[i + 1 : body_end], interpolate)
             out.append(ch + body + (ch if closed else ""))
             i = j
             continue
         out.append(ch)
         i += 1
+    return "".join(out)
+
+
+def replace_app_names_in_literal_body(body: str, interpolate: bool) -> str:
+    """Normalize literal text while preserving template interpolation expressions unchanged."""
+    out: list[str] = []
+    start = 0
+    i, n = 0, len(body)
+    while i < n:
+        if interpolate and body[i] == "$":
+            escaped = i > 0 and body[i - 1] == "\\"
+            if not escaped and i + 1 < n and body[i + 1] == "{":
+                if i > start:
+                    out.append(APP_NAME_RE.sub(APP_NAME_REPLACEMENT, body[start:i]))
+                depth, j = 0, i + 1
+                while j < n:
+                    if body[j] == "{":
+                        depth += 1
+                    elif body[j] == "}":
+                        depth -= 1
+                        if depth == 0:
+                            j += 1
+                            break
+                    j += 1
+                out.append(body[i:j])
+                i = start = j
+                continue
+            if not escaped:
+                match = re.match(r"\$[A-Za-z_][A-Za-z0-9_]*", body[i:])
+                if match:
+                    if i > start:
+                        out.append(APP_NAME_RE.sub(APP_NAME_REPLACEMENT, body[start:i]))
+                    out.append(match.group(0))
+                    i = start = i + len(match.group(0))
+                    continue
+        i += 1
+    if start < n:
+        out.append(APP_NAME_RE.sub(APP_NAME_REPLACEMENT, body[start:]))
     return "".join(out)
 
 
