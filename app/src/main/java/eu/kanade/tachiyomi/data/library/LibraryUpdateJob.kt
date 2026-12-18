@@ -892,6 +892,20 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                 return false
             }
 
+            // KMK -->
+            // Do not queue the same targeted retry again while it is already waiting in the manual chain.
+            if (mangaIds != null) {
+                val targetIds = mangaIds.toSet()
+                val alreadyQueued = wm.getWorkInfosForUniqueWork(WORK_NAME_MANUAL).get().any { info ->
+                    info.state in setOf(WorkInfo.State.ENQUEUED, WorkInfo.State.RUNNING, WorkInfo.State.BLOCKED) &&
+                        info.inputData.getLongArray(KEY_MANGA_IDS)?.let { queuedIds ->
+                            targetIds.all { it in queuedIds }
+                        } == true
+                }
+                if (alreadyQueued) return false
+            }
+            // KMK <--
+
             val inputData = workDataOf(
                 KEY_CATEGORY to category?.id,
                 KEY_TARGET to target.name,

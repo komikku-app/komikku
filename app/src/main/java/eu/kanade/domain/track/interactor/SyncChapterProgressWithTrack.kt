@@ -4,10 +4,12 @@ import eu.kanade.domain.download.interactor.RemoveReadChaptersFromDownloadQueue
 import eu.kanade.domain.track.model.toDbTrack
 import eu.kanade.tachiyomi.data.track.EnhancedTracker
 import eu.kanade.tachiyomi.data.track.Tracker
+import kotlinx.coroutines.CancellationException
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.interactor.UpdateChapter
+import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.toChapterUpdate
 import tachiyomi.domain.track.interactor.InsertTrack
 import tachiyomi.domain.track.model.Track
@@ -106,11 +108,11 @@ class SyncChapterProgressWithTrack(
                 !tracker.hasNotStartedReading(remoteTrack.status)
             ) {
                 updateChapter.awaitAll(chapterUpdates)
-                removeReadChaptersFromDownloadQueue?.await(readChaptersForCleanup)
+                cleanupReadChapters(readChaptersForCleanup)
                 return lastRead.toInt()
             }
             // Also retry cleanup for chapters already read from an earlier interrupted sync.
-            removeReadChaptersFromDownloadQueue?.await(readChaptersForCleanup)
+            cleanupReadChapters(readChaptersForCleanup)
             // KMK <--
         } catch (e: Throwable) {
             logcat(LogPriority.WARN, e)
@@ -119,4 +121,17 @@ class SyncChapterProgressWithTrack(
         return null
         // KMK <--
     }
+
+    // KMK -->
+    private suspend fun cleanupReadChapters(chapters: List<Chapter>) {
+        try {
+            removeReadChaptersFromDownloadQueue?.await(chapters)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            // The read progress was already saved; cleanup failure must not report the sync as failed.
+            logcat(LogPriority.WARN, e)
+        }
+    }
+    // KMK <--
 }

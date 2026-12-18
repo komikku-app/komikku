@@ -309,12 +309,17 @@ class DownloadManager(
     }
 
     private fun removeFromDownloadQueue(chapters: List<Chapter>) {
+        // KMK -->
+        val queuedIds = queueState.value.map { it.chapter.id }.toSet()
+        val chaptersToRemove = chapters.filter { it.id in queuedIds }
+        if (chaptersToRemove.isEmpty()) return
+        // KMK <--
         val wasRunning = downloader.isRunning
         if (wasRunning) {
             downloader.pause()
         }
 
-        downloader.removeFromQueue(chapters)
+        downloader.removeFromQueue(chaptersToRemove)
 
         if (wasRunning) {
             if (queueState.value.isEmpty()) {
@@ -411,7 +416,9 @@ class DownloadManager(
         val pendingChapters = pendingDeleter.getPendingChapters()
         for ((manga, chapters) in pendingChapters) {
             val source = sourceManager.get(manga.source) ?: continue
+            // KMK -->
             deleteChapters(chapters, manga, source, excludeLocalSource = true)
+            // KMK <--
         }
     }
 

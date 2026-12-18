@@ -699,7 +699,9 @@ class MangaScreenModel(
                 ogThumbnailUrl = thumbnailUrl?.trimOrNull(),
                 ogDescription = description?.trimOrNull(),
                 ogGenre = tags?.nullIfEmpty(),
+                // KMK -->
                 ogStatus = status ?: manga.status,
+                // KMK <--
                 lastUpdate = manga.lastUpdate + 1,
             )
             (sourceManager.get(LocalSource.ID) as LocalSource).updateMangaInfo(manga.toSManga())

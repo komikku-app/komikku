@@ -329,19 +329,19 @@ class LibraryScreenModel(
             // KMK -->
             libraryPreferences.pullToRefresh.changes(),
             // KMK <--
+            // KMK -->
         ) { showCategoryTabs, showMangaCount, showMangaContinueButton, pullToRefresh ->
             mutableState.update { state ->
                 state.copy(
                     showCategoryTabs = showCategoryTabs,
                     showMangaCount = showMangaCount,
                     showMangaContinueButton = showMangaContinueButton,
-                    // KMK -->
                     pullToRefresh = pullToRefresh,
-                    // KMK <--
                 )
             }
         }
             .launchIn(screenModelScope)
+            // KMK <--
 
         combine(
             getLibraryItemPreferencesFlow(),

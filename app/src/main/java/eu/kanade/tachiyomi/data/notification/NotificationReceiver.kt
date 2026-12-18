@@ -222,12 +222,12 @@ class NotificationReceiver : BroadcastReceiver() {
         val sourceManager: SourceManager = Injekt.get()
 
         launchIO {
-            val readChapters = chapterUrls.mapNotNull { getChapter.await(it, mangaId) }
-                .map { it.copy(read = true) }
-            updateChapter.awaitAll(readChapters.map { it.toChapterUpdate() })
             // KMK -->
             // Persist the read state before removing queued/deleted downloads so a process stop
             // cannot leave an unread chapter without its queued download.
+            val readChapters = chapterUrls.mapNotNull { getChapter.await(it, mangaId) }
+                .map { it.copy(read = true) }
+            updateChapter.awaitAll(readChapters.map { it.toChapterUpdate() })
             removeReadChaptersFromDownloadQueue.await(readChapters)
             // KMK <--
             if (downloadPreferences.removeAfterMarkedAsRead.get()) {
