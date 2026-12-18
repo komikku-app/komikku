@@ -27,6 +27,7 @@ import eu.kanade.presentation.more.settings.screen.SettingsEhScreen
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.Source
+import eu.kanade.tachiyomi.source.baseUrlOrNull
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.browse.BulkFavoriteScreenModel
 import eu.kanade.tachiyomi.ui.browse.extension.details.SourcePreferencesScreen
@@ -139,13 +140,17 @@ class SourceFeedScreen(val sourceId: Long) : Screen() {
                     navigateUp = { navigator.pop() },
                     onWebViewClick = {
                         val source = screenModel.source as HttpSource
-                        navigator.push(
-                            WebViewScreen(
-                                url = source.baseUrl,
-                                initialTitle = source.name,
-                                sourceId = source.id,
-                            ),
-                        )
+                        // An extension that fails to give its URL would crash the app
+                        val url = source.baseUrlOrNull()
+                        if (url != null) {
+                            navigator.push(
+                                WebViewScreen(
+                                    url = url,
+                                    initialTitle = source.name,
+                                    sourceId = source.id,
+                                ),
+                            )
+                        }
                     }.takeIf { screenModel.source is HttpSource },
                     onToggleIncognito = screenModel::toggleIncognitoMode,
                     onSourceSettingClick = {

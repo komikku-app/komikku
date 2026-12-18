@@ -17,6 +17,7 @@ import exh.md.dto.ResultDto
 import exh.md.dto.StatisticsDto
 import exh.md.utils.MdApi
 import exh.md.utils.MdConstants
+import exh.md.utils.MdLang
 import exh.md.utils.MdUtil
 import exh.util.dropEmpty
 import exh.util.trimAll
@@ -108,7 +109,11 @@ class MangaDexService(
                         .apply {
                             addPathSegment(id)
                             addPathSegment("aggregate")
-                            addQueryParameter("translatedLanguage[]", translatedLanguage)
+                            // KMK -->
+                            if (translatedLanguage != MdLang.ALL) {
+                                // KMK <--
+                                addQueryParameter("translatedLanguage[]", translatedLanguage)
+                            }
                         }
                         .build(),
                     headers = headers,
@@ -126,6 +131,9 @@ class MangaDexService(
         offset: Int,
         blockedGroups: String,
         blockedUploaders: String,
+        // KMK -->
+        includeUnavailable: Boolean,
+        // KMK <--
     ): ChapterListDto {
         val url = MdApi.manga.toHttpUrl()
             .newBuilder()
@@ -140,7 +148,14 @@ class MangaDexService(
                 addQueryParameter("contentRating[]", "suggestive")
                 addQueryParameter("contentRating[]", "erotica")
                 addQueryParameter("contentRating[]", "pornographic")
-                addQueryParameter("translatedLanguage[]", translatedLanguage)
+                // KMK -->
+                if (translatedLanguage != MdLang.ALL) {
+                    // KMK <--
+                    addQueryParameter("translatedLanguage[]", translatedLanguage)
+                }
+                // KMK -->
+                addQueryParameter("includeUnavailable", if (includeUnavailable) "1" else "0")
+                // KMK <--
                 addQueryParameter("offset", offset.toString())
                 blockedGroups.splitString().forEach {
                     addQueryParameter("excludedGroups[]", it)

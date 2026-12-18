@@ -37,6 +37,7 @@ import eu.kanade.tachiyomi.util.CrashLogUtil
 import eu.kanade.tachiyomi.util.lang.toDateTimestampString
 import eu.kanade.tachiyomi.util.system.copyToClipboard
 import eu.kanade.tachiyomi.util.system.isDebugBuildType
+import eu.kanade.tachiyomi.util.system.isFossBuildType
 import eu.kanade.tachiyomi.util.system.isPreviewBuildType
 import eu.kanade.tachiyomi.util.system.isReleaseBuildType
 import eu.kanade.tachiyomi.util.system.toast
@@ -344,6 +345,12 @@ class AboutScreen : Screen() {
                             onAvailableUpdate(result)
                         }
 
+                        // No usable release at or below the installed version (it is older than every fetched
+                        // release, or the fetched releases have no APK for this build)
+                        is GetApplicationRelease.Result.NoNewUpdate -> {
+                            context.toast(KMR.strings.whats_new_not_found)
+                        }
+
                         else -> {}
                     }
                 } catch (e: Exception) {
@@ -379,7 +386,8 @@ class AboutScreen : Screen() {
                 }
 
                 else -> {
-                    "Stable ${BuildConfig.VERSION_NAME}".let {
+                    val channel = if (isFossBuildType) "FOSS" else "Stable"
+                    "$channel v${BuildConfig.VERSION_NAME}".let {
                         if (withBuildDate) {
                             "$it (${getFormattedBuildTime()})"
                         } else {

@@ -1,8 +1,10 @@
 package eu.kanade.tachiyomi.ui.more
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
+import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.more.WhatsNewScreen
@@ -20,14 +22,13 @@ class WhatsNewScreen(
     override fun Content() {
         val context = LocalContext.current
         val navigator = LocalNavigator.currentOrThrow
-        val changelogInfoNoChecksum = remember {
-            changelogInfo
-        }
+        val screenModel = rememberScreenModel { ReleaseNotesScreenModel(changelogInfo) }
+        val releaseNotes by screenModel.state.collectAsState()
 
         WhatsNewScreen(
             currentVersion = currentVersion,
             versionName = versionName,
-            changelogInfo = changelogInfoNoChecksum,
+            releaseNotes = releaseNotes,
             onOpenInBrowser = { context.openInBrowser(releaseLink) },
             onAcceptUpdate = { navigator.pop() },
         )
