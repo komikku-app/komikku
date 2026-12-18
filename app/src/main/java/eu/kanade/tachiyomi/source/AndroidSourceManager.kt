@@ -103,6 +103,9 @@ class AndroidSourceManager(
                                 // SY -->
                                 sourcePreferences.allowLocalSourceHiddenFolders::get,
                                 // SY <--
+                                // KMK -->
+                                sourcePreferences.localSourceSortByFilename::get,
+                                // KMK <--
                             ),
                         ),
                     ).apply {

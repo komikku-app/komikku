@@ -28,7 +28,9 @@ object ChapterRecognition {
      * Regex used to remove unwanted whitespace
      * Example One Piece 12 special -R> One Piece 12special
      */
-    private val unwantedWhiteSpace = Regex("""\s(?=extra|special|omake)""")
+    // KMK -->
+    private val unwantedWhiteSpace = Regex("""\s(?=extra|special|omake|bonus)""")
+    // KMK <--
 
     fun parseChapterNumber(
         mangaTitle: String,
@@ -110,6 +112,12 @@ object ChapterRecognition {
             if (alpha.contains("special")) {
                 return 0.97
             }
+
+            // KMK -->
+            if (alpha.contains("bonus")) {
+                return 0.96
+            }
+            // KMK <--
 
             val trimmedAlpha = alpha.trimStart('.')
             if (trimmedAlpha.length == 1) {

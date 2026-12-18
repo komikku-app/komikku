@@ -124,7 +124,13 @@ class Downloader(
     init {
         launchNow {
             val chapters = async { store.restore() }
-            addAllToQueue(chapters.await())
+            // KMK -->
+            // Reconcile restored queued downloads with persisted read state when automatic cleanup is enabled.
+            val restored = chapters.await()
+            val removeRead = downloadPreferences.removeAfterMarkedAsRead.get() ||
+                downloadPreferences.removeAfterReadSlots.get() >= 0
+            addAllToQueue(if (removeRead) restored.filterNot { it.chapter.read } else restored)
+            // KMK <--
         }
     }
 

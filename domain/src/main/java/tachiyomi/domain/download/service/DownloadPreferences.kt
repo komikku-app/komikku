@@ -32,6 +32,13 @@ class DownloadPreferences(
         emptySet(),
     )
 
+    // KMK -->
+    val removeExcludeLocalSource: Preference<Boolean> = preferenceStore.getBoolean(
+        "pref_remove_exclude_local_source_key",
+        true,
+    )
+    // KMK <--
+
     val downloadNewChapters: Preference<Boolean> = preferenceStore.getBoolean("download_new", false)
 
     val downloadNewChapterCategories: Preference<Set<String>> = preferenceStore.getStringSet(

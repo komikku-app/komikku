@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.core.net.toUri
+import eu.kanade.domain.download.interactor.RemoveReadChaptersFromDownloadQueue
 import eu.kanade.tachiyomi.data.backup.restore.BackupRestoreJob
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
@@ -48,6 +49,9 @@ class NotificationReceiver : BroadcastReceiver() {
     private val getChapter: GetChapter by injectLazy()
     private val updateChapter: UpdateChapter by injectLazy()
     private val downloadManager: DownloadManager by injectLazy()
+    // KMK -->
+    private val removeReadChaptersFromDownloadQueue: RemoveReadChaptersFromDownloadQueue by injectLazy()
+    // KMK <--
 
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
@@ -218,21 +222,26 @@ class NotificationReceiver : BroadcastReceiver() {
         val sourceManager: SourceManager = Injekt.get()
 
         launchIO {
-            val toUpdate = chapterUrls.mapNotNull { getChapter.await(it, mangaId) }
-                .map {
-                    val chapter = it.copy(read = true)
-                    if (downloadPreferences.removeAfterMarkedAsRead.get()) {
-                        val manga = getManga.await(mangaId)
-                        if (manga != null) {
-                            val source = sourceManager.get(manga.source)
-                            if (source != null) {
-                                downloadManager.deleteChapters(listOf(it), manga, source)
-                            }
-                        }
-                    }
-                    chapter.toChapterUpdate()
+            // KMK -->
+            // Persist the read state before removing queued/deleted downloads so a process stop
+            // cannot leave an unread chapter without its queued download.
+            val readChapters = chapterUrls.mapNotNull { getChapter.await(it, mangaId) }
+                .map { it.copy(read = true) }
+            updateChapter.awaitAll(readChapters.map { it.toChapterUpdate() })
+            removeReadChaptersFromDownloadQueue.await(readChapters)
+            if (downloadPreferences.removeAfterMarkedAsRead.get()) {
+                val manga = getManga.await(mangaId) ?: return@launchIO
+                val source = sourceManager.get(manga.source) ?: return@launchIO
+                readChapters.forEach { chapter ->
+                    downloadManager.deleteChapters(
+                        listOf(chapter),
+                        manga,
+                        source,
+                        excludeLocalSource = true,
+                    )
                 }
-            updateChapter.awaitAll(toUpdate)
+            }
+            // KMK <--
         }
     }
 

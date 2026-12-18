@@ -23,6 +23,23 @@ data class Chapter(
     val isRecognizedNumber: Boolean
         get() = chapterNumber >= 0f
 
+    // KMK -->
+    /**
+     * Whether this chapter is an extra/bonus/half chapter that tracker sync should leave alone.
+     * Fractional markers from [tachiyomi.domain.chapter.service.ChapterRecognition] (0.96–0.99)
+     * and names containing extra/bonus markers count as extras; a plain fractional chapter number
+     * such as 5.5 stays a legitimate installment.
+     */
+    val isExtraOrBonus: Boolean
+        get() {
+            if (!isRecognizedNumber) return false
+            if (EXTRA_CHAPTER_NAME.containsMatchIn(name)) return true
+            val fractional = chapterNumber - chapterNumber.toInt()
+            if (fractional == 0.0) return false
+            return fractional >= 0.95
+        }
+    // KMK <--
+
     fun copyFrom(other: Chapter): Chapter {
         return copy(
             name = other.name,
@@ -51,5 +68,9 @@ data class Chapter(
             version = 1,
             memo = JsonObject.EMPTY,
         )
+
+        // KMK -->
+        private val EXTRA_CHAPTER_NAME = Regex("""(?i)\b(?:extra|bonus|omake|special|interlude|side\s+story)\b""")
+        // KMK <--
     }
 }

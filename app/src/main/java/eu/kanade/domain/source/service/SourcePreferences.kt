@@ -157,6 +157,11 @@ class SourcePreferences(
     // KMK -->
     val relatedMangas: Preference<Boolean> = preferenceStore.getBoolean("related_mangas", true)
 
+    val localSourceSortByFilename: Preference<Boolean> = preferenceStore.getBoolean(
+        "local_source_sort_by_filename",
+        false,
+    )
+
     companion object {
         const val PINNED_SOURCES_PREF_KEY = "pinned_catalogues"
     }

@@ -1,6 +1,7 @@
 package eu.kanade.domain.chapter.interactor
 
 import eu.kanade.domain.download.interactor.DeleteDownload
+import eu.kanade.domain.download.interactor.RemoveReadChaptersFromDownloadQueue
 import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
 import eu.kanade.tachiyomi.ui.library.LibraryScreenModel
 import eu.kanade.tachiyomi.ui.manga.MangaScreenModel
@@ -26,6 +27,9 @@ class SetReadStatus(
     // SY -->
     private val getMergedChaptersByMangaId: GetMergedChaptersByMangaId,
     // SY <--
+    // KMK -->
+    private val removeReadChaptersFromDownloadQueue: RemoveReadChaptersFromDownloadQueue? = null,
+    // KMK <--
 ) {
 
     private val mapper = { chapter: Chapter, read: Boolean ->
@@ -75,25 +79,26 @@ class SetReadStatus(
             return@withNonCancellableContext Result.InternalError(e)
         }
 
-        if (
-            // KMK -->
-            manually &&
-            // KMK <--
-            read &&
-            downloadPreferences.removeAfterMarkedAsRead.get()
-        ) {
-            chaptersToUpdate
-                // KMK -->
+        // KMK -->
+        if (read) {
+            val readChapters = chaptersToUpdate
                 .map { it.copy(read = true) } // mark as read so it will respect category exclusion
-                // KMK <--
-                .groupBy { it.mangaId }
-                .forEach { (mangaId, chapters) ->
-                    deleteDownload.awaitAll(
-                        manga = mangaRepository.getMangaById(mangaId),
-                        chapters = chapters.toTypedArray(),
-                    )
-                }
+
+            removeReadChaptersFromDownloadQueue?.await(readChapters)
+
+            if (manually && downloadPreferences.removeAfterMarkedAsRead.get()) {
+                readChapters
+                    .groupBy { it.mangaId }
+                    .forEach { (mangaId, chapters) ->
+                        deleteDownload.awaitAll(
+                            manga = mangaRepository.getMangaById(mangaId),
+                            excludeLocalSource = true,
+                            chapters = chapters.toTypedArray(),
+                        )
+                    }
+            }
         }
+        // KMK <--
 
         Result.Success
     }
