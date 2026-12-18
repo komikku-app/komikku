@@ -519,14 +519,9 @@ class MangaScreenModel(
                 }
                 // KMK -->
                 // Start loading the chapter the user is likely to start reading next, so opening a
-                // manga and reading straight into it does not wait for the chapter to load. After a
-                // refresh populated the chapter list, load the likely next chapter.
-                if (!needRefreshInfo && !needRefreshChapter) {
-                    prefetchNextChapter()
-                }
-                if (needRefreshChapter) {
-                    prefetchNextChapter()
-                }
+                // manga and reading straight into it does not wait for the chapter to load. The
+                // initial refresh above is awaited, so this also covers the first chapter.
+                prefetchNextChapter()
                 // KMK -->
                 // Search other sources for chapters when the current source has none, if the user opted in.
                 if (needRefreshChapter && sourcePreferences.autoSearchOtherSources.get()) {
@@ -615,8 +610,15 @@ class MangaScreenModel(
     fun prefetchNextChapter() {
         val mangaId = manga?.id ?: return
         screenModelScope.launchIO {
+            val currentManga = getManga.await(mangaId) ?: return@launchIO
             val chapter = getNextChapters.await(mangaId, onlyUnread = true).firstOrNull() ?: return@launchIO
-            val source = sourceManager.getOrStub(manga?.source ?: return@launchIO)
+            // A merged manga's chapters belong to its child manga, whose source can load their pages.
+            val sourceId = if (currentManga.source == MERGED_SOURCE_ID) {
+                getManga.await(chapter.mangaId)?.source?.takeIf { it != MERGED_SOURCE_ID } ?: return@launchIO
+            } else {
+                currentManga.source
+            }
+            val source = sourceManager.getOrStub(sourceId)
             val pages = try {
                 source.getPageList(chapter.toSChapter())
             } catch (e: CancellationException) {
@@ -630,29 +632,46 @@ class MangaScreenModel(
     }
 
     /**
+     * Whether [manga] already has chapters in its own source, queried from the database so a refresh
+     * that just finished is seen before merging a search result.
+     */
+    private suspend fun hasChapters(manga: Manga): Boolean = if (manga.source == MERGED_SOURCE_ID) {
+        getMergedChaptersByMangaId.await(manga.id, applyFilter = true).isNotEmpty()
+    } else {
+        getMangaAndChapters.awaitChapters(manga.id, applyFilter = true).isNotEmpty()
+    }
+
+    /**
      * Automatically searches other sources for chapters of a manga that has none in its own source,
      * when the user opted in.
      */
     fun autoSearchChapters(manga: Manga) {
         screenModelScope.launchIO {
             try {
+                if (hasChapters(manga)) return@launchIO
                 var foundManga: Manga? = null
                 for (source in sourceManager.getOnlineSources()) {
-                    if (source.id == manga.source) continue
-                    foundManga = SmartSourceSearchEngine(null).deepSearch(source, manga.title)?.let {
-                        networkToLocalManga(it)
+                    if (source.id == manga.source || source.id == MERGED_SOURCE_ID) continue
+                    foundManga = try {
+                        SmartSourceSearchEngine(null).deepSearch(source, manga.title)?.let {
+                            networkToLocalManga(it)
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        logcat(LogPriority.ERROR, e) {
+                            "Automatic chapter search failed on ${source.name} for ${manga.title}"
+                        }
+                        null
                     }
                     if (foundManga != null) break
                 }
                 foundManga ?: return@launchIO
-                // KMK -->
-                // Skip merging when a refresh already supplied chapters.
-                val currentChapters = successState?.chapters
-                if (currentChapters != null && currentChapters.isNotEmpty()) {
-                    return@launchIO
-                }
-                // KMK <--
+                // Skip merging if a refresh or a concurrent merge supplied chapters while searching.
+                if (hasChapters(manga)) return@launchIO
                 smartSearchMerge.smartSearchMerge(foundManga, manga.id)
+                // The merged entry now has chapters from the found source; prefetch its first unread chapter.
+                prefetchNextChapter()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -671,6 +690,7 @@ class MangaScreenModel(
                 fetchChapters = true,
             )
             // KMK -->
+            prefetchNextChapter()
             launch { syncTrackers() }
             // KMK <--
             updateSuccessState { it.copy(isRefreshingData = false) }

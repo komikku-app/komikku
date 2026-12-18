@@ -13,12 +13,16 @@ import exh.util.DataSaver
 import exh.util.DataSaver.Companion.getImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
@@ -80,6 +84,12 @@ internal class HttpPageLoader(
      * Caps the loads running at once at the reader threads setting, retries loaded outside the queue included.
      */
     private val loadPermits = Semaphore(readerThreads)
+
+    /**
+     * Loads running now, so a page the reader opens can cancel in-flight preloads and get a worker
+     * promptly instead of waiting behind them.
+     */
+    private val activeLoads = mutableListOf<ActiveLoad>()
     // KMK <--
 
     init {
@@ -95,14 +105,51 @@ internal class HttpPageLoader(
                     .filter {
                         it.page.status == Page.State.Queue /* KMK --> */ || it.priority == PriorityPage.RETRY // KMK <--
                     }
-                    .collect {
+                    .collect { priorityPage ->
                         // KMK -->
-                        loadPageExclusively(
-                            page = it.page,
-                            force = it.priority == PriorityPage.RETRY,
-                            // A retry marks its page as loading, so that every other entry for the page skips it
-                            onlyIfQueued = it.priority != PriorityPage.RETRY,
-                        )
+                        coroutineScope {
+                            val active = ActiveLoad(priorityPage)
+                            val job = launch(start = CoroutineStart.LAZY) {
+                                loadPageExclusively(
+                                    page = priorityPage.page,
+                                    force = priorityPage.priority == PriorityPage.RETRY,
+                                    // A retry marks its page as loading, so that every other entry for the page skips it
+                                    onlyIfQueued = priorityPage.priority != PriorityPage.RETRY,
+                                )
+                            }
+                            active.job = job
+                            synchronized(activeLoads) {
+                                activeLoads += active
+                                // A higher-priority page started waiting after this entry was taken.
+                                val queued = queue.peek()
+                                if (priorityPage.priority < PriorityPage.CURRENT &&
+                                    queued != null &&
+                                    queued.priority > priorityPage.priority
+                                ) {
+                                    active.preempted = true
+                                    active.job?.cancel()
+                                }
+                            }
+                            job.start()
+                            try {
+                                job.join()
+                            } finally {
+                                val preempted = synchronized(activeLoads) {
+                                    activeLoads.remove(active)
+                                    active.preempted
+                                }
+                                if (preempted && scope.isActive) {
+                                    val page = priorityPage.page
+                                    val status = page.status
+                                    // Requeue a preload that was cancelled before it finished, but keep a real
+                                    // failure as an error so the user sees it.
+                                    if (status != Page.State.Ready && status !is Page.State.Error) {
+                                        page.status = Page.State.Queue
+                                        queue.offer(priorityPage)
+                                    }
+                                }
+                            }
+                        }
                         // KMK <--
                     }
             }
@@ -164,6 +211,7 @@ internal class HttpPageLoader(
             // The page the reader is on outranks the pages preloaded after it, so the image being
             // read never loads behind the next ones.
             queuedPages += PriorityPage(page, PriorityPage.CURRENT).also { queue.offer(it) }
+            cancelInFlightPreloads()
             // KMK <--
         }
         queuedPages += preloadNextPages(page, preloadSize)
@@ -263,6 +311,22 @@ internal class HttpPageLoader(
     }
 
     /**
+     * Cancels loads of preloaded pages still in flight, so the current page can take a worker as soon as one stops.
+     * Their entries are put back in the queue by the workers that were running them.
+     */
+    private fun cancelInFlightPreloads() {
+        synchronized(activeLoads) {
+            activeLoads.forEach { active ->
+                if (active.priorityPage.priority < PriorityPage.CURRENT &&
+                    active.job?.cancel() == true
+                ) {
+                    active.preempted = true
+                }
+            }
+        }
+    }
+
+    /**
      * Loads the page once no other load of it is running and a load slot is free. The page lock is taken first, so
      * a load holding a slot never waits for anything else.
      *
@@ -300,11 +364,10 @@ internal class HttpPageLoader(
 
             page.stream = { chapterCache.getImageFile(imageUrl).inputStream() }
             page.status = Page.State.Ready
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Throwable) {
             page.status = Page.State.Error(e)
-            if (e is CancellationException) {
-                throw e
-            }
         }
     }
 
@@ -317,6 +380,16 @@ internal class HttpPageLoader(
         }
     }
     // EXH <--
+}
+
+/**
+ * A load a queue worker is running, tracked so it can be preempted by the page the reader opens.
+ */
+private class ActiveLoad(
+    val priorityPage: PriorityPage,
+) {
+    var job: Job? = null
+    var preempted: Boolean = false
 }
 
 /**
