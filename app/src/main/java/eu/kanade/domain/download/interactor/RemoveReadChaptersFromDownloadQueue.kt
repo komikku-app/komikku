@@ -25,6 +25,6 @@ class RemoveReadChaptersFromDownloadQueue(
         val readChapters = chapters.filter { it.read }
         if (readChapters.isEmpty()) return
 
-        downloadManager.removeChaptersFromQueue(readChapters)
+        downloadManager.removeReadChaptersFromQueue(readChapters)
     }
 }

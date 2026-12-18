@@ -233,7 +233,7 @@ class NotificationReceiver : BroadcastReceiver() {
                 val manga = getManga.await(mangaId) ?: return@launchIO
                 val source = sourceManager.get(manga.source) ?: return@launchIO
                 readChapters.forEach { chapter ->
-                    downloadManager.deleteChapters(
+                    downloadManager.deleteChaptersNow(
                         listOf(chapter),
                         manga,
                         source,

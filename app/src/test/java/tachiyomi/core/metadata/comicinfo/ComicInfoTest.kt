@@ -4,6 +4,7 @@ import eu.kanade.tachiyomi.source.model.SManga
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 
+// KMK -->
 class ComicInfoTest {
 
     @Test
@@ -48,3 +49,4 @@ class ComicInfoTest {
         manga.status shouldBe SManga.UNKNOWN
     }
 }
+// KMK <--

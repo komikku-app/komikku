@@ -19,14 +19,14 @@ class DeleteDownload(
         vararg chapters: Chapter,
     ) = withNonCancellableContext {
         sourceManager.get(manga.source)?.let { source ->
-            downloadManager.deleteChapters(
+            // KMK -->
+            downloadManager.deleteChaptersNow(
                 chapters.toList(),
                 manga,
                 source,
-                // KMK -->
                 excludeLocalSource = excludeLocalSource,
-                // KMK <--
             )
+            // KMK <--
         }
     }
 }

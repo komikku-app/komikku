@@ -196,7 +196,7 @@ class LibraryUpdateErrorScreenModel(
     fun retryAll(): Boolean {
         val mangaIds = state.value.items.map { it.error.mangaId }.distinct()
         if (mangaIds.isEmpty()) return false
-        return startLibraryUpdate(mangaIds)
+        return startLibraryUpdateInBatches(mangaIds)
     }
 
     /**
@@ -206,11 +206,31 @@ class LibraryUpdateErrorScreenModel(
     fun updateSelected(): Boolean {
         val mangaIds = state.value.selected.map { it.error.mangaId }.distinct()
         if (mangaIds.isEmpty()) return false
-        val started = startLibraryUpdate(mangaIds)
+        val started = startLibraryUpdateInBatches(mangaIds)
         if (started) {
             toggleAllSelection(false)
         }
         return started
+    }
+
+    /**
+     * Splits large retry ID lists so each WorkManager input payload stays below its size limit.
+     */
+    private fun startLibraryUpdateInBatches(mangaIds: List<Long>): Boolean {
+        var started = false
+        mangaIds.chunked(MAX_MANGA_IDS_PER_REQUEST).forEach { chunk ->
+            if (startLibraryUpdate(chunk)) {
+                started = true
+            }
+        }
+        return started
+    }
+    // KMK <--
+
+    // KMK -->
+    private companion object {
+        /** Keeps the LongArray WorkManager input comfortably below the 10 KB Data limit. */
+        const val MAX_MANGA_IDS_PER_REQUEST = 500
     }
     // KMK <--
 }

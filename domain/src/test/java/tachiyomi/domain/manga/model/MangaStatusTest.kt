@@ -4,6 +4,7 @@ import eu.kanade.tachiyomi.source.model.SManga
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 
+// KMK -->
 class MangaStatusTest {
 
     @Test
@@ -25,3 +26,4 @@ class MangaStatusTest {
         }
     }
 }
+// KMK <--

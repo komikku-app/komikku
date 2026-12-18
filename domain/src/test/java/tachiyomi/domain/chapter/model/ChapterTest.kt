@@ -6,6 +6,7 @@ import org.junit.jupiter.api.parallel.Execution
 import org.junit.jupiter.api.parallel.ExecutionMode
 
 @Execution(ExecutionMode.CONCURRENT)
+// KMK -->
 class ChapterTest {
 
     private fun chapter(chapterNumber: Double, name: String = "") = Chapter.create().copy(
@@ -36,3 +37,4 @@ class ChapterTest {
         chapter(-1.0).isExtraOrBonus shouldBe false
     }
 }
+// KMK <--

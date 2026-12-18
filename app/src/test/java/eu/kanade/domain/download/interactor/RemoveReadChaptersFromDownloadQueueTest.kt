@@ -2,7 +2,7 @@ package eu.kanade.domain.download.interactor
 
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import io.mockk.mockk
-import io.mockk.verify
+import io.mockk.coVerify
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.InMemoryPreferenceStore
@@ -10,6 +10,7 @@ import tachiyomi.core.common.preference.InMemoryPreferenceStore.InMemoryPreferen
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.download.service.DownloadPreferences
 
+// KMK -->
 class RemoveReadChaptersFromDownloadQueueTest {
 
     private val downloadManager = mockk<DownloadManager>(relaxed = true)
@@ -31,7 +32,7 @@ class RemoveReadChaptersFromDownloadQueueTest {
         val interactor = RemoveReadChaptersFromDownloadQueue(downloadManager, preferences())
         interactor.await(listOf(chapter(1, read = true)))
 
-        verify(exactly = 0) { downloadManager.removeChaptersFromQueue(any()) }
+        coVerify(exactly = 0) { downloadManager.removeReadChaptersFromQueue(any()) }
     }
 
     @Test
@@ -42,7 +43,7 @@ class RemoveReadChaptersFromDownloadQueueTest {
 
         interactor.await(listOf(read, unread))
 
-        verify(exactly = 1) { downloadManager.removeChaptersFromQueue(listOf(read)) }
+        coVerify(exactly = 1) { downloadManager.removeReadChaptersFromQueue(listOf(read)) }
     }
 
     @Test
@@ -53,6 +54,7 @@ class RemoveReadChaptersFromDownloadQueueTest {
 
         interactor.await(listOf(read, unread))
 
-        verify(exactly = 1) { downloadManager.removeChaptersFromQueue(listOf(read)) }
+        coVerify(exactly = 1) { downloadManager.removeReadChaptersFromQueue(listOf(read)) }
     }
 }
+// KMK <--

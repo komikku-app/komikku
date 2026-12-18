@@ -8,6 +8,7 @@ import eu.kanade.tachiyomi.ui.manga.MangaScreenModel
 import eu.kanade.tachiyomi.ui.reader.ReaderViewModel
 import eu.kanade.tachiyomi.ui.updates.UpdatesScreenModel
 import exh.source.MERGED_SOURCE_ID
+import kotlinx.coroutines.CancellationException
 import logcat.LogPriority
 import tachiyomi.core.common.util.lang.withNonCancellableContext
 import tachiyomi.core.common.util.system.logcat
@@ -84,18 +85,25 @@ class SetReadStatus(
             val readChapters = chaptersToUpdate
                 .map { it.copy(read = true) } // mark as read so it will respect category exclusion
 
-            removeReadChaptersFromDownloadQueue?.await(readChapters)
+            try {
+                removeReadChaptersFromDownloadQueue?.await(readChapters)
 
-            if (manually && downloadPreferences.removeAfterMarkedAsRead.get()) {
-                readChapters
-                    .groupBy { it.mangaId }
-                    .forEach { (mangaId, chapters) ->
-                        deleteDownload.awaitAll(
-                            manga = mangaRepository.getMangaById(mangaId),
-                            excludeLocalSource = true,
-                            chapters = chapters.toTypedArray(),
-                        )
-                    }
+                if (manually && downloadPreferences.removeAfterMarkedAsRead.get()) {
+                    readChapters
+                        .groupBy { it.mangaId }
+                        .forEach { (mangaId, chapters) ->
+                            deleteDownload.awaitAll(
+                                manga = mangaRepository.getMangaById(mangaId),
+                                excludeLocalSource = true,
+                                chapters = chapters.toTypedArray(),
+                            )
+                        }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Read state is already persisted; cleanup failures must not fail the read action.
+                logcat(LogPriority.ERROR, e)
             }
         }
         // KMK <--

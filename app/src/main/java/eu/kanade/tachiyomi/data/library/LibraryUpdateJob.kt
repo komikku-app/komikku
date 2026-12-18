@@ -49,7 +49,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import logcat.LogPriority
 import mihon.domain.chapter.interactor.FilterChaptersForDownload
@@ -525,8 +527,13 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
             notifier.showUpdateErrorNotification(
                 failedUpdates.size,
             )
-        } else if (getLibraryUpdateErrors.await().isEmpty()) {
-            notifier.cancelUpdateErrorNotification()
+        } else {
+            // Serialize the empty-errors check and cancellation with concurrent error persistence.
+            updateErrorMutex.withLock {
+                if (getLibraryUpdateErrors.await().isEmpty()) {
+                    notifier.cancelUpdateErrorNotification()
+                }
+            }
         }
         // KMK <--
     }
@@ -750,29 +757,33 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
 
     private suspend fun writeErrorToDB(error: Pair<Manga, String?>) {
         val errorMessage = error.second ?: context.stringResource(MR.strings.unknown_error)
-        val errorMessageId = insertLibraryUpdateErrorMessages.insert(
-            libraryUpdateErrorMessage = LibraryUpdateErrorMessage(-1L, errorMessage),
-        )
+        updateErrorMutex.withLock {
+            val errorMessageId = insertLibraryUpdateErrorMessages.insert(
+                libraryUpdateErrorMessage = LibraryUpdateErrorMessage(-1L, errorMessage),
+            )
 
-        insertLibraryUpdateErrors.upsert(
-            LibraryUpdateError(id = -1L, mangaId = error.first.id, messageId = errorMessageId),
-        )
+            insertLibraryUpdateErrors.upsert(
+                LibraryUpdateError(id = -1L, mangaId = error.first.id, messageId = errorMessageId),
+            )
+        }
     }
 
     private suspend fun writeErrorsToDB(errors: List<Pair<Manga, String?>>) {
         val libraryErrors = errors.groupBy({ it.second }, { it.first })
-        val errorMessages = insertLibraryUpdateErrorMessages.insertAll(
-            libraryUpdateErrorMessages = libraryErrors.keys.map { errorMessage ->
-                LibraryUpdateErrorMessage(-1L, errorMessage.orEmpty())
-            },
-        )
-        val errorList = mutableListOf<LibraryUpdateError>()
-        errorMessages.forEach {
-            libraryErrors[it.second]?.forEach { manga ->
-                errorList.add(LibraryUpdateError(id = -1L, mangaId = manga.id, messageId = it.first))
+        updateErrorMutex.withLock {
+            val errorMessages = insertLibraryUpdateErrorMessages.insertAll(
+                libraryUpdateErrorMessages = libraryErrors.keys.map { errorMessage ->
+                    LibraryUpdateErrorMessage(-1L, errorMessage.orEmpty())
+                },
+            )
+            val errorList = mutableListOf<LibraryUpdateError>()
+            errorMessages.forEach {
+                libraryErrors[it.second]?.forEach { manga ->
+                    errorList.add(LibraryUpdateError(id = -1L, mangaId = manga.id, messageId = it.first))
+                }
             }
+            insertLibraryUpdateErrors.insertAll(errorList)
         }
-        insertLibraryUpdateErrors.insertAll(errorList)
     }
     // KMK <--
 
@@ -819,6 +830,12 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
          * Key for specific manga IDs to update.
          */
         private const val KEY_MANGA_IDS = "manga_ids"
+
+        /** Serializes targeted retry duplicate checks with work enqueueing. */
+        private val startNowLock = Any()
+
+        /** Serializes error row persistence with the empty-error notification check. */
+        private val updateErrorMutex = Mutex()
         // KMK <--
 
         fun setupTask(
@@ -884,7 +901,7 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
             // KMK -->
             mangaIds: List<Long>? = null,
             // KMK <--
-        ): Boolean {
+        ): Boolean = synchronized(startNowLock) {
             val wm = context.workManager
             // Check if the LibraryUpdateJob is already running
             if (wm.isRunning(TAG)) {
@@ -967,7 +984,7 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                 // KMK <--
             }
 
-            return true
+            true
         }
 
         fun stop(context: Context) {
