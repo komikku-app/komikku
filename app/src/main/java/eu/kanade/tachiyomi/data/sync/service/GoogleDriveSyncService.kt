@@ -189,14 +189,25 @@ class GoogleDriveSyncService(context: Context, json: Json, syncPreferences: Sync
     private fun getAppDataFileList(drive: Drive): MutableList<File> {
         try {
             // Search for the existing file by name in the appData folder
-            val query = "mimeType='application/x-gzip' and name = '$remoteFileName'"
-            val fileList = drive.files()
-                .list()
-                .setSpaces("appDataFolder")
-                .setQ(query)
-                .setFields("files(id, name, createdTime, appProperties)")
-                .execute()
-                .files
+            // KMK -->
+            // Uploads use application/octet-stream, while older files (or Drive's gzip detection) use x-gzip.
+            val query = "(mimeType='application/octet-stream' or mimeType='application/x-gzip') and name = '$remoteFileName'"
+            val fileList = mutableListOf<File>()
+            var pageToken: String? = null
+            do {
+                val listRequest = drive.files()
+                    .list()
+                    .setSpaces("appDataFolder")
+                    .setQ(query)
+                    .setFields("nextPageToken, files(id, name, createdTime, appProperties)")
+                if (!pageToken.isNullOrEmpty()) {
+                    listRequest.setPageToken(pageToken)
+                }
+                val response = listRequest.execute()
+                response.files?.let(fileList::addAll)
+                pageToken = response.nextPageToken
+            } while (!pageToken.isNullOrEmpty())
+            // KMK <--
             logcat { "AppData folder file list: $fileList" }
 
             return fileList
