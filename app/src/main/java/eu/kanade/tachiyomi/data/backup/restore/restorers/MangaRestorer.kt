@@ -94,10 +94,11 @@ class MangaRestorer(
             }
 
             // KMK -->
-            // Applying the synced library state fires the favorite trigger, which stamps this device's time on it.
-            // Keep the synced time, so the next sync doesn't take this copy as the latest library change.
-            if (isSync) {
-                manga.favoriteModifiedAt?.let { mangasQueries.setFavoriteModifiedAt(it, restoredManga.id) }
+            // Keep the backup's library state time, which the updates above don't write. Older backups have
+            // no favorite time, so fall back to date_added to keep restored favorites in sync without a
+            // restore-time stamp winning later merges against real changes on another device.
+            favoriteModifiedAtForRestore(manga)?.let {
+                mangasQueries.setFavoriteModifiedAt(it, restoredManga.id)
             }
             // KMK <--
 
@@ -650,3 +651,13 @@ class MangaRestorer(
         }
     }
 }
+
+// KMK -->
+// Restored entries from backups that predate favorite_modified_at have no library state time.
+// date_added is stored in milliseconds while favorite_modified_at is stored in seconds.
+internal fun favoriteModifiedAtForRestore(manga: Manga): Long? {
+    manga.favoriteModifiedAt?.let { return it }
+    if (!manga.favorite) return null
+    return manga.dateAdded / 1000
+}
+// KMK <--

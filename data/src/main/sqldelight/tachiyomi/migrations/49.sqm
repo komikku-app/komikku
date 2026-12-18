@@ -1,0 +1,18 @@
+-- KMK -->
+-- Favorites restored from older backups were inserted without a favorite timestamp, so sync skipped them.
+-- Use date_added (milliseconds) in seconds to match the update trigger and avoid letting a restored
+-- entry win later sync merges over a real library change on another device.
+UPDATE mangas
+SET favorite_modified_at = date_added / 1000
+WHERE favorite = 1 AND favorite_modified_at IS NULL;
+
+DROP TRIGGER IF EXISTS insert_favorite_modified_at_mangas;
+CREATE TRIGGER insert_favorite_modified_at_mangas
+AFTER INSERT ON mangas
+WHEN new.favorite = 1 AND new.favorite_modified_at IS NULL
+BEGIN
+  UPDATE mangas
+  SET favorite_modified_at = new.date_added / 1000
+  WHERE _id = new._id;
+END;
+-- KMK <--
