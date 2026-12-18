@@ -53,27 +53,30 @@ def split_gone(lines: list[str]) -> tuple[list[str], list[str]]:
 
 
 def place(marked: list[str], updated: list[str], touched: set[str]) -> list[str]:
-    """`marked` with each touched row moved to its position in `updated`; every other row stays where it is. Only
-    the main table is reordered: the "Gone from upstream" section is kept as it is, and no row moves into it."""
+    """`marked` with its rows put in `updated`'s computed order, keeping the rows' content from `marked`. Touched
+    rows follow the computed order as one sequence even when the update also moved untouched rows that anchor them.
+    Only the main table is reordered: the "Gone from upstream" section is kept as it is, and no row moves into it."""
     marked, gone = split_gone(marked)
     order = [key(line) for line in split_gone(updated)[0] if key(line)]
-    movable = touched & set(order)  # a touched row the update didn't list in the main table stays where it is
-    rows = {key(line): line for line in marked if key(line) in movable}
-    result = [line for line in marked if key(line) not in movable]
-    present = {key(line) for line in result if key(line)}
-    # where the table's rows start: every line above the first row is kept, so its index is the same in `result`
-    first_row = next((j for j, line in enumerate(marked) if key(line)), len(marked))
-    for i in range(len(order) - 1, -1, -1):  # back to front, so the row after each one is already placed
-        h = order[i]
-        if h not in movable:
-            continue
-        after = next((n for n in order[i + 1:] if n in present), None)
-        if after is None:
-            at = max((j + 1 for j, line in enumerate(result) if key(line)), default=first_row)
+    rows = {key(line): line for line in marked if key(line)}
+    marked_keys = [key(line) for line in marked if key(line)]
+    # Rows the update moved to another section (e.g. "Gone from upstream") keep a place near their old row
+    updated_keys = set(order)
+    new_keys = [h for h in order if h in rows]
+    for i, h in enumerate(marked_keys):
+        if h not in updated_keys:
+            after = next((marked_keys[j] for j in range(i - 1, -1, -1) if marked_keys[j] in new_keys), None)
+            at = new_keys.index(after) + 1 if after is not None else 0
+            new_keys.insert(at, h)
+    new_rows = iter(new_keys)
+    result = []
+    for line in marked:
+        h = key(line)
+        if h is None:
+            result.append(line)
         else:
-            at = next(j for j, line in enumerate(result) if key(line) == after)
-        result.insert(at, rows[h])
-        present.add(h)
+            nk = next(new_rows, None)
+            result.append(rows[nk] if nk is not None else line)
     return result + gone
 
 

@@ -158,8 +158,14 @@ BUILD_VERSION_LINE_RE = re.compile(r"^(?:versionCode|versionName)\s*=")
 MIGRATION_VERSION_LINE_RE = re.compile(r"^override val version: Float =")
 # Inline fork markers (`/* SY --> */`, `// KMK <--` at a line's end), removed before comparing.
 INLINE_MARKER_RE = re.compile(r"\s*(?:/\*\s*(?:SY|EXH|KMK)\s*(?:-->|<--)?\s*\*/|//\s*(?:SY|EXH|KMK)\s*(?:-->|<--)\s*$)")
-# App names each fork puts in its strings ("… stored in Mihon"), compared as one.
+# App names each fork puts in its strings ("… stored in Mihon"), compared as one only in user-facing text: string
+# resources and string literals, never in code identifiers such as `MihonSettings`.
 APP_NAME_RE = re.compile(r"\b(?:TachiyomiSY|Tachiyomi|Mihon|Komikku)")
+# String resource files whose text is user-facing.
+STRING_RESOURCE_PATH_RE = re.compile(r"^i18n[^/]*/(?:.*/)?(?:strings|plurals)\.xml$")
+XML_TAG_RE = re.compile(r"<[^>]*>")
+# String literals on a code line (triple-quoted, double-quoted or single-quoted), escapes included.
+STRING_LITERAL_RE = re.compile(r'""".*?"""|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'')
 # Details text of a secondary row whose O came only from its primary original and whose change differs from it.
 COPY_DIFF_MARK = "differs from"
 # Details of a secondary row naming the primary commits it copies: "pick of mihon `abc`, `def` …".
@@ -360,7 +366,8 @@ def diff_lines(text: str) -> dict[str, Counter]:
     """Changed lines per file of a ``git show --format= --no-renames -U0`` diff, normalized for `copy_differences`.
 
     Each line is a (``+`` / ``-``, text) pair with whitespace collapsed, inline fork markers removed and app names
-    (Mihon, TachiyomiSY, …) made the same. Lines that don't tell two copies of a change apart are left out: blank lines,
+    (Mihon, TachiyomiSY, …) made the same only in user-facing text: string resources and string literals, not
+    identifiers. Lines that don't tell two copies of a change apart are left out: blank lines,
     imports (they follow the code), fork markers (``// SY -->``, ``// KMK <--``, ``// EXH``), ``versionCode`` /
     ``versionName`` in a Gradle build file (each upstream's own release), an app migration's ``version``, and a line
     removed and added back unchanged in the same file (a re-indent). A binary file counts as one
@@ -387,12 +394,27 @@ def diff_lines(text: str) -> dict[str, Counter]:
             continue
         if line[:1] not in ("+", "-"):
             continue
-        content = APP_NAME_RE.sub("<app>", " ".join(INLINE_MARKER_RE.sub("", line[1:]).split()))
+        content = normalize_app_names(" ".join(INLINE_MARKER_RE.sub("", line[1:]).split()), path)
         if content and not TRIVIAL_DIFF_LINE_RE.match(content) and not (version_re and version_re.match(content)):
             files[path][(line[0], content)] += 1
     for lines in files.values():
         cancel_unchanged(lines)
     return files
+
+
+def normalize_app_names(content: str, path: str) -> str:
+    """Replace app names with one placeholder in user-facing text of `content`: string resources' text (not their
+    XML tags or attributes) and string literals on code lines. Identifiers stay unchanged."""
+    if STRING_RESOURCE_PATH_RE.match(path):
+        parts: list[str] = []
+        pos = 0
+        for m in XML_TAG_RE.finditer(content):
+            parts.append(APP_NAME_RE.sub("<app>", content[pos:m.start()]))
+            parts.append(m.group(0))
+            pos = m.end()
+        parts.append(APP_NAME_RE.sub("<app>", content[pos:]))
+        return "".join(parts)
+    return STRING_LITERAL_RE.sub(lambda m: APP_NAME_RE.sub("<app>", m.group(0)), content)
 
 
 def cancel_unchanged(lines: Counter) -> None:
@@ -427,7 +449,7 @@ def copy_check(root: Path, copy: str, originals: list[str], primary: Upstream) -
     """Compare a secondary commit with the primary commits it copies: empty when they make the same change.
 
     Otherwise a Details text saying how much differs. Trivial differences don't count: line numbers, context, whitespace,
-    imports, fork markers, app names, version codes, files the secondary doesn't have, and lines of the primary's
+    imports, fork markers, app names in user-facing text, version codes, files the secondary doesn't have, and lines of the primary's
     ``partial_ignore_paths`` the copy leaves out (see `diff_lines` and `copy_differences`). Lines are compared without
     their path, so a SQLDelight migration the copy renumbers still matches.
     """
