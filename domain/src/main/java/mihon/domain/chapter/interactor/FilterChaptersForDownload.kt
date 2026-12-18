@@ -39,7 +39,10 @@ class FilterChaptersForDownload(
             return emptyList()
         }
 
-        if (!downloadPreferences.downloadNewUnreadChaptersOnly.get()) return newChapters
+        // KMK -->
+        val startedChaptersOnly = downloadPreferences.downloadNewStartedChaptersOnly.get()
+        if (!downloadPreferences.downloadNewUnreadChaptersOnly.get() && !startedChaptersOnly) return newChapters
+        // KMK <--
 
         // SY -->
         val existingChapters = if (manga.source == MERGED_SOURCE_ID) {
@@ -47,6 +50,11 @@ class FilterChaptersForDownload(
         } else {
             getChaptersByMangaId.await(manga.id, /* KMK --> */ applyFilter = true /* KMK <-- */)
         }
+        // KMK -->
+        if (startedChaptersOnly && existingChapters.none { it.read || it.lastPageRead > 0 }) {
+            return emptyList()
+        }
+        // KMK <--
 
         val readChapterNumbers = existingChapters
             // SY <--
@@ -55,6 +63,9 @@ class FilterChaptersForDownload(
             .map { it.chapterNumber }
             .toSet()
 
+        // KMK -->
+        if (!downloadPreferences.downloadNewUnreadChaptersOnly.get()) return newChapters
+        // KMK <--
         return newChapters.filterNot { it.chapterNumber in readChapterNumbers }
     }
 
