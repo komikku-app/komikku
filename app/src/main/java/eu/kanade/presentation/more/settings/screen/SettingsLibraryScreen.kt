@@ -302,6 +302,10 @@ object SettingsLibraryScreen : SearchableSettings {
                     title = stringResource(KMR.strings.pref_fetch_manga_chapters_on_add),
                     subtitle = stringResource(KMR.strings.pref_fetch_manga_chapters_on_add_description),
                 ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = libraryPreferences.pullToRefresh,
+                    title = stringResource(KMR.strings.pref_library_pull_to_refresh),
+                ),
                 // KMK <--
             ),
         )

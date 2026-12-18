@@ -1,10 +1,13 @@
 package eu.kanade.tachiyomi.ui.libraryUpdateError
 
+import android.app.Application
 import androidx.compose.runtime.Immutable
 import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import eu.kanade.core.util.addOrRemove
 import eu.kanade.presentation.libraryUpdateError.components.LibraryUpdateErrorUiModel
+import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
+import eu.kanade.tachiyomi.data.library.LibraryUpdateNotifier
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
@@ -25,6 +28,16 @@ class LibraryUpdateErrorScreenModel(
     private val getLibraryUpdateErrorMessages: GetLibraryUpdateErrorMessages = Injekt.get(),
     private val deleteLibraryUpdateErrors: DeleteLibraryUpdateErrors = Injekt.get(),
     private val sourceManager: SourceManager = Injekt.get(),
+    // KMK -->
+    private val startLibraryUpdate: (List<Long>) -> Boolean = { mangaIds ->
+        LibraryUpdateJob.startNow(
+            context = Injekt.get<Application>(),
+            mangaIds = mangaIds,
+            target = LibraryUpdateJob.Target.CHAPTERS,
+        )
+    },
+    private val libraryUpdateNotifier: LibraryUpdateNotifier = LibraryUpdateNotifier(Injekt.get<Application>()),
+    // KMK <--
 ) : StateScreenModel<LibraryUpdateErrorScreenState>(LibraryUpdateErrorScreenState()) {
 
     // First and last selected index in list
@@ -35,6 +48,11 @@ class LibraryUpdateErrorScreenModel(
         screenModelScope.launchIO {
             getLibraryUpdateErrorWithRelations.subscribeAll()
                 .collectLatest { errors ->
+                    // KMK -->
+                    if (errors.isEmpty()) {
+                        libraryUpdateNotifier.cancelUpdateErrorNotification()
+                    }
+                    // KMK <--
                     val errorMessages = getLibraryUpdateErrorMessages.await()
                     mutableState.update {
                         it.copy(
@@ -168,6 +186,53 @@ class LibraryUpdateErrorScreenModel(
             }
         }
     }
+
+    // KMK -->
+    /**
+     * Retries the failed updates for every manga currently listed in the error screen.
+     * The library update job clears each error once its manga updates successfully and writes
+     * back an error for manga that still fail.
+     */
+    fun retryAll(): Boolean {
+        val mangaIds = state.value.items.map { it.error.mangaId }.distinct()
+        if (mangaIds.isEmpty()) return false
+        return startLibraryUpdateInBatches(mangaIds)
+    }
+
+    /**
+     * Retries the failed updates for the selected manga and exits selection mode when the update
+     * starts.
+     */
+    fun updateSelected(): Boolean {
+        val mangaIds = state.value.selected.map { it.error.mangaId }.distinct()
+        if (mangaIds.isEmpty()) return false
+        val started = startLibraryUpdateInBatches(mangaIds)
+        if (started) {
+            toggleAllSelection(false)
+        }
+        return started
+    }
+
+    /**
+     * Splits large retry ID lists so each WorkManager input payload stays below its size limit.
+     */
+    private fun startLibraryUpdateInBatches(mangaIds: List<Long>): Boolean {
+        var started = false
+        mangaIds.chunked(MAX_MANGA_IDS_PER_REQUEST).forEach { chunk ->
+            if (startLibraryUpdate(chunk)) {
+                started = true
+            }
+        }
+        return started
+    }
+    // KMK <--
+
+    // KMK -->
+    private companion object {
+        /** Keeps the LongArray WorkManager input comfortably below the 10 KB Data limit. */
+        const val MAX_MANGA_IDS_PER_REQUEST = 500
+    }
+    // KMK <--
 }
 
 @Immutable

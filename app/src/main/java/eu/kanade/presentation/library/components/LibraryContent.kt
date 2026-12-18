@@ -43,6 +43,9 @@ fun LibraryContent(
     onToggleSelection: (Category, LibraryManga) -> Unit,
     onToggleRangeSelection: (Category, LibraryManga) -> Unit,
     onRefresh: () -> Boolean,
+    // KMK -->
+    pullToRefresh: Boolean,
+    // KMK <--
     onGlobalSearchClicked: () -> Unit,
     getItemCountForCategory: (Category) -> Int?,
     getDisplayMode: (Int) -> PreferenceMutableState<LibraryDisplayMode>,
@@ -89,7 +92,9 @@ fun LibraryContent(
 
         PullRefresh(
             refreshing = isRefreshing,
-            enabled = selection.isEmpty(),
+            // KMK -->
+            enabled = selection.isEmpty() && pullToRefresh,
+            // KMK <--
             onRefresh = {
                 val started = onRefresh()
                 if (!started) return@PullRefresh

@@ -162,6 +162,19 @@ class UpdateMangaFromRemote(
         remoteManga: SManga,
         manualFetch: Boolean,
     ): Boolean {
+        val title = resolveTitle(localManga, remoteManga)
+        val coverLastModified = resolveCoverLastModified(localManga, remoteManga, manualFetch)
+
+        val success = mangaRepository.update(
+            buildMangaUpdate(localManga, remoteManga, title, coverLastModified),
+        )
+        if (success && title != null) {
+            downloadManager.renameManga(localManga, title)
+        }
+        return success
+    }
+
+    private fun resolveTitle(localManga: Manga, remoteManga: SManga): String? {
         val remoteTitle = try {
             remoteManga.title
         } catch (_: UninitializedPropertyAccessException) {
@@ -169,14 +182,19 @@ class UpdateMangaFromRemote(
         }
 
         // if the manga isn't a favorite (or 'update titles' preference is enabled), set its title from source and update in db
-        val title =
-            if (remoteTitle.isNotEmpty() && (!localManga.favorite || libraryPreferences.updateMangaTitles.get())) {
-                remoteTitle
-            } else {
-                null
-            }
+        return if (remoteTitle.isNotEmpty() && (!localManga.favorite || libraryPreferences.updateMangaTitles.get())) {
+            remoteTitle
+        } else {
+            null
+        }
+    }
 
-        val coverLastModified = when {
+    private fun resolveCoverLastModified(
+        localManga: Manga,
+        remoteManga: SManga,
+        manualFetch: Boolean,
+    ): Long? {
+        return when {
             // Never refresh covers if the url is empty to avoid "losing" existing covers
             remoteManga.thumbnail_url.isNullOrEmpty() -> null
             // KMK -->
@@ -194,28 +212,33 @@ class UpdateMangaFromRemote(
                 Instant.now().toEpochMilli()
             }
         }
+    }
 
+    private fun buildMangaUpdate(
+        localManga: Manga,
+        remoteManga: SManga,
+        title: String?,
+        coverLastModified: Long?,
+    ): MangaUpdate {
         val thumbnailUrl = remoteManga.thumbnail_url?.takeIf { it.isNotEmpty() }
-
-        val success = mangaRepository.update(
-            MangaUpdate(
-                id = localManga.id,
-                title = title,
-                coverLastModified = coverLastModified,
-                author = remoteManga.author,
-                artist = remoteManga.artist,
-                description = remoteManga.description,
-                genre = remoteManga.getGenres(),
-                thumbnailUrl = thumbnailUrl,
-                status = remoteManga.status.toLong(),
-                updateStrategy = remoteManga.update_strategy,
-                initialized = true,
-                memo = remoteManga.memo,
-            ),
+        val isLocal = localManga.isLocal()
+        return MangaUpdate(
+            id = localManga.id,
+            title = title,
+            coverLastModified = coverLastModified,
+            // KMK -->
+            // For local source, metadata comes from ComicInfo.xml, so absent fields clear the stored values.
+            // The update query coalesces nulls, so empty values are needed to clear them.
+            author = if (isLocal) remoteManga.author.orEmpty() else remoteManga.author,
+            artist = if (isLocal) remoteManga.artist.orEmpty() else remoteManga.artist,
+            description = if (isLocal) remoteManga.description.orEmpty() else remoteManga.description,
+            genre = if (isLocal) remoteManga.getGenres().orEmpty() else remoteManga.getGenres(),
+            // KMK <--
+            thumbnailUrl = thumbnailUrl,
+            status = remoteManga.status.toLong(),
+            updateStrategy = remoteManga.update_strategy,
+            initialized = true,
+            memo = remoteManga.memo,
         )
-        if (success && title != null) {
-            downloadManager.renameManga(localManga, title)
-        }
-        return success
     }
 }

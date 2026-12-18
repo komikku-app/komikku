@@ -1,12 +1,14 @@
 package eu.kanade.domain.chapter.interactor
 
 import eu.kanade.domain.download.interactor.DeleteDownload
+import eu.kanade.domain.download.interactor.RemoveReadChaptersFromDownloadQueue
 import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
 import eu.kanade.tachiyomi.ui.library.LibraryScreenModel
 import eu.kanade.tachiyomi.ui.manga.MangaScreenModel
 import eu.kanade.tachiyomi.ui.reader.ReaderViewModel
 import eu.kanade.tachiyomi.ui.updates.UpdatesScreenModel
 import exh.source.MERGED_SOURCE_ID
+import kotlinx.coroutines.CancellationException
 import logcat.LogPriority
 import tachiyomi.core.common.util.lang.withNonCancellableContext
 import tachiyomi.core.common.util.system.logcat
@@ -26,6 +28,9 @@ class SetReadStatus(
     // SY -->
     private val getMergedChaptersByMangaId: GetMergedChaptersByMangaId,
     // SY <--
+    // KMK -->
+    private val removeReadChaptersFromDownloadQueue: RemoveReadChaptersFromDownloadQueue? = null,
+    // KMK <--
 ) {
 
     private val mapper = { chapter: Chapter, read: Boolean ->
@@ -75,25 +80,33 @@ class SetReadStatus(
             return@withNonCancellableContext Result.InternalError(e)
         }
 
-        if (
-            // KMK -->
-            manually &&
-            // KMK <--
-            read &&
-            downloadPreferences.removeAfterMarkedAsRead.get()
-        ) {
-            chaptersToUpdate
-                // KMK -->
+        // KMK -->
+        if (read) {
+            val readChapters = chaptersToUpdate
                 .map { it.copy(read = true) } // mark as read so it will respect category exclusion
-                // KMK <--
-                .groupBy { it.mangaId }
-                .forEach { (mangaId, chapters) ->
-                    deleteDownload.awaitAll(
-                        manga = mangaRepository.getMangaById(mangaId),
-                        chapters = chapters.toTypedArray(),
-                    )
+
+            try {
+                removeReadChaptersFromDownloadQueue?.await(readChapters)
+
+                if (manually && downloadPreferences.removeAfterMarkedAsRead.get()) {
+                    readChapters
+                        .groupBy { it.mangaId }
+                        .forEach { (mangaId, chapters) ->
+                            deleteDownload.awaitAll(
+                                manga = mangaRepository.getMangaById(mangaId),
+                                excludeLocalSource = true,
+                                chapters = chapters.toTypedArray(),
+                            )
+                        }
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Read state is already persisted; cleanup failures must not fail the read action.
+                logcat(LogPriority.ERROR, e)
+            }
         }
+        // KMK <--
 
         Result.Success
     }

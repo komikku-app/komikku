@@ -29,7 +29,6 @@ import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.data.sync.SyncDataJob
 import eu.kanade.tachiyomi.data.track.TrackStatus
 import eu.kanade.tachiyomi.data.track.TrackerManager
-import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.model.UpdateStrategy
 import eu.kanade.tachiyomi.util.system.isConnectedToWifi
 import eu.kanade.tachiyomi.util.system.isRunning
@@ -50,7 +49,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import logcat.LogPriority
 import mihon.domain.chapter.interactor.FilterChaptersForDownload
@@ -75,6 +76,7 @@ import tachiyomi.domain.library.service.LibraryPreferences.Companion.MANGA_NON_C
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.MANGA_NON_READ
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.MANGA_OUTSIDE_RELEASE_PERIOD
 import tachiyomi.domain.libraryUpdateError.interactor.DeleteLibraryUpdateErrors
+import tachiyomi.domain.libraryUpdateError.interactor.GetLibraryUpdateErrors
 import tachiyomi.domain.libraryUpdateError.interactor.InsertLibraryUpdateErrors
 import tachiyomi.domain.libraryUpdateError.model.LibraryUpdateError
 import tachiyomi.domain.libraryUpdateErrorMessage.interactor.InsertLibraryUpdateErrorMessages
@@ -87,6 +89,7 @@ import tachiyomi.domain.manga.interactor.GetMergedMangaForDownloading
 import tachiyomi.domain.manga.interactor.InsertFlatMetadata
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.model.isCompletedOrCancelled
 import tachiyomi.domain.source.model.SourceNotInstalledException
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.track.interactor.GetTracks
@@ -133,6 +136,7 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
     // KMK -->
     private val libraryUpdateStatus: LibraryUpdateStatus = Injekt.get()
     private val deleteLibraryUpdateErrors: DeleteLibraryUpdateErrors = Injekt.get()
+    private val getLibraryUpdateErrors: GetLibraryUpdateErrors = Injekt.get()
     private val insertLibraryUpdateErrors: InsertLibraryUpdateErrors = Injekt.get()
     private val insertLibraryUpdateErrorMessages: InsertLibraryUpdateErrorMessages = Injekt.get()
     private val chapterRepository: ChapterRepository = Injekt.get()
@@ -260,17 +264,10 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
         // Check if specific manga IDs are provided for targeted update
         val targetMangaIds = inputData.getLongArray(KEY_MANGA_IDS)?.toSet()
         if (targetMangaIds != null) {
-            // Filter to only the specified manga IDs
+            // Filter to only the specified manga IDs. Targeted retries force failed manga through even when their
+            // update strategy is ONLY_FETCH_ONCE and they already have chapters.
             mangaToUpdate = libraryManga
-                .filter {
-                    it.manga.id in targetMangaIds &&
-                        when {
-                            // Apply update restrictions even for targeted updates
-                            it.manga.updateStrategy == UpdateStrategy.ONLY_FETCH_ONCE && it.totalChapters > 0L -> false
-                            // Skip other restrictions for targeted updates to allow forced refresh
-                            else -> true
-                        }
-                }
+                .filter { it.manga.id in targetMangaIds }
 
             notifier.showQueueSizeWarningNotificationIfNeeded(mangaToUpdate)
             return
@@ -350,10 +347,12 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                         false
                     }
 
-                    MANGA_NON_COMPLETED in restrictions && it.manga.status.toInt() == SManga.COMPLETED -> {
+                    // KMK -->
+                    MANGA_NON_COMPLETED in restrictions && it.manga.status.isCompletedOrCancelled() -> {
                         skippedUpdates.add(it.manga to context.stringResource(MR.strings.skipped_reason_completed))
                         false
                     }
+                    // KMK <--
 
                     MANGA_HAS_UNREAD in restrictions && it.unreadCount != 0L -> {
                         skippedUpdates.add(it.manga to context.stringResource(MR.strings.skipped_reason_not_caught_up))
@@ -443,70 +442,22 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                                     ?.let { it.manga.source in mangaDexSourceIds } == true
                             ) {
                                 launch {
-                                    mangaInSource.forEach { (manga) ->
-                                        try {
-                                            val tracks = getTracks.await(manga.id)
-                                            if (tracks.isEmpty() ||
-                                                tracks.none { it.trackerId == TrackerManager.MDLIST }
-                                            ) {
-                                                val track = mdList.createInitialTracker(manga)
-                                                insertTrack.await(mdList.refresh(track).toDomainTrack(false)!!)
-                                            }
-                                        } catch (e: Exception) {
-                                            if (e is CancellationException) throw e
-                                            xLogE("Error adding initial track for ${manga.title}", e)
-                                        }
-                                    }
+                                    addInitialMdListTracks(mangaInSource)
                                 }
                             }
                             mangaInSource.forEach { libraryManga ->
-                                val manga = libraryManga.manga
                                 ensureActive()
 
                                 // Don't continue to update if manga is not in library
-                                if (getManga.await(manga.id)?.favorite != true) {
-                                    return@forEach
-                                }
-
-                                withUpdateNotification(
-                                    currentlyUpdatingManga,
-                                    progressCount,
-                                    manga,
-                                ) {
-                                    try {
-                                        val newChapters = updateManga(manga, fetchWindow)
-                                            .sortedByDescending { it.sourceOrder }
-
-                                        if (newChapters.isNotEmpty()) {
-                                            val chaptersToDownload = filterChaptersForDownload.await(manga, newChapters)
-
-                                            if (chaptersToDownload.isNotEmpty()) {
-                                                downloadChapters(manga, chaptersToDownload)
-                                                hasDownloads.store(true)
-                                            }
-
-                                            libraryPreferences.newUpdatesCount.getAndSet { it + newChapters.size }
-
-                                            // Convert to the manga that contains new chapters
-                                            newUpdates.add(manga to newChapters.toTypedArray())
-                                        }
-                                        clearErrorFromDB(mangaId = manga.id)
-                                    } catch (e: Throwable) {
-                                        val errorMessage = when (e) {
-                                            is NoChaptersException ->
-                                                context.stringResource(MR.strings.no_chapters_error)
-                                            // failedUpdates will already have the source,
-                                            // don't need to copy it into the message
-                                            is SourceNotInstalledException -> context.stringResource(
-                                                MR.strings.loader_not_implemented_error,
-                                            )
-
-                                            else -> e.message
-                                        }
-                                        writeErrorToDB(manga to errorMessage)
-                                        failedUpdates.add(manga to errorMessage)
-                                    }
-                                }
+                                updateSingleManga(
+                                    manga = libraryManga.manga,
+                                    fetchWindow = fetchWindow,
+                                    currentlyUpdatingManga = currentlyUpdatingManga,
+                                    progressCount = progressCount,
+                                    newUpdates = newUpdates,
+                                    failedUpdates = failedUpdates,
+                                    hasDownloads = hasDownloads,
+                                )
                             }
                         }
                     }
@@ -523,10 +474,91 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
             }
         }
 
+        // KMK -->
         if (failedUpdates.isNotEmpty()) {
             notifier.showUpdateErrorNotification(
                 failedUpdates.size,
             )
+        } else {
+            // Serialize the empty-errors check and cancellation with concurrent error persistence.
+            updateErrorMutex.withLock {
+                if (getLibraryUpdateErrors.await().isEmpty()) {
+                    notifier.cancelUpdateErrorNotification()
+                }
+            }
+        }
+        // KMK <--
+    }
+
+    private suspend fun addInitialMdListTracks(mangaInSource: List<LibraryManga>) {
+        mangaInSource.forEach { (manga) ->
+            try {
+                val tracks = getTracks.await(manga.id)
+                if (tracks.isEmpty() ||
+                    tracks.none { it.trackerId == TrackerManager.MDLIST }
+                ) {
+                    val track = mdList.createInitialTracker(manga)
+                    insertTrack.await(mdList.refresh(track).toDomainTrack(false)!!)
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                xLogE("Error adding initial track for ${manga.title}", e)
+            }
+        }
+    }
+
+    private suspend fun updateSingleManga(
+        manga: Manga,
+        fetchWindow: Pair<Long, Long>,
+        currentlyUpdatingManga: CopyOnWriteArrayList<Manga>,
+        progressCount: AtomicInt,
+        newUpdates: CopyOnWriteArrayList<Pair<Manga, Array<Chapter>>>,
+        failedUpdates: CopyOnWriteArrayList<Pair<Manga, String?>>,
+        hasDownloads: AtomicBoolean,
+    ) {
+        // Don't continue to update if manga is not in library
+        if (getManga.await(manga.id)?.favorite != true) {
+            return
+        }
+
+        withUpdateNotification(
+            currentlyUpdatingManga,
+            progressCount,
+            manga,
+        ) {
+            try {
+                val newChapters = updateManga(manga, fetchWindow)
+                    .sortedByDescending { it.sourceOrder }
+
+                if (newChapters.isNotEmpty()) {
+                    val chaptersToDownload = filterChaptersForDownload.await(manga, newChapters)
+
+                    if (chaptersToDownload.isNotEmpty()) {
+                        downloadChapters(manga, chaptersToDownload)
+                        hasDownloads.store(true)
+                    }
+
+                    libraryPreferences.newUpdatesCount.getAndSet { it + newChapters.size }
+
+                    // Convert to the manga that contains new chapters
+                    newUpdates.add(manga to newChapters.toTypedArray())
+                }
+                clearErrorFromDB(mangaId = manga.id)
+            } catch (e: Throwable) {
+                val errorMessage = when (e) {
+                    is NoChaptersException ->
+                        context.stringResource(MR.strings.no_chapters_error)
+                    // failedUpdates will already have the source,
+                    // don't need to copy it into the message
+                    is SourceNotInstalledException -> context.stringResource(
+                        MR.strings.loader_not_implemented_error,
+                    )
+
+                    else -> e.message
+                }
+                writeErrorToDB(manga to errorMessage)
+                failedUpdates.add(manga to errorMessage)
+            }
         }
     }
 
@@ -749,29 +781,33 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
 
     private suspend fun writeErrorToDB(error: Pair<Manga, String?>) {
         val errorMessage = error.second ?: context.stringResource(MR.strings.unknown_error)
-        val errorMessageId = insertLibraryUpdateErrorMessages.insert(
-            libraryUpdateErrorMessage = LibraryUpdateErrorMessage(-1L, errorMessage),
-        )
+        updateErrorMutex.withLock {
+            val errorMessageId = insertLibraryUpdateErrorMessages.insert(
+                libraryUpdateErrorMessage = LibraryUpdateErrorMessage(-1L, errorMessage),
+            )
 
-        insertLibraryUpdateErrors.upsert(
-            LibraryUpdateError(id = -1L, mangaId = error.first.id, messageId = errorMessageId),
-        )
+            insertLibraryUpdateErrors.upsert(
+                LibraryUpdateError(id = -1L, mangaId = error.first.id, messageId = errorMessageId),
+            )
+        }
     }
 
     private suspend fun writeErrorsToDB(errors: List<Pair<Manga, String?>>) {
         val libraryErrors = errors.groupBy({ it.second }, { it.first })
-        val errorMessages = insertLibraryUpdateErrorMessages.insertAll(
-            libraryUpdateErrorMessages = libraryErrors.keys.map { errorMessage ->
-                LibraryUpdateErrorMessage(-1L, errorMessage.orEmpty())
-            },
-        )
-        val errorList = mutableListOf<LibraryUpdateError>()
-        errorMessages.forEach {
-            libraryErrors[it.second]?.forEach { manga ->
-                errorList.add(LibraryUpdateError(id = -1L, mangaId = manga.id, messageId = it.first))
+        updateErrorMutex.withLock {
+            val errorMessages = insertLibraryUpdateErrorMessages.insertAll(
+                libraryUpdateErrorMessages = libraryErrors.keys.map { errorMessage ->
+                    LibraryUpdateErrorMessage(-1L, errorMessage.orEmpty())
+                },
+            )
+            val errorList = mutableListOf<LibraryUpdateError>()
+            errorMessages.forEach {
+                libraryErrors[it.second]?.forEach { manga ->
+                    errorList.add(LibraryUpdateError(id = -1L, mangaId = manga.id, messageId = it.first))
+                }
             }
+            insertLibraryUpdateErrors.insertAll(errorList)
         }
-        insertLibraryUpdateErrors.insertAll(errorList)
     }
     // KMK <--
 
@@ -818,6 +854,12 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
          * Key for specific manga IDs to update.
          */
         private const val KEY_MANGA_IDS = "manga_ids"
+
+        /** Serializes targeted retry duplicate checks with work enqueueing. */
+        private val startNowLock = Any()
+
+        /** Serializes error row persistence with the empty-error notification check. */
+        private val updateErrorMutex = Mutex()
         // KMK <--
 
         fun setupTask(
@@ -883,13 +925,27 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
             // KMK -->
             mangaIds: List<Long>? = null,
             // KMK <--
-        ): Boolean {
+        ): Boolean = synchronized(startNowLock) {
             val wm = context.workManager
             // Check if the LibraryUpdateJob is already running
             if (wm.isRunning(TAG)) {
                 // Already running either as a scheduled or manual job
                 return false
             }
+
+            // KMK -->
+            // Do not queue the same targeted retry again while it is already waiting in the manual chain.
+            if (mangaIds != null) {
+                val targetIds = mangaIds.toSet()
+                val alreadyQueued = wm.getWorkInfosForUniqueWork(WORK_NAME_MANUAL).get().any { info ->
+                    info.state in setOf(WorkInfo.State.ENQUEUED, WorkInfo.State.RUNNING, WorkInfo.State.BLOCKED) &&
+                        info.inputData.getLongArray(KEY_MANGA_IDS)?.let { queuedIds ->
+                            targetIds.all { it in queuedIds }
+                        } == true
+                }
+                if (alreadyQueued) return false
+            }
+            // KMK <--
 
             val inputData = workDataOf(
                 KEY_CATEGORY to category?.id,
@@ -904,6 +960,16 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
             )
 
             val syncPreferences: SyncPreferences = Injekt.get()
+
+            // KMK -->
+            // A targeted retry must not be dropped or cancel a queued manual update: append it to the
+            // existing manual work chain instead of keeping or replacing it.
+            val existingWorkPolicy = if (mangaIds != null) {
+                ExistingWorkPolicy.APPEND_OR_REPLACE
+            } else {
+                ExistingWorkPolicy.KEEP
+            }
+            // KMK <--
 
             // Always sync the data before library update if syncing is enabled.
             if (syncPreferences.isSyncEnabled()) {
@@ -925,9 +991,11 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                     .setInputData(inputData)
                     .build()
 
-                wm.beginUniqueWork(WORK_NAME_MANUAL, ExistingWorkPolicy.KEEP, syncDataJob)
+                // KMK -->
+                wm.beginUniqueWork(WORK_NAME_MANUAL, existingWorkPolicy, syncDataJob)
                     .then(libraryUpdateJob)
                     .enqueue()
+                // KMK <--
             } else {
                 val request = OneTimeWorkRequestBuilder<LibraryUpdateJob>()
                     .addTag(TAG)
@@ -935,10 +1003,12 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                     .setInputData(inputData)
                     .build()
 
-                wm.enqueueUniqueWork(WORK_NAME_MANUAL, ExistingWorkPolicy.KEEP, request)
+                // KMK -->
+                wm.enqueueUniqueWork(WORK_NAME_MANUAL, existingWorkPolicy, request)
+                // KMK <--
             }
 
-            return true
+            true
         }
 
         fun stop(context: Context) {
