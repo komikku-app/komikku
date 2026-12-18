@@ -120,7 +120,12 @@ class MangaCoverFetcher(
 
     private fun fileUriLoader(uri: String): FetchResult {
         // KMK -->
-        setRatioAndColorsInScope(mangaCover = mangaCover)
+        setRatioAndColorsInScope(mangaCover = mangaCover) {
+            UniFile.fromUri(options.context, uri.toUri())!!
+                .openInputStream()
+                .source()
+                .buffer()
+        }
         // KMK <--
         val source = UniFile.fromUri(options.context, uri.toUri())!!
             .openInputStream()
