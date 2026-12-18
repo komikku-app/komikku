@@ -238,10 +238,11 @@ first compares the two diffs. If they differ, the row gets `?` instead, with Det
   commits cite its hash and carry all its files (Details `hash of tachiyomiSY` / `in history as tachiyomiSY`).
 - **Which originals:** the mihon commits the row's Details name (`pick of mihon …`). That includes the SY-only rows
   whose original is older than `since` or isn't listed.
-- **Trivial differences don't count:** line numbers and context (the diffs are read with `-U0`), whitespace, a line
-  removed and added back unchanged (a re-indent), imports, fork markers (`// SY -->`, inline `/* KMK <-- */`), app
-  names in user-facing strings (string resources such as `i18n*/**/strings.xml` and `plurals.xml`, and string literals
-  in code lines; identifiers such as `MihonSettings` stay distinct), `versionCode` / `versionName` in a Gradle build file
+- **Trivial differences don't count:** line numbers and unchanged context (the diffs include full context so multiline
+  comments and strings stay in sync across hunks), whitespace, a line removed and added back unchanged (a re-indent),
+  imports, fork markers (`// SY -->`, inline `/* KMK <-- */`), app names in user-facing strings (string resources such
+  as `i18n*/**/strings.xml` and `plurals.xml`, and string literals in recognized source files; SQL identifiers,
+  JSON/Markdown text and identifiers such as `MihonSettings` stay distinct), `versionCode` / `versionName` in a Gradle build file
   (elsewhere they are code, such as an extension's version), an app migration's `override val version`, and the file a
   line is in (a renumbered SQLDelight migration still matches).
 - **A squash is compared with the net change** of the mihon commits it copies: a line one of them adds and a later one

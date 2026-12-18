@@ -644,6 +644,7 @@ class CopyCheckTest(unittest.TestCase):
         mihon = m.diff_lines(unified(plurals, "-<item>Mihon entries</item>"))
         komikku = m.diff_lines(unified(plurals, "-<item>Komikku entries</item>"))
         self.assertEqual(mihon[plurals], komikku[plurals])
+        self.assertEqual(mihon[plurals], Counter({("-", "<item><app> entries</item>"): 1}))
 
         code_mihon = m.diff_lines(unified("app/A.kt", '-    val name = "Stored in Mihon"'))
         code_sy = m.diff_lines(unified("app/A.kt", '-    val name = "Stored in Tachiyomi"'))
@@ -740,7 +741,7 @@ class CopyCheckTest(unittest.TestCase):
     def test_language_specific_comments_are_not_normalized(self):
         text = (
             unified("tool.py", '-    # "Mihon"', '-    x = "Mihon"')
-            + unified("db.sq", '-    -- "Mihon"', '-    SELECT "Mihon"')
+            + unified("db.sq", '-    -- "Mihon"', '-    SELECT "Mihon"', "-    SELECT 'Mihon'")
             + unified("res/layout.xml", '-    <!-- "Mihon" -->', '-    <x a="Mihon" />')
         )
         self.assertEqual(
@@ -752,7 +753,8 @@ class CopyCheckTest(unittest.TestCase):
                 }),
                 "db.sq": Counter({
                     ("-", '-- "Mihon"'): 1,
-                    ("-", 'SELECT "<app>"'): 1,
+                    ("-", 'SELECT "Mihon"'): 1,  # double quotes are identifiers in SQL
+                    ("-", "SELECT '<app>'"): 1,
                 }),
                 "res/layout.xml": Counter({
                     ("-", '<!-- "Mihon" -->'): 1,
@@ -825,6 +827,164 @@ class CopyCheckTest(unittest.TestCase):
                     ("-", 'and <app>"""'): 1,
                     ("-", 'val b = """<app>'): 1,
                     ("-", '${MihonSettings.name} and <app>"""'): 1,
+                }),
+            },
+        )
+
+    def test_sql_identifiers_and_unknown_files_are_not_normalized(self):
+        strings = "i18n/src/commonMain/moko-resources/base/strings.xml"
+        text = (
+            unified("db.sq", '-SELECT "Mihon" FROM t', "-SELECT 'Mihon'")
+            + unified("config.json", '-  "Mihon": "Tachiyomi"')
+            + unified("README.md", '-Stored in "Mihon" and "Tachiyomi"')
+            + unified(strings, "-Mihonda Tachiyomida MihonSettings")
+        )
+        self.assertEqual(
+            m.diff_lines(text),
+            {
+                "db.sq": Counter({
+                    ("-", 'SELECT "Mihon" FROM t'): 1,
+                    ("-", "SELECT '<app>'"): 1,
+                }),
+                "config.json": Counter({("-", '"Mihon": "Tachiyomi"'): 1}),
+                "README.md": Counter({("-", 'Stored in "Mihon" and "Tachiyomi"'): 1}),
+                strings: Counter({("-", "<app> <app> MihonSettings"): 1}),
+            },
+        )
+
+    def test_language_interpolations_preserve_expression_code(self):
+        text = (
+            unified("tool.py", '-    s = f"Stored in {MihonSettings} in Mihon"')
+            + unified("tool.sh", '-    echo "Stored in $MihonSettings and ${Mihon} in Mihon"')
+            + unified("build.gradle", '-    def s = "Stored in $MihonSettings and ${Mihon} in Mihon"')
+        )
+        self.assertEqual(
+            m.diff_lines(text),
+            {
+                "tool.py": Counter({("-", 's = f"Stored in {MihonSettings} in <app>"'): 1}),
+                "tool.sh": Counter({("-", 'echo "Stored in $MihonSettings and ${Mihon} in <app>"'): 1}),
+                "build.gradle": Counter({("-", 'def s = "Stored in $MihonSettings and ${Mihon} in <app>"'): 1}),
+            },
+        )
+
+    def test_template_interpolations_scan_quotes_comments_and_span_lines(self):
+        text = (
+            unified(
+                "app/A.kt",
+                '-    val a = "Open ${"}" + MihonSettings} in Mihon"',
+                '-    val b = "Open ${MihonSettings /* } */ + 1} in Mihon"',
+                '-    val c = "Open ${MihonSettings',
+                '-    .name} in Mihon"',
+                '-    val d = "${"x"} in Mihon"',
+            )
+            + unified(
+                "app/A.js",
+                '-    const a = `Open ${ "}" + MihonSettings } in Mihon`',
+                '-    const b = `Open ${MihonSettings',
+                '-    .name} in Mihon`',
+            )
+        )
+        self.assertEqual(
+            m.diff_lines(text),
+            {
+                "app/A.kt": Counter({
+                    ("-", 'val a = "Open ${"}" + MihonSettings} in <app>"'): 1,
+                    ("-", 'val b = "Open ${MihonSettings /* } */ + 1} in <app>"'): 1,
+                    ("-", 'val c = "Open ${MihonSettings'): 1,
+                    ("-", '.name} in <app>"'): 1,
+                    ("-", 'val d = "${"x"} in <app>"'): 1,
+                }),
+                "app/A.js": Counter({
+                    ("-", 'const a = `Open ${ "}" + MihonSettings } in <app>`'): 1,
+                    ("-", "const b = `Open ${MihonSettings"): 1,
+                    ("-", ".name} in <app>`"): 1,
+                }),
+            },
+        )
+
+    def test_kotlin_raw_strings_do_not_escape_interpolation_with_backslash(self):
+        text = unified(
+            "app/A.kt",
+            '-    val a = """\\$Mihon"""',
+            '-    val b = """\\${MihonSettings}"""',
+            '-    val c = "\\$Mihon"',
+        )
+        self.assertEqual(
+            m.diff_lines(text),
+            {
+                "app/A.kt": Counter({
+                    ("-", 'val a = """\\$Mihon"""'): 1,
+                    ("-", 'val b = """\\${MihonSettings}"""'): 1,
+                    ("-", 'val c = "\\$<app>"'): 1,
+                }),
+            },
+        )
+
+    def test_continued_quoted_strings_stay_literal_on_the_next_line(self):
+        text = (
+            unified("tool.py", '-    x = "Stored in Mihon \\', '-    and Tachiyomi"')
+            + unified("app/A.js", '-    const x = "Stored in Mihon \\', '-    and Tachiyomi"')
+            + unified("tool.sh", '-    echo "Stored in Mihon', '-    and Tachiyomi"')
+        )
+        self.assertEqual(
+            m.diff_lines(text),
+            {
+                "tool.py": Counter({
+                    ("-", 'x = "Stored in <app> \\'): 1,
+                    ("-", 'and <app>"'): 1,
+                }),
+                "app/A.js": Counter({
+                    ("-", 'const x = "Stored in <app> \\'): 1,
+                    ("-", 'and <app>"'): 1,
+                }),
+                "tool.sh": Counter({
+                    ("-", 'echo "Stored in <app>'): 1,
+                    ("-", 'and <app>"'): 1,
+                }),
+            },
+        )
+
+    def test_string_resources_track_comments_and_tags_across_lines(self):
+        strings = "i18n/src/commonMain/moko-resources/base/strings.xml"
+        text = unified(
+            strings,
+            '-    <!-- "Mihon"',
+            '-    still "Tachiyomi" -->',
+            '-    <string name="Mihon"',
+            '-    other="x > Mihon">Stored in Mihon</string>',
+        )
+        self.assertEqual(
+            m.diff_lines(text),
+            {
+                strings: Counter({
+                    ("-", '<!-- "Mihon"'): 1,
+                    ("-", 'still "Tachiyomi" -->'): 1,
+                    ("-", '<string name="Mihon"'): 1,
+                    ("-", 'other="x > Mihon">Stored in <app></string>'): 1,
+                }),
+            },
+        )
+
+    def test_diff_context_lines_keep_lexical_state_across_hunks(self):
+        text = (
+            "diff --git a/app/A.kt b/app/A.kt\n"
+            "--- a/app/A.kt\n"
+            "+++ b/app/A.kt\n"
+            "@@ -1 +1 @@\n"
+            "+    val a = 1\n"
+            "@@ -10,3 +10,3 @@\n"
+            '     val s = """Stored in Mihon\n'
+            '-    old "Mihon"\n'
+            '+    new "Tachiyomi"\n'
+            '     and Komikku"""\n'
+        )
+        self.assertEqual(
+            m.diff_lines(text),
+            {
+                "app/A.kt": Counter({
+                    ("+", "val a = 1"): 1,
+                    ("-", 'old "<app>"'): 1,
+                    ("+", 'new "<app>"'): 1,
                 }),
             },
         )
