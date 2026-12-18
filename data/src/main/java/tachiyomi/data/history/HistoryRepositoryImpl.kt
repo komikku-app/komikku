@@ -57,6 +57,13 @@ class HistoryRepositoryImpl(
     }
 
     // KMK -->
+    override suspend fun getHistoryByChapterIds(chapterIds: List<Long>): List<History> {
+        if (chapterIds.isEmpty()) return emptyList()
+        return handler.awaitList { historyQueries.getHistoryByChapterIds(chapterIds, HistoryMapper::mapHistory) }
+    }
+    // KMK <--
+
+    // KMK -->
     override suspend fun resetHistory(historyIds: List<Long>) {
         try {
             handler.await { historyQueries.resetHistoryByIds(historyIds) }
