@@ -49,6 +49,18 @@ BEGIN
   WHERE _id = new._id;
 END;
 
+-- KMK -->
+-- Inserts don't go through the update trigger, so stamp favorites added by a restore or a source sync.
+CREATE TRIGGER insert_favorite_modified_at_mangas
+AFTER INSERT ON mangas
+WHEN new.favorite = 1 AND new.favorite_modified_at IS NULL
+BEGIN
+  UPDATE mangas
+  SET favorite_modified_at = new.date_added / 1000
+  WHERE _id = new._id;
+END;
+-- KMK <--
+
 CREATE TRIGGER update_last_modified_at_mangas
 AFTER UPDATE ON mangas
 FOR EACH ROW
