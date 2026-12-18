@@ -611,7 +611,7 @@ class CopyCheckTest(unittest.TestCase):
                 "app/A.kt": Counter({
                     ("+", "val x = 1"): 1,
                     ("-", "-- a SQL comment the header check must not take for a file header"): 1,
-                    ("+", '<string name="a">Stored in <app></string>'): 1,
+                    ("+", '<string name="a">Stored in Mihon</string>'): 1,
                 }),
                 "app/res/icon.png": Counter({("~", "binary icon.png"): 1}),
             },
@@ -633,10 +633,201 @@ class CopyCheckTest(unittest.TestCase):
             },
         )
 
-    def test_app_names_compare_as_one(self):
-        mihon = m.diff_lines(unified("i18n/tr.xml", "-Mihonda saklanan"))
-        sy = m.diff_lines(unified("i18n/tr.xml", "-Tachiyomida saklanan"))
-        self.assertEqual(mihon["i18n/tr.xml"], sy["i18n/tr.xml"])
+    def test_app_names_compare_as_one_in_user_facing_text(self):
+        strings = "i18n/src/commonMain/moko-resources/base/strings.xml"
+        mihon = m.diff_lines(unified(strings, '-<string name="a">Stored in Mihon</string>'))
+        sy = m.diff_lines(unified(strings, '-<string name="a">Stored in Tachiyomi</string>'))
+        self.assertEqual(mihon[strings], sy[strings])
+        self.assertEqual(mihon[strings], Counter({("-", '<string name="a">Stored in <app></string>'): 1}))
+
+        plurals = "i18n-sy/src/commonMain/moko-resources/base/plurals.xml"
+        mihon = m.diff_lines(unified(plurals, "-<item>Mihon entries</item>"))
+        komikku = m.diff_lines(unified(plurals, "-<item>Komikku entries</item>"))
+        self.assertEqual(mihon[plurals], komikku[plurals])
+
+        code_mihon = m.diff_lines(unified("app/A.kt", '-    val name = "Stored in Mihon"'))
+        code_sy = m.diff_lines(unified("app/A.kt", '-    val name = "Stored in Tachiyomi"'))
+        self.assertEqual(code_mihon["app/A.kt"], code_sy["app/A.kt"])
+        self.assertEqual(code_mihon["app/A.kt"], Counter({("-", 'val name = "Stored in <app>"'): 1}))
+
+    def test_app_names_in_code_identifiers_stay_distinct(self):
+        mihon = m.diff_lines(unified("app/Settings.kt", "-class MihonSettings", "+    val x = MihonSettings"))
+        sy = m.diff_lines(unified("app/Settings.kt", "-class TachiyomiSettings", "+    val x = TachiyomiSettings"))
+        self.assertNotEqual(mihon["app/Settings.kt"], sy["app/Settings.kt"])
+        self.assertEqual(
+            mihon["app/Settings.kt"],
+            Counter({("-", "class MihonSettings"): 1, ("+", "val x = MihonSettings"): 1}),
+        )
+        # The trailing word boundary applies in string resources too.
+        strings = "i18n/src/commonMain/moko-resources/base/strings.xml"
+        self.assertEqual(
+            m.diff_lines(unified(strings, "-MihonSettings")),
+            {strings: Counter({("-", "MihonSettings"): 1})},
+        )
+
+    def test_app_names_in_code_literals_ignore_comments_and_escapes(self):
+        text = unified(
+            "app/A.kt",
+            '-    // "Mihon"',
+            '-    val a = "Mihon \\"Settings\\"" + MihonSettings',
+            '-    val b = """Stored in Tachiyomi"""',
+        )
+        self.assertEqual(
+            m.diff_lines(text),
+            {
+                "app/A.kt": Counter({
+                    ("-", '// "Mihon"'): 1,
+                    ("-", 'val a = "<app> \\"Settings\\"" + MihonSettings'): 1,
+                    ("-", 'val b = """Stored in <app>"""'): 1,
+                }),
+            },
+        )
+
+    def test_app_names_after_closed_block_comment_are_normalized(self):
+        text = unified(
+            "app/A.kt",
+            '-    val a = /* comment */ "Mihon" + 1',
+            '-    val b = /* open /* "Mihon"',
+        )
+        self.assertEqual(
+            m.diff_lines(text),
+            {
+                "app/A.kt": Counter({
+                    ("-", 'val a = /* comment */ "<app>" + 1'): 1,
+                    ("-", 'val b = /* open /* "Mihon"'): 1,
+                }),
+            },
+        )
+
+    def test_app_names_in_template_interpolations_are_preserved(self):
+        text = unified(
+            "app/A.kt",
+            '-    val a = "Open ${MihonSettings.name} in Mihon"',
+            '-    val b = "Open $MihonSettings in Mihon"',
+            '-    val c = "Escaped \\$Mihon in Mihon"',
+            '-    val d = "Open \\\\$MihonSettings in Mihon"',
+        )
+        self.assertEqual(
+            m.diff_lines(text),
+            {
+                "app/A.kt": Counter({
+                    ("-", 'val a = "Open ${MihonSettings.name} in <app>"'): 1,
+                    ("-", 'val b = "Open $MihonSettings in <app>"'): 1,
+                    ("-", 'val c = "Escaped \\$<app> in <app>"'): 1,
+                    ("-", 'val d = "Open \\\\$MihonSettings in <app>"'): 1,
+                }),
+            },
+        )
+
+    def test_nested_and_multiline_block_comments_are_not_normalized(self):
+        text = unified(
+            "app/A.kt",
+            '-    /* outer /* inner "Tachiyomi" */ still "Mihon" */ "Komikku"',
+            '-    /* opens "Mihon"',
+            '-    still comment "Tachiyomi" */ "Mihon"',
+        )
+        self.assertEqual(
+            m.diff_lines(text),
+            {
+                "app/A.kt": Counter({
+                    ("-", '/* outer /* inner "Tachiyomi" */ still "Mihon" */ "<app>"'): 1,
+                    ("-", '/* opens "Mihon"'): 1,
+                    ("-", 'still comment "Tachiyomi" */ "<app>"'): 1,
+                }),
+            },
+        )
+
+    def test_language_specific_comments_are_not_normalized(self):
+        text = (
+            unified("tool.py", '-    # "Mihon"', '-    x = "Mihon"')
+            + unified("db.sq", '-    -- "Mihon"', '-    SELECT "Mihon"')
+            + unified("res/layout.xml", '-    <!-- "Mihon" -->', '-    <x a="Mihon" />')
+        )
+        self.assertEqual(
+            m.diff_lines(text),
+            {
+                "tool.py": Counter({
+                    ("-", '# "Mihon"'): 1,
+                    ("-", 'x = "<app>"'): 1,
+                }),
+                "db.sq": Counter({
+                    ("-", '-- "Mihon"'): 1,
+                    ("-", 'SELECT "<app>"'): 1,
+                }),
+                "res/layout.xml": Counter({
+                    ("-", '<!-- "Mihon" -->'): 1,
+                    ("-", '<x a="Mihon" />'): 1,
+                }),
+            },
+        )
+
+    def test_string_resource_tags_attributes_and_comments_are_preserved(self):
+        strings = "i18n/src/commonMain/moko-resources/base/strings.xml"
+        text = unified(
+            strings,
+            '-    <!-- "Mihon" -->',
+            '-    <string name="Mihon" translatable="false">Stored in Mihon</string>',
+        )
+        self.assertEqual(
+            m.diff_lines(text),
+            {
+                strings: Counter({
+                    ("-", '<!-- "Mihon" -->'): 1,
+                    ("-", '<string name="Mihon" translatable="false">Stored in <app></string>'): 1,
+                }),
+            },
+        )
+
+    def test_javascript_template_interpolation_is_preserved(self):
+        text = unified("app/A.js", '-    const s = `Open ${MihonSettings} in Mihon`')
+        self.assertEqual(
+            m.diff_lines(text),
+            {
+                "app/A.js": Counter({
+                    ("-", 'const s = `Open ${MihonSettings} in <app>`'): 1,
+                }),
+            },
+        )
+
+    def test_multiline_string_state_spans_hunks(self):
+        text = (
+            "diff --git a/app/A.kt b/app/A.kt\n"
+            "--- a/app/A.kt\n"
+            "+++ b/app/A.kt\n"
+            "@@ -1 +1 @@\n"
+            '-    val a = """Stored in Mihon\n'
+            "@@ -10 +10 @@\n"
+            '-    and Tachiyomi"""\n'
+        )
+        self.assertEqual(
+            m.diff_lines(text),
+            {
+                "app/A.kt": Counter({
+                    ("-", 'val a = """Stored in <app>'): 1,
+                    ("-", 'and <app>"""'): 1,
+                }),
+            },
+        )
+
+    def test_app_names_in_multiline_string_continuations_are_normalized(self):
+        text = unified(
+            "app/A.kt",
+            '-    val a = """Stored in Mihon',
+            '-    and Tachiyomi"""',
+            '-    val b = """Mihon',
+            '-    ${MihonSettings.name} and Tachiyomi"""',
+        )
+        self.assertEqual(
+            m.diff_lines(text),
+            {
+                "app/A.kt": Counter({
+                    ("-", 'val a = """Stored in <app>'): 1,
+                    ("-", 'and <app>"""'): 1,
+                    ("-", 'val b = """<app>'): 1,
+                    ("-", '${MihonSettings.name} and <app>"""'): 1,
+                }),
+            },
+        )
 
     def test_copy_differences(self):
         original = m.diff_lines(

@@ -158,8 +158,12 @@ BUILD_VERSION_LINE_RE = re.compile(r"^(?:versionCode|versionName)\s*=")
 MIGRATION_VERSION_LINE_RE = re.compile(r"^override val version: Float =")
 # Inline fork markers (`/* SY --> */`, `// KMK <--` at a line's end), removed before comparing.
 INLINE_MARKER_RE = re.compile(r"\s*(?:/\*\s*(?:SY|EXH|KMK)\s*(?:-->|<--)?\s*\*/|//\s*(?:SY|EXH|KMK)\s*(?:-->|<--)\s*$)")
-# App names each fork puts in its strings ("… stored in Mihon"), compared as one.
-APP_NAME_RE = re.compile(r"\b(?:TachiyomiSY|Tachiyomi|Mihon|Komikku)")
+# App names each fork puts in its user-facing strings ("… stored in Mihon"), compared as one.
+# Word boundaries keep identifiers such as `MihonSettings` and `TachiyomiSettings` distinct.
+APP_NAME_RE = re.compile(r"\b(?:TachiyomiSY|Tachiyomi|Mihon|Komikku)\b")
+APP_NAME_REPLACEMENT = "<app>"
+# String resources whose changed lines are all user-facing text (not code).
+STRING_RESOURCE_NAMES = ("strings.xml", "plurals.xml")
 # Details text of a secondary row whose O came only from its primary original and whose change differs from it.
 COPY_DIFF_MARK = "differs from"
 # Details of a secondary row naming the primary commits it copies: "pick of mihon `abc`, `def` …".
@@ -356,22 +360,252 @@ def unpicked_files(
     return missing, applicable
 
 
+def is_string_resource(path: str) -> bool:
+    """True for an Android/moko string resource file (``i18n*/**/strings.xml`` or ``plurals.xml``)."""
+    parts = path.split("/")
+    return any(part.startswith("i18n") for part in parts[:-1]) and parts[-1] in STRING_RESOURCE_NAMES
+
+
+def replace_app_names_in_string_resource_line(line: str) -> str:
+    """Normalize user-facing text nodes in a string resource line, leaving tags, attributes and comments unchanged."""
+    out: list[str] = []
+    i, n = 0, len(line)
+    while i < n:
+        if line.startswith("<!--", i):
+            end = line.find("-->", i + 4)
+            if end < 0:
+                out.append(line[i:])
+                break
+            out.append(line[i : end + 3])
+            i = end + 3
+            continue
+        if line[i] == "<":
+            end = line.find(">", i + 1)
+            if end < 0:
+                out.append(line[i:])
+                break
+            out.append(line[i : end + 1])
+            i = end + 1
+            continue
+        end = line.find("<", i)
+        if end < 0:
+            end = n
+        out.append(APP_NAME_RE.sub(APP_NAME_REPLACEMENT, line[i:end]))
+        i = end
+    return "".join(out)
+
+
+def _comment_syntax(path: str) -> tuple[tuple[str, ...], str | None, str | None, bool, bool, bool, bool, bool]:
+    """Comment syntax, nesting, backtick strings, literal normalization, and quoted interpolation flags."""
+    name = path.rsplit("/", 1)[-1]
+    ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+    if ext in ("py", "sh", "bash", "zsh", "yml", "yaml", "toml"):
+        return ("#",), None, None, False, False, True, False, False
+    if ext in ("sq", "sql"):
+        return ("--",), "/*", "*/", True, False, True, False, False
+    if ext in ("xml", "html", "htm", "svg"):
+        return (), "<!--", "-->", False, False, False, False, False
+    if ext in ("js", "jsx", "mjs", "cjs", "ts", "tsx"):
+        return ("//",), "/*", "*/", False, True, True, False, False
+    if path.endswith(".gradle"):
+        return ("//",), "/*", "*/", False, False, True, True, False
+    # Kotlin, Java and other C-style code.
+    kotlin = ext in ("kt", "kts") or path.endswith(".gradle.kts")
+    return ("//",), "/*", "*/", kotlin, False, True, kotlin, kotlin
+
+
+class AppNameNormalizer:
+    """Normalize app names in code lines while tracking comments and multiline string state across lines."""
+
+    def __init__(self, path: str, backticks: bool = False) -> None:
+        (
+            self.line_tokens,
+            self.block_open,
+            self.block_close,
+            self.block_nested,
+            self.backticks,
+            self.normalize_literals,
+            self.quote_brace_interpolation,
+            self.quote_ident_interpolation,
+        ) = _comment_syntax(path)
+        self.backticks = self.backticks or backticks
+        self.block_depth = 0
+        self.triple_delimiter: str | None = None
+        self.triple_interpolate = (False, False)
+        self.continued_quote: tuple[str, bool, bool] | None = None  # backtick string continued from previous line
+
+    def _literal_flags(self, quote: str) -> tuple[bool, bool]:
+        if quote == '"' and (self.quote_brace_interpolation or self.quote_ident_interpolation):
+            return self.quote_brace_interpolation, self.quote_ident_interpolation
+        if quote == "`" and self.backticks:
+            return True, False
+        return False, False
+
+    def _normalize_body(self, body: str, allow_brace: bool, allow_ident: bool) -> str:
+        if not self.normalize_literals:
+            return body
+        return replace_app_names_in_literal_body(body, allow_brace, allow_ident)
+
+    def normalize_line(self, line: str) -> str:
+        out: list[str] = []
+        i, n = 0, len(line)
+        while i < n:
+            if self.block_depth > 0:
+                if self.block_nested and self.block_open and line.startswith(self.block_open, i):
+                    self.block_depth += 1
+                    out.append(self.block_open)
+                    i += len(self.block_open)
+                elif self.block_close and line.startswith(self.block_close, i):
+                    self.block_depth -= 1
+                    out.append(self.block_close)
+                    i += len(self.block_close)
+                else:
+                    out.append(line[i])
+                    i += 1
+                continue
+            if self.triple_delimiter:
+                end = line.find(self.triple_delimiter, i)
+                allow_brace, allow_ident = self.triple_interpolate
+                if end < 0:
+                    out.append(self._normalize_body(line[i:], allow_brace, allow_ident))
+                    break
+                out.append(self._normalize_body(line[i:end], allow_brace, allow_ident))
+                out.append(self.triple_delimiter)
+                i = end + len(self.triple_delimiter)
+                self.triple_delimiter = None
+                continue
+            if self.continued_quote:
+                quote, allow_brace, allow_ident = self.continued_quote
+                j = 0
+                while j < n:
+                    if line[j] == "\\":
+                        j += 2
+                        continue
+                    if line[j] == quote:
+                        j += 1
+                        break
+                    j += 1
+                closed = j > 0 and line[j - 1] == quote
+                body_end = j - 1 if closed else n
+                out.append(self._normalize_body(line[:body_end], allow_brace, allow_ident))
+                i = j
+                if closed:
+                    out.append(quote)
+                    self.continued_quote = None
+                    continue
+                break
+            ch = line[i]
+            if any(line.startswith(token, i) for token in self.line_tokens):
+                out.append(line[i:])
+                break
+            if self.block_open and line.startswith(self.block_open, i):
+                out.append(self.block_open)
+                self.block_depth = 1
+                i += len(self.block_open)
+                continue
+            if ch in "\"'" and line.startswith(ch * 3, i):
+                self.triple_delimiter = ch * 3
+                self.triple_interpolate = self._literal_flags(ch)
+                out.append(self.triple_delimiter)
+                i += 3
+                continue
+            if ch in "\"'" or (self.backticks and ch == "`"):
+                j = i + 1
+                while j < n:
+                    if line[j] == "\\":
+                        j += 2
+                        continue
+                    if line[j] == ch:
+                        j += 1
+                        break
+                    j += 1
+                closed = j <= n and j - 1 > i and line[j - 1] == ch
+                body_end = j - 1 if closed else n
+                allow_brace, allow_ident = self._literal_flags(ch)
+                body = self._normalize_body(line[i + 1 : body_end], allow_brace, allow_ident)
+                out.append(ch + body + (ch if closed else ""))
+                i = j
+                if not closed and ch == "`" and self.backticks:
+                    self.continued_quote = (ch, allow_brace, allow_ident)
+                continue
+            out.append(ch)
+            i += 1
+        return "".join(out)
+
+
+def replace_app_names_in_literals(line: str, backticks: bool = False, path: str = "app/A.kt") -> str:
+    """Replace app names inside string literals of a code line, leaving identifiers, comments and interpolations alone."""
+    return AppNameNormalizer(path, backticks).normalize_line(line)
+
+
+def _is_escaped(text: str, index: int) -> bool:
+    """True when the character at `index` is preceded by an odd number of backslashes."""
+    count = 0
+    j = index - 1
+    while j >= 0 and text[j] == "\\":
+        count += 1
+        j -= 1
+    return count % 2 == 1
+
+
+def replace_app_names_in_literal_body(body: str, allow_brace: bool, allow_ident: bool) -> str:
+    """Normalize literal text while preserving template interpolation expressions unchanged."""
+    out: list[str] = []
+    start = 0
+    i, n = 0, len(body)
+    while i < n:
+        if body[i] == "$" and not _is_escaped(body, i):
+            if allow_brace and i + 1 < n and body[i + 1] == "{":
+                if i > start:
+                    out.append(APP_NAME_RE.sub(APP_NAME_REPLACEMENT, body[start:i]))
+                depth, j = 0, i + 1
+                while j < n:
+                    if body[j] == "{":
+                        depth += 1
+                    elif body[j] == "}":
+                        depth -= 1
+                        if depth == 0:
+                            j += 1
+                            break
+                    j += 1
+                out.append(body[i:j])
+                i = start = j
+                continue
+            if allow_ident:
+                match = re.match(r"\$[A-Za-z_][A-Za-z0-9_]*", body[i:])
+                if match:
+                    if i > start:
+                        out.append(APP_NAME_RE.sub(APP_NAME_REPLACEMENT, body[start:i]))
+                    out.append(match.group(0))
+                    i = start = i + len(match.group(0))
+                    continue
+        i += 1
+    if start < n:
+        out.append(APP_NAME_RE.sub(APP_NAME_REPLACEMENT, body[start:]))
+    return "".join(out)
+
+
 def diff_lines(text: str) -> dict[str, Counter]:
     """Changed lines per file of a ``git show --format= --no-renames -U0`` diff, normalized for `copy_differences`.
 
     Each line is a (``+`` / ``-``, text) pair with whitespace collapsed, inline fork markers removed and app names
-    (Mihon, TachiyomiSY, …) made the same. Lines that don't tell two copies of a change apart are left out: blank lines,
-    imports (they follow the code), fork markers (``// SY -->``, ``// KMK <--``, ``// EXH``), ``versionCode`` /
-    ``versionName`` in a Gradle build file (each upstream's own release), an app migration's ``version``, and a line
-    removed and added back unchanged in the same file (a re-indent). A binary file counts as one
-    ``("~", "binary <name>")`` pair.
+    (Mihon, TachiyomiSY, …) made the same in user-facing text: string resources (``i18n*/**/strings.xml``,
+    ``plurals.xml``) and string literals in code lines, while identifiers stay distinct. Lines that don't tell two copies
+    of a change apart are left out: blank lines, imports (they follow the code), fork markers (``// SY -->``,
+    ``// KMK <--``, ``// EXH``), ``versionCode`` / ``versionName`` in a Gradle build file (each upstream's own release),
+    an app migration's ``version``, and a line removed and added back unchanged in the same file (a re-indent). A binary
+    file counts as one ``("~", "binary <name>")`` pair.
     """
     files: dict[str, Counter] = defaultdict(Counter)
-    path, header, version_re = "", False, None
+    normalizers: dict[tuple[str, str], AppNameNormalizer] = {}
+    path, header, version_re, string_resource, backticks = "", False, None, False, False
     for line in text.splitlines():
         if line.startswith("diff --git "):
             path, header = line.rsplit(" b/", 1)[-1], True
             files[path]  # a file with only trivial changes still counts as changed
+            normalizers = {}
+            string_resource = is_string_resource(path)
+            backticks = path.endswith((".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx"))
             if path.endswith((".gradle.kts", ".gradle")):
                 version_re = BUILD_VERSION_LINE_RE
             elif "/migrations/" in path and path.endswith(".kt"):
@@ -387,7 +621,16 @@ def diff_lines(text: str) -> dict[str, Counter]:
             continue
         if line[:1] not in ("+", "-"):
             continue
-        content = APP_NAME_RE.sub("<app>", " ".join(INLINE_MARKER_RE.sub("", line[1:]).split()))
+        content = " ".join(INLINE_MARKER_RE.sub("", line[1:]).split())
+        if string_resource:
+            content = replace_app_names_in_string_resource_line(content)
+        else:
+            key = (path, line[0])
+            normalizer = normalizers.get(key)
+            if normalizer is None:
+                normalizer = AppNameNormalizer(path, backticks)
+                normalizers[key] = normalizer
+            content = normalizer.normalize_line(content)
         if content and not TRIVIAL_DIFF_LINE_RE.match(content) and not (version_re and version_re.match(content)):
             files[path][(line[0], content)] += 1
     for lines in files.values():
@@ -427,9 +670,9 @@ def copy_check(root: Path, copy: str, originals: list[str], primary: Upstream) -
     """Compare a secondary commit with the primary commits it copies: empty when they make the same change.
 
     Otherwise a Details text saying how much differs. Trivial differences don't count: line numbers, context, whitespace,
-    imports, fork markers, app names, version codes, files the secondary doesn't have, and lines of the primary's
-    ``partial_ignore_paths`` the copy leaves out (see `diff_lines` and `copy_differences`). Lines are compared without
-    their path, so a SQLDelight migration the copy renumbers still matches.
+    imports, fork markers, app names in user-facing strings, version codes, files the secondary doesn't have, and lines
+    of the primary's ``partial_ignore_paths`` the copy leaves out (see `diff_lines` and `copy_differences`). Lines are
+    compared without their path, so a SQLDelight migration the copy renumbers still matches.
     """
 
     def show(rev: str) -> dict[str, Counter]:
