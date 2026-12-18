@@ -231,8 +231,30 @@ class DownloadCache(
             if (sourceDir == null) {
                 val source = sourceManager.get(manga.source) ?: return
                 val sourceUniFile = provider.findSourceDir(source) ?: return
-                sourceDir = SourceDirectory(sourceUniFile)
-                rootDownloadsDir.sourceDirs += manga.source to sourceDir
+                // KMK -->
+                // A folder can be shared by several source ids (e.g. a stub and an installed
+                // source with the same name), so reuse a cached copy or link all those ids
+                val sourceDirName = provider.getSourceDirName(source).lowercase()
+                val sourceIds = getSources()
+                    .filter { provider.getSourceDirName(it).lowercase() == sourceDirName }
+                    .map { it.id }
+                    .toSet() + manga.source
+                val existingSourceDir = rootDownloadsDir.sourceDirs.values.firstOrNull {
+                    it.dir?.uri == sourceUniFile.uri
+                }
+                if (existingSourceDir != null) {
+                    sourceDir = existingSourceDir
+                    sourceIds.forEach { sourceId ->
+                        rootDownloadsDir.sourceDirs += sourceId to existingSourceDir
+                    }
+                } else {
+                    val newSourceDir = SourceDirectory(sourceUniFile)
+                    sourceDir = newSourceDir
+                    sourceIds.forEach { sourceId ->
+                        rootDownloadsDir.sourceDirs += sourceId to newSourceDir
+                    }
+                }
+                // KMK <--
             }
 
             // Retrieve the cached manga directory or cache a new one
@@ -346,7 +368,7 @@ class DownloadCache(
     suspend fun renameManga(manga: Manga, mangaUniFile: UniFile, newTitle: String) {
         rootDownloadsDirMutex.withLock {
             val sourceDir = rootDownloadsDir.sourceDirs[manga.source] ?: return
-            val oldMangaDirName = provider.getMangaDirName(/* KMK --> */ manga.ogTitle /* KMK --> */)
+            val oldMangaDirName = provider.getMangaDirName(/* KMK --> */ manga.ogTitle /* KMK <-- */)
             var oldChapterDirs: MutableSet<String>? = null
             // Save the old name's cached chapter dirs
             if (sourceDir.mangaDirs.containsKey(oldMangaDirName)) {
