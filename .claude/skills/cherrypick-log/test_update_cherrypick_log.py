@@ -756,7 +756,55 @@ class CopyCheckTest(unittest.TestCase):
                 }),
                 "res/layout.xml": Counter({
                     ("-", '<!-- "Mihon" -->'): 1,
-                    ("-", '<x a="<app>" />'): 1,
+                    ("-", '<x a="Mihon" />'): 1,
+                }),
+            },
+        )
+
+    def test_string_resource_tags_attributes_and_comments_are_preserved(self):
+        strings = "i18n/src/commonMain/moko-resources/base/strings.xml"
+        text = unified(
+            strings,
+            '-    <!-- "Mihon" -->',
+            '-    <string name="Mihon" translatable="false">Stored in Mihon</string>',
+        )
+        self.assertEqual(
+            m.diff_lines(text),
+            {
+                strings: Counter({
+                    ("-", '<!-- "Mihon" -->'): 1,
+                    ("-", '<string name="Mihon" translatable="false">Stored in <app></string>'): 1,
+                }),
+            },
+        )
+
+    def test_javascript_template_interpolation_is_preserved(self):
+        text = unified("app/A.js", '-    const s = `Open ${MihonSettings} in Mihon`')
+        self.assertEqual(
+            m.diff_lines(text),
+            {
+                "app/A.js": Counter({
+                    ("-", 'const s = `Open ${MihonSettings} in <app>`'): 1,
+                }),
+            },
+        )
+
+    def test_multiline_string_state_spans_hunks(self):
+        text = (
+            "diff --git a/app/A.kt b/app/A.kt\n"
+            "--- a/app/A.kt\n"
+            "+++ b/app/A.kt\n"
+            "@@ -1 +1 @@\n"
+            '-    val a = """Stored in Mihon\n'
+            "@@ -10 +10 @@\n"
+            '-    and Tachiyomi"""\n'
+        )
+        self.assertEqual(
+            m.diff_lines(text),
+            {
+                "app/A.kt": Counter({
+                    ("-", 'val a = """Stored in <app>'): 1,
+                    ("-", 'and <app>"""'): 1,
                 }),
             },
         )
