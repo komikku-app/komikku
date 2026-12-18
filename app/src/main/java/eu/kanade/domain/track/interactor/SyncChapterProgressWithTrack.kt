@@ -84,6 +84,7 @@ class SyncChapterProgressWithTrack(
             .map { it.copy(read = true).toChapterUpdate() }
         // KMK -->
         val newlyReadIds = chaptersToMarkRead.map { it.id }.toSet()
+        val alreadyReadChapters = dbChapters.filter { it.read }
         val readChaptersForCleanup = dbChapters
             .map { if (it.read || it.id in newlyReadIds) it.copy(read = true) else it }
             .filter { it.read }
@@ -112,7 +113,11 @@ class SyncChapterProgressWithTrack(
                 return lastRead.toInt()
             }
             // Also retry cleanup for chapters already read from an earlier interrupted sync.
-            cleanupReadChapters(readChaptersForCleanup)
+            cleanupReadChapters(alreadyReadChapters)
+            // KMK <--
+        } catch (e: CancellationException) {
+            // KMK -->
+            throw e
             // KMK <--
         } catch (e: Throwable) {
             logcat(LogPriority.WARN, e)

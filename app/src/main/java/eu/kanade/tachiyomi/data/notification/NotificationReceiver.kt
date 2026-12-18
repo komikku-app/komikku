@@ -229,7 +229,6 @@ class NotificationReceiver : BroadcastReceiver() {
                 .map { it.copy(read = true) }
             updateChapter.awaitAll(readChapters.map { it.toChapterUpdate() })
             removeReadChaptersFromDownloadQueue.await(readChapters)
-            // KMK <--
             if (downloadPreferences.removeAfterMarkedAsRead.get()) {
                 val manga = getManga.await(mangaId) ?: return@launchIO
                 val source = sourceManager.get(manga.source) ?: return@launchIO
@@ -238,12 +237,11 @@ class NotificationReceiver : BroadcastReceiver() {
                         listOf(chapter),
                         manga,
                         source,
-                        // KMK -->
                         excludeLocalSource = true,
-                        // KMK <--
                     )
                 }
             }
+            // KMK <--
         }
     }
 

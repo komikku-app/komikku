@@ -319,7 +319,9 @@ class DownloadManager(
             downloader.pause()
         }
 
+        // KMK -->
         downloader.removeFromQueue(chaptersToRemove)
+        // KMK <--
 
         if (wasRunning) {
             if (queueState.value.isEmpty()) {
@@ -456,7 +458,7 @@ class DownloadManager(
      */
     suspend fun renameManga(manga: Manga, newTitle: String) {
         val source = sourceManager.getOrStub(manga.source)
-        val oldFolder = provider.findMangaDir(/* KMK --> */ manga.ogTitle /* KMK --> */, source) ?: return
+        val oldFolder = provider.findMangaDir(/* KMK --> */ manga.ogTitle /* KMK <-- */, source) ?: return
         val newName = provider.getMangaDirName(newTitle)
 
         if (oldFolder.name == newName) return
