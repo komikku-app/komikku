@@ -351,7 +351,11 @@ class MigrationListScreenModel(
                             )
                         }
                     } catch (e: Exception) {
-                        if (e is CancellationException) throw e
+                        // KMK -->
+                        // Rethrows only when this job itself was cancelled; an extension's own
+                        // CancellationException is a normal failure of this item, handled below.
+                        ensureActive()
+                        // KMK <--
                         logcat(LogPriority.WARN, throwable = e)
                     }
                     mutableState.update {

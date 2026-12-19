@@ -19,14 +19,15 @@ import exh.source.MERGED_SOURCE_ID
 import exh.source.isEhBasedSource
 import exh.util.DataSaver
 import exh.util.DataSaver.Companion.getImage
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -263,7 +264,11 @@ class Downloader(
                 stop()
             }
         } catch (e: Throwable) {
-            if (e is CancellationException) throw e
+            // KMK -->
+            // Rethrows only when this job itself was cancelled; an extension's own
+            // CancellationException fails this download like any other error below.
+            ensureActive()
+            // KMK <--
             logcat(LogPriority.ERROR, e)
             notifier.onError(e.message)
             stop()
@@ -449,7 +454,11 @@ class Downloader(
 
             download.status = Download.State.DOWNLOADED
         } catch (error: Throwable) {
-            if (error is CancellationException) throw error
+            // KMK -->
+            // Rethrows only when this job itself was cancelled; an extension's own
+            // CancellationException marks the chapter as an error below.
+            currentCoroutineContext().ensureActive()
+            // KMK <--
             // If the page list threw, it will resume here
             logcat(LogPriority.ERROR, error)
             download.status = Download.State.ERROR
@@ -498,7 +507,11 @@ class Downloader(
             page.progress = 100
             page.status = Page.State.Ready
         } catch (e: Throwable) {
-            if (e is CancellationException) throw e
+            // KMK -->
+            // Rethrows only when this job itself was cancelled; an extension's own
+            // CancellationException marks this page as an error below.
+            currentCoroutineContext().ensureActive()
+            // KMK <--
             // Mark this page as error and allow to download the remaining
             page.progress = 0
             page.status = Page.State.Error(e)

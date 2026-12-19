@@ -47,6 +47,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -453,7 +454,11 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                                                 insertTrack.await(mdList.refresh(track).toDomainTrack(false)!!)
                                             }
                                         } catch (e: Exception) {
-                                            if (e is CancellationException) throw e
+                                            // KMK -->
+                                            // Rethrows only when this job itself was cancelled; an extension's own
+                                            // CancellationException is logged and the remaining titles continue.
+                                            ensureActive()
+                                            // KMK <--
                                             xLogE("Error adding initial track for ${manga.title}", e)
                                         }
                                     }
@@ -664,7 +669,11 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                                     updateManga.awaitUpdateFetchInterval(dbManga)
                                 }
                             } catch (e: Exception) {
-                                if (e is CancellationException) throw e
+                                // KMK -->
+                                // Rethrows only when this job itself was cancelled; an extension's own
+                                // CancellationException is logged and the sync continues.
+                                currentCoroutineContext().ensureActive()
+                                // KMK <--
                                 logcat(LogPriority.ERROR, e)
                             }
                         }

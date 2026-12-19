@@ -13,6 +13,7 @@ import exh.source.MERGED_SOURCE_ID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -28,6 +29,7 @@ import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MergedMangaReference
 import tachiyomi.domain.source.service.SourceManager
 import uy.kohesive.injekt.injectLazy
+import java.io.IOException
 
 class MergedSource : HttpSource() {
     private val getManga: GetManga by injectLazy()
@@ -143,8 +145,17 @@ class MergedSource : HttpSource() {
                                         emptyList()
                                     }
                                 } catch (e: Exception) {
-                                    if (e is CancellationException) throw e
-                                    exception = e
+                                    // KMK -->
+                                    // Rethrows only when this job itself was cancelled. An extension's own
+                                    // CancellationException is stored wrapped instead: rethrown as-is below, it
+                                    // would cancel the caller instead of failing this source's update.
+                                    ensureActive()
+                                    exception = if (e is CancellationException) {
+                                        IOException(e.message, e)
+                                    } else {
+                                        e
+                                    }
+                                    // KMK <--
                                     emptyList()
                                 }
                             }
