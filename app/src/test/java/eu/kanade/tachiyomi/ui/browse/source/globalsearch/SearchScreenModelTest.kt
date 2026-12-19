@@ -191,6 +191,92 @@ class SearchScreenModelTest {
     }
 
     @Test
+    fun `draining while the collector has published but not written keeps results without refetching`() = runBlocking<Unit> {
+        val gate = CompletableDeferred<Unit>()
+        val calls = ConcurrentHashMap<Int, Int>()
+        val passedGate = AtomicInteger()
+        val sources = createSources { index, _ ->
+            calls.merge(index, 1) { a, b -> a + b }
+            if (index % 2 == 0) {
+                gate.await()
+                passedGate.incrementAndGet()
+            }
+        }
+        val model = TestSearchScreenModel(sources)
+        val batchHeld = CountDownLatch(1)
+        val releaseBatch = CountDownLatch(1)
+        val holdOnce = AtomicBoolean(true)
+        model.beforeBatchPublish = { _ ->
+            if (holdOnce.compareAndSet(true, false)) {
+                batchHeld.countDown()
+                releaseBatch.await(10, TimeUnit.SECONDS)
+            }
+        }
+        try {
+            model.updateSearchQuery("query")
+            model.search()
+            check(batchHeld.await(10, TimeUnit.SECONDS)) { "collector never held for batch publish" }
+            gate.complete(Unit)
+            val gatedPinned = sources.indices.count { it % 2 == 0 && it % 7 == 0 }
+            withTimeout(10.seconds) { while (passedGate.get() < gatedPinned) delay(10) }
+            delay(50)
+            model.setSourceFilterState(SourceFilter.All)
+            model.search()
+            releaseBatch.countDown()
+            withTimeout(10.seconds) { model.state.first { it.progress == SOURCE_COUNT } }
+        } finally {
+            gate.complete(Unit)
+            releaseBatch.countDown()
+        }
+        sources.forEachIndexed { index, _ ->
+            require((calls[index] ?: 0) == 1) { "source $index fetched ${calls[index]} times" }
+        }
+    }
+
+    @Test
+    fun `draining while the collector has received but not published keeps results without refetching`() = runBlocking<Unit> {
+        val gate = CompletableDeferred<Unit>()
+        val calls = ConcurrentHashMap<Int, Int>()
+        val passedGate = AtomicInteger()
+        val sources = createSources { index, _ ->
+            calls.merge(index, 1) { a, b -> a + b }
+            if (index % 2 == 0) {
+                gate.await()
+                passedGate.incrementAndGet()
+            }
+        }
+        val model = TestSearchScreenModel(sources)
+        val batchHeld = CountDownLatch(1)
+        val releaseBatch = CountDownLatch(1)
+        val holdOnce = AtomicBoolean(true)
+        model.beforeReceive = {
+            if (holdOnce.compareAndSet(true, false)) {
+                batchHeld.countDown()
+                releaseBatch.await(10, TimeUnit.SECONDS)
+            }
+        }
+        try {
+            model.updateSearchQuery("query")
+            model.search()
+            check(batchHeld.await(10, TimeUnit.SECONDS)) { "collector never held for receive" }
+            gate.complete(Unit)
+            val gatedCount = sources.indices.count { it % 2 == 0 }
+            withTimeout(10.seconds) { while (passedGate.get() < gatedCount) delay(10) }
+            delay(50)
+            model.setSourceFilterState(SourceFilter.All)
+            model.search()
+            releaseBatch.countDown()
+            withTimeout(10.seconds) { model.state.first { it.progress == SOURCE_COUNT } }
+        } finally {
+            gate.complete(Unit)
+            releaseBatch.countDown()
+        }
+        sources.forEachIndexed { index, _ ->
+            require((calls[index] ?: 0) == 1) { "source $index fetched ${calls[index]} times" }
+        }
+    }
+
+    @Test
     fun `a batch the cancelled search is still writing is dropped`() = runBlocking<Unit> {
         // The second search's sources wait at the gate, so until it opens only the first search can write results
         val gate = CompletableDeferred<Unit>()
