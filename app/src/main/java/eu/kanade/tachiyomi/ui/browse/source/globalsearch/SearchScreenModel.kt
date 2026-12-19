@@ -19,7 +19,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.channels.ClosedReceiveChannelException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
@@ -56,6 +56,24 @@ abstract class SearchScreenModel(
     // KMK -->
     // Numbers the searches, so a batch from one that a newer search replaced is never written into its items
     private var lastSearchId = 0
+    // The running search's queued results and the collector's not-yet-written batch, kept so a filter
+    // switch with the same query can drain queued results instead of refetching their sources.
+    private var currentResults: SearchResults? = null
+    private val resultsLock = Any()
+
+    private data class SearchResults(
+        val query: String,
+        val wake: Channel<Unit>,
+        val queued: ArrayDeque<Pair<Source, SearchItemResult>> = ArrayDeque(),
+        var pendingBatch: Map<Source, SearchItemResult> = emptyMap(),
+    )
+
+    // Hooks used by tests to pause the collector around its batch publication.
+    @Volatile
+    internal var beforeBatchPublish: (Map<Source, SearchItemResult>) -> Unit = {}
+
+    @Volatile
+    internal var beforeReceive: () -> Unit = {}
     // KMK <--
 
     private val enabledLanguages = sourcePreferences.enabledLanguages.get()
@@ -191,14 +209,26 @@ abstract class SearchScreenModel(
 
         searchJob?.cancel()
         // KMK -->
-        val searchId = ++lastSearchId
+        // Drain what the cancelled search produced but had not written yet, so those sources keep their
+        // results in the reuse map below instead of being fetched again.
+        val drainedResults: Map<Source, SearchItemResult>
+        val searchId: Int
+        val resultsState: SearchResults
+        synchronized(resultsLock) {
+            drainedResults = if (sameQuery) drainCurrentResultsLocked() else emptyMap()
+            searchId = ++lastSearchId
+            resultsState = SearchResults(query, Channel(Channel.CONFLATED))
+            currentResults = resultsState
+        }
         // KMK <--
 
         val sources = getSelectedSources()
 
         // Reuse previous results if possible
         if (sameQuery) {
-            val existingResults = state.value.items
+            // KMK -->
+            val existingResults = state.value.items + drainedResults
+            // KMK <--
             updateItems(
                 sources
                     .associateWith { existingResults[it] ?: SearchItemResult.Loading }
@@ -221,8 +251,7 @@ abstract class SearchScreenModel(
         searchJob = ioCoroutineScope.launch {
             // KMK -->
             // Sources hand their results to a single collector, which adds them to the state in batches
-            val results = Channel<Pair<Source, SearchItemResult>>(Channel.UNLIMITED)
-            launch { collectResults(results, searchId) }
+            launch { collectResults(resultsState, searchId) }
             // KMK <--
             sources.map { source ->
                 async {
@@ -240,11 +269,16 @@ abstract class SearchScreenModel(
                             .distinctBy { it.url }
                             .let { networkToLocalManga(it) }
 
-                        if (isActive) {
-                            // KMK -->
-                            results.send(source to SearchItemResult.Success(titles))
-                            // KMK <--
+                        // KMK -->
+                        // Under resultsLock with the active check, so a result cannot slip into the old
+                        // queue after a filter switch drained it.
+                        synchronized(resultsLock) {
+                            if (isActive && currentResults === resultsState) {
+                                resultsState.queued.addLast(source to SearchItemResult.Success(titles))
+                                resultsState.wake.trySend(Unit)
+                            }
                         }
+                        // KMK <--
                         // KMK -->
                         // Throwable, not Exception: an Error from an extension (TODO(), a class missing from the app)
                         // would fail the whole search and crash the app. A cancelled search sends nothing, as before.
@@ -258,17 +292,26 @@ abstract class SearchScreenModel(
                             )
                         }
                         // KMK <--
-                        if (isActive) {
-                            // KMK -->
-                            results.send(source to SearchItemResult.Error(e))
-                            // KMK <--
+                        // KMK -->
+                        synchronized(resultsLock) {
+                            if (isActive && currentResults === resultsState) {
+                                resultsState.queued.addLast(source to SearchItemResult.Error(e))
+                                resultsState.wake.trySend(Unit)
+                            }
                         }
+                        // KMK <--
                     }
                 }
             }
                 .awaitAll()
             // KMK -->
-            results.close()
+            // Close the wake channel so the collector stops waiting and drains whatever is still queued.
+            // Guard with the lock so a newer search's state is never touched.
+            synchronized(resultsLock) {
+                if (currentResults === resultsState) {
+                    resultsState.wake.close()
+                }
+            }
             // KMK <--
         }
     }
@@ -300,15 +343,94 @@ abstract class SearchScreenModel(
      * Adding and sorting each result in its own `mutableState.update` made hundreds of sources finishing
      * together retry the sort on every IO thread, pinning the CPU, and recomposed the list once per source.
      */
-    private suspend fun collectResults(results: ReceiveChannel<Pair<Source, SearchItemResult>>, searchId: Int) {
-        for ((source, result) in results) {
-            val batch = mutableMapOf(source to result)
-            while (true) {
-                batch += results.tryReceive().getOrNull() ?: break
+    private suspend fun collectResults(resultsState: SearchResults, searchId: Int) {
+        val wake = resultsState.wake
+        while (true) {
+            // Receive under no lock: the conflated channel only wakes us; actual items live in the
+            // guarded queue.
+            try {
+                wake.receive()
+            } catch (_: ClosedReceiveChannelException) {
+                break
             }
-            putItems(batch, searchId)
+            beforeReceive()
+            val batch = claimQueuedBatch(resultsState) ?: return
+            if (batch.isEmpty()) continue
+            publishBatch(resultsState, batch, searchId)
             delay(RESULTS_BATCH_INTERVAL)
         }
+
+        // Process any results that were queued but not yet published when the channel closed.
+        while (true) {
+            val batch = claimRemainingBatch(resultsState) ?: return
+            publishBatch(resultsState, batch, searchId)
+            delay(RESULTS_BATCH_INTERVAL)
+        }
+    }
+
+    // Atomically take every queued result into a batch and publish it as pendingBatch, so a drain
+    // under resultsLock cannot split the receive and publish steps.
+    private fun claimQueuedBatch(resultsState: SearchResults): Map<Source, SearchItemResult>? =
+        synchronized(resultsLock) {
+            if (currentResults !== resultsState) return@synchronized null
+            if (resultsState.queued.isEmpty()) return@synchronized emptyMap()
+            val collected = takeQueuedLocked(resultsState)
+            resultsState.pendingBatch = collected
+            collected
+        }
+
+    private fun claimRemainingBatch(resultsState: SearchResults): Map<Source, SearchItemResult>? =
+        synchronized(resultsLock) {
+            if (currentResults !== resultsState) return@synchronized null
+            val collected = takeQueuedLocked(resultsState)
+            if (resultsState.pendingBatch.isNotEmpty()) {
+                collected.putAll(resultsState.pendingBatch)
+                resultsState.pendingBatch = emptyMap()
+            }
+            if (collected.isEmpty()) return@synchronized null
+            resultsState.pendingBatch = collected
+            collected
+        }
+
+    private fun takeQueuedLocked(resultsState: SearchResults): LinkedHashMap<Source, SearchItemResult> {
+        val collected = LinkedHashMap<Source, SearchItemResult>(resultsState.queued.size)
+        while (resultsState.queued.isNotEmpty()) {
+            val (source, result) = resultsState.queued.removeFirst()
+            collected[source] = result
+        }
+        return collected
+    }
+
+    private fun publishBatch(resultsState: SearchResults, batch: Map<Source, SearchItemResult>, searchId: Int) {
+        beforeBatchPublish(batch)
+        putItems(batch, searchId)
+        // Only clear pendingBatch if it is still this exact batch and this results state.
+        synchronized(resultsLock) {
+            if (currentResults === resultsState && resultsState.pendingBatch === batch) {
+                resultsState.pendingBatch = emptyMap()
+            }
+        }
+    }
+
+    /**
+     * Results the running search already produced but has not written to the state yet: the collector's
+     * pending batch plus everything still queued in its queue. Draining races the collector; each queued
+     * result goes to exactly one consumer.
+     */
+    internal fun drainCurrentResultsLocked(): Map<Source, SearchItemResult> {
+        // Caller must hold resultsLock.
+        val resultsState = currentResults ?: return emptyMap()
+        // Only results of the current query may be reused.
+        if (resultsState.query != lastQuery) return emptyMap()
+        val drained = LinkedHashMap<Source, SearchItemResult>()
+        drained.putAll(resultsState.pendingBatch)
+        while (resultsState.queued.isNotEmpty()) {
+            val (source, result) = resultsState.queued.removeFirst()
+            drained[source] = result
+        }
+        resultsState.pendingBatch = emptyMap()
+        resultsState.queued.clear()
+        return drained
     }
 
     private fun putItems(results: Map<Source, SearchItemResult>, searchId: Int) {
