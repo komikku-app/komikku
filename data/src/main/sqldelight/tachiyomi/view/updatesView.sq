@@ -46,7 +46,6 @@ FROM mangas
 LEFT JOIN (
     SELECT merged.manga_id,merged.merge_id
     FROM merged
-    GROUP BY merged.merge_id
 ) AS ME
 ON ME.merge_id = mangas._id
 JOIN chapters
