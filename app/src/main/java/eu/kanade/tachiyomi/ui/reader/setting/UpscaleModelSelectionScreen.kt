@@ -18,6 +18,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,9 +61,9 @@ class UpscaleModelSelectionScreen : Screen() {
         val navigator = LocalNavigator.currentOrThrow
         val readerPreferences = remember { Injekt.get<ReaderPreferences>() }
         val downloadManager = remember { Injekt.get<ModelDownloadManager>() }
-        val wifiOnly by readerPreferences.aiUpscaleWifiOnlyDownloads().collectAsState()
-        val selectedModel by readerPreferences.aiUpscaleModel().collectAsState()
-        val selectedBatch by readerPreferences.aiUpscaleBatchSize().collectAsState()
+        val wifiOnly by readerPreferences.aiUpscaleWifiOnlyDownloads.collectAsState()
+        val selectedModel by readerPreferences.aiUpscaleModel.collectAsState()
+        val selectedBatch by readerPreferences.aiUpscaleBatchSize.collectAsState()
         val context = LocalContext.current
         var infoDialogVariant by remember { mutableStateOf<UpscaleModel?>(null) }
 
@@ -124,8 +125,8 @@ class UpscaleModelSelectionScreen : Screen() {
                         leadingContent = {
                             if (downloadState is ModelDownloadState.Downloaded) {
                                 IconButton(onClick = {
-                                    readerPreferences.aiUpscaleModel().set(variant.model)
-                                    readerPreferences.aiUpscaleBatchSize().set(variant.batchSize)
+                                    readerPreferences.aiUpscaleModel.set(variant.model)
+                                    readerPreferences.aiUpscaleBatchSize.set(variant.batchSize)
                                 }) {
                                     Icon(
                                         imageVector = if (isSelected) Icons.Filled.RadioButtonChecked else Icons.Outlined.RadioButtonUnchecked,

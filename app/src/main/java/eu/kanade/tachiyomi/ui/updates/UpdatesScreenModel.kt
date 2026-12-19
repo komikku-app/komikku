@@ -78,10 +78,10 @@ class UpdatesScreenModel(
     private val _events: Channel<Event> = Channel(Int.MAX_VALUE)
     val events: Flow<Event> = _events.receiveAsFlow()
 
-    val lastUpdated by libraryPreferences.lastUpdatedTimestamp().asState(screenModelScope)
+    val lastUpdated by libraryPreferences.lastUpdatedTimestamp.asState(screenModelScope)
 
     // SY -->
-    val preserveReadingPosition by readerPreferences.preserveReadingPosition().asState(screenModelScope)
+    val preserveReadingPosition by readerPreferences.preserveReadingPosition.asState(screenModelScope)
     // SY <--
 
     // First and last selected index in list
@@ -387,6 +387,12 @@ class UpdatesScreenModel(
 
             val newItems = state.items.toMutableList().apply {
                 val firstSelection = none { it.selected }
+                // KMK -->
+                // The list can change between two selections (reload, filter, sort), so read the first and last
+                // selected index from it rather than trusting the ones stored at the last selection
+                selectedPositions[0] = indexOfFirst { it.selected }
+                selectedPositions[1] = indexOfLast { it.selected }
+                // KMK <--
                 set(selectedIndex, selectedItem.copy(selected = selected))
                 selectedChapterIds.addOrRemove(item.update.chapterId, selected)
 
@@ -488,7 +494,7 @@ class UpdatesScreenModel(
     }
 
     fun resetNewUpdatesCount() {
-        libraryPreferences.newUpdatesCount().set(0)
+        libraryPreferences.newUpdatesCount.set(0)
     }
 
     // KMK -->
@@ -502,8 +508,8 @@ class UpdatesScreenModel(
         }
     }
 
-    val chapterSwipeStartAction by libraryPreferences.swipeToEndAction().asState(screenModelScope)
-    val chapterSwipeEndAction by libraryPreferences.swipeToStartAction().asState(screenModelScope)
+    val chapterSwipeStartAction by libraryPreferences.swipeToEndAction.asState(screenModelScope)
+    val chapterSwipeEndAction by libraryPreferences.swipeToStartAction.asState(screenModelScope)
 
     /**
      * @throws IllegalStateException if the swipe action is [LibraryPreferences.ChapterSwipeAction.Disabled]
@@ -551,11 +557,11 @@ class UpdatesScreenModel(
 
     private fun getUpdatesItemPreferenceFlow(): Flow<ItemPreferences> {
         return combine(
-            updatesPreferences.filterDownloaded().changes(),
-            updatesPreferences.filterUnread().changes(),
-            updatesPreferences.filterStarted().changes(),
-            updatesPreferences.filterBookmarked().changes(),
-            updatesPreferences.filterExcludedScanlators().changes(),
+            updatesPreferences.filterDownloaded.changes(),
+            updatesPreferences.filterUnread.changes(),
+            updatesPreferences.filterStarted.changes(),
+            updatesPreferences.filterBookmarked.changes(),
+            updatesPreferences.filterExcludedScanlators.changes(),
         ) { downloaded, unread, started, bookmarked, excludedScanlators ->
             ItemPreferences(
                 filterDownloaded = downloaded,

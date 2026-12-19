@@ -8,6 +8,7 @@ import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.util.system.openInBrowser
 import eu.kanade.tachiyomi.util.system.toShareIntent
+import eu.kanade.tachiyomi.util.system.toWebViewHeaders
 import eu.kanade.tachiyomi.util.system.toast
 import logcat.LogPriority
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -27,8 +28,12 @@ class WebViewScreenModel(
     init {
         sourceId?.let { sourceManager.get(it) as? HttpSource }?.let { source ->
             try {
-                headers = source.headers.toMultimap().mapValues { it.value.getOrNull(0) ?: "" }
-            } catch (e: Exception) {
+                headers = source.headers.toWebViewHeaders()
+                // KMK -->
+                // Throwable, not Exception: an Error from the extension's headersBuilder() (TODO(), a class missing
+                // from the app) would crash the app instead of opening the page without the source's headers
+            } catch (e: Throwable) {
+                // KMK <--
                 logcat(LogPriority.ERROR, e) { "Failed to build headers" }
             }
         }
@@ -52,4 +57,6 @@ class WebViewScreenModel(
             logcat { "Cleared $cleared cookies for: $url" }
         }
     }
+
+    fun defaultUserAgentProvider() = network.defaultUserAgentProvider()
 }

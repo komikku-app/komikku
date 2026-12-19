@@ -126,7 +126,11 @@ object SettingsMangadexScreen : SearchableSettings {
                                     context.toast(MR.strings.unknown_error)
                                 }
                             }
-                        } catch (e: Exception) {
+                            // KMK -->
+                            // Throwable, not Exception: logging out reads the extension's headers, where an Error
+                            // (TODO(), a class missing from the app) would crash the app
+                        } catch (e: Throwable) {
+                            // KMK <--
                             logcat(LogPriority.ERROR, e) { "Logout error" }
                             withUIContext {
                                 context.toast(MR.strings.unknown_error)
@@ -163,7 +167,9 @@ object SettingsMangadexScreen : SearchableSettings {
                     } else {
                         {
                             context.openInBrowser(
-                                MdConstants.Login.authUrl(MdUtil.getPkceChallengeCode()),
+                                // KMK -->
+                                MdConstants.Login.authUrl(MdUtil.newLoginCodeVerifier(trackPreferences, mdex.mdList)),
+                                // KMK <--
                                 forceDefaultBrowser = true,
                             )
                         }
@@ -178,7 +184,7 @@ object SettingsMangadexScreen : SearchableSettings {
         sourcePreferences: SourcePreferences,
     ): Preference.PreferenceItem.ListPreference<String> {
         return Preference.PreferenceItem.ListPreference(
-            preference = sourcePreferences.preferredMangaDexId(),
+            preference = sourcePreferences.preferredMangaDexId,
             entries = MdUtil.getEnabledMangaDexs(sourcePreferences)
                 .associate { it.id.toString() to it.toString() }
                 .toImmutableMap(),
@@ -258,7 +264,7 @@ object SettingsMangadexScreen : SearchableSettings {
                 onDismissRequest = { dialogOpen = false },
                 onSelectionConfirmed = { items ->
                     dialogOpen = false
-                    sourcePreferences.mangadexSyncToLibraryIndexes().set(
+                    sourcePreferences.mangadexSyncToLibraryIndexes.set(
                         List(items.size) { index -> (index + 1).toString() }.toSet(),
                     )
                     LibraryUpdateJob.startNow(

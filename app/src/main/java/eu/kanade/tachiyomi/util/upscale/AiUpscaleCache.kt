@@ -35,7 +35,7 @@ object AiUpscaleCache {
     private val cacheDir: File by lazy {
         File(context.cacheDir, "ai_upscale_cache").apply { mkdirs() }
     }
-    private var diskCache: DiskLruCache = setupDiskCache(readerPreferences.aiUpscaleCacheSize().get())
+    private var diskCache: DiskLruCache = setupDiskCache(readerPreferences.aiUpscaleCacheSize.get())
     private val modelDownloadManager: ModelDownloadManager by lazy { Injekt.get() }
 
     private fun webpCompressFormat(): Bitmap.CompressFormat =
@@ -49,7 +49,7 @@ object AiUpscaleCache {
     private const val UPSCALE_CACHE_QUALITY = 95
 
     init {
-        readerPreferences.aiUpscaleCacheSize().changes()
+        readerPreferences.aiUpscaleCacheSize.changes()
             .drop(1)
             .onEach {
                 val old = diskCache
@@ -70,7 +70,7 @@ object AiUpscaleCache {
         BundledModelInstaller.ensureInstalled(context, UpscaleModel.REALESRGAN_ANIMEVIDEOV3, batchSize = 1)
 
         if (!modelDownloadManager.isDownloaded(model, batch)) {
-            modelDownloadManager.enqueueDownload(model, batch, wifiOnly = readerPreferences.aiUpscaleWifiOnlyDownloads().get())
+            modelDownloadManager.enqueueDownload(model, batch, wifiOnly = readerPreferences.aiUpscaleWifiOnlyDownloads.get())
             xLogW("Model ${model.name} B$batch not ready, download started, upscaling skipped for this page")
             return null
         }
@@ -91,11 +91,11 @@ object AiUpscaleCache {
         targetWidth: Int,
         priority: UpscalePriorityGate.Priority = UpscalePriorityGate.Priority.VISIBLE,
     ): BufferedSource? {
-        if (!readerPreferences.aiUpscaleEnabled().get()) return null
+        if (!readerPreferences.aiUpscaleEnabled.get()) return null
 
-        val model = readerPreferences.aiUpscaleModel().get()
-        val batch = readerPreferences.aiUpscaleBatchSize().get()
-        val overlap = readerPreferences.aiUpscaleTileOverlap().get()
+        val model = readerPreferences.aiUpscaleModel.get()
+        val batch = readerPreferences.aiUpscaleBatchSize.get()
+        val overlap = readerPreferences.aiUpscaleTileOverlap.get()
         val configTag = "${model.name}_B${batch}_O$overlap"
         val key = DiskUtil.hashKeyForDisk("${chapterId}_${pageIndex}_$configTag")
 
@@ -160,7 +160,7 @@ object AiUpscaleCache {
             if (it.name != "journal" && !it.name.startsWith("journal.")) count++
         }
         diskCache.delete()
-        diskCache = setupDiskCache(readerPreferences.aiUpscaleCacheSize().get())
+        diskCache = setupDiskCache(readerPreferences.aiUpscaleCacheSize.get())
         return count
     }
 }

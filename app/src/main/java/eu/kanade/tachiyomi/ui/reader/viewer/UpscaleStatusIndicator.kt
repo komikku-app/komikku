@@ -89,7 +89,7 @@ class UpscaleStatusIndicator @JvmOverloads constructor(
     @Composable
     override fun Content() {
         val uiPreferences = Injekt.get<UiPreferences>()
-        val themeCoverBased = uiPreferences.themeCoverBased().get()
+        val themeCoverBased = uiPreferences.themeCoverBased.get()
 
         TachiyomiTheme(
             seedColor = seedColor?.let { Color(it) }.takeIf { themeCoverBased },

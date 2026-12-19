@@ -2,6 +2,9 @@ package eu.kanade.tachiyomi.source
 
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.extension.ExtensionManager
+import eu.kanade.tachiyomi.source.model.FilterList
+import eu.kanade.tachiyomi.source.online.HttpSource
+import exh.log.xLogE
 import exh.source.EH_PACKAGE
 import exh.source.LOCAL_SOURCE_PACKAGE
 import exh.source.isEhBasedSource
@@ -17,7 +20,7 @@ fun Source.getNameForMangaInfo(
     // SY <--
 ): String {
     val preferences = Injekt.get<SourcePreferences>()
-    val enabledLanguages = preferences.enabledLanguages().get()
+    val enabledLanguages = preferences.enabledLanguages.get()
         .filterNot { it in listOf("all", "other") }
     val hasOneActiveLanguages = enabledLanguages.size == 1
     val isInEnabledLanguages = lang in enabledLanguages
@@ -89,6 +92,38 @@ fun Source.isIncognitoModeEnabled(incognitoExtensions: Set<String>? = null): Boo
         isEhBasedSource() -> EH_PACKAGE
         else -> Injekt.get<ExtensionManager>().getExtensionPackage(id)
     }
-    return extensionPackage in (incognitoExtensions ?: Injekt.get<SourcePreferences>().incognitoExtensions().get())
+    return extensionPackage in (incognitoExtensions ?: Injekt.get<SourcePreferences>().incognitoExtensions.get())
+}
+// KMK <--
+
+// KMK -->
+/**
+ * The source's filters, or none when the extension fails to build them, which would otherwise crash browsing the
+ * source. Throwable, not Exception, so an Error (TODO(), a class missing from the app) is caught too.
+ */
+fun Source.getFilterListOrEmpty(): FilterList = try {
+    getFilterList()
+} catch (e: Throwable) {
+    xLogE("Failed to get the filters of $name ($lang, $id)", e)
+    FilterList()
+}
+
+/**
+ * The source's [HttpSource.baseUrl], or null when the extension fails to give it, which would otherwise crash the
+ * screen reading it. Throwable, not Exception, so an Error (TODO(), a class missing from the app) is caught too.
+ */
+fun HttpSource.baseUrlOrNull(): String? = try {
+    baseUrl
+} catch (e: Throwable) {
+    xLogE("Failed to get the URL of $name ($lang, $id)", e)
+    null
+}
+
+/** The source's [HttpSource.getHomeUrl], or null when the extension fails to give it, like [baseUrlOrNull]. */
+fun HttpSource.getHomeUrlOrNull(): String? = try {
+    getHomeUrl()
+} catch (e: Throwable) {
+    xLogE("Failed to get the home page URL of $name ($lang, $id)", e)
+    null
 }
 // KMK <--

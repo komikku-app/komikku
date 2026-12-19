@@ -17,7 +17,12 @@ class UncaughtExceptionInterceptor : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         return try {
             chain.proceed(chain.request())
-        } catch (e: Exception) {
+            // KMK -->
+            // Throwable, not Exception: for an enqueued call, OkHttp fails the call and then rethrows anything but an
+            // IOException on its own thread, so an Error from an extension's interceptor (TODO(), a class missing from
+            // the app) crashed the app even where the caller catches it
+        } catch (e: Throwable) {
+            // KMK <--
             if (e is IOException) {
                 throw e
             } else {

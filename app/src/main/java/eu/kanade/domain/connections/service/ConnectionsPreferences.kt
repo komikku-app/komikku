@@ -28,32 +28,32 @@ class ConnectionsPreferences(
         "",
     )
 
-    fun enableDiscordRPC() = preferenceStore.getBoolean("pref_enable_discord_rpc", false)
+    val enableDiscordRPC: Preference<Boolean> = preferenceStore.getBoolean("pref_enable_discord_rpc", false)
 
-    fun discordRPCStatus() = preferenceStore.getInt("pref_discord_rpc_status", 1)
+    val discordRPCStatus: Preference<Int> = preferenceStore.getInt("pref_discord_rpc_status", 1)
 
-    fun discordRPCIncognito() = preferenceStore.getBoolean("pref_discord_rpc_incognito", false)
+    val discordRPCIncognito: Preference<Boolean> = preferenceStore.getBoolean("pref_discord_rpc_incognito", false)
 
-    fun discordRPCIncognitoCategories() = preferenceStore.getStringSet(
+    val discordRPCIncognitoCategories: Preference<Set<String>> = preferenceStore.getStringSet(
         "discord_rpc_incognito_categories",
         emptySet(),
     )
 
-    fun useChapterTitles() = preferenceStore.getBoolean("pref_discord_rpc_use_chapter_titles", false)
+    val useChapterTitles: Preference<Boolean> = preferenceStore.getBoolean("pref_discord_rpc_use_chapter_titles", false)
 
-    fun discordCustomMessage() = preferenceStore.getString("pref_discord_custom_message", "")
+    val discordCustomMessage: Preference<String> = preferenceStore.getString("pref_discord_custom_message", "")
 
-    fun discordShowProgress() = preferenceStore.getBoolean("pref_discord_show_progress", true)
+    val discordShowProgress: Preference<Boolean> = preferenceStore.getBoolean("pref_discord_show_progress", true)
 
-    fun discordShowTimestamp() = preferenceStore.getBoolean("pref_discord_show_timestamp", true)
+    val discordShowTimestamp: Preference<Boolean> = preferenceStore.getBoolean("pref_discord_show_timestamp", true)
 
-    fun discordShowButtons() = preferenceStore.getBoolean("pref_discord_show_buttons", true)
+    val discordShowButtons: Preference<Boolean> = preferenceStore.getBoolean("pref_discord_show_buttons", true)
 
-    fun discordShowDownloadButton() = preferenceStore.getBoolean("pref_discord_show_download_button", true)
+    val discordShowDownloadButton: Preference<Boolean> = preferenceStore.getBoolean("pref_discord_show_download_button", true)
 
-    fun discordShowDiscordButton() = preferenceStore.getBoolean("pref_discord_show_discord_button", true)
+    val discordShowDiscordButton: Preference<Boolean> = preferenceStore.getBoolean("pref_discord_show_discord_button", true)
 
-    fun discordAccounts() = preferenceStore.getString("discord_accounts", "")
+    val discordAccounts: Preference<String> = preferenceStore.getString("discord_accounts", "")
 
     companion object {
 

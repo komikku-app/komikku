@@ -249,7 +249,7 @@ class WebtoonPageHolder(
 
             // background upscaling in background
             val upscalePrefs = Injekt.get<ReaderPreferences>()
-            if (upscalePrefs.aiUpscaleEnabled().get() && !isAnimated) {
+            if (upscalePrefs.aiUpscaleEnabled.get() && !isAnimated) {
                 initUpscaleIndicator()
                 upscaleIndicator?.showInProgress()
 

@@ -395,7 +395,7 @@ class PagerPageHolder(
             // KMK -->
             val upscalePrefs = Injekt.get<ReaderPreferences>()
             val targetWidth = context.resources.displayMetrics.widthPixels
-            val upscaleEnabled = upscalePrefs.aiUpscaleEnabled().get() && !isAnimated
+            val upscaleEnabled = upscalePrefs.aiUpscaleEnabled.get() && !isAnimated
             val sourceBuffer = Buffer().write(itemBytes)
 
             if (!upscaleEnabled) {

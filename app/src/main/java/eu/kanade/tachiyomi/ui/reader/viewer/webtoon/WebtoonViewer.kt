@@ -102,7 +102,7 @@ class WebtoonViewer(
         // KMK -->
         readerPreferences
             // KMK <--
-            .readerHideThreshold()
+            .readerHideThreshold
             .get()
             .threshold
 
@@ -187,7 +187,7 @@ class WebtoonViewer(
         }
 
         config.webtoonScaleTypeChangedListener = f@{ scaleType ->
-            if (!isContinuous && !readerPreferences.longStripGapSmartScale().get()) return@f
+            if (!isContinuous && !readerPreferences.longStripGapSmartScale.get()) return@f
 
             recycler.post {
                 recycler.doOnLayout doOnLayout@{
@@ -291,7 +291,7 @@ class WebtoonViewer(
         }
 
         // KMK -->
-        val prefetchAhead = readerPreferences.aiUpscalePrefetchAheadCount().get()
+        val prefetchAhead = readerPreferences.aiUpscalePrefetchAheadCount.get()
         val targetWidth = activity.resources.displayMetrics.widthPixels
         AiUpscalePrefetcher.updatePosition(
             current = page,

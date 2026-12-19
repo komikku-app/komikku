@@ -29,7 +29,7 @@ class GalleryAdder(
 ) {
 
     private val filters: Pair<Set<String>, Set<Long>> = Injekt.get<SourcePreferences>().run {
-        enabledLanguages().get() to disabledSources().get().map { it.toLong() }.toSet()
+        enabledLanguages.get() to disabledSources.get().map { it.toLong() }.toSet()
     }
 
     private val Pair<Set<String>, Set<Long>>.enabledLangs
@@ -167,7 +167,11 @@ class GalleryAdder(
             } else {
                 GalleryAddEvent.Success(url, manga, context)
             }
-        } catch (e: Exception) {
+            // KMK -->
+            // Throwable, not Exception: getOrThrow() rethrows an Error from the extension (TODO(), a class missing from
+            // the app), which would crash the app when opening a gallery link in it instead of failing the link
+        } catch (e: Throwable) {
+            // KMK <--
             logger()?.w(context.stringResource(SYMR.strings.gallery_adder_could_not_add_gallery, url), e)
 
             if (e is EHentai.GalleryNotFoundException) {

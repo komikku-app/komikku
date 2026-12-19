@@ -280,7 +280,7 @@ abstract class PagerViewer(
         }
 
         // KMK -->
-        val prefetchAhead = Injekt.get<ReaderPreferences>().aiUpscalePrefetchAheadCount().get()
+        val prefetchAhead = Injekt.get<ReaderPreferences>().aiUpscalePrefetchAheadCount.get()
         val targetWidth = activity.resources.displayMetrics.widthPixels
         AiUpscalePrefetcher.updatePosition(
             current = page,

@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.data.track
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.source.Source
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.source.model.StubSource
 import tachiyomi.domain.track.model.Track
 
 /**
@@ -15,7 +16,10 @@ interface EnhancedTracker {
      * This tracker will only work with the sources that are accepted by this filter function.
      */
     fun accept(source: Source): Boolean {
-        return source::class.qualifiedName in getAcceptedSources()
+        // KMK -->
+        // A stub source (extension not installed) keeps its ID, but has nothing to track with
+        return source !is StubSource && source.id in getAcceptedSources()
+        // KMK <--
     }
 
     // KMK -->
@@ -27,10 +31,13 @@ interface EnhancedTracker {
     }
     // KMK <--
 
+    // KMK -->
     /**
-     * Fully qualified source classes that this tracker is compatible with.
+     * IDs of the sources that this tracker is compatible with.
+     * Matched by ID because extensions may obfuscate their class names.
      */
-    fun getAcceptedSources(): List<String>
+    fun getAcceptedSources(): Set<Long>
+    // KMK <--
 
     fun loginNoop()
 

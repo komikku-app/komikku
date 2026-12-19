@@ -13,10 +13,11 @@ import eu.kanade.presentation.browse.FeedItemUI
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.util.system.LocaleHelper
+import exh.log.xLogE
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
-import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
@@ -51,7 +52,6 @@ import tachiyomi.domain.source.service.SourceManager
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import xyz.nulldev.ts.api.http.serializer.FilterSerializer
-import java.util.concurrent.Executors
 import tachiyomi.domain.manga.model.Manga as DomainManga
 
 /**
@@ -76,7 +76,11 @@ open class FeedScreenModel(
     private val _events = Channel<Event>(Int.MAX_VALUE)
     val events = _events.receiveAsFlow()
 
-    private val coroutineDispatcher = Executors.newFixedThreadPool(1).asCoroutineDispatcher()
+    // KMK -->
+    // Shares Dispatchers.IO's threads instead of owning a pool, so nothing has to be closed on dispose
+    // (mihonapp/mihon#4036)
+    private val coroutineDispatcher = Dispatchers.IO.limitedParallelism(1)
+    // KMK <--
     var pushed: Boolean = false
 
     init {
@@ -186,9 +190,9 @@ open class FeedScreenModel(
     }
 
     private fun getEnabledSources(): ImmutableList<Source> {
-        val languages = sourcePreferences.enabledLanguages().get()
-        val pinnedSources = sourcePreferences.pinnedSources().get()
-        val disabledSources = sourcePreferences.disabledSources().get()
+        val languages = sourcePreferences.enabledLanguages.get()
+        val pinnedSources = sourcePreferences.pinnedSources.get()
+        val disabledSources = sourcePreferences.disabledSources.get()
             .mapNotNull { it.toLongOrNull() }
 
         val list = sourceManager.getVisibleSources()
@@ -262,7 +266,7 @@ open class FeedScreenModel(
     }
 
     // KMK -->
-    private val hideInLibraryFeedItems = sourcePreferences.hideInLibraryFeedItems()
+    private val hideInLibraryFeedItems = sourcePreferences.hideInLibraryFeedItems
     // KMK <--
 
     /**
@@ -296,7 +300,17 @@ open class FeedScreenModel(
                         } else {
                             emptyList()
                         }
-                    } catch (_: Exception) {
+                        // KMK -->
+                        // Throwable, not Exception: an Error from an extension (TODO(), a class missing from the app)
+                        // would crash the app. The feed only shows empty, so log the Error's stack trace.
+                    } catch (e: Throwable) {
+                        if (e is Error) {
+                            this@FeedScreenModel.xLogE(
+                                "Feed failed in ${itemUI.source?.name} (${itemUI.source?.lang}, ${itemUI.source?.id})",
+                                e,
+                            )
+                        }
+                        // KMK <--
                         emptyList()
                     }
 
@@ -348,10 +362,6 @@ open class FeedScreenModel(
                     value = manga
                 }
         }
-    }
-    override fun onDispose() {
-        super.onDispose()
-        coroutineDispatcher.close()
     }
 
     // KMK -->
