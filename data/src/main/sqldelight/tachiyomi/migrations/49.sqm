@@ -1,0 +1,18 @@
+-- KMK -->
+-- Entries inserted straight into the library (a restored backup, a merged entry) got no library state time, since
+-- migration 48 stopped later updates from stamping one, so sync never sent them. Give them the time they were
+-- added to the library (date_added, in milliseconds), and stamp future inserts the same way.
+UPDATE mangas
+SET favorite_modified_at = date_added / 1000
+WHERE favorite = 1 AND favorite_modified_at IS NULL;
+
+DROP TRIGGER IF EXISTS insert_favorite_modified_at_mangas;
+CREATE TRIGGER insert_favorite_modified_at_mangas
+AFTER INSERT ON mangas
+WHEN new.favorite = 1 AND new.favorite_modified_at IS NULL
+BEGIN
+  UPDATE mangas
+  SET favorite_modified_at = new.date_added / 1000
+  WHERE _id = new._id;
+END;
+-- KMK <--
