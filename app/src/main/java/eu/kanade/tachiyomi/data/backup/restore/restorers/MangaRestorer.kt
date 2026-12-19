@@ -138,6 +138,9 @@ class MangaRestorer(
     private fun Manga.copyFrom(newer: Manga): Manga {
         return this.copy(
             favorite = this.favorite || newer.favorite,
+            // KMK -->
+            dateAdded = restoredDateAdded(this, newer),
+            // KMK <--
             // SY -->
             ogTitle = newer.ogTitle,
             ogAuthor = newer.ogAuthor,
@@ -650,3 +653,14 @@ class MangaRestorer(
         }
     }
 }
+
+// KMK -->
+/**
+ * The date added of an entry that a restore merges from [base] and [newer]. It stays in the library when either
+ * side has it there, and only a side that has it there has a date added (0 otherwise), so take it from that side:
+ * the base when it's in the library there, else the other side.
+ */
+internal fun restoredDateAdded(base: Manga, newer: Manga): Long {
+    return if (!base.favorite && newer.favorite) newer.dateAdded else base.dateAdded
+}
+// KMK <--
