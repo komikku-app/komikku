@@ -25,11 +25,15 @@ object UpscalePriorityGate {
 
     /** Must be called while holding [lock]. */
     private fun releaseLocked() {
-        val next = highPriorityQueue.removeFirstOrNull() ?: lowPriorityQueue.removeFirstOrNull()
-        if (next != null) {
-            next.complete(Unit)
-        } else {
-            slotFree = true
+        while (true) {
+            val next = highPriorityQueue.removeFirstOrNull()
+                ?: lowPriorityQueue.removeFirstOrNull()
+                ?: run {
+                    slotFree = true
+                    return
+                }
+            // Skip waiters that are already completed/cancelled instead of handing the slot to nobody.
+            if (next.complete(Unit)) return
         }
     }
 
