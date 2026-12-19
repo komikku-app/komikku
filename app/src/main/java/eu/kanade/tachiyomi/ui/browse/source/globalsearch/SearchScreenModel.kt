@@ -354,57 +354,61 @@ abstract class SearchScreenModel(
                 break
             }
             beforeReceive()
-            // Atomically take every queued result into a batch and publish it as pendingBatch, so a
-            // drain under resultsLock cannot split the receive and publish steps.
-            val batch: Map<Source, SearchItemResult> = synchronized(resultsLock) {
-                if (currentResults !== resultsState) return
-                if (resultsState.queued.isEmpty()) return@synchronized emptyMap()
-                val collected = LinkedHashMap<Source, SearchItemResult>(resultsState.queued.size)
-                while (resultsState.queued.isNotEmpty()) {
-                    val (source, result) = resultsState.queued.removeFirst()
-                    collected[source] = result
-                }
-                resultsState.pendingBatch = collected
-                collected
-            }
+            val batch = claimQueuedBatch(resultsState) ?: return
             if (batch.isEmpty()) continue
-            beforeBatchPublish(batch)
-            putItems(batch, searchId)
-            // Only clear pendingBatch if it is still this exact batch and this results state.
-            synchronized(resultsLock) {
-                if (currentResults === resultsState && resultsState.pendingBatch === batch) {
-                    resultsState.pendingBatch = emptyMap()
-                }
-            }
+            publishBatch(resultsState, batch, searchId)
             delay(RESULTS_BATCH_INTERVAL)
         }
 
         // Process any results that were queued but not yet published when the channel closed.
         while (true) {
-            val batch: Map<Source, SearchItemResult> = synchronized(resultsLock) {
-                if (currentResults !== resultsState) return
-                if (resultsState.queued.isEmpty() && resultsState.pendingBatch.isEmpty()) return
-                val collected = LinkedHashMap<Source, SearchItemResult>()
-                while (resultsState.queued.isNotEmpty()) {
-                    val (source, result) = resultsState.queued.removeFirst()
-                    collected[source] = result
-                }
-                if (resultsState.pendingBatch.isNotEmpty()) {
-                    collected.putAll(resultsState.pendingBatch)
-                    resultsState.pendingBatch = emptyMap()
-                }
-                if (collected.isEmpty()) return
-                resultsState.pendingBatch = collected
-                collected
-            }
-            beforeBatchPublish(batch)
-            putItems(batch, searchId)
-            synchronized(resultsLock) {
-                if (currentResults === resultsState && resultsState.pendingBatch === batch) {
-                    resultsState.pendingBatch = emptyMap()
-                }
-            }
+            val batch = claimRemainingBatch(resultsState) ?: return
+            publishBatch(resultsState, batch, searchId)
             delay(RESULTS_BATCH_INTERVAL)
+        }
+    }
+
+    // Atomically take every queued result into a batch and publish it as pendingBatch, so a drain
+    // under resultsLock cannot split the receive and publish steps.
+    private fun claimQueuedBatch(resultsState: SearchResults): Map<Source, SearchItemResult>? =
+        synchronized(resultsLock) {
+            if (currentResults !== resultsState) return@synchronized null
+            if (resultsState.queued.isEmpty()) return@synchronized emptyMap()
+            val collected = takeQueuedLocked(resultsState)
+            resultsState.pendingBatch = collected
+            collected
+        }
+
+    private fun claimRemainingBatch(resultsState: SearchResults): Map<Source, SearchItemResult>? =
+        synchronized(resultsLock) {
+            if (currentResults !== resultsState) return@synchronized null
+            val collected = takeQueuedLocked(resultsState)
+            if (resultsState.pendingBatch.isNotEmpty()) {
+                collected.putAll(resultsState.pendingBatch)
+                resultsState.pendingBatch = emptyMap()
+            }
+            if (collected.isEmpty()) return@synchronized null
+            resultsState.pendingBatch = collected
+            collected
+        }
+
+    private fun takeQueuedLocked(resultsState: SearchResults): LinkedHashMap<Source, SearchItemResult> {
+        val collected = LinkedHashMap<Source, SearchItemResult>(resultsState.queued.size)
+        while (resultsState.queued.isNotEmpty()) {
+            val (source, result) = resultsState.queued.removeFirst()
+            collected[source] = result
+        }
+        return collected
+    }
+
+    private fun publishBatch(resultsState: SearchResults, batch: Map<Source, SearchItemResult>, searchId: Int) {
+        beforeBatchPublish(batch)
+        putItems(batch, searchId)
+        // Only clear pendingBatch if it is still this exact batch and this results state.
+        synchronized(resultsLock) {
+            if (currentResults === resultsState && resultsState.pendingBatch === batch) {
+                resultsState.pendingBatch = emptyMap()
+            }
         }
     }
 
