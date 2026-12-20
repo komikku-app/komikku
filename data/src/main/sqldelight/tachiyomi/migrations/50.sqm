@@ -1,0 +1,67 @@
+-- KMK --> Migrate Houri's Comick tracker rows (63) to Komikku's tracker ID (12).
+-- Preserve Houri's personal fields and retain the highest saved progress.
+
+-- KMK -->
+-- Give Houri-only titles an ID-12 row before the merge/cleanup. Without this,
+-- a title tracked only under 63 gets no Comick link and the ID-63 credentials
+-- are then deleted by ComickTrackerIdMigration. ONE row per manga: manga_sync
+-- has UNIQUE (manga_id, sync_id) with ON CONFLICT REPLACE, so collapse any
+-- duplicate 63 rows and keep the highest saved progress.
+INSERT INTO manga_sync (
+    manga_id, sync_id, remote_id, library_id, title, last_chapter_read,
+    total_chapters, status, score, remote_url, start_date, finish_date, private
+)
+SELECT
+    old.manga_id,
+    12,
+    old.remote_id,
+    old.library_id,
+    old.title,
+    MAX(old.last_chapter_read),
+    old.total_chapters,
+    CASE old.status WHEN 4 THEN 5 WHEN 5 THEN 4 ELSE old.status END,
+    old.score,
+    old.remote_url,
+    old.start_date,
+    old.finish_date,
+    old.private
+FROM manga_sync AS old
+WHERE old.sync_id = 63
+  AND NOT EXISTS (
+      SELECT 1 FROM manga_sync AS existing
+      WHERE existing.manga_id = old.manga_id AND existing.sync_id = 12
+  )
+GROUP BY old.manga_id;
+-- KMK <--
+
+UPDATE manga_sync
+SET
+    remote_id = (SELECT old.remote_id FROM manga_sync old WHERE old.manga_id = manga_sync.manga_id AND old.sync_id = 63),
+    library_id = (SELECT old.library_id FROM manga_sync old WHERE old.manga_id = manga_sync.manga_id AND old.sync_id = 63),
+    title = (SELECT old.title FROM manga_sync old WHERE old.manga_id = manga_sync.manga_id AND old.sync_id = 63),
+    last_chapter_read = max(manga_sync.last_chapter_read, (SELECT old.last_chapter_read FROM manga_sync old WHERE old.manga_id = manga_sync.manga_id AND old.sync_id = 63)),
+    total_chapters = (SELECT old.total_chapters FROM manga_sync old WHERE old.manga_id = manga_sync.manga_id AND old.sync_id = 63),
+    status = CASE (SELECT old.status FROM manga_sync old WHERE old.manga_id = manga_sync.manga_id AND old.sync_id = 63)
+        WHEN 4 THEN 5
+        WHEN 5 THEN 4
+        ELSE (SELECT old.status FROM manga_sync old WHERE old.manga_id = manga_sync.manga_id AND old.sync_id = 63)
+    END,
+    score = (SELECT old.score FROM manga_sync old WHERE old.manga_id = manga_sync.manga_id AND old.sync_id = 63),
+    remote_url = (SELECT old.remote_url FROM manga_sync old WHERE old.manga_id = manga_sync.manga_id AND old.sync_id = 63),
+    start_date = (SELECT old.start_date FROM manga_sync old WHERE old.manga_id = manga_sync.manga_id AND old.sync_id = 63),
+    finish_date = (SELECT old.finish_date FROM manga_sync old WHERE old.manga_id = manga_sync.manga_id AND old.sync_id = 63),
+    private = (SELECT old.private FROM manga_sync old WHERE old.manga_id = manga_sync.manga_id AND old.sync_id = 63)
+WHERE sync_id = 12
+  AND EXISTS (SELECT 1 FROM manga_sync old WHERE old.manga_id = manga_sync.manga_id AND old.sync_id = 63);
+
+-- KMK -->
+-- Migrate Houri-only rows (no matching ID-12 row) and drop the duplicate 63 rows.
+DELETE FROM manga_sync
+WHERE sync_id = 63
+  AND manga_id IN (SELECT manga_id FROM manga_sync WHERE sync_id = 12);
+
+UPDATE manga_sync
+SET sync_id = 12,
+    status = CASE status WHEN 4 THEN 5 WHEN 5 THEN 4 ELSE status END
+WHERE sync_id = 63;
+-- KMK <--
