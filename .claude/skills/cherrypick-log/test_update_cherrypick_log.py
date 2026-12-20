@@ -603,6 +603,8 @@ class CopyCheckTest(unittest.TestCase):
             "+  fun keep()",
             "-",
             "--- a SQL comment the header check must not take for a file header",
+        ) + unified(
+            "i18n/src/commonMain/moko-resources/base/strings.xml",
             '+<string name="a">Stored in Mihon</string>',
         ) + unified("app/res/icon.png", binary=True)
         self.assertEqual(
@@ -611,6 +613,8 @@ class CopyCheckTest(unittest.TestCase):
                 "app/A.kt": Counter({
                     ("+", "val x = 1"): 1,
                     ("-", "-- a SQL comment the header check must not take for a file header"): 1,
+                }),
+                "i18n/src/commonMain/moko-resources/base/strings.xml": Counter({
                     ("+", '<string name="a">Stored in <app></string>'): 1,
                 }),
                 "app/res/icon.png": Counter({("~", "binary icon.png"): 1}),
@@ -633,10 +637,23 @@ class CopyCheckTest(unittest.TestCase):
             },
         )
 
-    def test_app_names_compare_as_one(self):
-        mihon = m.diff_lines(unified("i18n/tr.xml", "-Mihonda saklanan"))
-        sy = m.diff_lines(unified("i18n/tr.xml", "-Tachiyomida saklanan"))
-        self.assertEqual(mihon["i18n/tr.xml"], sy["i18n/tr.xml"])
+    def test_app_names_compare_as_one_in_user_facing_text(self):
+        xml = "i18n/src/commonMain/moko-resources/tr/strings.xml"
+        mihon = m.diff_lines(unified(xml, "-Mihonda saklanan"))
+        sy = m.diff_lines(unified(xml, "-Tachiyomida saklanan"))
+        self.assertEqual(mihon[xml], sy[xml])
+        mihon = m.diff_lines(unified("app/A.kt", '-val label = "Stored in Mihon"'))
+        sy = m.diff_lines(unified("app/A.kt", '-val label = "Stored in Tachiyomi"'))
+        self.assertEqual(mihon["app/A.kt"], sy["app/A.kt"])
+
+    def test_app_names_in_identifiers_and_xml_names_are_not_normalized(self):
+        mihon = m.diff_lines(unified("app/A.kt", "+class MihonSettings"))
+        sy = m.diff_lines(unified("app/A.kt", "+class TachiyomiSettings"))
+        self.assertNotEqual(mihon["app/A.kt"], sy["app/A.kt"])
+        xml = "i18n/src/commonMain/moko-resources/base/strings.xml"
+        mihon = m.diff_lines(unified(xml, '+<string name="MihonSettings">Mihon</string>'))
+        sy = m.diff_lines(unified(xml, '+<string name="TachiyomiSettings">Tachiyomi</string>'))
+        self.assertNotEqual(mihon[xml], sy[xml])
 
     def test_copy_differences(self):
         original = m.diff_lines(

@@ -40,13 +40,45 @@ class CloudflareInterceptor(
 
     private val executor = ContextCompat.getMainExecutor(context)
 
-    // Requests to a host share its lock while a challenge is solved under it alone, so concurrent requests wait for
-    // one WebView instead of each opening their own
-    private val hostLocks = ConcurrentHashMap<String, ReentrantReadWriteLock>()
-
     // KMK -->
-    // How many times a challenge was solved, or failed, for each host. Only changed under the host's write lock.
-    private val solveAttempts = ConcurrentHashMap<String, Int>()
+    // Requests to a host share its state while a challenge is solved under its lock alone, so concurrent requests
+    // wait for one WebView instead of each opening their own. Entries are removed once no request uses them, so hosts
+    // that challenged once don't stay in memory for the life of the interceptor.
+    private val hostStates = ConcurrentHashMap<String, HostState>()
+
+    private class HostState {
+        val lock = ReentrantReadWriteLock()
+
+        // How many times a challenge was solved, or failed. Only changed under the host's write lock.
+        @Volatile
+        var attempts = 0
+
+        // Number of requests holding a reference to this state; guarded by hostStates.compute.
+        var users = 0
+    }
+
+    private fun acquireExistingHostState(host: String): HostState? {
+        return hostStates.compute(host) { _, state ->
+            state?.also { it.users++ }
+        }
+    }
+
+    private fun acquireOrCreateHostState(host: String, attempt: Int): HostState {
+        return hostStates.compute(host) { _, state ->
+            (state ?: HostState().also { it.attempts = attempt }).also { it.users++ }
+        }!!
+    }
+
+    private fun releaseHostState(host: String, state: HostState) {
+        hostStates.computeIfPresent(host) { _, current ->
+            if (current === state) {
+                current.users--
+                if (current.users == 0) null else current
+            } else {
+                current
+            }
+        }
+    }
     // KMK <--
 
     private val listenerScript = """
@@ -66,20 +98,54 @@ class CloudflareInterceptor(
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
-        val lock = hostLocks.computeIfAbsent(request.url.host) { ReentrantReadWriteLock() }
 
         // KMK -->
+        // Requests to a host share its lock while a challenge is solved under it alone, so concurrent requests wait for
+        // one WebView instead of each opening their own. Only keep host state while requests use it.
         val host = request.url.host
-        val (response, clearance, attempt) = lock.read {
-            val response = chain.proceed(request)
-            if (!shouldIntercept(response)) return response
-            Triple(response, clearance(request.url), solveAttempts[host])
+        val existingState = acquireExistingHostState(host)
+        if (existingState != null) {
+            try {
+                var clearance: String? = null
+                var attempt = 0
+                val response = existingState.lock.read {
+                    val proceeded = chain.proceed(request)
+                    if (!shouldIntercept(proceeded)) return proceeded
+                    clearance = this.clearance(request.url)
+                    attempt = existingState.attempts
+                    proceeded
+                }
+                return solveChallenge(chain, request, response, clearance, attempt, existingState)
+            } finally {
+                releaseHostState(host, existingState)
+            }
         }
-        // KMK <--
 
+        // Snapshot before the request and only keep state for hosts that get challenged, so hosts that never return a
+        // challenge don't leave entries behind
+        val clearance = this.clearance(request.url)
+        val attempt = 0
+        val response = chain.proceed(request)
+        if (!shouldIntercept(response)) return response
+        val state = acquireOrCreateHostState(host, attempt)
+        try {
+            return solveChallenge(chain, request, response, clearance, attempt, state)
+        } finally {
+            releaseHostState(host, state)
+        }
+    }
+
+    private fun solveChallenge(
+        chain: Interceptor.Chain,
+        request: Request,
+        response: Response,
+        clearance: String?,
+        attempt: Int,
+        state: HostState,
+    ): Response {
         // write releases the read hold of a request made from within another to the same host, like an extension
         // refreshing a token, which would otherwise wait on itself
-        lock.write {
+        state.lock.write {
             // Another request may have solved the challenge while this one waited
             if (isCleared(request.url, clearance)) {
                 response.close()
@@ -87,7 +153,7 @@ class CloudflareInterceptor(
                 // KMK -->
                 // Another request tried to solve it while this one waited and failed, so opening another WebView for
                 // the same challenge would only fail again after keeping every request to the host waiting
-                if (solveAttempts[host] != attempt) {
+                if (state.attempts != attempt) {
                     response.close()
                     throw IOException(context.stringResource(MR.strings.information_cloudflare_bypass_failure))
                 }
@@ -97,7 +163,7 @@ class CloudflareInterceptor(
                 try {
                     solve(request, response, clearance)
                 } finally {
-                    solveAttempts.merge(host, 1, Int::plus)
+                    state.attempts++
                 }
                 // KMK <--
             }

@@ -112,7 +112,17 @@ fun WebViewScreenContent(
     // KMK <--
 
     DisposableEffect(Unit) {
-        onDispose { isActive = false }
+        onDispose {
+            isActive = false
+            // KMK -->
+            // Destroy every window's WebView, including popup windows that are not currently composed.
+            // Keep the window on the stack until here so back navigation can still restore its state.
+            windowStack.items.forEach { window ->
+                window.webView?.destroy()
+                window.webView = null
+            }
+            // KMK <--
+        }
     }
 
     val headersHost = remember { url.toUri().host }
@@ -381,17 +391,22 @@ fun WebViewScreenContent(
                     // KMK <--
                 },
                 onDispose = { webView ->
-                    val window = windowStack.items.find { it.webView == webView }
-                    if (window == null) {
-                        // If we couldn't find any window on the stack that owns this WebView, it means that we can
-                        // safely dispose of it because the window containing it has been closed.
-                        webView.destroy()
-                    } else {
-                        // The composable is being disposed but the WebView object is not.
-                        // When the WebView element is recomposed, we will want the WebView to resume from its state
-                        // before it was unmounted, we won't want it to reset back to its original target.
-                        window.state.content = WebContent.NavigatorOnly
+                    // KMK -->
+                    // The screen's DisposableEffect already destroyed every WebView.
+                    if (isActive) {
+                        val window = windowStack.items.find { it.webView == webView }
+                        if (window == null) {
+                            // If we couldn't find any window on the stack that owns this WebView, it means that we can
+                            // safely dispose of it because the window containing it has been closed.
+                            webView.destroy()
+                        } else {
+                            // The composable is being disposed but the WebView object is not.
+                            // When the WebView element is recomposed, we will want the WebView to resume from its state
+                            // before it was unmounted, we won't want it to reset back to its original target.
+                            window.state.content = WebContent.NavigatorOnly
+                        }
                     }
+                    // KMK <--
                 },
                 client = webClient,
                 chromeClient = webChromeClient,

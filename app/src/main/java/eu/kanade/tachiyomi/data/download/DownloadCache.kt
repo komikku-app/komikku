@@ -48,6 +48,7 @@ import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.source.repository.StubSourceRepository
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.storage.service.StorageManager
 import uy.kohesive.injekt.Injekt
@@ -68,6 +69,7 @@ class DownloadCache(
     private val sourceManager: SourceManager = Injekt.get(),
     private val extensionManager: ExtensionManager = Injekt.get(),
     private val storageManager: StorageManager = Injekt.get(),
+    private val stubSourceRepository: StubSourceRepository = Injekt.get(),
 ) {
 
     private val scope = CoroutineScope(Dispatchers.IO)
@@ -227,13 +229,32 @@ class DownloadCache(
     suspend fun addChapter(chapterDirName: String, mangaUniFile: UniFile, manga: Manga) {
         rootDownloadsDirMutex.withLock {
             // Retrieve the cached source directory or cache a new one
-            var sourceDir = rootDownloadsDir.sourceDirs[manga.source]
-            if (sourceDir == null) {
-                val source = sourceManager.get(manga.source) ?: return
-                val sourceUniFile = provider.findSourceDir(source) ?: return
-                sourceDir = SourceDirectory(sourceUniFile)
-                rootDownloadsDir.sourceDirs += manga.source to sourceDir
-            }
+            val source = sourceManager.get(manga.source)
+            val sourceUniFile = rootDownloadsDir.sourceDirs[manga.source]?.dir
+                ?: source?.let { provider.findSourceDir(it) }
+                ?: return
+            // KMK -->
+            // A folder can be shared by several source ids (e.g. a stub and an installed source
+            // with the same name), so reuse a cached copy and link every id resolving to the same
+            // directory. Compare resolved directory URIs, not folder names: names differing only
+            // by case are separate folders on case-sensitive storage, and the Local source lives
+            // outside the downloads directory.
+            val sourceDir = rootDownloadsDir.sourceDirs[manga.source]
+                ?.takeIf { it.dir?.uri == sourceUniFile.uri }
+                ?: rootDownloadsDir.sourceDirs.values.firstOrNull { it.dir?.uri == sourceUniFile.uri }
+                ?: SourceDirectory(sourceUniFile)
+            rootDownloadsDir.sourceDirs += manga.source to sourceDir
+            val sourceDirName = source?.let { provider.getSourceDirName(it) } ?: sourceUniFile.name.orEmpty()
+            getSources()
+                .filter {
+                    it.id == manga.source ||
+                        provider.getSourceDirName(it).equals(sourceDirName, ignoreCase = true)
+                }
+                .filter { it.id == manga.source || provider.findSourceDir(it)?.uri == sourceUniFile.uri }
+                .forEach { alias ->
+                    rootDownloadsDir.sourceDirs += alias.id to sourceDir
+                }
+            // KMK <--
 
             // Retrieve the cached manga directory or cache a new one
             val mangaDirName = provider.getMangaDirName(/* SY --> */ manga.ogTitle /* SY <-- */)
@@ -346,7 +367,7 @@ class DownloadCache(
     suspend fun renameManga(manga: Manga, mangaUniFile: UniFile, newTitle: String) {
         rootDownloadsDirMutex.withLock {
             val sourceDir = rootDownloadsDir.sourceDirs[manga.source] ?: return
-            val oldMangaDirName = provider.getMangaDirName(/* KMK --> */ manga.ogTitle /* KMK --> */)
+            val oldMangaDirName = provider.getMangaDirName(/* KMK --> */ manga.ogTitle /* KMK <-- */)
             var oldChapterDirs: MutableSet<String>? = null
             // Save the old name's cached chapter dirs
             if (sourceDir.mangaDirs.containsKey(oldMangaDirName)) {
@@ -434,7 +455,9 @@ class DownloadCache(
             // SY <--
 
             // A stored stub can share its name with an installed source, so a folder can belong to several ids
-            val sourceIdsByDirName = sources.groupBy({ provider.getSourceDirName(it).lowercase() }, { it.id })
+            val sourceIdsByUri = sources.mapNotNull { source ->
+                provider.findSourceDir(source)?.uri?.let { uri -> uri to source.id }
+            }.groupBy({ it.first }, { it.second })
 
             rootDownloadsDirMutex.withLock {
                 val updatedRootDir = RootDirectory(storageManager.getDownloadsDirectory())
@@ -443,7 +466,7 @@ class DownloadCache(
                     .filter { it.isDirectory && !it.name.isNullOrBlank() }
                     .flatMap { dir ->
                         val sourceDir = SourceDirectory(dir)
-                        sourceIdsByDirName[dir.name!!.lowercase()].orEmpty().map { it to sourceDir }
+                        sourceIdsByUri[dir.uri].orEmpty().map { it to sourceDir }
                     }
                     .toMap()
 
@@ -493,10 +516,21 @@ class DownloadCache(
         notifyChanges()
     }
 
-    private fun getSources(): List<Source> {
-        // SY -->
-        return sourceManager.getVisibleOnlineSources() + sourceManager.getStubSources()
-        // SY <--
+    private suspend fun getSources(): List<Source> {
+        // KMK -->
+        // Include hidden online sources and persisted stubs too, so their ids share the folder of
+        // a visible or installed source with the same name even before the stub subscription emits
+        val persistedStubs = try {
+            stubSourceRepository.subscribeAll().first()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            logcat(LogPriority.ERROR, e) { "Failed to load stub sources for download cache" }
+            emptyList()
+        }
+        return (sourceManager.getAll() + sourceManager.getStubSources() + persistedStubs)
+            .distinctBy { it.id }
+        // KMK <--
     }
 
     private fun notifyChanges() {
