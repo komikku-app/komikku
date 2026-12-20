@@ -54,6 +54,9 @@ jobs:
     steps:
       - name: Triage untrusted PRs
         id: triage
+        env:
+          # Only whether the secret exists, for the strike comment's wording.
+          HAS_BLOCK_TOKEN: ${{ secrets.BLOCK_USERS_TOKEN != '' }}
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
         with:
           script: |
@@ -78,12 +81,32 @@ jobs:
               });
               return labelled.filter((i) => i.pull_request && i.user?.login === login).length;
             };
+            // Labels are created on first use, with a colour and a description, so the strike
+            // count and the edit path can find them.
+            const triageLabels = {
+              'ai-slop': { color: 'b60205', description: 'Closed by PR triage as an unattended AI submission' },
+              'needs-template': { color: 'fbca04', description: 'PR template not completed' },
+            };
+            const addLabel = async (name) => {
+              try {
+                await github.rest.issues.getLabel({ owner: context.repo.owner, repo: context.repo.repo, name });
+              } catch (e) {
+                if (e.status !== 404) throw e;
+                try {
+                  await github.rest.issues.createLabel({ owner: context.repo.owner, repo: context.repo.repo, name, ...triageLabels[name] });
+                } catch (e2) {
+                  if (e2.status !== 422) throw e2; // created by a concurrent run
+                }
+              }
+              await github.rest.issues.addLabels({ ...issue, labels: [name] });
+            };
+            const blocking = process.env.HAS_BLOCK_TOKEN === 'true';
             const closeAsSlop = async (reason) => {
-              await github.rest.issues.addLabels({ ...issue, labels: ['ai-slop'] });
+              await addLabel('ai-slop');
               const strikes = await countStrikes(pr.user.login);
               await github.rest.issues.createComment({ ...issue, body:
-                reason + `\n\n_Strike ${strikes}/${strikeLimit} for this account. At ` +
-                `${strikeLimit} it is blocked from the ${context.repo.owner} organization automatically._` });
+                reason + `\n\n_Strike ${strikes}/${strikeLimit} for this account. At ${strikeLimit} it ` +
+                (blocking ? 'is blocked' : 'may be blocked') + ` from the ${context.repo.owner} organization._` });
               await github.rest.issues.update({ ...issue, state: 'closed' });
               if (strikes >= strikeLimit) {
                 core.setOutput('block_login', pr.user.login);
@@ -97,15 +120,27 @@ jobs:
             // Must match the checkbox text in .github/pull_request_template.md verbatim.
             const reviewedByHuman = /-\s*\[x\]\s*I wrote or personally reviewed every line/i.test(body);
 
+            // The labels as they are now, not as the event saw them: a re-run replays the old
+            // event, and a maintainer may have changed them since.
+            const labels = (await github.paginate(github.rest.issues.listLabelsOnIssue, { ...issue, per_page: 100 }))
+              .map((l) => l.name);
+
             // An edit only ever takes the template nudge back once the box is ticked: the hard
             // tiers run on `opened` alone, so editing a PR never closes it or counts a strike.
             if (context.payload.action === 'edited') {
-              const nudged = (pr.labels || []).some((l) => l.name === 'needs-template');
-              if (nudged && reviewedByHuman) {
-                await github.rest.issues.removeLabel({ ...issue, name: 'needs-template' });
+              if (labels.includes('needs-template') && reviewedByHuman) {
+                try {
+                  await github.rest.issues.removeLabel({ ...issue, name: 'needs-template' });
+                } catch (e) {
+                  if (e.status !== 404) throw e; // already removed
+                }
               }
               return;
             }
+
+            // Triaged before (a re-run): never comment, close or count again, so a re-run can't
+            // repeat the strike comment or close a PR a maintainer reopened.
+            if (labels.includes('ai-slop') || labels.includes('needs-template')) return;
 
             // Fingerprints unattended agents leave in titles they generate for themselves:
             // their own product name, the huge numeric session id, or a bare commit hash
@@ -185,7 +220,7 @@ jobs:
                 'real contributions from the flood of auto-generated ones. Edit your PR ' +
                 'description; no need to open a new PR. The `needs-template` label comes off ' +
                 'once the box is ticked.' });
-              await github.rest.issues.addLabels({ ...issue, labels: ['needs-template'] });
+              await addLabel('needs-template');
             }
 
       # Blocking needs an organization-scoped token: GITHUB_TOKEN cannot do it. This step
