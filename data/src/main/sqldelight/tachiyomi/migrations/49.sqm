@@ -36,3 +36,4 @@ BEGIN
   SET favorite_modified_at = min(new.date_added / 1000, CAST(strftime('%s', 'now') AS INTEGER))
   WHERE _id = new._id;
 END;
+-- KMK <--

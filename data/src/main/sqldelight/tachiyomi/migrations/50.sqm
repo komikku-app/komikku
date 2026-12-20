@@ -19,3 +19,15 @@ SET
     private = (SELECT old.private FROM manga_sync old WHERE old.manga_id = manga_sync.manga_id AND old.sync_id = 63)
 WHERE sync_id = 12
   AND EXISTS (SELECT 1 FROM manga_sync old WHERE old.manga_id = manga_sync.manga_id AND old.sync_id = 63);
+
+-- KMK -->
+-- Migrate Houri-only rows (no matching ID-12 row) and drop the duplicate 63 rows.
+DELETE FROM manga_sync
+WHERE sync_id = 63
+  AND manga_id IN (SELECT manga_id FROM manga_sync WHERE sync_id = 12);
+
+UPDATE manga_sync
+SET sync_id = 12,
+    status = CASE status WHEN 4 THEN 5 WHEN 5 THEN 4 ELSE status END
+WHERE sync_id = 63;
+-- KMK <--
