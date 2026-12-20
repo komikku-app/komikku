@@ -145,3 +145,14 @@ Severity: **race** = only under a thread-timing window, **minor** = small user i
 - **Fix:** replace the rethrow with `ensureActive()` (or `currentCoroutineContext().ensureActive()` in a plain `suspend fun`), so only the coroutine's own cancellation is rethrown and the extension's one is handled as a failure, as global search, the deep link screen and MangaDex Random do since komikku-app/komikku#2068.
 - **Not fixed in komikku-app/komikku#2068:** that PR fixes crashes; these stop an operation without crashing, mostly in upstream code, and each needs its own check of what a failure there should do.
 - **Upstream:** not fixed; `Downloader` rethrows the same way in mihon/main and SY master, and so do `MergedSource` and the merge in `MangaScreen` in SY master.
+
+## Sync can take an entry's library state from a stale time after migration 49
+
+- **Severity:** minor (needs a conflicting change made on two devices before both updated, and one of the cases below)
+- **Where:** `data/src/main/sqldelight/tachiyomi/migrations/49.sqm`, and the merge in `mergeMangaLists` in `app/src/main/java/eu/kanade/tachiyomi/data/sync/service/SyncService.kt`, which takes the library state from the side with the newer `favoriteModifiedAt`.
+- **What happens:** migration 49 replaces the refresh-stamped times of library entries with their `date_added`, which is older than the real add in two cases, so a change made on the other device in between can win the first sync and drop the entry from this device's library:
+  - **Migrated entries:** `MigrateMangaUseCase` keeps the old entry's `dateAdded` when migrating with replace, so the new entry's time is the date it was first added on the old source, not the migration time.
+  - **Page opens:** before migration 48, opening an entry's page outside the library also stamped `favorite_modified_at` on that device, and that stamp can be newer than this device's add time.
+- **How to hit it:** on device 1, still on v1.14.1, add X (or migrate an entry to X) and don't sync. On device 2, also on v1.14.1, open X's page without adding it (or remove X) after the original add date. Update both and sync: X leaves device 1's library. A migration made on v1.14.2 or a preview build, which already ran migration 48 and stamped the migration time, is hit the same way when device 2 removed X between the original add date and the migration: migration 49 lowers X's time to the add date.
+- **Fix:** none from stored data, which doesn't record the migration time or tell an open from a removal. Only changes made before migration 49 runs are affected: since then the trigger stamps the time of the change itself, a migration included.
+- **Upstream:** not applicable; `favorite_modified_at` sync is Komikku's.
