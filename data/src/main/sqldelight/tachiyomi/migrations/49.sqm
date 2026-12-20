@@ -10,10 +10,21 @@
 -- the library the time it was added. Entries added since migration 48 keep the time they have. Migrating with
 -- replace keeps the old entry's date_added, so a migrated entry gets that older time (see ISSUES.md). A date_added
 -- from a clock that ran ahead is capped at the current time, so the entry can't win over every later change until
--- that date passes. Entries outside the library keep their time.
+-- that date passes.
 UPDATE mangas
 SET favorite_modified_at = min(date_added / 1000, CAST(strftime('%s', 'now') AS INTEGER))
 WHERE favorite = 1 AND (date_added > 0 OR favorite_modified_at IS NULL);
+
+-- Before migration 48, opening an entry's page stamped this time on it even outside the library, and sync sends an
+-- entry outside the library as a removal, so a page opened after the other device added the entry could take it out
+-- of that device's library. Nothing tells those stamps apart from removals, so clear the time on every entry outside
+-- the library: sync doesn't send it until it's added or removed again. A removal made before updating and not
+-- synced yet then comes back from a device that still has the entry in its library, which loses less than removing
+-- entries by mistake. This only reaches this database: stamps a sync already wrote to the sync file, or that a
+-- device not updated yet sends, can still take an entry out (see ISSUES.md).
+UPDATE mangas
+SET favorite_modified_at = NULL
+WHERE favorite = 0;
 
 -- Stamp future inserts into the library the same way.
 DROP TRIGGER IF EXISTS insert_favorite_modified_at_mangas;
