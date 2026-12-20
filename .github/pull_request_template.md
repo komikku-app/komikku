@@ -11,6 +11,19 @@
 | ![](https://github.githubassets.com/images/modules/logos_page/Octocat.png) | ![](https://github.githubassets.com/images/modules/logos_page/Octocat.png) |
 -->
 
+## Checklist
+
+- [ ] I wrote or personally reviewed every line of this change
+- [ ] I tested it on a device or emulator (say which, and how)
+- [ ] For visual changes, I checked all base themes and tablet mode
+
+<!--
+  AI-assisted work is welcome, as long as a human who understands the change stands
+  behind it. Unattended agent submissions are closed automatically; see CONTRIBUTING.md.
+  The first checkbox is machine-checked: leaving it unticked gets the PR flagged by the
+  triage bot.
+-->
+
 ---
 
 Add a :+1: [reaction] to [pull requests you find important].
