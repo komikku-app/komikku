@@ -134,3 +134,14 @@ Severity: **race** = only under a thread-timing window, **minor** = small user i
 - **How to hit it:** install a few hundred sources and run a global search with the "All" filter.
 - **Fix:** sort once per result without retries: serialize the updates (a `Mutex` around the `update`, or send results through a channel to one collector), and compare by keys computed once per source (`name.lowercase()` and the pinned flag). Alternatively keep the map unsorted in the state and sort it once where the UI reads it.
 - **Upstream:** not fixed; mihon/main's `SearchViewModel` has the same `updateItem`.
+
+## Sync can take an entry's library state from a stale time after migration 49
+
+- **Severity:** minor (needs a conflicting change made on two devices before both updated, and one of the cases below)
+- **Where:** `data/src/main/sqldelight/tachiyomi/migrations/49.sqm`, and the merge in `mergeMangaLists` in `app/src/main/java/eu/kanade/tachiyomi/data/sync/service/SyncService.kt`, which takes the library state from the side with the newer `favoriteModifiedAt`.
+- **What happens:** migration 49 replaces the refresh-stamped times of library entries with their `date_added`, which is older than the real add in two cases, so a change made on the other device in between can win the first sync and drop the entry from this device's library:
+  - **Migrated entries:** `MigrateMangaUseCase` keeps the old entry's `dateAdded` when migrating with replace, so the new entry's time is the date it was first added on the old source, not the migration time.
+  - **Page opens:** before migration 48, opening an entry's page outside the library also stamped `favorite_modified_at` on that device, and that stamp can be newer than this device's add time.
+- **How to hit it:** on device 1, still on v1.14.1, add X (or migrate an entry to X) and don't sync. On device 2, also on v1.14.1, open X's page without adding it (or remove X) after the original add date. Update both and sync: X leaves device 1's library. A migration made on v1.14.2 or a preview build, which already ran migration 48 and stamped the migration time, is hit the same way when device 2 removed X between the original add date and the migration: migration 49 lowers X's time to the add date.
+- **Fix:** none from stored data, which doesn't record the migration time or tell an open from a removal. Only changes made before migration 49 runs are affected: since then the trigger stamps the time of the change itself, a migration included.
+- **Upstream:** not applicable; `favorite_modified_at` sync is Komikku's.
