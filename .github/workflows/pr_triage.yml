@@ -1,0 +1,250 @@
+# Auto-triage for unattended AI-generated pull requests.
+#
+# Three tiers, all applying ONLY to authors with no history here (everyone but
+# OWNER / MEMBER / COLLABORATOR / CONTRIBUTOR, and the dependency and translation
+# bots in `trustedBots`):
+#
+#   1. HARD: the title carries an unattended-agent fingerprint (an agent's name, a
+#      20+ digit session id, or a bare commit hash not citing an upstream commit):
+#      the PR is closed on sight, labelled `ai-slop`, and pointed at CONTRIBUTING.md.
+#   2. HARD: any commit in the PR carries an AI co-author trailer ("Co-Authored-By:
+#      Claude/Copilot/…"), a "Generated with …" marker, or is authored by a known
+#      coding-agent bot account. A leftover trailer is the tell that nobody proofread
+#      the output before shipping it. Closed with instructions to squash the trailers
+#      out and open a new PR (a closed PR whose branch was force-pushed can't reopen).
+#   3. SOFT: the PR template's personal-review checkbox is not ticked: the PR stays
+#      OPEN, gets `needs-template` and one comment asking to complete it. Real
+#      first-time contributors get a nudge, not a door in the face. Editing the
+#      description to tick the box removes the label (the `edited` run does nothing
+#      else, so an edit never closes a PR or counts a strike).
+#
+# STRIKES: every hard-tier close counts one strike against the author (counted live
+# from their `ai-slop`-labelled PRs, so it survives workflow restarts). At
+# STRIKE_LIMIT the author is blocked from the komikku-app organization, IF the
+# BLOCK_USERS_TOKEN secret exists. GITHUB_TOKEN cannot block users (that API is
+# organization-scoped); an organization owner mints a fine-grained PAT with
+# resource owner `komikku-app` whose ONLY permission is the organization permission
+# "Blocking users: write" (no repository access), and stores it as the
+# BLOCK_USERS_TOKEN Actions secret. Without the secret the workflow still counts
+# and announces strikes; blocking just stays manual.
+#
+# SECURITY: this workflow runs on pull_request_target, which executes with write
+# credentials against the BASE repository. It must therefore NEVER check out or
+# execute anything from the PR's head: no actions/checkout, no build steps. It
+# only ever reads PR metadata and calls the API. Keep it that way.
+name: PR triage
+
+on:
+  # Needed to label and close pull requests from forks; safe here because nothing from the
+  # PR's head is checked out or run (see SECURITY above).
+  pull_request_target: # zizmor: ignore[dangerous-triggers]
+    types: [opened, edited]
+
+permissions:
+  pull-requests: write
+  issues: write
+
+env:
+  STRIKE_LIMIT: 2
+
+jobs:
+  triage:
+    runs-on: 'ubuntu-24.04'
+
+    steps:
+      - name: Triage untrusted PRs
+        id: triage
+        env:
+          # Only whether the secret exists, for the strike comment's wording.
+          HAS_BLOCK_TOKEN: ${{ secrets.BLOCK_USERS_TOKEN != '' }}
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            const trusted = ['OWNER', 'MEMBER', 'COLLABORATOR', 'CONTRIBUTOR'];
+            if (trusted.includes(pr.author_association)) return;
+            // Dependency and translation bots open PRs here on their own; a new one starts
+            // out with no history, so it would otherwise get the template nudge.
+            const trustedBots = ['dependabot[bot]', 'renovate[bot]', 'github-actions[bot]', 'weblate'];
+            if (trustedBots.includes(pr.user.login)) return;
+
+            const strikeLimit = parseInt(process.env.STRIKE_LIMIT, 10);
+            // Counted from the label, not from workflow memory: issues.listForRepo is live
+            // (no search-index lag), and the count survives re-runs and workflow edits.
+            const countStrikes = async (login) => {
+              const labelled = await github.paginate(github.rest.issues.listForRepo, {
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                labels: 'ai-slop',
+                state: 'all',
+                per_page: 100,
+              });
+              return labelled.filter((i) => i.pull_request && i.user?.login === login).length;
+            };
+            // Labels are created on first use, with a colour and a description, so the strike
+            // count and the edit path can find them.
+            const triageLabels = {
+              'ai-slop': { color: 'b60205', description: 'Closed by PR triage as an unattended AI submission' },
+              'needs-template': { color: 'fbca04', description: 'PR template not completed' },
+            };
+            const addLabel = async (name) => {
+              try {
+                await github.rest.issues.getLabel({ owner: context.repo.owner, repo: context.repo.repo, name });
+              } catch (e) {
+                if (e.status !== 404) throw e;
+                try {
+                  await github.rest.issues.createLabel({ owner: context.repo.owner, repo: context.repo.repo, name, ...triageLabels[name] });
+                } catch (e2) {
+                  if (e2.status !== 422) throw e2; // created by a concurrent run
+                }
+              }
+              await github.rest.issues.addLabels({ ...issue, labels: [name] });
+            };
+            const blocking = process.env.HAS_BLOCK_TOKEN === 'true';
+            const closeAsSlop = async (reason) => {
+              await addLabel('ai-slop');
+              const strikes = await countStrikes(pr.user.login);
+              await github.rest.issues.createComment({ ...issue, body:
+                reason + `\n\n_Strike ${strikes}/${strikeLimit} for this account. At ${strikeLimit} it ` +
+                (blocking ? 'is blocked' : 'may be blocked') + ` from the ${context.repo.owner} organization._` });
+              await github.rest.issues.update({ ...issue, state: 'closed' });
+              if (strikes >= strikeLimit) {
+                core.setOutput('block_login', pr.user.login);
+                core.setOutput('block_strikes', String(strikes));
+              }
+            };
+
+            const title = pr.title || '';
+            const body = pr.body || '';
+            const issue = { owner: context.repo.owner, repo: context.repo.repo, issue_number: pr.number };
+            // Must match the checkbox text in .github/pull_request_template.md verbatim.
+            const reviewedByHuman = /-\s*\[x\]\s*I wrote or personally reviewed every line/i.test(body);
+
+            // The labels as they are now, not as the event saw them: a re-run replays the old
+            // event, and a maintainer may have changed them since.
+            const labels = (await github.paginate(github.rest.issues.listLabelsOnIssue, { ...issue, per_page: 100 }))
+              .map((l) => l.name);
+
+            // An edit only ever takes the template nudge back once the box is ticked: the hard
+            // tiers run on `opened` alone, so editing a PR never closes it or counts a strike.
+            if (context.payload.action === 'edited') {
+              if (labels.includes('needs-template') && reviewedByHuman) {
+                try {
+                  await github.rest.issues.removeLabel({ ...issue, name: 'needs-template' });
+                } catch (e) {
+                  if (e.status !== 404) throw e; // already removed
+                }
+              }
+              return;
+            }
+
+            // Triaged before (a re-run): never comment, close or count again, so a re-run can't
+            // repeat the strike comment or close a PR a maintainer reopened.
+            if (labels.includes('ai-slop') || labels.includes('needs-template')) return;
+
+            // Fingerprints unattended agents leave in titles they generate for themselves:
+            // their own product name, the huge numeric session id, or a bare commit hash
+            // ("Jules 11113139057786323252 fc35410c").
+            // - The session id needs 20+ digits: source ids are 64-bit Longs of up to 19
+            //   digits, and titles name them ("Fix source 2499283573021220255").
+            // - The hex pattern requires at least one digit, so ordinary words spelled in a-f
+            //   letters can never match, and at least one letter, so dates and build numbers
+            //   ("20241105") can't either. It doesn't count when the title cites an upstream
+            //   commit, which ports and reverts here do ("Port mihon fc35410c").
+            // - Agent names only: "codegen" is left out on purpose, as ordinary build vocabulary.
+            const agentName = /\b(jules|devin|openhands|sweep[- ]?bot|gpt[- ]?engineer|auto[- ]?coder)\b/i;
+            const sessionId = /\b\d{20,}\b/;
+            const bareHash = /\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{8,40}\b/i;
+            const citesUpstream = /\b(mihon|tachiyomi(sy)?|sy|upstream|cherry[- ]?pick(ed)?|port(ed|s)?|revert(ed|s)?)\b/i;
+            const looksUnattended = agentName.test(title) || sessionId.test(title) ||
+              (bareHash.test(title) && !citesUpstream.test(title));
+
+            if (looksUnattended) {
+              await closeAsSlop(
+                'This looks like an unattended AI-agent submission (see the title), which this ' +
+                'project does not accept: every change needs a human who wrote or personally ' +
+                'reviewed it. See CONTRIBUTING.md. If a person is actually behind this work, ' +
+                'please open an issue describing the change first.');
+              return;
+            }
+
+            // AI marks inside the COMMITS. Named agents only: a plain `[bot]` match would
+            // also shoot dependabot/renovate, which are welcome here. "gpt" alone is left
+            // out on purpose (it substring-matches human names); chatgpt/codex cover it.
+            // `toolNames` are only ever a tool; `agentNames` are also people's names or plain
+            // words (Jules, Devin, sweep, codegen), so they only count as a `[bot]` account
+            // (and Jules/Devin in a "Generated with" marker).
+            // Trailers and markers must name the tool right away ("Co-Authored-By: Claude
+            // Opus …", "🤖 Generated with [Claude Code](…)"), so a human co-author or a line
+            // like "ids are generated by the database cursor" never matches.
+            const toolNames = 'claude|copilot|chatgpt|openai|gemini|cursor|windsurf|aider|codex|openhands|anthropic';
+            const agentNames = toolNames + '|jules|devin|sweep|codegen';
+            const agentAccount = new RegExp('\\b(' + agentNames + ')[^\\s]*\\[bot\\]', 'i');
+            const aiCoauthor = new RegExp('^\\s*co-authored-by:\\s*(' + toolNames + ')\\b', 'im');
+            const coauthorAccount = new RegExp('^\\s*co-authored-by:[^\\n]*' + agentAccount.source, 'im');
+            const generatedWith = new RegExp('^\\W*generated (with|by) \\[?(' + toolNames + '|jules|devin)\\b', 'im');
+            const aiEmail = /^\s*co-authored-by:[^\n]*@(anthropic\.com|openai\.com|cursor\.com|aider\.chat)>/im;
+
+            const commits = await github.paginate(github.rest.pulls.listCommits, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: pr.number,
+              per_page: 100,
+            });
+            const marked = commits.find((c) => {
+              const message = c.commit?.message || '';
+              const identities = [
+                c.commit?.author?.name, c.commit?.author?.email,
+                c.commit?.committer?.name, c.commit?.committer?.email,
+                c.author?.login, c.committer?.login,
+              ].filter(Boolean).join(' ');
+              return aiCoauthor.test(message) || coauthorAccount.test(message) || aiEmail.test(message) ||
+                generatedWith.test(message) || agentAccount.test(identities);
+            });
+            if (marked) {
+              // A closed PR can't be reopened once its branch is force-pushed, so squashing
+              // the trailers out means a new PR, which is triaged again.
+              await closeAsSlop(
+                'One or more commits in this PR carry an AI co-author trailer or agent marker ' +
+                '(e.g. `Co-Authored-By: Claude/Copilot/…`), which this project does not accept: ' +
+                'a leftover trailer usually means the output was never personally reviewed. If a ' +
+                'human does stand behind this change: squash your commits without the AI trailers ' +
+                'and open a new pull request with the template completed. See CONTRIBUTING.md.');
+              return;
+            }
+
+            if (!reviewedByHuman) {
+              await github.rest.issues.createComment({ ...issue, body:
+                'Thanks for the PR! Please complete the pull request template, in particular the ' +
+                'checkbox confirming you wrote or personally reviewed every line. It helps us tell ' +
+                'real contributions from the flood of auto-generated ones. Edit your PR ' +
+                'description; no need to open a new PR. The `needs-template` label comes off ' +
+                'once the box is ticked.' });
+              await addLabel('needs-template');
+            }
+
+      # Blocking needs an organization-scoped token: GITHUB_TOKEN cannot do it. This step
+      # does nothing until the BLOCK_USERS_TOKEN secret exists (fine-grained PAT from an
+      # organization owner, only permission: organization "Blocking users: write").
+      - name: Block repeat offender
+        if: steps.triage.outputs.block_login != ''
+        env:
+          BLOCK_USERS_TOKEN: ${{ secrets.BLOCK_USERS_TOKEN }}
+          BLOCK_LOGIN: ${{ steps.triage.outputs.block_login }}
+          BLOCK_STRIKES: ${{ steps.triage.outputs.block_strikes }}
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        with:
+          github-token: ${{ secrets.BLOCK_USERS_TOKEN || secrets.GITHUB_TOKEN }}
+          # Values cross into the script via env, never via inline ${{ }} interpolation:
+          # interpolating into JS source is the classic script-injection foot-gun.
+          script: |
+            if (!process.env.BLOCK_USERS_TOKEN) {
+              core.notice('BLOCK_USERS_TOKEN secret not set: strike limit reached but blocking stays manual.');
+              return;
+            }
+            const login = process.env.BLOCK_LOGIN;
+            await github.request('PUT /orgs/{org}/blocks/{username}', {
+              org: context.repo.owner,
+              username: login,
+            });
+            core.notice(`Blocked ${login} from ${context.repo.owner} after ${process.env.BLOCK_STRIKES} ai-slop strikes.`);
