@@ -457,7 +457,8 @@ private val BackupMergedMangaReference.childKey: MangaKey
 
 /**
  * Adds the child entries of the merged library entries in [mangas], which sync needs to link a merged entry to its
- * sources on another device. They are outside the library, so they don't have a library change time to be sent by.
+ * sources on another device. Sync otherwise sends only entries with a library change time, which children outside
+ * the library don't have.
  */
 internal suspend fun withMergedChildren(
     mangas: List<Manga>,
@@ -474,7 +475,8 @@ internal suspend fun withMergedChildren(
  *
  * Library entries are restored when this device doesn't have them or has a different copy. The child entries of a
  * merged library entry are restored outside the library the same way, so the merged entry's references can link to
- * them, and a merged entry whose children this device lacked is restored again to link the children it now gets.
+ * them, and a merged entry whose children this device lacked, in the library or not, is restored again to link the
+ * children it now gets.
  */
 internal suspend fun partitionRemoteManga(
     remoteMangas: List<BackupManga>,
@@ -493,6 +495,10 @@ internal suspend fun partitionRemoteManga(
     remoteMangas.forEach { remoteManga ->
         val key = Pair(remoteManga.source, remoteManga.url)
         val localManga = localMangaMap[key]
+        // A child can be in the library too; either way the merged entry has to be restored after it to link it
+        if (localManga == null && key in childKeys) {
+            newChildKeys.add(key)
+        }
         if (remoteManga.favorite) {
             if (localManga == null || isMangaDifferent(localManga, remoteManga, true)) {
                 toRestore.add(remoteManga)
@@ -501,7 +507,6 @@ internal suspend fun partitionRemoteManga(
             nonFavorites.add(remoteManga)
             if (key in childKeys) {
                 if (localManga == null) {
-                    newChildKeys.add(key)
                     toRestore.add(remoteManga)
                 } else if (isMangaDifferent(localManga, remoteManga, false)) {
                     toRestore.add(remoteManga)

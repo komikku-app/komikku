@@ -124,6 +124,21 @@ class SyncManagerMergedEntriesTest {
     }
 
     @Test
+    fun `a merged entry is restored again for a missing child that is in the library`() {
+        val merged = remoteMergedEntry()
+        val child1 = remoteEntry(1, "/child/1", favorite = true, favoriteModifiedAt = 100)
+        val child2 = remoteEntry(2, "/child/2")
+        val local = listOf(
+            localEntry(1, MERGED_SOURCE_ID, MERGE_URL, favorite = true),
+            localEntry(3, 2, "/child/2", favorite = false),
+        )
+
+        val (toRestore, _) = partition(listOf(merged, child1, child2), local)
+
+        toRestore shouldContainExactlyInAnyOrder listOf(child1, merged)
+    }
+
+    @Test
     fun `an up-to-date merged entry and its children are left alone`() {
         val local = listOf(
             localEntry(1, MERGED_SOURCE_ID, MERGE_URL, favorite = true),
