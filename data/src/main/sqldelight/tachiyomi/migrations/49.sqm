@@ -1,18 +1,28 @@
 -- KMK -->
--- Entries inserted straight into the library (a restored backup, a merged entry) got no library state time, since
--- migration 48 stopped later updates from stamping one, so sync never sent them. Give them the time they were
--- added to the library (date_added, in milliseconds), and stamp future inserts the same way.
+-- Sync takes an entry's library state from the side that changed it last, by favorite_modified_at, but the times
+-- stored so far can't be trusted for that:
+-- - Before migration 48 any update stamped it, a library refresh included, so for most entries it holds the last
+--   refresh rather than the last add or removal, and would let a refresh win over a later change made on the other
+--   device.
+-- - Entries inserted straight into the library (a restored backup, a merged entry) got none, since migration 48
+--   stopped later updates from stamping one, so sync never sent them.
+-- Adding an entry to the library sets date_added (in milliseconds) and this time together, so give every entry in
+-- the library the time it was added. Entries added since migration 48 keep the time they have. Migrating with
+-- replace keeps the old entry's date_added, so a migrated entry gets that older time (see ISSUES.md). A date_added
+-- from a clock that ran ahead is capped at the current time, so the entry can't win over every later change until
+-- that date passes. Entries outside the library keep their time.
 UPDATE mangas
-SET favorite_modified_at = date_added / 1000
-WHERE favorite = 1 AND favorite_modified_at IS NULL;
+SET favorite_modified_at = min(date_added / 1000, CAST(strftime('%s', 'now') AS INTEGER))
+WHERE favorite = 1 AND (date_added > 0 OR favorite_modified_at IS NULL);
 
+-- Stamp future inserts into the library the same way.
 DROP TRIGGER IF EXISTS insert_favorite_modified_at_mangas;
 CREATE TRIGGER insert_favorite_modified_at_mangas
 AFTER INSERT ON mangas
 WHEN new.favorite = 1 AND new.favorite_modified_at IS NULL
 BEGIN
   UPDATE mangas
-  SET favorite_modified_at = new.date_added / 1000
+  SET favorite_modified_at = min(new.date_added / 1000, CAST(strftime('%s', 'now') AS INTEGER))
   WHERE _id = new._id;
 END;
 -- KMK <--
