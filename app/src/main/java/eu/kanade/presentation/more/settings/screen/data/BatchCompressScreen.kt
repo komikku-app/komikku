@@ -32,9 +32,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MultiChoiceSegmentedButtonRow
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -65,7 +62,9 @@ import eu.kanade.tachiyomi.data.download.DownloadOptimizerState
 import eu.kanade.tachiyomi.data.download.JobOptions
 import eu.kanade.tachiyomi.data.download.OptimizableChapter
 import eu.kanade.tachiyomi.util.system.toast
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.withContext
 import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.domain.storage.service.StorageManager
 import tachiyomi.i18n.MR
@@ -110,23 +109,9 @@ class BatchCompressScreen : Screen() {
                 },
             )
         }
-        var effort by remember {
-            mutableStateOf(
-                if (DownloadOptimizerState.effort.value > 0) {
-                    DownloadOptimizerState.effort.value
-                } else {
-                    downloadPreferences.downloadEncoderEffort().get()
-                },
-            )
-        }
         var autoGrayscale by remember {
             mutableStateOf(
                 DownloadOptimizerState.autoGrayscale.value ?: downloadPreferences.autoGrayscaleBWManga().get(),
-            )
-        }
-        var stripMetadata by remember {
-            mutableStateOf(
-                DownloadOptimizerState.stripMetadata.value ?: downloadPreferences.stripImageMetadata().get(),
             )
         }
         var onlyWhileCharging by remember {
@@ -135,11 +120,11 @@ class BatchCompressScreen : Screen() {
         val storageManager = remember { Injekt.get<StorageManager>() }
         var isLoading by remember { mutableStateOf(DownloadOptimizerState.eligibleSeries.value == null) }
 
-        LaunchedEffect(eligibleSeries) {
+        LaunchedEffect(Unit) {
             pruneOrLoadSeries(context, storageManager) { isLoading = it }
         }
 
-        var isOptimizerRunning by remember { mutableStateOf(DownloadOptimizerJob.isRunning(context)) }
+        var isOptimizerRunning by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) {
             DownloadOptimizerJob.isRunningFlow(context).collectLatest {
                 isOptimizerRunning = it
@@ -152,7 +137,7 @@ class BatchCompressScreen : Screen() {
         val selectedChapters = allChapters.filter { currentSelectedUris.contains(it.uriString) }
         val selectedCount = selectedChapters.size
         val selectedSize = selectedChapters.sumOf { it.sizeBytes }
-        val estSavings = (selectedSize * 0.85).toLong()
+        val estSavings = (selectedSize * 0.40).toLong()
 
         val selectedSeriesCount = currentSeries.count { series ->
             series.chapters.any { currentSelectedUris.contains(it.uriString) }
@@ -184,9 +169,7 @@ class BatchCompressScreen : Screen() {
                                 options = JobOptions(
                                     format = format,
                                     quality = quality,
-                                    effort = effort,
                                     autoGrayscale = autoGrayscale,
-                                    stripMetadata = stripMetadata,
                                     selectedChapterUris = if (isCustomSelection) currentSelectedUris else null,
                                 ),
                                 navigator = navigator,
@@ -211,11 +194,10 @@ class BatchCompressScreen : Screen() {
                             selectedSeriesCount = selectedSeriesCount,
                         )
                     }
-                    val settingsData = remember(format, quality, effort, isAvifSupported) {
+                    val settingsData = remember(format, quality, isAvifSupported) {
                         CompressionSettingsData(
                             format = format,
                             quality = quality,
-                            effort = effort,
                             isAvifSupported = isAvifSupported,
                         )
                     }
@@ -227,9 +209,7 @@ class BatchCompressScreen : Screen() {
                                 onSelectClick = {
                                     DownloadOptimizerState.format.value = format
                                     DownloadOptimizerState.quality.value = quality
-                                    DownloadOptimizerState.effort.value = effort
                                     DownloadOptimizerState.autoGrayscale.value = autoGrayscale
-                                    DownloadOptimizerState.stripMetadata.value = stripMetadata
                                     DownloadOptimizerState.onlyWhileCharging.value = onlyWhileCharging
                                     navigator.push(StorageOptimizationScreen())
                                 },
@@ -240,13 +220,10 @@ class BatchCompressScreen : Screen() {
                                 settings = settingsData,
                                 onFormatChange = { format = it },
                                 onQualityChange = { quality = it },
-                                onEffortChange = { effort = it },
                                 onRestoreDefaults = {
                                     format = downloadPreferences.downloadCompressionFormat().get()
                                     quality = downloadPreferences.downloadCompressionQuality().get()
-                                    effort = downloadPreferences.downloadEncoderEffort().get()
                                     autoGrayscale = downloadPreferences.autoGrayscaleBWManga().get()
-                                    stripMetadata = downloadPreferences.stripImageMetadata().get()
                                     onlyWhileCharging = false
                                     DownloadOptimizerState.selectedChapterUris.value = allChapters.map { it.uriString }.toSet()
                                 },
@@ -256,8 +233,6 @@ class BatchCompressScreen : Screen() {
                             AdvancedOptionsCard(
                                 autoGrayscale = autoGrayscale,
                                 onAutoGrayscaleChange = { autoGrayscale = it },
-                                stripMetadata = stripMetadata,
-                                onStripMetadataChange = { stripMetadata = it },
                                 onlyWhileCharging = onlyWhileCharging,
                                 onOnlyWhileChargingChange = { onlyWhileCharging = it },
                             )
@@ -275,12 +250,14 @@ class BatchCompressScreen : Screen() {
     ) {
         val series = DownloadOptimizerState.eligibleSeries.value
         if (series != null) {
-            val pruned = series.mapNotNull { s ->
-                val existing = s.chapters.filter { ch ->
-                    val u = UniFile.fromUri(context, Uri.parse(ch.uriString))
-                    u != null && u.exists()
+            val pruned = withContext(Dispatchers.IO) {
+                series.mapNotNull { s ->
+                    val existing = s.chapters.filter { ch ->
+                        val u = UniFile.fromUri(context, Uri.parse(ch.uriString))
+                        u != null && u.exists()
+                    }
+                    if (existing.isNotEmpty()) s.copy(chapters = existing) else null
                 }
-                if (existing.isNotEmpty()) s.copy(chapters = existing) else null
             }
             if (pruned.size != series.size || pruned.any { it.chapters.size != series.find { s -> s.id == it.id }?.chapters?.size }) {
                 DownloadOptimizerState.eligibleSeries.value = pruned
@@ -307,9 +284,7 @@ class BatchCompressScreen : Screen() {
     ) {
         DownloadOptimizerState.format.value = options.format.orEmpty()
         DownloadOptimizerState.quality.value = options.quality ?: 80
-        DownloadOptimizerState.effort.value = options.effort ?: 4
         DownloadOptimizerState.autoGrayscale.value = options.autoGrayscale
-        DownloadOptimizerState.stripMetadata.value = options.stripMetadata
         DownloadOptimizerState.onlyWhileCharging.value = onlyWhileCharging
 
         DownloadOptimizerJob.start(
@@ -541,7 +516,6 @@ class BatchCompressScreen : Screen() {
         settings: CompressionSettingsData,
         onFormatChange: (String) -> Unit,
         onQualityChange: (Int) -> Unit,
-        onEffortChange: (Int) -> Unit,
         onRestoreDefaults: () -> Unit,
     ) {
         Card(
@@ -624,42 +598,6 @@ class BatchCompressScreen : Screen() {
 
                 HorizontalDivider(modifier = Modifier.secondaryItemAlpha())
 
-                // Encoder effort
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = stringResource(KMR.strings.pref_download_encoder_effort),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    val effortOptions = remember {
-                        listOf(
-                            1 to KMR.strings.batch_compress_effort_fast,
-                            4 to KMR.strings.batch_compress_effort_balanced,
-                            6 to KMR.strings.batch_compress_effort_maximum,
-                        )
-                    }
-                    MultiChoiceSegmentedButtonRow(
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        effortOptions.forEachIndexed { index, (value, labelRes) ->
-                            SegmentedButton(
-                                checked = settings.effort == value,
-                                onCheckedChange = { onEffortChange(value) },
-                                shape = SegmentedButtonDefaults.itemShape(index, effortOptions.size),
-                            ) {
-                                Text(stringResource(labelRes))
-                            }
-                        }
-                    }
-                    Text(
-                        text = getEffortDescription(settings.effort),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                HorizontalDivider(modifier = Modifier.secondaryItemAlpha())
-
                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     TextButton(
                         onClick = onRestoreDefaults,
@@ -675,8 +613,6 @@ class BatchCompressScreen : Screen() {
     private fun AdvancedOptionsCard(
         autoGrayscale: Boolean,
         onAutoGrayscaleChange: (Boolean) -> Unit,
-        stripMetadata: Boolean,
-        onStripMetadataChange: (Boolean) -> Unit,
         onlyWhileCharging: Boolean,
         onOnlyWhileChargingChange: (Boolean) -> Unit,
     ) {
@@ -726,34 +662,6 @@ class BatchCompressScreen : Screen() {
 
                 HorizontalDivider(modifier = Modifier.secondaryItemAlpha())
 
-                // Metadata switch
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onStripMetadataChange(!stripMetadata) },
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(KMR.strings.pref_strip_image_metadata),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        Text(
-                            text = stringResource(KMR.strings.pref_strip_image_metadata_summary),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Switch(
-                        checked = stripMetadata,
-                        onCheckedChange = { onStripMetadataChange(it) },
-                    )
-                }
-
-                HorizontalDivider(modifier = Modifier.secondaryItemAlpha())
-
                 // Only charging switch
                 Row(
                     modifier = Modifier
@@ -788,15 +696,6 @@ class BatchCompressScreen : Screen() {
             else -> stringResource(KMR.strings.pref_download_compression_quality_desc_50)
         }
     }
-
-    @Composable
-    private fun getEffortDescription(effort: Int): String {
-        return when {
-            effort <= 2 -> stringResource(KMR.strings.batch_compress_effort_fast_desc)
-            effort >= 6 -> stringResource(KMR.strings.batch_compress_effort_maximum_desc)
-            else -> stringResource(KMR.strings.batch_compress_effort_balanced_desc)
-        }
-    }
 }
 
 private data class ChapterSelectionSummary(
@@ -809,7 +708,6 @@ private data class ChapterSelectionSummary(
 private data class CompressionSettingsData(
     val format: String,
     val quality: Int,
-    val effort: Int,
     val isAvifSupported: Boolean,
 )
 // KMK <--

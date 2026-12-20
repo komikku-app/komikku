@@ -510,12 +510,9 @@ class Downloader(
             if (!compressSuccess) {
                 download.hasCompressionError = true
             }
-            // KMK <--
 
-            val finalFile = tmpDir.listFiles()?.firstOrNull {
-                val name = it.name.orEmpty()
-                name.startsWith(filename) && !name.endsWith(".tmp") && !name.endsWith(".tmp_comp")
-            } ?: file
+            val finalFile = findPageOutputFile(tmpDir, filename) ?: file
+            // KMK <--
 
             page.uri = finalFile.uri
             page.progress = 100
@@ -612,8 +609,10 @@ class Downloader(
 
         try {
             val filenamePrefix = "%03d".format(Locale.ENGLISH, page.number)
-            val imageFile = tmpDir.listFiles()?.firstOrNull { it.name.orEmpty().startsWith(filenamePrefix) }
-                ?: error(context.stringResource(MR.strings.download_notifier_split_page_not_found, page.number))
+            val imageFile = tmpDir.listFiles()?.firstOrNull {
+                val name = it.name.orEmpty()
+                matchesPagePrefix(name, filenamePrefix) && !isTempDownloadFile(name)
+            } ?: error(context.stringResource(MR.strings.download_notifier_split_page_not_found, page.number))
 
             // If the original page was previously split, then skip
             if (imageFile.name.orEmpty().startsWith("${filenamePrefix}__")) return
@@ -647,19 +646,35 @@ class Downloader(
     }
 
     // KMK -->
+    private fun isTempDownloadFile(name: String): Boolean {
+        return name.endsWith(".tmp") || name.endsWith(".tmp_comp") || name.endsWith(".tmp_opt")
+    }
+
+    private fun matchesPagePrefix(name: String, prefix: String): Boolean {
+        return name.startsWith("$prefix.") || name.startsWith("${prefix}__")
+    }
+
+    private fun findPageOutputFile(tmpDir: UniFile, filename: String): UniFile? {
+        val candidates = tmpDir.listFiles().orEmpty().filter {
+            val name = it.name.orEmpty()
+            !isTempDownloadFile(name)
+        }
+        return candidates.firstOrNull { it.name.orEmpty().startsWith("$filename.") }
+            ?: candidates.firstOrNull { it.name.orEmpty().startsWith("${filename}__001.") }
+    }
+
     private fun compressImageIfNeeded(filenamePrefix: String, tmpDir: UniFile): Boolean {
         if (!downloadPreferences.compressDownloadedChapters().get()) return true
 
         return try {
             val files = tmpDir.listFiles()?.filter {
                 val name = it.name.orEmpty()
-                name.startsWith(filenamePrefix) && !name.endsWith(".tmp") && !name.endsWith(".tmp_comp")
+                matchesPagePrefix(name, filenamePrefix) && !isTempDownloadFile(name)
             }.orEmpty()
 
             val format = downloadPreferences.downloadCompressionFormat().get()
             val quality = downloadPreferences.downloadCompressionQuality().get()
             val autoGrayscale = downloadPreferences.autoGrayscaleBWManga().get()
-            val stripMetadata = downloadPreferences.stripImageMetadata().get()
 
             var allSucceeded = true
             files.forEach { file ->
@@ -670,7 +685,6 @@ class Downloader(
                         format = format,
                         quality = quality,
                         autoGrayscale = autoGrayscale,
-                        stripMetadata = stripMetadata,
                     )
                     logcat(LogPriority.INFO) { "Downloaded image compression for ${file.name}: result=$result" }
                     if (!result.success) {
@@ -710,8 +724,8 @@ class Downloader(
             when {
                 // KMK -->
                 fileName in listOf(COMIC_INFO_FILE, NOMEDIA_FILE, DownloadOptimizerJob.OPTIMIZED_MARKER) -> false
+                isTempDownloadFile(fileName) -> false
                 // KMK <--
-                fileName.endsWith(".tmp") -> false
                 // Only count the first split page and not the others
                 // KMK -->
                 fileName.contains("__") && !fileName.substringBeforeLast('.').endsWith("__001") -> false

@@ -721,7 +721,9 @@ class MainActivity : BaseActivity() {
     // KMK -->
     override fun onDestroy() {
         super.onDestroy()
-        eu.kanade.tachiyomi.data.download.DownloadOptimizerState.clearCache()
+        if (isFinishing) {
+            eu.kanade.tachiyomi.data.download.DownloadOptimizerState.clearCache()
+        }
     }
     // KMK <--
 

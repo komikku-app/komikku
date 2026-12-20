@@ -462,7 +462,7 @@ object SettingsDataScreen : SearchableSettings {
 
         val compressEnabled by downloadPreferences.compressDownloadedChapters().collectAsState()
         val quality by downloadPreferences.downloadCompressionQuality().collectAsState()
-        var isOptimizerRunning by remember { mutableStateOf(DownloadOptimizerJob.isRunning(context)) }
+        var isOptimizerRunning by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) {
             DownloadOptimizerJob.isRunningFlow(context).collectLatest {
                 isOptimizerRunning = it
@@ -474,14 +474,6 @@ object SettingsDataScreen : SearchableSettings {
             persistentMapOf(
                 "WEBP" to "WebP",
                 "AVIF" to if (isAvifSupported) "AVIF" else context.stringResource(KMR.strings.pref_download_compression_format_avif_disabled),
-            )
-        }
-
-        val effortEntries = remember {
-            persistentMapOf(
-                1 to context.stringResource(KMR.strings.pref_download_encoder_effort_fast),
-                4 to context.stringResource(KMR.strings.pref_download_encoder_effort_balanced),
-                6 to context.stringResource(KMR.strings.pref_download_encoder_effort_maximum),
             )
         }
 
@@ -539,24 +531,10 @@ object SettingsDataScreen : SearchableSettings {
                     ),
                 )
                 add(
-                    Preference.PreferenceItem.ListPreference(
-                        preference = downloadPreferences.downloadEncoderEffort(),
-                        entries = effortEntries,
-                        title = stringResource(KMR.strings.pref_download_encoder_effort),
-                    ),
-                )
-                add(
                     Preference.PreferenceItem.SwitchPreference(
                         preference = downloadPreferences.autoGrayscaleBWManga(),
                         title = stringResource(KMR.strings.pref_auto_grayscale_bw_manga),
                         subtitle = stringResource(KMR.strings.pref_auto_grayscale_bw_manga_summary),
-                    ),
-                )
-                add(
-                    Preference.PreferenceItem.SwitchPreference(
-                        preference = downloadPreferences.stripImageMetadata(),
-                        title = stringResource(KMR.strings.pref_strip_image_metadata),
-                        subtitle = stringResource(KMR.strings.pref_strip_image_metadata_summary),
                     ),
                 )
             }

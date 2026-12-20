@@ -60,6 +60,7 @@ import tachiyomi.i18n.kmk.KMR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.File
+import java.util.UUID
 import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
 
@@ -84,8 +85,15 @@ private data class CompressionConfig(
     val format: String,
     val quality: Int,
     val autoGrayscale: Boolean,
-    val stripMetadata: Boolean,
 )
+
+private fun isTempOptimizationFile(name: String): Boolean {
+    return name.endsWith(".tmp") || name.endsWith(".tmp_comp") || name.endsWith(".tmp_opt")
+}
+
+private fun chapterDisplayName(isDirectory: Boolean, name: String, nameWithoutExt: String?): String {
+    return if (isDirectory) name else nameWithoutExt?.ifEmpty { name } ?: name
+}
 
 private data class ChapterProgress(
     val chapterIndex: Int = 0,
@@ -206,7 +214,6 @@ class DownloadOptimizerJob(
         val format = inputData.getString(KEY_FORMAT) ?: downloadPreferences.downloadCompressionFormat().get()
         val quality = inputData.getInt(KEY_QUALITY, -1).takeIf { it != -1 } ?: downloadPreferences.downloadCompressionQuality().get()
         val autoGrayscale = if (inputData.keyValueMap.containsKey(KEY_AUTO_GRAYSCALE)) inputData.getBoolean(KEY_AUTO_GRAYSCALE, true) else downloadPreferences.autoGrayscaleBWManga().get()
-        val stripMetadata = if (inputData.keyValueMap.containsKey(KEY_STRIP_METADATA)) inputData.getBoolean(KEY_STRIP_METADATA, true) else downloadPreferences.stripImageMetadata().get()
 
         val selectedUris = getSelectedUris()
         val chapters = if (selectedUris != null) {
@@ -225,7 +232,7 @@ class DownloadOptimizerJob(
 
         var totalSavedBytes = 0L
         try {
-            val config = CompressionConfig(format, quality, autoGrayscale, stripMetadata)
+            val config = CompressionConfig(format, quality, autoGrayscale)
             totalSavedBytes = processChapters(chapters, config)
         } finally {
             context.cancelNotification(Notifications.ID_STORAGE_OPTIMIZER_PROGRESS)
@@ -305,7 +312,11 @@ class DownloadOptimizerJob(
                 totalChapters = chapters.size,
                 seriesTitle = chapter.parentFile?.name?.takeIf { it != "downloads" }
                     ?: resolveSeriesTitleFromUri(chapter.uri),
-                chapterTitle = chapter.nameWithoutExtension ?: chapter.name.orEmpty(),
+                chapterTitle = chapterDisplayName(
+                    isDirectory = chapter.isDirectory,
+                    name = chapter.name.orEmpty(),
+                    nameWithoutExt = chapter.nameWithoutExtension,
+                ),
             )
 
             try {
@@ -335,7 +346,8 @@ class DownloadOptimizerJob(
         var savedBytes = 0L
         var hadError = false
         val files = chapterDir.listFiles().orEmpty().filter {
-            !it.name.orEmpty().endsWith(".tmp") && !it.name.orEmpty().endsWith(".tmp_comp") && ImageUtil.isImage(it.name)
+            val name = it.name.orEmpty()
+            !isTempOptimizationFile(name) && ImageUtil.isImage(name)
         }
 
         val totalImages = files.size
@@ -357,7 +369,6 @@ class DownloadOptimizerJob(
                     format = config.format,
                     quality = config.quality,
                     autoGrayscale = config.autoGrayscale,
-                    stripMetadata = config.stripMetadata,
                 )
                 if (!result.success) {
                     hadError = true
@@ -391,7 +402,7 @@ class DownloadOptimizerJob(
         val localInputFile = localInputPair.first
         val isTempInputFile = localInputPair.second
         val originalSize = localInputFile?.length()?.takeIf { it > 0 } ?: cbzFile.length()
-        val tempExtractDir = File(context.cacheDir, "cbz_opt_${System.currentTimeMillis()}")
+        val tempExtractDir = File(context.cacheDir, "cbz_opt_${UUID.randomUUID()}")
         tempExtractDir.mkdirs()
 
         updateProgressNotification(
@@ -440,7 +451,7 @@ class DownloadOptimizerJob(
         var isTempInputFile = false
 
         if (localInputFile == null) {
-            val tempIn = File(context.cacheDir, "input_${System.currentTimeMillis()}.cbz")
+            val tempIn = File(context.cacheDir, "input_${UUID.randomUUID()}.cbz")
             cbzFile.openInputStream()?.buffered()?.use { input ->
                 tempIn.outputStream().buffered().use { output ->
                     input.copyTo(output)
@@ -493,9 +504,20 @@ class DownloadOptimizerJob(
         }
     }
 
+    private fun resolveSafeExtractFile(baseDir: File, entryName: String): File? {
+        val baseCanonical = baseDir.canonicalPath
+        val outFile = File(baseDir, entryName)
+        val outCanonical = outFile.canonicalPath
+        if (!outCanonical.startsWith(baseCanonical + File.separator)) {
+            logcat(LogPriority.WARN) { "Blocked unsafe archive entry path: $entryName" }
+            return null
+        }
+        return outFile
+    }
+
     private fun extractZipEntry(zf: ZipFile, entry: java.util.zip.ZipEntry, tempExtractDir: File) {
         if (entry.isDirectory) return
-        val outFile = File(tempExtractDir, entry.name)
+        val outFile = resolveSafeExtractFile(tempExtractDir, entry.name) ?: return
         outFile.parentFile?.mkdirs()
         zf.getInputStream(entry).use { inStream ->
             outFile.outputStream().buffered().use { outStream ->
@@ -513,7 +535,7 @@ class DownloadOptimizerJob(
     }
 
     private fun extractArchiveReaderEntry(reader: mihon.core.archive.ArchiveReader, entry: mihon.core.archive.ArchiveEntry, tempExtractDir: File) {
-        val outFile = File(tempExtractDir, entry.name)
+        val outFile = resolveSafeExtractFile(tempExtractDir, entry.name) ?: return
         outFile.parentFile?.mkdirs()
         outFile.outputStream().buffered().use { out ->
             reader.getInputStream(entry.name)?.use { input ->
@@ -535,7 +557,7 @@ class DownloadOptimizerJob(
         var anyCompressed = false
         var hadError = false
         val imageFiles = tempExtractDir.walkTopDown().filter { file ->
-            file.isFile && !file.name.endsWith(".tmp") && !file.name.endsWith(".tmp_comp") && ImageUtil.isImage(file.name) { file.inputStream() }
+            file.isFile && !isTempOptimizationFile(file.name) && ImageUtil.isImage(file.name) { file.inputStream() }
         }.toList()
         val totalImages = imageFiles.size
         var currentImage = 0
@@ -556,7 +578,6 @@ class DownloadOptimizerJob(
                     format = config.format,
                     quality = config.quality,
                     autoGrayscale = config.autoGrayscale,
-                    stripMetadata = config.stripMetadata,
                 )
                 logcat(LogPriority.INFO) { "Compression result for ${file.name}: success=${res.success}, compressed=${res.compressed}, orig=${res.originalSize}, final=${res.finalSize}" }
                 if (!res.success) {
@@ -586,7 +607,7 @@ class DownloadOptimizerJob(
         anyCompressed: Boolean,
         hadError: Boolean,
     ): Long {
-        val tempArchive = File(context.cacheDir, "temp_repack_${System.currentTimeMillis()}.cbz")
+        val tempArchive = File(context.cacheDir, "temp_repack_${UUID.randomUUID()}.cbz")
         try {
             if (isEncrypted) {
                 writeEncryptedArchive(tempArchive, tempExtractDir)
@@ -598,7 +619,11 @@ class DownloadOptimizerJob(
             logcat(LogPriority.INFO) { "CBZ optimization for ${cbzFile.name}: originalSize=$originalSize, newSize=$newSize, anyCompressed=$anyCompressed, hadError=$hadError" }
             val shouldReplace = newSize > 0 && (newSize < originalSize || (!hadError && !anyCompressed && newSize <= originalSize + 4096))
             if (shouldReplace) {
-                replaceCbzTarget(cbzFile, tempArchive)
+                val replaced = replaceCbzTarget(cbzFile, tempArchive)
+                if (!replaced) {
+                    logcat(LogPriority.ERROR) { "Failed to replace CBZ target ${cbzFile.name}; original kept intact" }
+                    return 0L
+                }
                 return if (newSize < originalSize) originalSize - newSize else 0L
             } else {
                 return 0L
@@ -608,11 +633,11 @@ class DownloadOptimizerJob(
         }
     }
 
-    private fun replaceCbzTarget(cbzFile: UniFile, tempArchive: File) {
-        if (replaceLocalFile(cbzFile, tempArchive)) return
-        if (replaceSafParentFile(cbzFile, tempArchive)) return
-        if (truncateAndStreamSaf(cbzFile, tempArchive)) return
-        streamFallback(cbzFile, tempArchive)
+    private fun replaceCbzTarget(cbzFile: UniFile, tempArchive: File): Boolean {
+        if (replaceLocalFile(cbzFile, tempArchive)) return true
+        if (replaceSafParentFile(cbzFile, tempArchive)) return true
+        if (truncateAndStreamSaf(cbzFile, tempArchive)) return true
+        return streamFallback(cbzFile, tempArchive)
     }
 
     private fun replaceLocalFile(cbzFile: UniFile, tempArchive: File): Boolean {
@@ -620,14 +645,16 @@ class DownloadOptimizerJob(
         val localParent = localTarget?.parentFile
         if (localTarget == null || localParent == null || !localParent.canWrite()) return false
 
-        val tempLocalFile = File(localParent, "${localTarget.name}.tmp_opt_${System.currentTimeMillis()}.cbz")
+        val expectedSize = tempArchive.length()
+        val tempLocalFile = File(localParent, "${localTarget.name}.${UUID.randomUUID()}.tmp_opt.cbz")
         return try {
             tempArchive.copyTo(tempLocalFile, overwrite = true)
-            if (tempLocalFile.exists() && tempLocalFile.length() == tempArchive.length()) {
-                (localTarget.delete() && tempLocalFile.renameTo(localTarget)) || tempLocalFile.renameTo(localTarget)
-            } else {
-                false
+            if (!tempLocalFile.exists() || tempLocalFile.length() != expectedSize) {
+                return false
             }
+            // Same-directory renameTo atomically replaces localTarget on Android/POSIX without pre-deleting it.
+            val renamed = tempLocalFile.renameTo(localTarget)
+            renamed && localTarget.exists() && localTarget.length() == expectedSize
         } catch (e: Throwable) {
             logcat(LogPriority.WARN, e) { "Failed local atomic replace for ${localTarget.name}, trying SAF" }
             false
@@ -639,52 +666,69 @@ class DownloadOptimizerJob(
     private fun replaceSafParentFile(cbzFile: UniFile, tempArchive: File): Boolean {
         val parentDir = cbzFile.parentFile ?: return false
         val finalName = cbzFile.name ?: return false
-        val tempCbzName = "$finalName.tmp_opt.cbz"
-        val tempCbz = parentDir.createFile(tempCbzName) ?: return false
+        val expectedSize = tempArchive.length()
+        val tempCbz = parentDir.createFile("$finalName.${UUID.randomUUID()}.tmp_opt.cbz") ?: return false
 
-        var copied = false
+        var swapped = false
         try {
-            tempArchive.inputStream().buffered().use { inStream ->
-                tempCbz.openOutputStream()?.buffered()?.use { outStream ->
-                    inStream.copyTo(outStream)
-                    copied = true
-                }
-            }
-            if (copied) {
-                cbzFile.delete()
-                if (tempCbz.renameTo(finalName)) return true
-                return copyToNewFinalFile(parentDir, finalName, tempArchive)
-            }
+            val bytesCopied = copyArchiveToUniFile(tempArchive, tempCbz)
+            if (bytesCopied != expectedSize) return false
+            swapped = swapSafBackupAndTemp(parentDir, cbzFile, tempCbz, finalName)
+            return swapped
         } finally {
-            if (!copied) tempCbz.delete()
+            if (!swapped) tempCbz.delete()
         }
+    }
+
+    private fun copyArchiveToUniFile(source: File, dest: UniFile): Long {
+        return try {
+            source.inputStream().buffered().use { inStream ->
+                dest.openOutputStream()?.buffered()?.use { outStream ->
+                    inStream.copyTo(outStream)
+                }
+            } ?: -1L
+        } catch (e: Throwable) {
+            logcat(LogPriority.WARN, e) { "Failed copying archive to ${dest.name}" }
+            -1L
+        }
+    }
+
+    private fun swapSafBackupAndTemp(
+        parentDir: UniFile,
+        original: UniFile,
+        tempCbz: UniFile,
+        finalName: String,
+    ): Boolean {
+        val backupName = "$finalName.${UUID.randomUUID()}.bak"
+        if (!original.renameTo(backupName)) {
+            return false
+        }
+        val renamed = tempCbz.renameTo(finalName)
+        val verified = renamed && parentDir.findFile(finalName) != null
+        if (verified) {
+            original.delete()
+            return true
+        }
+        // Restore original archive if moving the replacement into place failed.
+        original.renameTo(finalName)
         return false
     }
 
-    private fun copyToNewFinalFile(parentDir: UniFile, finalName: String, tempArchive: File): Boolean {
-        val newFinalFile = parentDir.createFile(finalName) ?: return false
-        return try {
-            tempArchive.inputStream().buffered().use { inStream ->
-                newFinalFile.openOutputStream()?.buffered()?.use { outStream ->
-                    inStream.copyTo(outStream)
-                    true
-                }
-            } ?: false
-        } catch (_: Throwable) {
-            false
-        }
-    }
-
     private fun truncateAndStreamSaf(cbzFile: UniFile, tempArchive: File): Boolean {
+        val expectedSize = tempArchive.length()
         return try {
             context.contentResolver.openFileDescriptor(cbzFile.uri, "rwt")?.use { pfd ->
                 android.system.Os.ftruncate(pfd.fileDescriptor, 0)
-                java.io.FileOutputStream(pfd.fileDescriptor).buffered().use { outStream ->
+                val bytesCopied = java.io.FileOutputStream(pfd.fileDescriptor).buffered().use { outStream ->
                     tempArchive.inputStream().buffered().use { inStream ->
                         inStream.copyTo(outStream)
                     }
                 }
-                android.system.Os.ftruncate(pfd.fileDescriptor, tempArchive.length())
+                if (bytesCopied != expectedSize) {
+                    logcat(LogPriority.ERROR) { "Short write in ftruncate overwrite for ${cbzFile.name}: $bytesCopied != $expectedSize" }
+                    return false
+                }
+                android.system.Os.ftruncate(pfd.fileDescriptor, expectedSize)
                 true
             } ?: false
         } catch (e: Throwable) {
@@ -693,32 +737,32 @@ class DownloadOptimizerJob(
         }
     }
 
-    private fun streamFallback(cbzFile: UniFile, tempArchive: File) {
-        try {
-            context.contentResolver.openOutputStream(cbzFile.uri, "wt")?.buffered()?.use { outStream ->
+    private fun streamFallback(cbzFile: UniFile, tempArchive: File): Boolean {
+        val expectedSize = tempArchive.length()
+        return try {
+            val bytesCopied = context.contentResolver.openOutputStream(cbzFile.uri, "wt")?.buffered()?.use { outStream ->
                 tempArchive.inputStream().buffered().use { inStream ->
                     inStream.copyTo(outStream)
                 }
-            }
+            } ?: -1L
+            bytesCopied == expectedSize
         } catch (e: Throwable) {
-            logcat(LogPriority.ERROR, e) { "Failed write-truncate fallback for ${cbzFile.name}" }
-            tempArchive.inputStream().buffered().use { inStream ->
-                cbzFile.openOutputStream()?.buffered()?.use { outStream ->
-                    inStream.copyTo(outStream)
-                }
-            }
+            logcat(LogPriority.ERROR, e) { "Failed write-truncate fallback for ${cbzFile.name}; refusing unsafe non-truncating write" }
+            false
         }
     }
 
     private fun writeEncryptedArchive(tempArchive: File, tempExtractDir: File) {
         UniFile.fromFile(tempArchive)?.let { uniTemp ->
             ZipWriter(context, uniTemp, true).use { writer ->
-                tempExtractDir.walkTopDown().filter { it.isFile }.forEach { file ->
-                    if (isStopped) {
-                        throw CancellationException("Job stopped during CBZ compression")
+                tempExtractDir.walkTopDown()
+                    .filter { it.isFile && !isTempOptimizationFile(it.name) }
+                    .forEach { file ->
+                        if (isStopped) {
+                            throw CancellationException("Job stopped during CBZ compression")
+                        }
+                        UniFile.fromFile(file)?.let { writer.write(it) }
                     }
-                    UniFile.fromFile(file)?.let { writer.write(it) }
-                }
             }
         }
     }
@@ -726,17 +770,19 @@ class DownloadOptimizerJob(
     private fun writePlainArchive(tempArchive: File, tempExtractDir: File) {
         tempArchive.outputStream().buffered().use { outStream ->
             java.util.zip.ZipOutputStream(outStream).use { zipOut ->
-                tempExtractDir.walkTopDown().filter { it.isFile }.forEach { file ->
-                    if (isStopped) {
-                        throw CancellationException("Job stopped during CBZ compression")
+                tempExtractDir.walkTopDown()
+                    .filter { it.isFile && !isTempOptimizationFile(it.name) }
+                    .forEach { file ->
+                        if (isStopped) {
+                            throw CancellationException("Job stopped during CBZ compression")
+                        }
+                        val relativePath = file.relativeTo(tempExtractDir).path.replace('\\', '/')
+                        zipOut.putNextEntry(java.util.zip.ZipEntry(relativePath))
+                        file.inputStream().buffered().use { inStream ->
+                            inStream.copyTo(zipOut)
+                        }
+                        zipOut.closeEntry()
                     }
-                    val relativePath = file.relativeTo(tempExtractDir).path.replace('\\', '/')
-                    zipOut.putNextEntry(java.util.zip.ZipEntry(relativePath))
-                    file.inputStream().buffered().use { inStream ->
-                        inStream.copyTo(zipOut)
-                    }
-                    zipOut.closeEntry()
-                }
             }
         }
     }
@@ -779,9 +825,7 @@ class DownloadOptimizerJob(
         const val OPTIMIZED_MARKER = ".optimized"
         const val KEY_FORMAT = "format"
         const val KEY_QUALITY = "quality"
-        const val KEY_EFFORT = "effort"
         const val KEY_AUTO_GRAYSCALE = "auto_grayscale"
-        const val KEY_STRIP_METADATA = "strip_metadata"
         const val KEY_SELECTED_CHAPTERS = "selected_chapters"
         const val KEY_SELECTED_CHAPTERS_FILE = "selected_chapters_file"
 
@@ -799,9 +843,7 @@ class DownloadOptimizerJob(
             val inputData = Data.Builder().apply {
                 if (options.format != null) putString(KEY_FORMAT, options.format)
                 if (options.quality != null) putInt(KEY_QUALITY, options.quality)
-                if (options.effort != null) putInt(KEY_EFFORT, options.effort)
                 if (options.autoGrayscale != null) putBoolean(KEY_AUTO_GRAYSCALE, options.autoGrayscale)
-                if (options.stripMetadata != null) putBoolean(KEY_STRIP_METADATA, options.stripMetadata)
                 putSelectedChapters(context, options.selectedChapterUris)
             }.build()
 
@@ -823,7 +865,7 @@ class DownloadOptimizerJob(
             val approxBytes = selectedChapterUris.sumOf { it.length }
             if (approxBytes > 8000) {
                 try {
-                    val tempFile = File(context.cacheDir, "selected_opt_${System.currentTimeMillis()}.txt")
+                    val tempFile = File(context.cacheDir, "selected_opt_${UUID.randomUUID()}.txt")
                     tempFile.bufferedWriter().use { writer ->
                         for (uri in selectedChapterUris) {
                             writer.write(uri)
@@ -1004,24 +1046,36 @@ class DownloadOptimizerJob(
 
             val mangaName = (parentMangaName ?: chapter.parentFile?.name)?.let { Uri.decode(it) }
             val chapterName = chapter.name?.let { Uri.decode(it) }
-            val chapterNameWithoutExt = chapter.nameWithoutExtension?.let { Uri.decode(it) }
+            val chapterNameWithoutExt = if (chapter.isDirectory) {
+                chapterName
+            } else {
+                chapter.nameWithoutExtension?.let { Uri.decode(it) }
+            }
             if (mangaName != null) {
-                if (chapterName != null) {
-                    val relativePath = "/$mangaName/$chapterName"
-                    val encodedRelativePath = "%2F$mangaName%2F$chapterName"
-                    if (decodedSelected.any { it.contains(relativePath) } || selectedUris.any { it.contains(encodedRelativePath) }) {
-                        return true
-                    }
+                if (chapterName != null && matchesRelativeChapterPath(decodedSelected, mangaName, chapterName)) {
+                    return true
                 }
-                if (chapterNameWithoutExt != null && chapterNameWithoutExt != chapterName) {
-                    val relativePathNoExt = "/$mangaName/$chapterNameWithoutExt"
-                    val encodedRelativePathNoExt = "%2F$mangaName%2F$chapterNameWithoutExt"
-                    if (decodedSelected.any { it.contains(relativePathNoExt) } || selectedUris.any { it.contains(encodedRelativePathNoExt) }) {
-                        return true
-                    }
+                if (
+                    chapterNameWithoutExt != null &&
+                    chapterNameWithoutExt != chapterName &&
+                    matchesRelativeChapterPath(decodedSelected, mangaName, chapterNameWithoutExt)
+                ) {
+                    return true
                 }
             }
             return false
+        }
+
+        private fun matchesRelativeChapterPath(
+            decodedSelected: Set<String>,
+            mangaName: String,
+            chapterSegment: String,
+        ): Boolean {
+            val suffix = "/$mangaName/$chapterSegment"
+            return decodedSelected.any { candidate ->
+                val clean = candidate.substringBefore('?').trimEnd('/')
+                clean.endsWith(suffix) || clean.endsWith("$suffix.cbz", ignoreCase = true)
+            }
         }
 
         suspend fun getEligibleChaptersBySeries(context: Context, downloadsDir: UniFile): List<OptimizableSeries> = withContext(Dispatchers.IO) {
@@ -1089,7 +1143,11 @@ class DownloadOptimizerJob(
                 if (isChapterEligible(context, uni)) {
                     val isCbz = chapterFile.isFile && chapterFile.extension.equals("cbz", ignoreCase = true)
                     val sizeBytes = if (isCbz) chapterFile.length() else chapterFile.listFiles { f -> f.isFile }?.sumOf { it.length() } ?: 0L
-                    val chapterName = chapterFile.nameWithoutExtension.ifEmpty { chapterFile.name }
+                    val chapterName = chapterDisplayName(
+                        isDirectory = chapterFile.isDirectory,
+                        name = chapterFile.name,
+                        nameWithoutExt = chapterFile.nameWithoutExtension,
+                    )
                     eligibleChapters.add(
                         OptimizableChapter(
                             uriString = uni.uri.toString(),
@@ -1144,7 +1202,11 @@ class DownloadOptimizerJob(
                 if (isChapterEligible(context, chapter)) {
                     val isCbz = chapter.isFile && chapter.extension.equals("cbz", ignoreCase = true)
                     val sizeBytes = if (isCbz) chapter.length() else chapter.listFiles()?.sumOf { it.length() } ?: 0L
-                    val chapterName = chapter.nameWithoutExtension ?: chapter.name.orEmpty()
+                    val chapterName = chapterDisplayName(
+                        isDirectory = chapter.isDirectory,
+                        name = chapter.name.orEmpty(),
+                        nameWithoutExt = chapter.nameWithoutExtension,
+                    )
                     eligibleChapters.add(
                         OptimizableChapter(
                             uriString = chapter.uri.toString(),
@@ -1301,9 +1363,7 @@ class DownloadOptimizerJob(
 data class JobOptions(
     val format: String? = null,
     val quality: Int? = null,
-    val effort: Int? = null,
     val autoGrayscale: Boolean? = null,
-    val stripMetadata: Boolean? = null,
     val selectedChapterUris: Set<String>? = null,
 )
 
@@ -1328,9 +1388,7 @@ object DownloadOptimizerState {
 
     val format = MutableStateFlow("")
     val quality = MutableStateFlow(0)
-    val effort = MutableStateFlow(0)
     val autoGrayscale = MutableStateFlow<Boolean?>(null)
-    val stripMetadata = MutableStateFlow<Boolean?>(null)
     val onlyWhileCharging = MutableStateFlow(false)
 
     fun clearCache() {
@@ -1341,9 +1399,7 @@ object DownloadOptimizerState {
     fun reset() {
         format.value = ""
         quality.value = 0
-        effort.value = 0
         autoGrayscale.value = null
-        stripMetadata.value = null
         onlyWhileCharging.value = false
         clearCache()
     }

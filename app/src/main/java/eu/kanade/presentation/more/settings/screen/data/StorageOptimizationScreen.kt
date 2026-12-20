@@ -128,7 +128,7 @@ class StorageOptimizationScreen : Screen() {
                         val selectedSize = s.allSeries.flatMap { it.chapters }
                             .filter { s.selectedChapterUris.contains(it.uriString) }
                             .sumOf { it.sizeBytes }
-                        val estSavings = (selectedSize * 0.85).toLong()
+                        val estSavings = (selectedSize * 0.40).toLong()
 
                         Surface(
                             tonalElevation = 4.dp,
