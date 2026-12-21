@@ -30,6 +30,8 @@ import exh.log.xLogW
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.lang.launchIO
@@ -96,7 +98,9 @@ class DiscordRPCService : Service() {
 
             // KMK -->
             try {
-                discordScope.launchIO { setScreen(this@DiscordRPCService) }
+                // KMK -->
+                requestScreen(this@DiscordRPCService)
+                // KMK <--
             } catch (e: Exception) {
                 Timber.tag(TAG).e(e, "Error setting initial screen: ${e.message}")
                 stopSelf()
@@ -168,10 +172,8 @@ class DiscordRPCService : Service() {
             // Reinitialize RPC
             // KMK -->
             rpc = DiscordRPC(token, status, ::onConnectionRejected)
+            requestScreen(this@DiscordRPCService)
             // KMK <--
-            discordScope.launchIO {
-                setScreen(this@DiscordRPCService)
-            }
             Timber.tag(TAG).i("Discord RPC restarted successfully")
         } catch (e: Exception) {
             Timber.tag(TAG).e(e, "Failed to restart Discord RPC: ${e.message}")
@@ -351,11 +353,46 @@ class DiscordRPCService : Service() {
 
         private const val TAG = "DiscordRPCService"
 
+        // KMK -->
+        private val updateOrder = PresenceUpdateOrder()
+
+        /** Call it when the update is requested, not when it's ready. */
+        internal fun newUpdate(): Long = updateOrder.next()
+
+        /** Deciding whether to show a screen and sending it must not be split by another update. */
+        private val presenceLock = Mutex()
+
+        /** The update that last set [lastUsedScreen]. */
+        private var lastUsedScreenUpdate = 0L
+
+        /**
+         * Sets [discordScreen], or the last screen if it's null, numbered now rather than once the coroutine runs:
+         * a screen that waits to run must not replace an update asked for after it.
+         */
+        internal fun requestScreen(context: Context, discordScreen: DiscordScreen? = null) {
+            val update = newUpdate()
+            discordScope.launchIO { setScreen(context, discordScreen ?: lastUsedScreen, update = update) }
+        }
+        // KMK <--
+
         internal suspend fun setScreen(
             context: Context,
             discordScreen: DiscordScreen = lastUsedScreen,
             readerData: ReaderData = ReaderData(),
             sinceTime: Long = since,
+            // KMK -->
+            update: Long = newUpdate(),
+        ) {
+            presenceLock.withLock { showScreen(context, discordScreen, readerData, sinceTime, update) }
+        }
+
+        private suspend fun showScreen(
+            context: Context,
+            discordScreen: DiscordScreen,
+            readerData: ReaderData,
+            sinceTime: Long,
+            update: Long,
+            // KMK <--
         ) {
             rpc ?: return
             // KMK -->
@@ -363,7 +400,16 @@ class DiscordRPCService : Service() {
             // and Rich Presence would never stop then. start() cancels it when the app is opened again.
             // KMK <--
 
-            lastUsedScreen = discordScreen
+            // KMK -->
+            // An older request that runs late mustn't change the screen to go back to. MANGA and WEBVIEW aren't kept.
+            if (update > lastUsedScreenUpdate) {
+                lastUsedScreen = discordScreen
+                if (lastUsedScreen == discordScreen) lastUsedScreenUpdate = update
+            }
+
+            // The reader was left or updated again while this was waiting for the thumbnail
+            if (!updateOrder.tryApply(update)) return
+            // KMK <--
 
             // KMK -->
             val showProgress = connectionsPreferences.discordShowProgress.get()
@@ -482,6 +528,9 @@ class DiscordRPCService : Service() {
         internal suspend fun setReaderActivity(
             context: Context,
             readerData: ReaderData = ReaderData(),
+            // KMK -->
+            update: Long = newUpdate(),
+            // KMK <--
         ) {
             // Early return if any required data is missing
             if (rpc == null) {
@@ -491,6 +540,10 @@ class DiscordRPCService : Service() {
 
             if (readerData.thumbnailUrl == null || readerData.mangaId == null) {
                 Timber.tag(TAG).w("Missing required data for reader activity: thumbnailUrl=${readerData.thumbnailUrl}, mangaId=${readerData.mangaId}")
+                // KMK -->
+                // The profile mustn't keep an earlier chapter
+                setScreen(context, update = update)
+                // KMK <--
                 return
             }
 
@@ -517,6 +570,9 @@ class DiscordRPCService : Service() {
                                 thumbnailUrl = mangaThumbnail,
                                 startTimestamp = startTime,
                             ),
+                            // KMK -->
+                            update = update,
+                            // KMK <--
                         )
                     }
                 }

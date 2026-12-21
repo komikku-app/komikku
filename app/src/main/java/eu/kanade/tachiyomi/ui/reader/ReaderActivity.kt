@@ -1530,6 +1530,9 @@ class ReaderActivity : BaseActivity() {
     private fun updateDiscordRPC(exitingReader: Boolean) {
         if (!connectionsPreferences.enableDiscordRPC.get()) return
 
+        // Must be called before launching, or leaving could be overtaken by an earlier update
+        val update = DiscordRPCService.newUpdate()
+
         DiscordRPCService.discordScope.launchIO {
             try {
                 if (!exitingReader) {
@@ -1550,10 +1553,11 @@ class ReaderActivity : BaseActivity() {
                             },
                             startTimestamp = System.currentTimeMillis(),
                         ),
+                        update = update,
                     )
                 } else {
                     with(DiscordRPCService) {
-                        setScreen(this@ReaderActivity)
+                        setScreen(this@ReaderActivity, update = update)
                     }
                 }
             } catch (e: Exception) {

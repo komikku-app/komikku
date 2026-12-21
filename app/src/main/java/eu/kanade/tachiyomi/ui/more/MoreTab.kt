@@ -100,7 +100,9 @@ data object MoreTab : Tab {
         // AM (DISCORD) -->
         LaunchedEffect(Unit) {
             with(DiscordRPCService) {
-                discordScope.launchIO { setScreen(context, DiscordScreen.MORE) }
+                // KMK -->
+                requestScreen(context, DiscordScreen.MORE)
+                // KMK <--
             }
         }
         // <-- AM (DISCORD)
