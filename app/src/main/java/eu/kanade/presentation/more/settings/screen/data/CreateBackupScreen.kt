@@ -8,8 +8,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.rememberScreenModel
@@ -38,8 +42,16 @@ class CreateBackupScreen : Screen() {
     override fun Content() {
         val context = LocalContext.current
         val navigator = LocalNavigator.currentOrThrow
-        val model = rememberScreenModel { CreateBackupScreenModel() }
+        // KMK -->
+        // The screen model goes with the activity, which Android can destroy while the file picker is open, and the
+        // backup would then be made with the default options
+        var savedOptions by rememberSaveable { mutableStateOf(BackupOptions().asBooleanArray()) }
+        val model = rememberScreenModel { CreateBackupScreenModel(BackupOptions.fromBooleanArray(savedOptions)) }
+        // KMK <--
         val state by model.state.collectAsState()
+        // KMK -->
+        LaunchedEffect(state.options) { savedOptions = state.options.asBooleanArray() }
+        // KMK <--
 
         val chooseBackupDir = rememberLauncherForActivityResult(
             contract = ActivityResultContracts.CreateDocument("application/*"),
@@ -120,7 +132,11 @@ class CreateBackupScreen : Screen() {
     }
 }
 
-private class CreateBackupScreenModel : StateScreenModel<CreateBackupScreenModel.State>(State()) {
+private class CreateBackupScreenModel(
+    // KMK -->
+    options: BackupOptions,
+    // KMK <--
+) : StateScreenModel<CreateBackupScreenModel.State>(State(/* KMK --> */ options /* KMK <-- */)) {
 
     fun toggle(setter: (BackupOptions, Boolean) -> BackupOptions, enabled: Boolean) {
         mutableState.update {

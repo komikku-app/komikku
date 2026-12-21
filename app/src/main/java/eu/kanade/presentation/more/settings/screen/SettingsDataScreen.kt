@@ -34,6 +34,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,7 +87,6 @@ import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.backup.service.BackupPreferences
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.interactor.GetFavorites
-import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.storage.service.StorageManager.Companion.allowAccessStorage
 import tachiyomi.domain.storage.service.StorageManager.Companion.directoryAccessible
 import tachiyomi.domain.storage.service.StoragePreferences
@@ -414,7 +415,10 @@ object SettingsDataScreen : SearchableSettings {
     @Composable
     private fun getExportGroup(): Preference.PreferenceGroup {
         var showDialog by remember { mutableStateOf(false) }
-        var exportOptions by remember {
+        // KMK -->
+        // Saved, as Android can destroy the activity while the file picker is open
+        var exportOptions by rememberSaveable(stateSaver = exportOptionsSaver) {
+            // KMK <--
             mutableStateOf(
                 ExportOptions(
                     includeTitle = true,
@@ -427,10 +431,6 @@ object SettingsDataScreen : SearchableSettings {
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
         val getFavorites = remember { Injekt.get<GetFavorites>() }
-        var favorites by remember { mutableStateOf<List<Manga>>(emptyList()) }
-        LaunchedEffect(Unit) {
-            favorites = getFavorites.await()
-        }
 
         val saveFileLauncher = rememberLauncherForActivityResult(
             contract = ActivityResultContracts.CreateDocument("text/csv"),
@@ -440,7 +440,11 @@ object SettingsDataScreen : SearchableSettings {
                     LibraryExporter.exportToCsv(
                         context = context,
                         uri = it,
-                        favorites = favorites,
+                        // KMK -->
+                        // Read now: a list loaded with the screen would still be empty if the activity was recreated
+                        // while the file picker was open
+                        favorites = getFavorites.await(),
+                        // KMK <--
                         options = exportOptions,
                         onExportComplete = {
                             scope.launch(Dispatchers.Main) {
@@ -473,6 +477,13 @@ object SettingsDataScreen : SearchableSettings {
             ),
         )
     }
+
+    // KMK -->
+    private val exportOptionsSaver = listSaver<ExportOptions, Boolean>(
+        save = { listOf(it.includeTitle, it.includeAuthor, it.includeArtist) },
+        restore = { ExportOptions(includeTitle = it[0], includeAuthor = it[1], includeArtist = it[2]) },
+    )
+    // KMK <--
 
     @Composable
     private fun ColumnSelectionDialog(
