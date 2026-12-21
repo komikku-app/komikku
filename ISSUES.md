@@ -51,6 +51,24 @@ Severity: **race** = only under a thread-timing window, **minor** = small user i
 - **Fix:** call `CookieManager.flush()` after removing. It blocks on disk I/O, and the WebView screen calls `remove` on the main thread, so flush from a background thread there.
 - **Upstream:** not fixed; mihon/main and SY master don't flush in `remove` either.
 
+## Source login cookies are written to logcat with Extra logging, in release builds too
+
+- **Severity:** minor (only with the EH log level set to Extra, which release builds default to Minimal for, and only if a full logcat or an Android bug report is then shared)
+- **Where:** the `HttpLoggingInterceptor` in `clientBuilder` in `core/common/src/main/kotlin/eu/kanade/tachiyomi/network/NetworkHelper.kt`, which Komikku adds under `EHLogLevel.isExtraLogging()` rather than only in debug builds.
+- **What happens:** it logs every request's headers. `Authorization` and the token query parameters are redacted, but `Cookie` and `Set-Cookie` aren't, so session cookies such as E-Hentai's `ipb_pass_hash` and other sources' login cookies reach logcat. They don't reach the log files in the storage folder, as OkHttp's default logger writes to logcat and not to XLog, nor the crash logs users share from the app, which only hold error lines (`logcat *:E`).
+- **How to hit it:** in a release build, set the log level to Extra, restart the app, browse ExHentai, and read `adb logcat`: the requests' `Cookie` lines hold `ipb_member_id` and `ipb_pass_hash`.
+- **Fix:** none planned: the cookies are kept on purpose, as they show whether `cf_clearance` was sent or replaced when a Cloudflare solve fails. `redactHeader("Cookie")` and `redactHeader("Set-Cookie")` outside debug builds would close it, at the cost of that detail in logcats from users on release builds.
+- **Upstream:** not applicable; mihon and SY log headers only in debug builds.
+
+## A clearance earned in the WebView screen is lost if a background solve's challenge fails meanwhile
+
+- **Severity:** race (only when the site is solved by hand during the up to 30 s of a background solve whose own challenge then reports a failure)
+- **Where:** the end of `resolveWithWebView` in `core/common/src/main/kotlin/eu/kanade/tachiyomi/network/interceptor/CloudflareInterceptor.kt`.
+- **What happens:** when a background solve gives up, a new `cf_clearance` is kept and tried, as the WebView screen may have earned it. When Cloudflare reports the background challenge as failed (`challengeFailed`), any clearance is removed instead, whoever earned it, so the source stays blocked although the user just solved it.
+- **How to hit it:** let a source on a challenged site load in the background, solve the challenge by hand in the WebView screen meanwhile, and have the background challenge fail after that.
+- **Fix:** send the request with the new clearance first, and only remove it if the site challenges it again. That has to happen after the host's write lock is released, or a source's interceptor waiting for its own request can hang (see `intercept`), the Android user agent attempt then has to compare with the new clearance instead of the old one, and requests that wait for the solve must not each solve it again when the clearance turns out to be bad.
+- **Upstream:** not fixed; mihon/main and SY master remove the clearance after any failed solve, and Anikku has the same code as Komikku.
+
 ## `CloudflareInterceptor.hostLocks` is never pruned
 
 - **Severity:** leak (small)
