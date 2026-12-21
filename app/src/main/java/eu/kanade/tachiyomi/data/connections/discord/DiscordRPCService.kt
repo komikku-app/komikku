@@ -12,6 +12,7 @@ import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.widget.Toast
 import androidx.compose.ui.util.fastAny
 import androidx.core.content.ContextCompat
 import eu.kanade.domain.connections.service.ConnectionsPreferences
@@ -21,6 +22,9 @@ import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.util.system.notificationBuilder
+import eu.kanade.tachiyomi.util.system.toast
+import exh.log.xLogE
+import exh.log.xLogW
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -44,9 +48,18 @@ class DiscordRPCService : Service() {
 
     private val connectionsManager: ConnectionsManager by injectLazy()
 
+    // KMK -->
+    private var lastStartId = 0
+    // KMK <--
+
     override fun onCreate() {
         super.onCreate()
         Timber.tag(TAG).i("Starting Discord RPC service")
+
+        // KMK -->
+        // Show notification and enter foreground before anything else, stopping without it crashes the app
+        notification(this)
+        // KMK <--
 
         val token = connectionsPreferences.connectionsToken(connectionsManager.discord).get()
 
@@ -58,9 +71,14 @@ class DiscordRPCService : Service() {
             stopSelf()
             return
         }
+        // KMK <--
 
-        // Show notification and enter foreground as early as possible
-        notification(this)
+        // KMK -->
+        // Turned off while this service was starting, stop() leaves it to us then
+        if (!connectionsPreferences.enableDiscordRPC.get()) {
+            stopSelf()
+            return
+        }
         // KMK <--
 
         val status = when (connectionsPreferences.discordRPCStatus.get()) {
@@ -70,7 +88,9 @@ class DiscordRPCService : Service() {
         }
 
         try {
-            rpc = DiscordRPC(token, status)
+            // KMK -->
+            rpc = DiscordRPC(token, status, ::onConnectionRejected)
+            // KMK <--
 
             // KMK -->
             try {
@@ -99,15 +119,17 @@ class DiscordRPCService : Service() {
     override fun onBind(intent: Intent): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // KMK -->
+        lastStartId = startId
+        // KMK <--
         when (intent?.action) {
             ACTION_RESTART -> restartRPC()
-            STOP_SERVICE -> {
-                Timber.tag(TAG).i("Stopping Discord RPC service")
-                stopSelf()
-                return START_NOT_STICKY
-            }
         }
-        return START_STICKY
+        // KMK -->
+        // If the app crashes or is killed, don't let Android bring Rich Presence back while the app is closed.
+        // start() does it when the app is opened again.
+        return START_NOT_STICKY
+        // KMK <--
     }
 
     private fun restartRPC() {
@@ -116,6 +138,16 @@ class DiscordRPCService : Service() {
             // Close existing RPC connection
             rpc?.closeRPC()
             rpc = null
+            // KMK -->
+            // Give the token another chance, it's set again if Discord still refuses it
+            rejectedToken = null
+
+            // Turned off after this restart was requested
+            if (!connectionsPreferences.enableDiscordRPC.get()) {
+                stopSelf()
+                return
+            }
+            // KMK <--
 
             // Get fresh token and status
             val token = connectionsPreferences.connectionsToken(connectionsManager.discord).get()
@@ -132,7 +164,9 @@ class DiscordRPCService : Service() {
             }
 
             // Reinitialize RPC
-            rpc = DiscordRPC(token, status)
+            // KMK -->
+            rpc = DiscordRPC(token, status, ::onConnectionRejected)
+            // KMK <--
             discordScope.launchIO {
                 setScreen(this@DiscordRPCService)
             }
@@ -142,6 +176,27 @@ class DiscordRPCService : Service() {
             stopSelf()
         }
     }
+
+    // KMK -->
+    /** Stops until another token is used or the user turns Rich Presence off and on, see [rejectedToken]. */
+    private fun onConnectionRejected(rejectedRpc: DiscordRPC, code: Int) {
+        ContextCompat.getMainExecutor(this).execute {
+            // Already stopped, or restarted with another account
+            if (rpc !== rejectedRpc) return@execute
+
+            xLogE("Discord refused the Rich Presence connection: $code")
+            rejectedToken = rejectedRpc.token
+            val message = if (code == DiscordWebSocketImpl.CLOSE_AUTHENTICATION_FAILED) {
+                stringResource(KMR.strings.discord_rpc_login_rejected)
+            } else {
+                stringResource(KMR.strings.discord_rpc_connection_refused, code)
+            }
+            toast(message, Toast.LENGTH_LONG)
+            // Keeps running if a restart, like after switching accounts, is already on its way
+            stopSelf(lastStartId)
+        }
+    }
+    // KMK <--
 
     private fun notification(context: Context) {
         // KMK -->
@@ -177,7 +232,14 @@ class DiscordRPCService : Service() {
         internal val discordScope = CoroutineScope(Dispatchers.IO + job)
 
         private const val ACTION_RESTART = "eu.kanade.tachiyomi.DISCORD_RPC_RESTART"
-        private const val STOP_SERVICE = "eu.kanade.tachiyomi.DISCORD_RPC_STOP"
+
+        // KMK -->
+        /**
+         * The last token Discord refused. [start] skips it, or it would be refused again every time the app
+         * is opened. The setting stays on, so Rich Presence is back after logging in or switching accounts.
+         */
+        private var rejectedToken: String? = null
+        // KMK <--
 
         fun start(context: Context, connectionsManager: ConnectionsManager = Injekt.get()) {
             handler.removeCallbacksAndMessages(null)
@@ -186,6 +248,10 @@ class DiscordRPCService : Service() {
                 if (token.isBlank()) {
                     Timber.tag(TAG).w("Discord RPC not started due to missing token")
                     connectionsPreferences.enableDiscordRPC.set(false)
+                    // KMK -->
+                } else if (token == rejectedToken) {
+                    xLogW("Discord RPC not started because Discord refused this token")
+                    // KMK <--
                 } else if (rpc == null) {
                     since = System.currentTimeMillis()
                     context.startForegroundService(Intent(context, DiscordRPCService::class.java))
@@ -193,29 +259,31 @@ class DiscordRPCService : Service() {
             }
         }
 
+        // KMK -->
+        private fun stopNow(context: Context) {
+            // Stopping a service that is still starting crashes the app. It stops itself then, see onCreate.
+            val currentRpc = rpc ?: return
+            // Don't stop it with an intent: if the service is already gone, that creates it again,
+            // and Android may not let it enter the foreground anymore
+            context.stopService(Intent(context, DiscordRPCService::class.java))
+            // The service is destroyed a moment later. Until then start() would think it's still running
+            // and not start it again.
+            currentRpc.closeRPC()
+            rpc = null
+        }
+        // KMK <--
+
         fun stop(context: Context, delay: Long = 30000L) {
             handler.removeCallbacksAndMessages(null)
+            // KMK -->
             if (delay > 0) {
-                handler.postDelayed({
-                    val stopIntent = Intent(context, DiscordRPCService::class.java).apply {
-                        action = STOP_SERVICE
-                    }
-                    try {
-                        context.startService(stopIntent)
-                    } catch (e: Exception) {
-                        Timber.tag(TAG).e(e, "Failed to stop Discord RPC service: ${e.message}")
-                    }
-                }, delay)
+                handler.postDelayed({ stopNow(context) }, delay)
             } else {
-                val stopIntent = Intent(context, DiscordRPCService::class.java).apply {
-                    action = STOP_SERVICE
-                }
-                try {
-                    context.startService(stopIntent)
-                } catch (e: Exception) {
-                    Timber.tag(TAG).e(e, "Failed to stop Discord RPC service: ${e.message}")
-                }
+                // Turned off or restarted by the user, so try any token again next time
+                rejectedToken = null
+                stopNow(context)
             }
+            // KMK <--
         }
 
         fun restart(context: Context, connectionsManager: ConnectionsManager = Injekt.get()) {
@@ -265,7 +333,10 @@ class DiscordRPCService : Service() {
             sinceTime: Long = since,
         ) {
             rpc ?: return
-            handler.removeCallbacksAndMessages(null)
+            // KMK -->
+            // Don't cancel a delayed stop here: screens also call this when they are closed after leaving the app,
+            // and Rich Presence would never stop then. start() cancels it when the app is opened again.
+            // KMK <--
 
             lastUsedScreen = discordScreen
 
