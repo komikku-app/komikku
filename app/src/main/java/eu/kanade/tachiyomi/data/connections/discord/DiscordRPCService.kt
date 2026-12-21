@@ -99,7 +99,7 @@ class DiscordRPCService : Service() {
             // KMK -->
             try {
                 // KMK -->
-                requestScreen(this@DiscordRPCService)
+                requestLastPresence(this@DiscordRPCService)
                 // KMK <--
             } catch (e: Exception) {
                 Timber.tag(TAG).e(e, "Error setting initial screen: ${e.message}")
@@ -172,7 +172,7 @@ class DiscordRPCService : Service() {
             // Reinitialize RPC
             // KMK -->
             rpc = DiscordRPC(token, status, ::onConnectionRejected)
-            requestScreen(this@DiscordRPCService)
+            requestLastPresence(this@DiscordRPCService)
             // KMK <--
             Timber.tag(TAG).i("Discord RPC restarted successfully")
         } catch (e: Exception) {
@@ -354,6 +354,9 @@ class DiscordRPCService : Service() {
         private const val TAG = "DiscordRPCService"
 
         // KMK -->
+        /** Covers whose Discord address is kept, enough for every entry of a few days' reading. */
+        private const val THUMBNAIL_CACHE_SIZE = 50
+
         private val updateOrder = PresenceUpdateOrder()
 
         /** Call it when the update is requested, not when it's ready. */
@@ -372,6 +375,27 @@ class DiscordRPCService : Service() {
         internal fun requestScreen(context: Context, discordScreen: DiscordScreen? = null) {
             val update = newUpdate()
             discordScope.launchIO { setScreen(context, discordScreen ?: lastUsedScreen, update = update) }
+        }
+
+        private val rememberedReader = RememberedReader(updateOrder)
+
+        /**
+         * Numbers an update of the app's reader, like [newUpdate], and remembers [readerData]: what it shows, or null
+         * when it's left. See [RememberedReader].
+         */
+        internal fun newReaderUpdate(readerData: ReaderData?): Long = rememberedReader.next(readerData)
+
+        /** After a start or restart: the chapter, if the reader still shows one, or else the last screen. */
+        private fun requestLastPresence(context: Context) {
+            val (reader, update) = rememberedReader.forRestart()
+            discordScope.launchIO {
+                if (reader != null) {
+                    // Without a cover, it shows the last screen instead
+                    setReaderActivity(context, reader, update = update)
+                } else {
+                    setScreen(context, update = update)
+                }
+            }
         }
         // KMK <--
 
@@ -629,6 +653,10 @@ class DiscordRPCService : Service() {
             )
         }
 
+        // KMK -->
+        private val thumbnails = DiscordThumbnailCache(discordScope, THUMBNAIL_CACHE_SIZE)
+        // KMK <--
+
         private suspend fun getDiscordThumbnail(
             rpcExternalAsset: RPCExternalAsset,
             thumbnailUrl: String?,
@@ -636,6 +664,15 @@ class DiscordRPCService : Service() {
         ): String? {
             if (incognito || thumbnailUrl == null) return null
 
+            // KMK -->
+            return thumbnails.get(thumbnailUrl) { requestDiscordThumbnail(rpcExternalAsset, thumbnailUrl) }
+        }
+
+        private suspend fun requestDiscordThumbnail(
+            rpcExternalAsset: RPCExternalAsset,
+            thumbnailUrl: String,
+        ): String? {
+            // KMK <--
             return try {
                 rpcExternalAsset.getDiscordUri(thumbnailUrl)
                     ?.takeIf { !it.contains("external/Not Found") }
