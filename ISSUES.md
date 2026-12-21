@@ -178,3 +178,12 @@ Severity: **race** = only under a thread-timing window, **minor** = small user i
   - Page opens: on device 1, add X and don't sync. On device 2, still on v1.14.1, open X's page without adding it, then sync (or sync later from v1.14.2, which no longer stamps opens but still sends the old stamp). Update device 1 and sync: X leaves its library.
 - **Fix:** none from stored data, which doesn't record the migration time or tell a page open from a removal, and the sync file doesn't record which build wrote a time either. Only times stamped before migration 49 runs on every syncing device are affected: since then the trigger stamps the time of each add and removal, a migration included.
 - **Upstream:** not applicable; `favorite_modified_at` sync is Komikku's.
+
+## A waiting Discord request keeps the closed reader in memory
+
+- **Severity:** leak (one closed `ReaderActivity` for up to about 30 s, only while Discord is slow to answer)
+- **Where:** `updateDiscordRPC` in `app/src/main/java/eu/kanade/tachiyomi/ui/reader/ReaderActivity.kt`, which passes `this@ReaderActivity` as `context` to `DiscordRPCService.setReaderActivity` and `setScreen`.
+- **What happens:** `setReaderActivity` holds the context while it waits for the cover's Discord address in `discordScope`, which isn't tied to the activity, and the request in `RPCExternalAsset.getDiscordUri` can't be cancelled. If the reader is closed meanwhile, it stays in memory until the request ends, at most OkHttp's 30 s read timeout. `DiscordThumbnailCache` makes this rarer, since a cover already known isn't asked for again.
+- **How to hit it:** with Rich Presence on and a slow connection to Discord, open a chapter of an entry not opened before in this run of the app and close the reader right away; a heap dump within 30 s still has the `ReaderActivity`.
+- **Fix:** not simply `applicationContext`: the context is used for the presence texts, and on Android 12 and older the app's own language (`AppCompatDelegate.setApplicationLocales`) only applies to activities, so the texts would fall back to the system language. Resolve the texts with the activity before launching, or pass a context made with `createConfigurationContext` for the app's locales. The service's own context, used after a start or restart, has the same language problem on those versions.
+- **Upstream:** not fixed; Anikku has the same leak in its player (komikku-app/anikku#387 logged it there), and mihon and SY have no Rich Presence.
