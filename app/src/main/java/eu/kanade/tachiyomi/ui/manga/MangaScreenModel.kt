@@ -59,6 +59,7 @@ import eu.kanade.tachiyomi.data.track.mdlist.MdList
 import eu.kanade.tachiyomi.source.PagePreviewSource
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.getNameForMangaInfo
+import eu.kanade.tachiyomi.source.isIncognitoModeEnabled
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.MetadataSource
 import eu.kanade.tachiyomi.source.online.all.MergedSource
@@ -2037,6 +2038,13 @@ class MangaScreenModel(
                 ?.filter { it.isVisible() }
                 ?.isLoading(isRelatedMangasFetched)
                 ?: if (isRelatedMangasFetched == true) emptyList() else null
+
+            /**
+             * Whether the source's extension, or that of any source merged into this entry, is incognito.
+             * Keep in sync with GetIncognitoState.await(sourceId, mangaId).
+             */
+            fun isSourceIncognito(): Boolean =
+                source.isIncognitoModeEnabled() || mergedData?.sources?.any { it.isIncognitoModeEnabled() } == true
             // KMK <--
 
             val processedChapters by lazy {

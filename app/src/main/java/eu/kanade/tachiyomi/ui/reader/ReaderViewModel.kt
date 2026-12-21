@@ -346,7 +346,15 @@ class ReaderViewModel @JvmOverloads constructor(
             .map(::ReaderChapter)
     }
 
-    val incognitoMode: Boolean by lazy { getIncognitoState.await(manga?.source) }
+    // KMK -->
+    /**
+     * Whether the global or the manga's per-extension incognito mode is on. Set in [init] once the manga and its
+     * source are known, so a merged entry can check its child sources.
+     */
+    @Volatile
+    var incognitoMode: Boolean = getIncognitoState.await(null)
+        private set
+    // KMK <--
 
     // KMK -->
     /** For Discord Rich Presence: the manga's id and whether its source is NSFW, see [isNsfw]. */
@@ -463,6 +471,7 @@ class ReaderViewModel @JvmOverloads constructor(
                     // KMK -->
                     // Before the manga is published, so the reader never pairs it with another manga's flag
                     discordNsfw = manga.id to source.isNsfw(manga.id)
+                    incognitoMode = getIncognitoState.await(manga.source, manga.id)
                     // KMK <--
                     mutableState.update {
                         it.copy(
