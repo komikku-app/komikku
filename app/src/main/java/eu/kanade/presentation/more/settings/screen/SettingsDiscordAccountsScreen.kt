@@ -129,7 +129,9 @@ private fun DiscordAccountsScreenContent() {
                         items(accounts) { account ->
                             DiscordAccountItem(
                                 account = account,
-                                onRemove = { screenModel.removeAccount(account.id) },
+                                // KMK -->
+                                onRemove = { screenModel.removeAccount(account.id, context) },
+                                // KMK <--
                                 onSetActive = { screenModel.setActiveAccount(account.id, context) },
                             )
                         }
@@ -198,11 +200,16 @@ class DiscordAccountsScreenModel : StateScreenModel<DiscordAccountsScreenState>(
         }
     }
 
-    fun removeAccount(accountId: String) {
+    // KMK -->
+    fun removeAccount(accountId: String, context: Context) {
+        // KMK <--
         screenModelScope.launch {
             mutableState.update { it.copy(isLoading = true, error = null) }
             runCatching {
-                discord.removeAccount(accountId)
+                // KMK -->
+                // Also stops Rich Presence when no account is left
+                if (discord.removeAccount(accountId)) discord.restartRichPresence(context)
+                // KMK <--
                 loadAccounts()
             }.onFailure { e ->
                 mutableState.update { it.copy(isLoading = false, error = e.message ?: "Unknown error") }
