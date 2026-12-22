@@ -11,7 +11,7 @@
     <string name="download_cache_renew_interval_6hour">6 horas</string>
     <string name="download_cache_renew_interval_12hour">12 horas</string>
     <string name="download_cache_renew_interval_24hour">1 día</string>
-    <string name="download_cache_renew_interval_info">Si se establece en \"manual\", actualice cada manga individualmente o utilice la acción \"Invalidar índice de descargas\" en \"Avanzado\"</string>
+    <string name="download_cache_renew_interval_info">Si se configura como manual, actualiza cada manga individualmente o utiliza la opción Reindexar descargas en la sección Avanzado</string>
     <string name="pref_clean_invalid_downloads">Limpiar descargas inválidas</string>
     <string name="pref_clean_invalid_downloads_summary">Encuentra y elimina todas las descargas, archivos, carpetas que no están guardadas en tu biblioteca</string>
     <string name="invalid_downloads_cleaned">Descargas no válidas limpiadas</string>
@@ -76,7 +76,7 @@
     <string name="action_hide">Ocultar</string>
     <string name="action_sort_feed">Ordenar contenido</string>
     <string name="sort_feed_confirmation">¿Le gustaría ordenar el contenido alfabéticamente?</string>
-    <string name="pref_custom_theme_style">Tema personalizado</string>
+    <string name="pref_custom_theme_style">Estilo de tema personalizado</string>
     <string name="pref_theme_cover_based_style">Tema basado en la portada</string>
     <string name="custom_color_description">Elige un color de semilla para el tema personalizado</string>
     <string name="custom_theme_palette_sunset">Aislamiento</string>
@@ -151,8 +151,8 @@
     <string name="custom_theme_palette_pop">Pop</string>
     <string name="custom_theme_palette_outrun">Outrun</string>
     <string name="pref_connections_summary">Discord, más por venir..</string>
-    <string name="connections_discord_info">Este Servicio de Discord funciona a través del registro de token. Úsalo bajo tu propio riesgo. Tu token se almacena localmente y Anikku no lo comparte en ningún otro lugar</string>
-    <string name="chapters_from_database">Episodios e historial de la base de datos</string>
+    <string name="connections_discord_info">Este servicio de Discord utiliza tokens para autenticarse. Úsalo bajo tu propia responsabilidad. Tu token se almacena localmente y %s no lo comparte con nadie más</string>
+    <string name="chapters_from_database">Capítulos e historial de la base de datos</string>
     <string name="pref_category_connections">Conexiones</string>
     <string name="connections_discord">Discord</string>
     <string name="pref_discord_rpc">Presencia de Discord Rich</string>
@@ -182,4 +182,14 @@
     <string name="pref_discord_show_download_button">Mostrar botón de descarga</string>
     <string name="pref_discord_show_download_button_summary">Muestra un botón para descargar la aplicación</string>
     <string name="pref_discord_show_discord_button">Mostrar botón de Discord</string>
+    <string name="action_filter_unfinished_manga">Manga sin finalizar</string>
+    <string name="action_filter_unfinished_chapter">Capítulos sin finalizar</string>
+    <string name="ext_update_signature_mismatch">No se pudo actualizar %1$s: la actualización está firmada con una clave diferente a la de la extensión instalada</string>
+    <string name="ext_store_signing_key_changed">El repositorio de extensiones %1$s ahora apunta a %2$s, que está firmado con una clave diferente. Por este motivo, no se actualizó. Si confías en el nuevo repositorio, elimina %1$s y vuelve a agregarlo.</string>
+    <string name="mangadex_session_expired_notification_title">Sesión expirada de MangaDex</string>
+    <string name="mangadex_session_expired_notification_text">Vuelve a iniciar sesión en MangaDex para seguir sincronizando tus títulos seguidos y su progreso.</string>
+    <string name="mangadex_chapter_unavailable">No disponible</string>
+    <string name="whats_new_not_found">No se encontraron notas de la versión para esta versión</string>
+    <string name="action_clear_manga">Borrar manga</string>
+    <string name="action_filter_non_library_entries">Entradas que no están en la biblioteca</string>
 </resources>
