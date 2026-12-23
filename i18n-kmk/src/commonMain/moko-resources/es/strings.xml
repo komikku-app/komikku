@@ -128,7 +128,6 @@
     <string name="scale_type_3_2">3:2</string>
     <string name="pref_top_align_cover">Alinear portada a la parte superior</string>
     <string name="pref_top_align_cover_summary">Mostrar la portada alineada en la parte superior junto a la información del manga</string>
-    <string name="custom_theme_palette_casual"></string>
     <string name="pref_library_filter_categories_details">Entradas en las categorías excluidas no se mostrarán incluso si están en las categorías incluidas.</string>
     <string name="updating">Actualizando</string>
     <string name="pref_show_empty_categories_search">Mostrar categorías vacías durante la búsqueda/filtrado</string>
@@ -154,7 +153,6 @@
     <string name="connections_discord_info">Este servicio de Discord utiliza tokens para autenticarse. Úsalo bajo tu propia responsabilidad. Tu token se almacena localmente y %s no lo comparte con nadie más</string>
     <string name="chapters_from_database">Capítulos e historial de la base de datos</string>
     <string name="pref_category_connections">Conexiones</string>
-    <string name="connections_discord"></string>
     <string name="pref_discord_rpc">Presencia de Discord Rich</string>
     <string name="pref_enable_discord_rpc">Habilitar la presencia de Discord Rich</string>
     <string name="pref_discord_dnd">⛔ No molestar</string>
@@ -174,7 +172,6 @@
     <string name="active_account">Cuenta activa</string>
     <string name="no_accounts_found">No hay cuentas encontradas</string>
     <string name="pref_discord_show_discord_button_summary">Muestra un botón para unirse al servidor de Discord</string>
-    <string name="theme_doom"></string>
     <string name="discord_accounts">Cuentas de Discord</string>
     <string name="discord_status_messing">Mensajes alrededor con</string>
     <string name="pref_discord_show_buttons">Mostrar botones</string>
