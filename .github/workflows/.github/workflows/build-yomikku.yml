@@ -1,0 +1,70 @@
+name: Build & Release Yomikku
+
+on:
+  push:
+    branches:
+      - master
+      - yomikku-ui
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Yomikku
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Generate Version Tag
+        id: version
+        run: |
+          COMMIT_COUNT=$(git rev-list --count HEAD)
+          TAG="yomikku-r${COMMIT_COUNT}"
+          echo "TAG_NAME=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Build Release APK
+        run: ./gradlew assembleRelease -Penable-updater
+
+      - name: Sign APK
+        uses: r0adkll/sign-android-release@v1
+        id: sign_app
+        with:
+          releaseDirectory: app/build/outputs/apk/release
+          signingKeyBase64: ${{ secrets.SIGNING_KEY }}
+          alias: ${{ secrets.ALIAS }}
+          keyStorePassword: ${{ secrets.KEY_STORE_PASSWORD }}
+          keyPassword: ${{ secrets.KEY_PASSWORD }}
+        env:
+          BUILD_TOOLS_VERSION: "35.0.0"
+
+      - name: Rename Signed APK
+        run: |
+          mv app/build/outputs/apk/release/app-universal-release-unsigned-signed.apk \
+             Yomikku-${{ steps.version.outputs.TAG_NAME }}.apk
+
+      - name: Publish to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.TAG_NAME }}
+          name: Yomikku ${{ steps.version.outputs.TAG_NAME }}
+          files: Yomikku-${{ steps.version.outputs.TAG_NAME }}.apk
+          body: |
+            Automated build from `TemporaryAcount/yomikku`.
+            Install `Yomikku-${{ steps.version.outputs.TAG_NAME }}.apk` directly over your existing Yomikku app to keep all your library data and settings.
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
