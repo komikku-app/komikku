@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.source.online.english
 import android.content.Context
 import android.net.Uri
 import androidx.core.net.toUri
+import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.awaitSuccess
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.MangasPage
@@ -15,7 +16,6 @@ import eu.kanade.tachiyomi.util.asJsoup
 import exh.metadata.metadata.EightMusesSearchMetadata
 import exh.metadata.metadata.base.RaisedTag
 import exh.source.DelegatedHttpSource
-import exh.util.urlImportFetchSearchManga
 import exh.util.urlImportFetchSearchMangaSuspend
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
@@ -32,13 +32,6 @@ class EightMuses(delegate: HttpSource, val context: Context) :
     override val lang = "en"
 
     // Support direct URL importing
-    @Deprecated("Use the suspend API instead", replaceWith = ReplaceWith("getSearchManga"))
-    override fun fetchSearchManga(page: Int, query: String, filters: FilterList) =
-        urlImportFetchSearchManga(context, query) {
-            @Suppress("DEPRECATION")
-            super.fetchSearchManga(page, query, filters)
-        }
-
     override suspend fun getSearchManga(page: Int, query: String, filters: FilterList): MangasPage {
         return urlImportFetchSearchMangaSuspend(context, query) {
             super.getSearchManga(page, query, filters)
@@ -50,7 +43,10 @@ class EightMuses(delegate: HttpSource, val context: Context) :
     @Deprecated("Use the combined suspend API instead", replaceWith = ReplaceWith("getMangaUpdate"))
     override fun fetchMangaDetails(manga: SManga): Observable<SManga> {
         return runAsObservable {
-            val response = client.newCall(mangaDetailsRequest(manga)).awaitSuccess()
+            // KMK -->
+            // The album's page. An extension built on extensions-lib 1.6 has no mangaDetailsRequest
+            val response = client.newCall(GET(getMangaUrl(manga), headers)).awaitSuccess()
+            // KMK <--
             parseToManga(manga, response.asJsoup())
         }
     }
@@ -62,8 +58,11 @@ class EightMuses(delegate: HttpSource, val context: Context) :
         val gc = doc.select(".gallery .c-tile")
 
         // Check if any in self
-        val selfAlbums = gc.filter { element -> element.attr("href").startsWith("/comics/album") }
-        val selfImages = gc.filter { element -> element.attr("href").startsWith("/comics/picture") }
+        // KMK -->
+        // 8muses moved its albums from /comics to /porn
+        val selfAlbums = gc.filter { element -> ALBUM_PATH_REGEX.containsMatchIn(element.attr("href")) }
+        val selfImages = gc.filter { element -> PICTURE_PATH_REGEX.containsMatchIn(element.attr("href")) }
+        // KMK <--
 
         return SelfContents(selfAlbums, selfImages)
     }
@@ -109,6 +108,15 @@ class EightMuses(delegate: HttpSource, val context: Context) :
         if (uri.pathSegments[1].lowercase() == "picture") {
             path = path.dropLast(1)
         }
-        return "/comics/album/${path.joinToString("/")}"
+        // KMK -->
+        return "/${uri.pathSegments[0]}/album/${path.joinToString("/")}"
+        // KMK <--
     }
+
+    // KMK -->
+    private companion object {
+        val ALBUM_PATH_REGEX = Regex("^/(comics|porn)/album")
+        val PICTURE_PATH_REGEX = Regex("^/(comics|porn)/picture")
+    }
+    // KMK <--
 }

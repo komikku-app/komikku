@@ -627,7 +627,11 @@ class MangaScreenModel(
             }
         } catch (_: CancellationException) {
             // ignore
-        } catch (e: Exception) {
+            // KMK -->
+            // Throwable, not Exception: getOrThrow() rethrows an Error from the extension (TODO(), a class missing from
+            // the app), which would crash the app instead of showing in the snackbar
+        } catch (e: Throwable) {
+            // KMK <--
             val message = if (e is NoChaptersException) {
                 context.stringResource(MR.strings.no_chapters_error)
             } else {

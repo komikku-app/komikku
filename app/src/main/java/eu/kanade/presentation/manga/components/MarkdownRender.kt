@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Image
@@ -27,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.mikepenz.markdown.coil3.Coil3ImageTransformerImpl
 import com.mikepenz.markdown.compose.LocalBulletListHandler
 import com.mikepenz.markdown.compose.Markdown
+import com.mikepenz.markdown.compose.MarkdownElement
 import com.mikepenz.markdown.compose.components.markdownComponents
 import com.mikepenz.markdown.compose.elements.MarkdownBulletList
 import com.mikepenz.markdown.compose.elements.MarkdownDivider
@@ -44,9 +47,13 @@ import com.mikepenz.markdown.model.MarkdownColors
 import com.mikepenz.markdown.model.MarkdownPadding
 import com.mikepenz.markdown.model.MarkdownTypography
 import com.mikepenz.markdown.model.NoOpImageTransformerImpl
+import com.mikepenz.markdown.model.State
 import com.mikepenz.markdown.model.markdownAnnotator
 import com.mikepenz.markdown.model.rememberMarkdownState
+import org.intellij.markdown.IElementType
+import org.intellij.markdown.MarkdownElementTypes
 import org.intellij.markdown.MarkdownTokenTypes.Companion.HTML_TAG
+import org.intellij.markdown.ast.ASTNode
 import org.intellij.markdown.flavours.MarkdownFlavourDescriptor
 import org.intellij.markdown.flavours.commonmark.CommonMarkFlavourDescriptor
 import org.intellij.markdown.flavours.commonmark.CommonMarkMarkerProcessor
@@ -94,6 +101,86 @@ fun MarkdownRender(
         modifier = modifier,
     )
 }
+
+// KMK -->
+/**
+ * Renders each top-level block of parsed markdown as its own lazy item, like [MarkdownRender]
+ * but for long documents (like release notes), so only the blocks on screen are composed.
+ *
+ * See [markdownBlocks] for how the document is split.
+ */
+fun LazyListScope.markdownItems(
+    state: State,
+    loadImages: Boolean = true,
+) {
+    if (state !is State.Success) return
+    items(
+        items = state.node.markdownBlocks(),
+        key = { block -> block.node.startOffset },
+        // Lets a bullet scrolling in reuse the composition of one that scrolled out
+        contentType = { block -> block.node.type },
+    ) { block ->
+        Markdown(
+            state = state,
+            annotator = remember { markdownAnnotator() },
+            colors = getMarkdownColors(),
+            typography = getMarkdownTypography(),
+            padding = markdownPadding,
+            components = markdownComponents,
+            imageTransformer = remember(loadImages) {
+                if (loadImages) Coil3ImageTransformerImpl else NoOpImageTransformerImpl()
+            },
+            inlineContent = getMarkdownInlineContent(),
+            modifier = Modifier.fillMaxWidth(),
+            success = { successState, components, modifier ->
+                Column(modifier = modifier) {
+                    MarkdownElement(
+                        node = block.node,
+                        components = components,
+                        content = successState.content,
+                        includeSpacer = block.includeSpacer,
+                    )
+                }
+            },
+        )
+    }
+}
+
+/**
+ * Splits a parsed markdown document into the blocks [markdownItems] renders as lazy items: its
+ * top-level elements, with each bullet of a top-level bullet list as a block of its own, as a
+ * release's list can have dozens of them. Ordered lists stay whole, as their numbering depends on
+ * the items before. Blocks don't overlap, so their start offsets are unique.
+ */
+internal fun ASTNode.markdownBlocks(): List<MarkdownBlock> {
+    return children.flatMap { node ->
+        if (node.type == MarkdownElementTypes.UNORDERED_LIST) {
+            node.children
+                .filter { it.type == MarkdownElementTypes.LIST_ITEM }
+                // Like the whole list, only its first bullet has the block spacing before it
+                .mapIndexed { index, item ->
+                    MarkdownBlock(node = SingleListItemNode(node, item), includeSpacer = index == 0)
+                }
+        } else {
+            listOf(MarkdownBlock(node = node, includeSpacer = true))
+        }
+    }
+}
+
+internal class MarkdownBlock(val node: ASTNode, val includeSpacer: Boolean)
+
+/**
+ * A copy of the bullet [list] with only [item] in it, without reparenting [item] (which
+ * `CompositeASTNode` would do) so the parsed tree stays as it is.
+ */
+private class SingleListItemNode(list: ASTNode, item: ASTNode) : ASTNode {
+    override val type: IElementType = list.type
+    override val startOffset: Int = item.startOffset
+    override val endOffset: Int = item.endOffset
+    override val parent: ASTNode? = list.parent
+    override val children: List<ASTNode> = listOf(item)
+}
+// KMK <--
 
 @Composable
 @ReadOnlyComposable

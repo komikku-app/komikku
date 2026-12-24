@@ -6,6 +6,7 @@ import eu.kanade.tachiyomi.source.model.SManga
 import exh.md.dto.ChapterDataDto
 import exh.md.service.MangaDexService
 import exh.md.utils.MdConstants
+import exh.md.utils.MdPreferredTitle
 import exh.md.utils.MdUtil
 import exh.md.utils.mdListCall
 import kotlinx.coroutines.CancellationException
@@ -28,7 +29,8 @@ class MangaHandler(
         tryUsingFirstVolumeCover: Boolean,
         altTitlesInDesc: Boolean,
         finalChapterInDesc: Boolean,
-        preferExtensionLangTitle: Boolean,
+        /* KMK --> */
+        preferredTitle: MdPreferredTitle, // KMK <--
     ): SManga {
         return coroutineScope {
             val mangaId = MdUtil.getMangaId(manga.url)
@@ -56,7 +58,7 @@ class MangaHandler(
                 coverQuality,
                 altTitlesInDesc,
                 finalChapterInDesc,
-                preferExtensionLangTitle,
+                preferredTitle,
             )
         }
     }
@@ -68,7 +70,8 @@ class MangaHandler(
         tryUsingFirstVolumeCover: Boolean,
         altTitlesInDesc: Boolean,
         finalChapterInDesc: Boolean,
-        preferExtensionLangTitle: Boolean,
+        /* KMK --> */
+        preferredTitle: MdPreferredTitle, // KMK <--
     ): Observable<SManga> {
         return runAsObservable {
             getMangaDetails(
@@ -78,7 +81,7 @@ class MangaHandler(
                 tryUsingFirstVolumeCover,
                 altTitlesInDesc,
                 finalChapterInDesc,
-                preferExtensionLangTitle,
+                preferredTitle,
             )
         }
     }
@@ -87,11 +90,21 @@ class MangaHandler(
         manga: SManga,
         blockedGroups: String,
         blockedUploaders: String,
+        // KMK -->
+        includeUnavailable: Boolean,
+        // KMK <--
     ): Observable<List<SChapter>> = runAsObservable {
-        getChapterList(manga, blockedGroups, blockedUploaders)
+        getChapterList(manga, blockedGroups, blockedUploaders, /* KMK --> */ includeUnavailable /* KMK <-- */)
     }
 
-    suspend fun getChapterList(manga: SManga, blockedGroups: String, blockedUploaders: String): List<SChapter> {
+    suspend fun getChapterList(
+        manga: SManga,
+        blockedGroups: String,
+        blockedUploaders: String,
+        // KMK -->
+        includeUnavailable: Boolean,
+        // KMK <--
+    ): List<SChapter> {
         return withIOContext {
             val results = mdListCall {
                 service.viewChapters(
@@ -100,6 +113,9 @@ class MangaHandler(
                     it,
                     blockedGroups,
                     blockedUploaders,
+                    // KMK -->
+                    includeUnavailable,
+                    // KMK <--
                 )
             }
 
@@ -140,7 +156,8 @@ class MangaHandler(
         tryUsingFirstVolumeCover: Boolean,
         altTitlesInDesc: Boolean,
         finalChapterInDesc: Boolean,
-        preferExtensionLangTitle: Boolean,
+        /* KMK --> */
+        preferredTitle: MdPreferredTitle, // KMK <--
     ): SManga {
         return withIOContext {
             val mangaId = MdUtil.getMangaId(track.tracking_url)
@@ -162,7 +179,7 @@ class MangaHandler(
                 coverQuality,
                 altTitlesInDesc,
                 finalChapterInDesc,
-                preferExtensionLangTitle,
+                preferredTitle,
             )
         }
     }

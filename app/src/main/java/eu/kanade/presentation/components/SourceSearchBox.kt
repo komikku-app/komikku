@@ -39,7 +39,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -118,6 +117,13 @@ fun SourcesSearchBox(
     }
 
     var isFocused by remember { mutableStateOf(false) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val colors = TextFieldDefaults.colors(
+        focusedIndicatorColor = Color.Transparent,
+        unfocusedIndicatorColor = Color.Transparent,
+        errorIndicatorColor = Color.Transparent,
+        cursorColor = MaterialTheme.colorScheme.onBackground,
+    )
 
     BasicTextField(
         state = textFieldState,
@@ -136,45 +142,46 @@ fun SourcesSearchBox(
         onKeyboardAction = { searchAndClearFocus() },
         lineLimits = TextFieldLineLimits.SingleLine,
         cursorBrush = SolidColor(MaterialTheme.colorScheme.onBackground),
-        decorator = { innerTextField ->
-            TextFieldDefaults.DecorationBox(
-                value = textFieldState.text.toString(),
-                innerTextField = innerTextField,
-                enabled = true,
-                singleLine = true,
-                visualTransformation = VisualTransformation.None,
-                interactionSource = remember { MutableInteractionSource() },
-                placeholder = {
-                    Text(
-                        modifier = Modifier.secondaryItemAlpha(),
-                        text = (placeholderText ?: stringResource(MR.strings.action_search_hint)),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                },
-                leadingIcon = {
-                    SearchBoxLeadingIcon(
-                        isSearching = isFocused || textFieldState.text.isNotBlank(),
-                        onClickCloseSearch = onClickCloseSearch,
-                    )
-                },
-                trailingIcon = {
-                    SearchBoxTrailingIcon(
-                        isEmpty = isEmpty,
-                        onClickClearSearch = onClickClearSearch,
-                    )
-                },
-                shape = RoundedCornerShape(24.dp),
-                colors = TextFieldDefaults.colors(
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                    errorIndicatorColor = Color.Transparent,
-                    cursorColor = MaterialTheme.colorScheme.onBackground,
-                ),
-                contentPadding = PaddingValues(MaterialTheme.padding.small),
-            )
-        },
+        interactionSource = interactionSource,
+        decorator = TextFieldDefaults.decorator(
+            state = textFieldState,
+            enabled = true,
+            lineLimits = TextFieldLineLimits.SingleLine,
+            outputTransformation = null,
+            interactionSource = interactionSource,
+            placeholder = {
+                Text(
+                    modifier = Modifier.secondaryItemAlpha(),
+                    text = (placeholderText ?: stringResource(MR.strings.action_search_hint)),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            leadingIcon = {
+                SearchBoxLeadingIcon(
+                    isSearching = isFocused || textFieldState.text.isNotBlank(),
+                    onClickCloseSearch = onClickCloseSearch,
+                )
+            },
+            trailingIcon = {
+                SearchBoxTrailingIcon(
+                    isEmpty = isEmpty,
+                    onClickClearSearch = onClickClearSearch,
+                )
+            },
+            colors = colors,
+            contentPadding = PaddingValues(MaterialTheme.padding.small),
+            container = {
+                TextFieldDefaults.Container(
+                    enabled = true,
+                    isError = false,
+                    interactionSource = interactionSource,
+                    colors = colors,
+                    shape = RoundedCornerShape(24.dp),
+                )
+            },
+        ),
     )
 }
 

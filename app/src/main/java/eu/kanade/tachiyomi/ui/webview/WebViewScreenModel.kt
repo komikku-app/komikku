@@ -29,7 +29,11 @@ class WebViewScreenModel(
         sourceId?.let { sourceManager.get(it) as? HttpSource }?.let { source ->
             try {
                 headers = source.headers.toWebViewHeaders()
-            } catch (e: Exception) {
+                // KMK -->
+                // Throwable, not Exception: an Error from the extension's headersBuilder() (TODO(), a class missing
+                // from the app) would crash the app instead of opening the page without the source's headers
+            } catch (e: Throwable) {
+                // KMK <--
                 logcat(LogPriority.ERROR, e) { "Failed to build headers" }
             }
         }

@@ -13,7 +13,7 @@ its older form, with no conflict at all).
 
 For lines the given commit only inserts, the lines around the insertion are traced: an earlier commit that rewrites
 them conflicts around the inserted lines when picked later, and taking upstream's side drops them.
-Commits without a row (before the log's `since`, or Renovate's) are left out, since there is no row to note.
+Commits without a row (before the log's `since`, or authored only by Renovate) are left out, since there is no row to note.
 
 Output, for each commit given, one line per commit found, oldest first:
     <row-hash> [<status>] <date> <subject> :: <files> (via <SY commit> when the hit is SY's copy of a mihon commit)

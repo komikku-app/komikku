@@ -87,8 +87,10 @@ Only **Status** and **Notes** are yours to edit. Every other cell, the order of 
 ### Which commits are listed
 
 - Non-merge commits on each upstream branch whose committer date is on or after `since`.
-- A commit is excluded if its author, committer or any `Co-authored-by` matches `exclude_identity_regex` (Renovate).
-  An SY copy of an excluded mihon commit is excluded too.
+- A commit is excluded if its author matches `exclude_identity_regex` (Renovate) and so does every `Co-authored-by`
+  it has. A co-author that doesn't match, such as a maintainer who changed a Renovate PR before merging it, keeps the
+  commit in the list. The committer doesn't count. An SY copy of an excluded mihon commit is excluded too, unless
+  the copy is itself a Renovate commit a person co-authored ([pairing](#pairing-sy-commits-with-mihon-commits)).
 - Weblate translation commits are included. Mark them `X` if you don't want them.
 - Optionally, an upstream's commits that only change some paths are left out (see [Path filters](#path-filters-optional)).
   Komikku doesn't use this.
@@ -121,6 +123,9 @@ A secondary commit is a copy of a primary commit if one of these applies, checke
 If an SY commit copies a mihon commit dated before `since`, it is listed as an SY-only commit, with `(before <since>)` in Details.
 If it copies a mihon commit dropped by `exclude_only_paths` (and is not dropped itself), Details say
 `(not listed: only changes under <paths>)` instead.
+If it copies a mihon commit excluded as authored only by Renovate, it is dropped too, unless it is itself a Renovate
+commit a person co-authored: then it is listed as an SY-only commit, with `(not listed: authored only by <regex>)` in
+Details, and an unqualified `#N` in its title stays SY's own PR when it was paired by `title+author`.
 
 ### Order (newest first)
 
@@ -152,16 +157,74 @@ SY copy which differs from its mihon original stays `?` (see [SY copies that dif
 | Method | Status | Meaning |
 |--------|--------|---------|
 | `in history as …` | O | The upstream commit is reachable from the target branch |
-| `hash of …` | O | A target commit's message has `cherry picked from commit <hash>` (or a `github.com/…/commit/<hash>` link), and the commits that cite it carry all of its files (see [Partial picks](#partial-picks)) |
+| `hash of …` | O | A target commit's message has a `cherry picked from commit <hash>` line, and the commits that cite it carry all of its files (see [Partial picks](#partial-picks)). A `github.com/…/commit/<hash>` link doesn't count: a commit can link one it only mentions, or credit upstream for a change it made another way |
 | `hash of … (partial: N of M files not picked)` | ? | They cite it, but left out N of the M files that apply here. Title and PR matches on those same commits become `?` too |
 | `pr+title owner/repo#N` | O | A target commit line has `owner/repo#N` (or `…/pull/N`) and a similar title, starting with the same `Revert` / `Reapply` words (a revert of the commit doesn't count). Refs right after `Fixes`, `Closes`, `See` and similar words are ignored |
-| `title+author` | O | A target commit line has the same normalized title and the same author |
+| `title+author` | O | A target commit line has the same normalized title and the same author. Not for a dependency commit (author or a co-author matches `exclude_identity_regex`, i.e. Renovate): every update of a dependency has the same title, by the same bot, so its title match is only `title` (`?`) and its versions decide (see [Dependency commits](#dependency-commits)) |
 | `pr only owner/repo#N` | ? | The PR is referenced but the title differs |
-| `title` | ? | Same title, different author |
+| `title` | ? | Same title, different author, or a dependency commit with the same title and author |
+| `versions: same declaration` | O | A dependency commit that only changes versions, and the target branch's tip declares each of those dependencies the same way, at any version. `, N older here: …` names those the target has at an older version. Shown as ``master [method]``, with no target commit. See [Dependency commits](#dependency-commits) |
+| `versions: <reason>` | ? | Any other dependency commit: it changes more than versions, or a dependency is missing here or declared another way. See [Dependency commits](#dependency-commits) |
 
 Title matches only count if the title is unique among the listed upstream commits, has at least 3 words,
 and the target commit is at most 180 days older than the upstream commit.
 The title is normalized before comparing: lowercased, conventional-commit prefix removed, `(#N)` refs and quotes removed.
+
+### Dependency commits
+
+The fork's own Renovate updates the same dependencies as upstream's, in its own commits and catalog layout, so no
+hash, PR or title links them. A title match doesn't count either: every update of a dependency has the same title
+(`Update dependency x to v2`), by the same bot, so a dependency commit's title match is only `title` (`?`), even with
+the same author. A `cherry picked from commit` line and a `pr+title` match still give `O`. When nothing else finds a
+dependency commit `O`, the script judges it by its versions, and always gives a verdict (Details ``master [versions:
+…]``):
+
+- It reads the versions the commit sets, and how each one is declared: libraries (`group:artifact`) and plugins in any
+  `gradle/*.toml` version catalog (inline, `version.ref` or a rich version, `strictly`, `require` and `prefer` each
+  counting as its own form, and in which catalog file, by its path), the Gradle version in `gradle/wrapper/gradle-wrapper.properties` (with `gradlew`, `gradlew.bat` and the wrapper
+  jar alongside), and the `uses: owner/repo@…` pins in `.github/workflows/*.yml` (a tag such as `@v4`, or a pinned hash
+  with its version in a `# v4.2.2` comment). A dependency whose version stays but whose declaration changes (inline to
+  `version.ref`, a tag to a pinned hash) counts too.
+- It reads the same files on the target branch's tip, whatever their names and layout there, plus the versions its
+  Gradle build scripts (`*.gradle.kts`) set themselves (`"group:artifact:1.0"`, `id("…") version "1.0"`).
+- **`?` for any change beyond versions**, named in Details:
+  - `other files changed: …`: code, other build files, Renovate config, or the wrapper scripts and jar without the
+    wrapper properties;
+  - `aliases, bundles or tables changed in <catalog>`: a library's alias or module, a bundle, a new or removed library,
+    a new catalog;
+  - `versions removed in <catalog>: …`: a library that keeps its alias but no longer sets its own version, left to a
+    BOM, which declares it another way;
+  - `versions no library or plugin uses changed in <catalog>: …`: a `[versions]` key that no library or plugin
+    references (`android-ndk`, `android-sdk-compile` or `java` in `gradle/mihon.versions.toml`, read by build logic),
+    added, removed or changed;
+  - `wrapper settings changed in …` (a checksum added, say) and `workflow steps changed in …`;
+  - `no readable version changed`: a workflow pin with no version comment, say.
+- **`?` for a dependency missing or declared another way**: Details ``versions: missing here: …`` when the target
+  doesn't declare it at all (a BOM counts as missing even when the target pins its libraries directly, which is
+  another way of declaring them). Each missing dependency names the upstream commit that first added it (the oldest
+  commit on the upstream branch with a changed line naming it in its catalogs, build scripts or workflows, by `git log
+  --reverse -G` on the whole name, so `androidx.core:core` doesn't match a line about `androidx.core:core-ktx`) and that
+  commit's state here, grouped by commit: ``missing here: dev.zacsweers.metro:runtime, … (added by b2015d1ef3, not
+  picked)``. The state is `not picked` (empty row), `?`, `picked` (its row is `O`, or the target has it in its
+  history: Komikku had the dependency and removed it), `X`, `new row` (listed for the first time in this run, so it
+  has no status yet: read its row after the update), `no row` (added before `since`), or ``added by: not found``. A dependency that comes with a commit still to pick is not done, whatever Komikku uses instead today; one
+  whose commit is `X`, or that Komikku removed on purpose, is (SKILL.md step 3). The Details also carry ``declared
+  differently here: <dependency> (<form> upstream, <form> here)`` when the target declares it inline where the commit uses `version.ref` (or the other way round), in another catalog file
+  (mihon's old `gradle/androidx.versions.toml` against Komikku's `gradle/libs.versions.toml`, or a catalog of the same
+  name in another folder), in a build script instead of the
+  catalog, or as a tag where the commit pins a hash. Every place the target declares it must match.
+- **`O` otherwise**: every dependency is declared the same way here, whatever its version. The fork's Renovate keeps
+  those versions current, so an older one here is an update still to come, not a missing pick. Details then count
+  them, e.g. ``master [versions: same declaration, 1 older here: io.coil-kt.coil3:coil (3.4.0 here, 3.5.0
+  upstream)]``, so `uncertain --details 'older here'` or a search finds them. An AndroidX artifact and its `-ktx` twin
+  (`core` / `core-ktx`) count as the same dependency; other groups' `-ktx` artifacts don't. Versions that aren't numbers (git hashes) are older unless equal.
+
+The check needs Python 3.11+ (`tomllib`); with an older Python it finds nothing. It looks at the target's current
+declarations, so a row can turn `O` after Komikku moves a dependency into the same catalog form, and stays `O` after that.
+A row already `O` runs the check again on every update, so its Details keep the `versions: same declaration` proof; if
+the check no longer finds it `O` (Komikku dropped the dependency since), the row stays `O` with no `versions:` reason.
+The check doesn't run for a [partial pick](#partial-picks): its citing commits left files out, so it stays `?`. It
+reads the target branch at the commit it pointed to when the update started, even if the branch moves meanwhile.
 
 ### SY copies that differ from the original
 
@@ -266,8 +329,9 @@ templates). Their note is `AI checked <date>: omitted - version bump only (<file
   and keeps its status and notes. Delete it by hand once you no longer need it.
 - Rows dated **before `since`** that are already in the file stay at the end of the list, unchanged, in their current
   order. Such rows come from a one-off pass over older history (Details starting with `pre-<since>`), or from moving
-  `since` later. An empty or `?` row there only changes to `O`, when new `O`
-  evidence appears. You may delete such rows by hand; they are not re-added, and the summary simply counts the rows
+  `since` later. An empty or `?` row there only changes to `O`, when new `O` evidence appears, and an empty row
+  changes to `?` when it turns out to be a [partial pick](#partial-picks) (commits here cite it but leave out some of
+  its files), with the `partial: …` evidence added to its Details. You may delete such rows by hand; they are not re-added, and the summary simply counts the rows
   that are in the file.
 - If a commit is still upstream and dated on or after `since`, but no longer matches the filters (e.g. you changed
   `exclude_identity_regex`, `exclude_only_paths` or `repo_wide_min_modules`), it is dropped. That run checks each
@@ -280,7 +344,7 @@ templates). Their note is `AI checked <date>: omitted - version bump only (<file
 | `target_branch` | Branch to check for already-picked commits (`master`). The local branch is read, so keep it up to date; `--target` overrides it |
 | `since` | First commit date to include, `YYYY-MM-DD` (committer date). Required, and specific to each repo (Komikku: `2024-01-01`); `--since` overrides it |
 | `output` | Output Markdown path, relative to the repo root (or absolute) |
-| `exclude_identity_regex` | Case-insensitive regex matched against author, committer and co-authors (Komikku: `renovate`). Empty = exclude nothing |
+| `exclude_identity_regex` | Case-insensitive regex for bot identities (Komikku: `renovate`). A commit is excluded when its author (name or email) matches and every `Co-authored-by` matches too. Empty = exclude nothing |
 | `main_upstream` | `{name, remote, branch, github}` of the main upstream, plus the optional keys below. Its commits set the order of the list. Required |
 | `additional_upstreams` | List of one or more `{name, remote, branch, github}`, each with the optional keys below. Their commits are paired with, and interleaved into, the main upstream's. Names must be unique |
 | `exclude_only_paths` | Per upstream, optional. List of repo-relative directories or files (leading / trailing `/` ignored). That upstream's commits that only change files under them are not listed ([Path filters](#path-filters-optional)). Komikku: not set |
@@ -310,13 +374,16 @@ python3 -m unittest discover -s .claude/skills/cherrypick-log -p 'test_*.py'
 
 The tests in `test_update_cherrypick_log.py` cover revert-chain flags (including when a chain gets longer and the older `X` omissions), releasing
 the script's own flags (including notes with escaped characters and user text), manual `X` pins, the rerun status rules
-(`carry_over`: manual status kept, AI verdict kept unless `O` evidence appears, a `Partial`/`Folded` `?` always kept), the path
+(`carry_over`: manual status kept, AI verdict kept unless `O` evidence appears, a `Partial`/`Folded` `?` always kept; rows dated before `since` changing only to `O`, or from empty to `?` for a partial pick), the path
 filters (path matching, modules, config checks, and `Builder.build` dropping path-only commits, keeping repo-wide ones
 and keeping a copy of a dropped one), the order (copies above their originals, secondary-only commits below newer
 copies' originals or else by date among the primary commits), and partial picks (which files count, ignored paths, a package moved for this repo, a file
 kept at the same path, a module the picks add, reading the files a root commit's parent doesn't have, a partial pick
-staying `?` even with a matching title until a later pick carries the rest, and rows already `O` skipping the check).
-They need no git repository.
+staying `?` even with a matching title until a later pick carries the rest, and rows already `O` skipping the check), dependency commits (version order, catalog forms, BOMs, older and newer versions on the
+target, versions missing (with the commit that added them, picked or X) or declared differently there, another catalog file, `[versions]` keys no library uses, the wrapper and workflow pins, and the reason given for code or catalog changes),
+and detection (a dependency commit's title match is only `?` while a citation or PR match is `O`, a commit link isn't a citation, a partial pick isn't made `O` by its versions, a row already `O` keeps its `versions:` proof, rich-version fields, `-ktx` twins only for AndroidX, catalogs told apart by their path, versions left to a BOM, an adding commit listed in the same run, and the target read at one commit).
+Only one of them needs `git` installed: it builds a throwaway repository to check that the commit that added a
+dependency is found by its whole name. The others need no git repository.
 
 ## Limitations
 

@@ -1,0 +1,39 @@
+-- KMK -->
+-- Sync takes an entry's library state from the side that changed it last, by favorite_modified_at, but the times
+-- stored so far can't be trusted for that:
+-- - Before migration 48 any update stamped it, a library refresh included, so for most entries it holds the last
+--   refresh rather than the last add or removal, and would let a refresh win over a later change made on the other
+--   device.
+-- - Entries inserted straight into the library (a restored backup, a merged entry) got none, since migration 48
+--   stopped later updates from stamping one, so sync never sent them.
+-- Adding an entry to the library sets date_added (in milliseconds) and this time together, so give every entry in
+-- the library the time it was added. Entries added since migration 48 keep the time they have. Migrating with
+-- replace keeps the old entry's date_added, so a migrated entry gets that older time (see ISSUES.md). A date_added
+-- from a clock that ran ahead is capped at the current time, so the entry can't win over every later change until
+-- that date passes.
+UPDATE mangas
+SET favorite_modified_at = min(date_added / 1000, CAST(strftime('%s', 'now') AS INTEGER))
+WHERE favorite = 1 AND (date_added > 0 OR favorite_modified_at IS NULL);
+
+-- Before migration 48, opening an entry's page stamped this time on it even outside the library, and sync sends an
+-- entry outside the library as a removal, so a page opened after the other device added the entry could take it out
+-- of that device's library. Nothing tells those stamps apart from removals, so clear the time on every entry outside
+-- the library: sync doesn't send it until it's added or removed again. A removal made before updating and not
+-- synced yet then comes back from a device that still has the entry in its library, which loses less than removing
+-- entries by mistake. This only reaches this database: stamps a sync already wrote to the sync file, or that a
+-- device not updated yet sends, can still take an entry out (see ISSUES.md).
+UPDATE mangas
+SET favorite_modified_at = NULL
+WHERE favorite = 0;
+
+-- Stamp future inserts into the library the same way.
+DROP TRIGGER IF EXISTS insert_favorite_modified_at_mangas;
+CREATE TRIGGER insert_favorite_modified_at_mangas
+AFTER INSERT ON mangas
+WHEN new.favorite = 1 AND new.favorite_modified_at IS NULL
+BEGIN
+  UPDATE mangas
+  SET favorite_modified_at = min(new.date_added / 1000, CAST(strftime('%s', 'now') AS INTEGER))
+  WHERE _id = new._id;
+END;
+-- KMK <--

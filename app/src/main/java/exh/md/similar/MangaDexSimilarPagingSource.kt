@@ -1,11 +1,14 @@
 package exh.md.similar
 
+import android.app.Application
+import android.content.Context
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.domain.manga.model.toSManga
 import eu.kanade.tachiyomi.network.HttpException
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.MetadataMangasPage
+import eu.kanade.tachiyomi.source.online.all.MangaDex
 import exh.md.handlers.SimilarHandler
 import exh.md.service.MangaDexService
 import exh.md.service.SimilarService
@@ -59,11 +62,7 @@ internal class MangaDexSimilarPagingSource(
             }.build()
     }
 
-    private val mdLang by lazy {
-        recommendationSource.lang.let { lang ->
-            MdLang.fromExt(lang)
-        } ?: MdLang.ENGLISH
-    }
+    private val dexLang by lazy { MdLang.dexLang(recommendationSource.lang) }
 
     private val mangadexService by lazy {
         MangaDexService(client, headers)
@@ -72,7 +71,12 @@ internal class MangaDexSimilarPagingSource(
         SimilarService(client)
     }
     private val similarHandler by lazy {
-        SimilarHandler(mdLang.lang, mangadexService, similarService)
+        SimilarHandler(dexLang, mangadexService, similarService) {
+            MangaDex.getPreferredTitle(
+                Injekt.get<Application>().getSharedPreferences("source_${recommendationSource.id}", Context.MODE_PRIVATE),
+                dexLang,
+            )
+        }
     }
     // KMK <--
 

@@ -30,6 +30,21 @@ Before you start, please note that the ability to use following technologies is 
 
 - Join [the Discord server](https://discord.gg/85jB7V5AJR) for online help and to ask questions while developing.
 
+## Pull request template
+
+Fill in the [pull request template](.github/pull_request_template.md), checkboxes included. The "I wrote or personally reviewed every line" checkbox is machine-checked: a first-time contributor's PR without it ticked gets the `needs-template` label and a comment asking to complete it, and the label comes off once the box is ticked.
+
+## AI policy
+
+AI-assisted contributions are welcome. AI-*driven* ones are not:
+
+- A human must have **written or personally reviewed every line** of the PR and be able to answer review comments about it. "The agent wrote it, I skimmed it" does not count.
+- **Unattended agent submissions**, PRs fired at this repository by coding agents (Jules, Devin, OpenHands and the like) without a human shaping and checking the result, are **closed automatically** by the triage workflow, on sight. Their fingerprints (agent names, session ids, or bare commit hashes in the title) are matched by [`.github/workflows/pr_triage.yml`](.github/workflows/pr_triage.yml).
+- **Commits carrying AI co-author trailers** (`Co-Authored-By: Claude/Copilot/…`) or "Generated with …" markers are rejected the same way: a leftover trailer is the tell that nobody proofread the output. Squash them out before opening the PR.
+- Repeat offenders get blocked from the organization.
+
+These checks apply to contributors with no merged pull request here yet. This is not hostility toward AI tooling; much of this project is built with it. It is the difference between a contribution someone stands behind and unreviewed output pointed at volunteer maintainers, whose review time is better spent on contributors who did the work.
+
 # Translations
 
 Translations are done externally via [Weblate](https://hosted.weblate.org/engage/komikku-app/). See [our website](https://komikku-app.github.io/docs/contribute#translation) for more details.

@@ -137,7 +137,11 @@ class RecommendationSearchHelper(val context: Context) {
                                 )
                             }.results.addAll(mangas)
                         } catch (_: NoResultsException) {
-                        } catch (e: Exception) {
+                            // KMK -->
+                            // Throwable, not Exception: an Error from an extension (TODO(), a class missing from the
+                            // app) would end the whole search and crash the app
+                        } catch (e: Throwable) {
+                            // KMK <--
                             logger()?.e("Error while fetching recommendations for $recSourceId", e)
                         }
                     }

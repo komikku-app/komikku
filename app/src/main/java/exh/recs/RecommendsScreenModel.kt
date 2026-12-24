@@ -5,6 +5,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.produceState
 import cafe.adriel.voyager.core.model.StateScreenModel
 import eu.kanade.presentation.util.ioCoroutineScope
+import exh.log.xLogE
 import exh.recs.sources.RECOMMENDS_SOURCE
 import exh.recs.sources.RecommendationPagingSource
 import exh.recs.sources.RecommendationSource
@@ -96,7 +97,15 @@ open class RecommendsScreenModel(
                         if (isActive) {
                             updateItem(recSource, RecommendationItemResult.Success(titles))
                         }
-                    } catch (e: Exception) {
+                        // KMK -->
+                        // Throwable, not Exception: an Error from an extension (TODO(), a class missing from the app)
+                        // would fail every recommendation source and crash the app. A cancelled load sends nothing.
+                    } catch (e: Throwable) {
+                        // Only its message is shown, so log an Error's stack trace
+                        if (e is Error) {
+                            this@RecommendsScreenModel.xLogE("Recommendations failed in ${recSource.name}", e)
+                        }
+                        // KMK <--
                         if (isActive) {
                             updateItem(recSource, RecommendationItemResult.Error(e))
                         }

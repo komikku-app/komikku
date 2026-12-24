@@ -50,6 +50,17 @@ enum class MdLang(val lang: String, val extLang: String = lang) {
     ;
 
     companion object {
+        // KMK -->
+        /** The extension's source of every language at once, which has no language to filter on. */
+        const val ALL = "all"
+
+        /**
+         * The language as MangaDex names it, for the language of an extension's source. This is also what the
+         * extension ends its preference keys with. A language missing here is named the same by both.
+         */
+        fun dexLang(extLang: String): String = fromExt(extLang)?.lang ?: extLang
+        // KMK <--
+
         fun fromIsoCode(isoCode: String): MdLang? =
             entries.firstOrNull {
                 it.lang == isoCode

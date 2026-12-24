@@ -12,6 +12,9 @@ import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.util.system.cancelNotification
 import eu.kanade.tachiyomi.util.system.notificationBuilder
 import eu.kanade.tachiyomi.util.system.notify
+import tachiyomi.core.common.i18n.stringResource
+import tachiyomi.i18n.MR
+import tachiyomi.i18n.sy.SYMR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import uy.kohesive.injekt.injectLazy
@@ -54,7 +57,7 @@ class SyncNotifier(private val context: Context) {
         maxAmount: Int = 100,
     ): NotificationCompat.Builder {
         val builder = with(progressNotificationBuilder) {
-            setContentTitle(context.getString(R.string.syncing_library))
+            setContentTitle(context.stringResource(MR.strings.syncing_library))
 
             if (!preferences.hideNotificationContent.get()) {
                 setContentText(content)
@@ -69,7 +72,7 @@ class SyncNotifier(private val context: Context) {
             clearActions()
             addAction(
                 R.drawable.ic_close_24dp,
-                context.getString(R.string.action_cancel),
+                context.stringResource(MR.strings.action_cancel),
                 NotificationReceiver.cancelSyncPendingBroadcast(context, Notifications.ID_SYNC_PROGRESS),
             )
         }
@@ -87,7 +90,7 @@ class SyncNotifier(private val context: Context) {
         context.cancelNotification(Notifications.ID_SYNC_PROGRESS)
 
         with(completeNotificationBuilder) {
-            setContentTitle(context.getString(R.string.sync_error))
+            setContentTitle(context.stringResource(SYMR.strings.sync_error))
             setContentText(error)
 
             show(Notifications.ID_SYNC_COMPLETE)
@@ -98,7 +101,7 @@ class SyncNotifier(private val context: Context) {
         context.cancelNotification(Notifications.ID_SYNC_PROGRESS)
 
         with(completeNotificationBuilder) {
-            setContentTitle(context.getString(R.string.sync_complete))
+            setContentTitle(context.stringResource(SYMR.strings.sync_complete))
             setContentText(message)
 
             show(Notifications.ID_SYNC_COMPLETE)
