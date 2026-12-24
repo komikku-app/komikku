@@ -128,7 +128,7 @@ class MangaHandler(
     private fun getGroupMap(results: List<ChapterDataDto>): Map<String, String> {
         return results
             .flatMap { it.relationships }
-            .filter { it.type == MdConstants.Types.scanlator }
+            .filter { it.type == MdConstants.Types.scanlator || it.type == MdConstants.Types.user }
             // KMK -->
             .mapNotNull { relationship ->
                 relationship.attributes?.name?.let { relationship.id to it }

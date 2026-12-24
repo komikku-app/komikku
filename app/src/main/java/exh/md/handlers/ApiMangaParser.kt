@@ -312,7 +312,7 @@ class ApiMangaParser(
 
         val scanlatorName = networkChapter.relationships
             .filter {
-                it.type == MdConstants.Types.scanlator
+                it.type == MdConstants.Types.scanlator || it.type == MdConstants.Types.user
             }
             .mapNotNull { groups[it.id] }
             .map {
