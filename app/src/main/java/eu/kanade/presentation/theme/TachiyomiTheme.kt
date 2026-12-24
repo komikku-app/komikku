@@ -130,7 +130,7 @@ private fun getThemeColorScheme(
             colorSchemes.getOrDefault(appTheme, TachiyomiColorScheme)
         }
     }
-    return colorScheme.getColorScheme(
+    return if (isDark) YomikkuDarkColorScheme else colorScheme.getColorScheme(
         isDark = isDark,
         isAmoled = isAmoled,
         overrideDarkSurfaceContainers = appTheme != AppTheme.MONET,
