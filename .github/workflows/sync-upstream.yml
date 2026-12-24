@@ -1,0 +1,19 @@
+name: Sync Upstream Komikku
+
+on:
+  schedule:
+    - cron: '0 4 * * 1' # Every Monday at 04:00 UTC
+  workflow_dispatch:    # Adds a manual "Run workflow" button
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sync master from komikku-app/komikku
+        uses: tgymnich/fork-sync@v2.0
+        with:
+          token: ${{ secrets.SYNC_TOKEN }}
+          owner: komikku-app
+          base: master
+          head: master
+          auto_merge: true
