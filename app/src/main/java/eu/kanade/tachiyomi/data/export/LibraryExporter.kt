@@ -2,9 +2,11 @@ package eu.kanade.tachiyomi.data.export
 
 import android.content.Context
 import android.net.Uri
+import com.hippo.unifile.UniFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import tachiyomi.domain.manga.model.Manga
+import java.io.IOException
 
 object LibraryExporter {
 
@@ -22,7 +24,11 @@ object LibraryExporter {
         onExportComplete: () -> Unit,
     ) {
         withContext(Dispatchers.IO) {
-            context.contentResolver.openOutputStream(uri)?.use { outputStream ->
+            // KMK -->
+            // Unlike ContentResolver's, UniFile's stream truncates a file picked to be replaced
+            val file = UniFile.fromUri(context, uri) ?: throw IOException("Can't write to $uri")
+            file.openOutputStream().use { outputStream ->
+                // KMK <--
                 val csvData = generateCsvData(favorites, options)
                 outputStream.write(csvData.toByteArray())
             }
