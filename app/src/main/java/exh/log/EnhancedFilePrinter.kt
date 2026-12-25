@@ -271,7 +271,10 @@ class EnhancedFilePrinter internal constructor(
          */
         fun open(file: UniFile): Boolean {
             return try {
-                bufferedWriter = file.openOutputStream().bufferedWriter()
+                // KMK -->
+                // Append: every start of the app, and its crash screen's process, reopens the log of the day
+                bufferedWriter = file.openOutputStream(true).bufferedWriter()
+                // KMK <--
                 lastFileName = file.name
                 this.file = file
                 true
