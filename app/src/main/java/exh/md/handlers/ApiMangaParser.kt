@@ -310,10 +310,8 @@ class ApiMangaParser(
         // Convert from unix time
         val dateUpload = MdUtil.parseDate(attributes.readableAt)
 
-        val scanlatorName = networkChapter.relationships
-            .filter {
-                it.type == MdConstants.Types.scanlator || it.type == MdConstants.Types.user
-            }
+        val groupNames = networkChapter.relationships
+            .filter { it.type == MdConstants.Types.scanlator }
             .mapNotNull { groups[it.id] }
             .map {
                 if (it == "no group") {
@@ -323,7 +321,12 @@ class ApiMangaParser(
                 }
             }
             .toSet()
-            .ifEmpty { setOf("No Group") }
+        val uploaderNames = networkChapter.relationships
+            .filter { it.type == MdConstants.Types.user }
+            .mapNotNull { groups[it.id] }
+            .toSet()
+        // Prefer the scanlation group; fall back to the uploader when there is none.
+        val scanlatorName = groupNames.ifEmpty { uploaderNames }.ifEmpty { setOf("No Group") }
 
         val scanlator = MdUtil.getScanlatorString(scanlatorName)
             // KMK -->

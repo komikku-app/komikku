@@ -131,7 +131,10 @@ class MangaHandler(
             .filter { it.type == MdConstants.Types.scanlator || it.type == MdConstants.Types.user }
             // KMK -->
             .mapNotNull { relationship ->
-                relationship.attributes?.name?.let { relationship.id to it }
+                val name = relationship.attributes?.let { attrs ->
+                    attrs.name ?: attrs.username
+                }
+                name?.let { relationship.id to it }
             }
             .toMap()
         // KMK <--
