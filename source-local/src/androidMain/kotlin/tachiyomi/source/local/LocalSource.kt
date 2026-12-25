@@ -325,32 +325,22 @@ class LocalSource(
 
     // KMK -->
     /**
-     * Replaces the .noxml in [mangaDir] with one listing [unreadable], empty when there are none.
+     * Writes a .noxml listing [unreadable] to [mangaDir], empty when there are none, over the one already there.
      *
-     * Rewriting it in place isn't safe: some storage providers don't truncate a file opened for writing. So it is
-     * deleted and created again, under a lock and looked up again first, so two refreshes of one entry can't leave a
-     * second copy (".noxml (1)") behind.
+     * Under a lock, so two refreshes of one entry can't both create it and leave a second copy (".noxml (1)") behind.
      */
     private fun writeNoXmlFile(mangaDir: UniFile, unreadable: List<String>) {
         synchronized(noXmlLock) {
-            mangaDir.findFile(".noxml")?.let { existing ->
-                if (!existing.delete()) {
-                    logcat(LogPriority.WARN) { "Couldn't replace ${existing.uri}" }
-                    return
-                }
-            }
             val file = mangaDir.createFile(".noxml") ?: return
-            if (unreadable.isNotEmpty()) {
-                // An empty .noxml left by a failed write would stop every later refresh from checking them
-                file.deleteOnFailure {
-                    file.openOutputStream().use { it.write(unreadable.joinToString("\n").toByteArray()) }
-                }
+            // An empty .noxml left by a failed write would stop every later refresh from checking them
+            file.deleteOnFailure {
+                file.openOutputStream().use { it.write(unreadable.joinToString("\n").toByteArray()) }
             }
         }
     }
 
     /**
-     * Runs [write] on this new file, and deletes the file if [write] fails: a later refresh would take a partly
+     * Runs [write] on this file, and deletes the file if [write] fails: a later refresh would take a partly
      * written ComicInfo or .noxml for a whole one.
      */
     private inline fun UniFile.deleteOnFailure(write: () -> Unit) {
