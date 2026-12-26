@@ -19,12 +19,15 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import logcat.LogPriority
 import mihon.domain.migration.usecases.MigrateMangaUseCase
@@ -42,6 +45,8 @@ import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MigrationListScreenModel(
     mangaIds: Collection<Long>,
@@ -76,6 +81,14 @@ class MigrationListScreenModel(
 
     private val navigateBackChannel = Channel<Unit>()
     val navigateBackEvent = navigateBackChannel.receiveAsFlow()
+
+    // KMK -->
+    private val navigatedBack = AtomicBoolean(false)
+    private val targetMangaLocks = Array(TARGET_MANGA_LOCK_STRIPE_COUNT) { Mutex() }
+
+    private fun targetMangaLock(mangaId: Long): Mutex =
+        targetMangaLocks[(mangaId.hashCode() and Int.MAX_VALUE) % targetMangaLocks.size]
+    // KMK <--
 
     private var migrateJob: Job? = null
 
@@ -124,8 +137,11 @@ class MigrationListScreenModel(
         )
     }
 
-    private suspend fun Manga.toSuccessSearchResult(): SearchResult.Success {
-        val chapterInfo = getChapterInfo(id)
+    // KMK -->
+    // The chapter info is read once, under the same target lock as the update that wrote it,
+    // instead of re-reading it here where a concurrent update could land in between
+    private fun Manga.toSuccessSearchResult(chapterInfo: ChapterInfo): SearchResult.Success {
+        // KMK <--
         val source = sourceManager.getOrStub(source).getNameForMangaInfo()
         return SearchResult.Success(
             manga = this,
@@ -147,78 +163,121 @@ class MigrationListScreenModel(
         val sources = preferences.migrationSources.get()
             .mapNotNull { sourceManager.get(it) }
 
-        for (manga in mangas) {
-            if (!currentCoroutineContext().isActive) break
-            if (manga.manga.id !in state.value.mangaIds) continue
-            if (manga.searchResult.value != SearchResult.Searching) continue
-            if (!manga.migrationScope.isActive) continue
+        // KMK -->
+        val mangaSemaphore = Semaphore(MANGA_SEARCH_CONCURRENCY)
+        val sourceSemaphore = Semaphore(SOURCE_SEARCH_CONCURRENCY)
+        val perSourceSemaphores = ConcurrentHashMap<Long, Semaphore>()
+        coroutineScope {
+            mangas.map { manga ->
+                async {
+                    mangaSemaphore.withPermit {
+                        if (!currentCoroutineContext().isActive) return@withPermit
+                        if (manga.manga.id !in state.value.mangaIds) return@withPermit
+                        if (manga.searchResult.value != SearchResult.Searching) return@withPermit
+                        if (!manga.migrationScope.isActive) return@withPermit
 
-            val result = try {
-                // KMK -->
-                manga.searchingJob = manga.migrationScope.async {
-                    // KMK <--
-                    if (prioritizeByChapters) {
-                        val sourceSemaphore = Semaphore(5)
-                        sources.map { source ->
-                            async innerAsync@{
-                                sourceSemaphore.withPermit {
-                                    val result = searchSource(manga.manga, source, deepSearchMode)
-                                    if (result == null || result.second.chapterCount == 0) return@innerAsync null
-                                    result
+                        val hadSearchFailure = AtomicBoolean(false)
+                        val searchJob = manga.migrationScope.async {
+                            if (prioritizeByChapters) {
+                                sources.map { source ->
+                                    async {
+                                        // Wait on the busy source before taking a shared permit,
+                                        // so shared permits never sit idle behind one source
+                                        val perSource = perSourceSemaphores.computeIfAbsent(source.id) { Semaphore(1) }
+                                        perSource.withPermit {
+                                            sourceSemaphore.withPermit {
+                                                when (val outcome = searchSource(manga.manga, source, deepSearchMode)) {
+                                                    is SourceSearchOutcome.Found -> {
+                                                        if (outcome.chapterInfo.chapterCount == 0) {
+                                                            null
+                                                        } else {
+                                                            outcome.manga to outcome.chapterInfo
+                                                        }
+                                                    }
+                                                    SourceSearchOutcome.Failed -> {
+                                                        hadSearchFailure.set(true)
+                                                        null
+                                                    }
+                                                    SourceSearchOutcome.NotFound -> null
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
+                                    .mapNotNull { it.await() }
+                                    .maxByOrNull { it.second.latestChapter ?: 0.0 }
+                            } else {
+                                sources.forEach { source ->
+                                    val perSource = perSourceSemaphores.computeIfAbsent(source.id) { Semaphore(1) }
+                                    val outcome = perSource.withPermit {
+                                        sourceSemaphore.withPermit {
+                                            searchSource(manga.manga, source, deepSearchMode)
+                                        }
+                                    }
+                                    when (outcome) {
+                                        is SourceSearchOutcome.Found ->
+                                            return@async outcome.manga to outcome.chapterInfo
+                                        SourceSearchOutcome.Failed -> hadSearchFailure.set(true)
+                                        SourceSearchOutcome.NotFound -> Unit
+                                    }
+                                }
+                                null
                             }
                         }
-                            .mapNotNull { it.await() }
-                            .maxByOrNull { it.second.latestChapter ?: 0.0 }
-                    } else {
-                        sources.forEach { source ->
-                            val result = searchSource(manga.manga, source, deepSearchMode)
-                            if (result != null) return@async result
+                        manga.searchingJob = searchJob
+
+                        val result = try {
+                            searchJob.await()
+                        } catch (e: CancellationException) {
+                            searchJob.cancel()
+                            if (!currentCoroutineContext().isActive) throw e
+                            return@withPermit
                         }
-                        null
+
+                        if (result != null && result.first.thumbnailUrl == null) {
+                            try {
+                                targetMangaLock(result.first.id).withLock {
+                                    updateMangaFromRemote(
+                                        result.first,
+                                        fetchDetails = true,
+                                        manualFetch = true,
+                                    ).getOrThrow().manga
+                                }
+                            } catch (e: CancellationException) {
+                                throw e
+                                // Throwable, not Exception: getOrThrow() rethrows an Error from the extension
+                                // (TODO(), a class missing from the app), which would crash the app instead of
+                                // leaving the cover out
+                            } catch (_: Throwable) {
+                            }
+                        }
+
+                        manga.searchResult.value = result?.let { it.first.toSuccessSearchResult(it.second) }
+                            ?: SearchResult.NotFound
+
+                        if (result == null && !hadSearchFailure.get() && hideUnmatched) {
+                            removeManga(manga)
+                        }
+                        if (result != null &&
+                            hideWithoutUpdates &&
+                            (result.second.latestChapter ?: 0.0) <= (manga.latestChapter ?: 0.0)
+                        ) {
+                            removeManga(manga)
+                        }
+
+                        updateMigrationProgress()
                     }
                 }
-                // KMK -->
-                manga.searchingJob?.await()
-                // KMK <--
-            } catch (_: CancellationException) {
-                continue
-            }
-
-            if (result != null && result.first.thumbnailUrl == null) {
-                try {
-                    updateMangaFromRemote(result.first, fetchDetails = true, manualFetch = true).getOrThrow().manga
-                } catch (e: CancellationException) {
-                    throw e
-                    // KMK -->
-                    // Throwable, not Exception: getOrThrow() rethrows an Error from the extension (TODO(), a class
-                    // missing from the app), which would crash the app instead of leaving the cover out
-                } catch (_: Throwable) {
-                    // KMK <--
-                }
-            }
-
-            manga.searchResult.value = result?.first?.toSuccessSearchResult() ?: SearchResult.NotFound
-
-            if (result == null && hideUnmatched) {
-                removeManga(manga)
-            }
-            if (result != null &&
-                hideWithoutUpdates &&
-                (result.second.latestChapter ?: 0.0) <= (manga.latestChapter ?: 0.0)
-            ) {
-                removeManga(manga)
-            }
-
-            updateMigrationProgress()
+            }.awaitAll()
         }
+        // KMK <--
     }
 
     private suspend fun searchSource(
         manga: Manga,
         source: Source,
         deepSearchMode: Boolean,
-    ): Pair<Manga, ChapterInfo>? {
+    ): /* KMK --> */ SourceSearchOutcome /* KMK <-- */ {
         return try {
             val searchResult = if (deepSearchMode) {
                 smartSearchEngine.deepSearch(source, manga.title)
@@ -226,36 +285,50 @@ class MigrationListScreenModel(
                 smartSearchEngine.regularSearch(source, manga.title)
             }
 
-            if (searchResult == null || (searchResult.url == manga.url && source.id == manga.source)) return null
+            if (searchResult == null || (searchResult.url == manga.url && source.id == manga.source)) {
+                // KMK -->
+                return SourceSearchOutcome.NotFound
+                // KMK <--
+            }
 
             val localManga = networkToLocalManga(searchResult)
-            try {
-                updateMangaFromRemote(
-                    manga = localManga,
-                    fetchChapters = true,
-                    // SY -->
-                    throttleFunc = throttleManager::throttle,
-                    // SY <--
-                ).getOrThrow()
-                // KMK -->
-                // Throwable, not Exception: getOrThrow() rethrows an Error from the extension (TODO(), a class missing
-                // from the app), which would crash the app instead of keeping the title without its chapters
-            } catch (e: Throwable) {
+            // KMK -->
+            // The chapters are read under the same per-manga lock as the update, so a
+            // concurrent update of this target cannot land between its fetch and the read
+            val chapterInfo = targetMangaLock(localManga.id).withLock {
                 // KMK <--
-                logcat(LogPriority.ERROR, e)
+                try {
+                    updateMangaFromRemote(
+                        manga = localManga,
+                        fetchChapters = true,
+                        // SY -->
+                        throttleFunc = throttleManager::throttle,
+                        // SY <--
+                    ).getOrThrow()
+                } catch (e: CancellationException) {
+                    throw e
+                    // Throwable, not Exception: getOrThrow() rethrows an Error from the extension
+                    // (TODO(), a class missing from the app), which would crash the app instead of
+                    // keeping the title without its chapters
+                } catch (e: Throwable) {
+                    logcat(LogPriority.ERROR, e)
+                }
+                getChapterInfo(localManga.id)
+                // KMK -->
             }
-            localManga to getChapterInfo(localManga.id)
+            SourceSearchOutcome.Found(localManga, chapterInfo)
+            // KMK <--
         } catch (e: CancellationException) {
             throw e
             // KMK -->
             // Throwable, not Exception: an Error from the extension's search (TODO(), a class missing from the app)
-            // would crash the app. The source only counts as not found, so log the Error's stack trace.
+            // would crash the app. The source only counts as failed, so log the Error's stack trace.
         } catch (e: Throwable) {
             if (e is Error) {
                 xLogE("Migration search failed in ${source.name} (${source.lang}, ${source.id})", e)
             }
+            SourceSearchOutcome.Failed
             // KMK <--
-            null
         }
     }
 
@@ -288,21 +361,28 @@ class MigrationListScreenModel(
                 val manga = getManga.await(target) ?: return@async null
                 try {
                     val source = sourceManager.get(manga.source)!!
-                    updateMangaFromRemote(
-                        source = source,
-                        manga = manga,
-                        fetchChapters = true,
-                        // SY -->
-                        throttleFunc = throttleManager::throttle,
-                        // SY <--
-                    ).getOrThrow().manga
                     // KMK -->
+                    // The chapters are read under the same per-manga lock as the update, so a
+                    // concurrent update of this target cannot land between its fetch and the read
+                    targetMangaLock(manga.id).withLock {
+                        val updated = updateMangaFromRemote(
+                            source = source,
+                            manga = manga,
+                            fetchChapters = true,
+                            // SY -->
+                            throttleFunc = throttleManager::throttle,
+                            // SY <--
+                        ).getOrThrow().manga
+                        updated to getChapterInfo(updated.id)
+                    }
                     // Throwable, not Exception: getOrThrow() rethrows an Error from the extension (TODO(), a class
                     // missing from the app), which would crash the app instead of showing the title as not found
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (_: Throwable) {
-                    // KMK <--
                     null
                 }
+                // KMK <--
             }
                 .await()
 
@@ -312,7 +392,7 @@ class MigrationListScreenModel(
                 return@launchIO
             }
 
-            migratingManga.searchResult.value = result.toSuccessSearchResult()
+            migratingManga.searchResult.value = result.first.toSuccessSearchResult(result.second)
             updateMigrationProgress()
         }
     }
@@ -341,14 +421,22 @@ class MigrationListScreenModel(
                             }
                         }
                         if (target != null) {
-                            migrateManga(
-                                current = manga.manga,
-                                target = target,
-                                replace = replace,
-                                // SY -->
-                                throttleFunc = throttleManager::throttle,
-                                // SY <--
-                            )
+                            // KMK -->
+                            // Migrating writes chapters to the target, so it takes the same
+                            // per-manga lock as the search that resolved this target
+                            targetMangaLock(target.id).withLock {
+                                // KMK <--
+                                migrateManga(
+                                    current = manga.manga,
+                                    target = target,
+                                    replace = replace,
+                                    // SY -->
+                                    throttleFunc = throttleManager::throttle,
+                                    // SY <--
+                                )
+                                // KMK -->
+                            }
+                            // KMK <--
                         }
                     } catch (e: Exception) {
                         if (e is CancellationException) throw e
@@ -373,14 +461,24 @@ class MigrationListScreenModel(
     }
 
     private suspend fun navigateBack() {
-        navigateBackChannel.send(Unit)
+        // KMK -->
+        if (navigatedBack.compareAndSet(false, true)) {
+            navigateBackChannel.send(Unit)
+        }
+        // KMK <--
     }
 
     fun migrateNow(mangaId: Long, replace: Boolean) {
         screenModelScope.launchIO {
             val manga = items.find { it.manga.id == mangaId } ?: return@launchIO
             val target = (manga.searchResult.value as? SearchResult.Success)?.manga ?: return@launchIO
-            migrateManga(current = manga.manga, target = target, replace = replace)
+            // KMK -->
+            // Same per-manga lock as migrateMangas, so "Migrate now" cannot write the target
+            // while a search or a bulk migration is writing it
+            targetMangaLock(target.id).withLock {
+                migrateManga(current = manga.manga, target = target, replace = replace)
+            }
+            // KMK <--
 
             removeManga(mangaId)
         }
@@ -463,6 +561,14 @@ class MigrationListScreenModel(
         val chapterCount: Int,
     )
 
+    // KMK -->
+    private sealed interface SourceSearchOutcome {
+        data class Found(val manga: Manga, val chapterInfo: ChapterInfo) : SourceSearchOutcome
+        data object NotFound : SourceSearchOutcome
+        data object Failed : SourceSearchOutcome
+    }
+    // KMK <--
+
     sealed interface Dialog {
         data class Migrate(val copy: Boolean, val totalCount: Int, val skippedCount: Int) : Dialog
         data class Progress(@FloatRange(0.0, 1.0) val progress: Float) : Dialog
@@ -481,4 +587,23 @@ class MigrationListScreenModel(
     ) {
         val mangaIds: List<Long> = items.map { it.manga.id }
     }
+
+    // KMK -->
+    companion object {
+        private const val TARGET_MANGA_LOCK_STRIPE_COUNT = 32
+
+        /**
+         * Titles searched in parallel. Each one fans out over the migration sources, so this
+         * multiplies the request rate: keep it small so a long queue does not become a burst.
+         */
+        private const val MANGA_SEARCH_CONCURRENCY = 3
+
+        /**
+         * Source requests in flight across all titles. Upstream allowed 5 per title; one shared
+         * budget of 8 keeps the same order of magnitude while titles progress in parallel. The
+         * per-source permit still serializes each extension to a single request at a time.
+         */
+        private const val SOURCE_SEARCH_CONCURRENCY = 8
+    }
+    // KMK <--
 }
