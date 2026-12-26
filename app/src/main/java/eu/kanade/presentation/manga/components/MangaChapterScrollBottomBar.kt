@@ -278,7 +278,15 @@ private suspend fun scrollToUnread(
     val index = chapterItems.indexOfFirst { it is ChapterList.Item && it.chapter.id == chapterId }
     if (index == -1) return
     val headerCount = (listState.layoutInfo.totalItemsCount - chapterItems.size).coerceAtLeast(0)
-    listState.animateScrollToItem(headerCount + index)
+    val layoutInfo = listState.layoutInfo
+    val viewportHeight =
+        (layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset).coerceAtLeast(0)
+    val itemHeight = layoutInfo.visibleItemsInfo
+        .firstOrNull { it.index == headerCount + index }
+        ?.size
+        ?: 0
+    val scrollOffset = -(viewportHeight - itemHeight) / 2
+    listState.animateScrollToItem(headerCount + index, scrollOffset)
 }
 
 @Composable
