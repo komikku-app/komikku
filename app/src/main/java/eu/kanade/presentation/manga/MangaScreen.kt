@@ -74,6 +74,7 @@ import eu.kanade.presentation.manga.components.ExpandableMangaDescription
 import eu.kanade.presentation.manga.components.MangaActionRow
 import eu.kanade.presentation.manga.components.MangaBottomActionMenu
 import eu.kanade.presentation.manga.components.MangaChapterListItem
+import eu.kanade.presentation.manga.components.MangaChapterScrollBottomBar
 import eu.kanade.presentation.manga.components.MangaInfoBox
 import eu.kanade.presentation.manga.components.MangaInfoButtons
 import eu.kanade.presentation.manga.components.MangaToolbar
@@ -99,6 +100,7 @@ import eu.kanade.tachiyomi.ui.manga.ChapterList
 import eu.kanade.tachiyomi.ui.manga.MangaScreenModel
 import eu.kanade.tachiyomi.ui.manga.MergedMangaData
 import eu.kanade.tachiyomi.ui.manga.PagePreviewState
+import eu.kanade.tachiyomi.util.chapter.getNextUnread
 import eu.kanade.tachiyomi.util.system.copyToClipboard
 import exh.metadata.MetadataUtil
 import exh.source.MERGED_SOURCE_ID
@@ -437,6 +439,8 @@ private fun MangaScreenSmallImpl(
     // SY <--
     // KMK -->
     val uiPreferences = Injekt.get<UiPreferences>()
+    val libraryPreferences = remember { Injekt.get<LibraryPreferences>() }
+    val showChapterScrollButtons by libraryPreferences.showChapterScrollButtons.collectAsState()
     val relatedMangasEnabled by Injekt.get<SourcePreferences>().relatedMangas.collectAsState()
     val expandRelatedMangas by uiPreferences.expandRelatedMangas.collectAsState()
     val showRelatedMangasInOverflow by uiPreferences.relatedMangasInOverflow.collectAsState()
@@ -511,18 +515,30 @@ private fun MangaScreenSmallImpl(
             )
         },
         bottomBar = {
-            val selectedChapters = remember(chapters) {
-                chapters.filter { it.selected }
+            // KMK -->
+            if (isAnySelected) {
+                val selectedChapters = remember(chapters) {
+                    chapters.filter { it.selected }
+                }
+                SharedMangaBottomActionMenu(
+                    selected = selectedChapters,
+                    onMultiBookmarkClicked = onMultiBookmarkClicked,
+                    onMultiMarkAsReadClicked = onMultiMarkAsReadClicked,
+                    onMarkPreviousAsReadClicked = onMarkPreviousAsReadClicked,
+                    onDownloadChapter = onDownloadChapter,
+                    onMultiDeleteClicked = onMultiDeleteClicked,
+                    fillFraction = 1f,
+                )
+            } else if (showChapterScrollButtons) {
+                MangaChapterScrollBottomBar(
+                    listState = chapterListState,
+                    chapterItems = listItem,
+                    unreadChapterId = remember(chapters, state.manga) {
+                        state.chapters.getNextUnread(state.manga)?.id
+                    },
+                )
             }
-            SharedMangaBottomActionMenu(
-                selected = selectedChapters,
-                onMultiBookmarkClicked = onMultiBookmarkClicked,
-                onMultiMarkAsReadClicked = onMultiMarkAsReadClicked,
-                onMarkPreviousAsReadClicked = onMarkPreviousAsReadClicked,
-                onDownloadChapter = onDownloadChapter,
-                onMultiDeleteClicked = onMultiDeleteClicked,
-                fillFraction = 1f,
-            )
+            // KMK <--
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         floatingActionButton = {
@@ -896,6 +912,8 @@ private fun MangaScreenLargeImpl(
     // SY <--
     // KMK -->
     val uiPreferences = Injekt.get<UiPreferences>()
+    val libraryPreferences = remember { Injekt.get<LibraryPreferences>() }
+    val showChapterScrollButtons by libraryPreferences.showChapterScrollButtons.collectAsState()
     val relatedMangasEnabled by Injekt.get<SourcePreferences>().relatedMangas.collectAsState()
     val expandRelatedMangas by uiPreferences.expandRelatedMangas.collectAsState()
     val showRelatedMangasInOverflow by uiPreferences.relatedMangasInOverflow.collectAsState()
@@ -962,23 +980,35 @@ private fun MangaScreenLargeImpl(
             )
         },
         bottomBar = {
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.BottomEnd,
-            ) {
-                val selectedChapters = remember(chapters) {
-                    chapters.filter { it.selected }
+            // KMK -->
+            if (isAnySelected) {
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.BottomEnd,
+                ) {
+                    val selectedChapters = remember(chapters) {
+                        chapters.filter { it.selected }
+                    }
+                    SharedMangaBottomActionMenu(
+                        selected = selectedChapters,
+                        onMultiBookmarkClicked = onMultiBookmarkClicked,
+                        onMultiMarkAsReadClicked = onMultiMarkAsReadClicked,
+                        onMarkPreviousAsReadClicked = onMarkPreviousAsReadClicked,
+                        onDownloadChapter = onDownloadChapter,
+                        onMultiDeleteClicked = onMultiDeleteClicked,
+                        fillFraction = 0.5f,
+                    )
                 }
-                SharedMangaBottomActionMenu(
-                    selected = selectedChapters,
-                    onMultiBookmarkClicked = onMultiBookmarkClicked,
-                    onMultiMarkAsReadClicked = onMultiMarkAsReadClicked,
-                    onMarkPreviousAsReadClicked = onMarkPreviousAsReadClicked,
-                    onDownloadChapter = onDownloadChapter,
-                    onMultiDeleteClicked = onMultiDeleteClicked,
-                    fillFraction = 0.5f,
+            } else if (showChapterScrollButtons) {
+                MangaChapterScrollBottomBar(
+                    listState = chapterListState,
+                    chapterItems = listItem,
+                    unreadChapterId = remember(chapters, state.manga) {
+                        state.chapters.getNextUnread(state.manga)?.id
+                    },
                 )
             }
+            // KMK <--
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         floatingActionButton = {

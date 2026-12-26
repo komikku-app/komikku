@@ -185,6 +185,8 @@
     <string name="action_scroll_to_bottom">Scroll to bottom</string>
     <string name="action_scroll_to_previous">Scroll to previous</string>
     <string name="action_scroll_to_next">Scroll to next</string>
+    <string name="action_scroll_to_next_unread">Scroll to next unread</string>
+    <string name="pref_show_chapter_scroll_buttons">Show chapter navigation bar</string>
     <!-- Feed Tab -->
     <string name="too_many_in_feed">Too many sources in your feed, cannot add more than 20</string>
     <string name="action_sort_feed">Sort feeds</string>
