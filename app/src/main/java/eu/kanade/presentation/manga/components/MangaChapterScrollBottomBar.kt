@@ -53,6 +53,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.ui.manga.ChapterList
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -68,7 +69,17 @@ fun MangaChapterScrollBottomBar(
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
-    val showBar = listState.canScrollBackward || listState.canScrollForward
+    val showBar by remember(listState, chapterItems) {
+        derivedStateOf {
+            if (chapterItems.isEmpty()) return@derivedStateOf false
+            val layoutInfo = listState.layoutInfo
+            val headerCount = (layoutInfo.totalItemsCount - chapterItems.size).coerceAtLeast(0)
+            val chapterRange = headerCount until (headerCount + chapterItems.size)
+            val visibleChapters = layoutInfo.visibleItemsInfo.count { it.index in chapterRange }
+            visibleChapters < chapterItems.size &&
+                (listState.canScrollBackward || listState.canScrollForward)
+        }
+    }
 
     val unreadIndex = rememberUnreadIndex(listState, chapterItems, unreadChapterId)
     val isUnreadVisible = rememberIsUnreadVisible(listState, unreadIndex)
@@ -151,8 +162,7 @@ fun MangaChapterScrollBottomBar(
                             modifier = Modifier.alpha(unreadWeight),
                             rotation = unreadRotation,
                             onClick = {
-                                val index = unreadIndex ?: return@ScrollBarButton
-                                scope.launch { scrollToUnread(listState, index) }
+                                scope.launch { scrollToUnread(listState, chapterItems, unreadChapterId) }
                             },
                         )
                     }
@@ -219,12 +229,16 @@ private fun rememberIsUnreadAbove(
     }
 }.value
 
-private suspend fun scrollToUnread(listState: LazyListState, index: Int) {
-    val layoutInfo = listState.layoutInfo
-    val viewportHeight = (layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset).coerceAtLeast(0)
-    val itemHeight = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.size ?: 0
-    val scrollOffset = -(viewportHeight - itemHeight) / 2
-    listState.animateScrollToItem(index, scrollOffset)
+private suspend fun scrollToUnread(
+    listState: LazyListState,
+    chapterItems: List<ChapterList>,
+    unreadChapterId: Long?,
+) {
+    val chapterId = unreadChapterId ?: return
+    val index = chapterItems.indexOfFirst { it is ChapterList.Item && it.chapter.id == chapterId }
+    if (index == -1) return
+    val headerCount = (listState.layoutInfo.totalItemsCount - chapterItems.size).coerceAtLeast(0)
+    listState.animateScrollToItem(headerCount + index)
 }
 
 @Composable
