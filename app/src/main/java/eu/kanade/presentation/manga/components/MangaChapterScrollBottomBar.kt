@@ -42,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,9 +77,15 @@ fun MangaChapterScrollBottomBar(
             if (chapterItems.isEmpty()) return@derivedStateOf false
             val layoutInfo = listState.layoutInfo
             val headerCount = (layoutInfo.totalItemsCount - chapterItems.size).coerceAtLeast(0)
-            val chapterRange = headerCount until headerCount + chapterItems.size
-            val visibleChapters = layoutInfo.visibleItemsInfo.count { it.index in chapterRange }
-            visibleChapters < chapterItems.size &&
+            val firstChapterIndex = headerCount
+            val lastChapterIndex = headerCount + chapterItems.size - 1
+            val firstItem = layoutInfo.visibleItemsInfo.firstOrNull { it.index == firstChapterIndex }
+            val lastItem = layoutInfo.visibleItemsInfo.firstOrNull { it.index == lastChapterIndex }
+            val viewportSize = layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset
+            val sectionFullyVisible = firstItem != null && lastItem != null &&
+                firstItem.offset >= 0 && firstItem.offset + firstItem.size <= viewportSize &&
+                lastItem.offset >= 0 && lastItem.offset + lastItem.size <= viewportSize
+            !sectionFullyVisible &&
                 (listState.canScrollBackward || listState.canScrollForward)
         }
     }
@@ -150,6 +157,7 @@ private fun MangaChapterScrollBottomBarContent(
     chapterItems: List<ChapterList>,
     unreadChapterId: Long?,
 ) {
+    val currentChapterItemsState = rememberUpdatedState(chapterItems)
     Surface(
         modifier = modifier,
         shape = MaterialTheme.shapes.large.copy(
@@ -194,7 +202,7 @@ private fun MangaChapterScrollBottomBarContent(
                         modifier = Modifier.alpha(unreadWeight),
                         rotation = unreadRotation,
                         onClick = {
-                            scope.launch { scrollToUnread(listState, chapterItems, unreadChapterId) }
+                            scope.launch { scrollToUnread(listState, { currentChapterItemsState.value }, unreadChapterId) }
                         },
                     )
                 }
@@ -262,10 +270,11 @@ private fun rememberIsUnreadAbove(
 
 private suspend fun scrollToUnread(
     listState: LazyListState,
-    chapterItems: List<ChapterList>,
+    getChapterItems: () -> List<ChapterList>,
     unreadChapterId: Long?,
 ) {
     val chapterId = unreadChapterId ?: return
+    val chapterItems = getChapterItems()
     val index = chapterItems.indexOfFirst { it is ChapterList.Item && it.chapter.id == chapterId }
     if (index == -1) return
     val headerCount = (listState.layoutInfo.totalItemsCount - chapterItems.size).coerceAtLeast(0)
