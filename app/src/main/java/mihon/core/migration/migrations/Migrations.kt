@@ -57,6 +57,7 @@ val migrations: List<Migration>
         // KMK -->
         DisabledRepoMigration(),
         SyncPrefKeyMigration(),
+        RetireMullvadDohMigration(),
         ChapterUrlHashMigration(),
         DiscordAccountsPrivateKeyMigration(),
         // KMK <--
