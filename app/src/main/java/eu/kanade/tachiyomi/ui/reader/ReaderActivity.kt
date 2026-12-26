@@ -991,6 +991,7 @@ class ReaderActivity : BaseActivity() {
         )
         if (
             readerPreferences.useAutoWebtoon.get() &&
+            readerPreferences.showReadingMode.get() &&
             (manga?.readingMode?.toInt() ?: ReadingMode.DEFAULT.flagValue) == ReadingMode.DEFAULT.flagValue &&
             defaultReaderType != null &&
             defaultReaderType == ReadingMode.WEBTOON.flagValue
