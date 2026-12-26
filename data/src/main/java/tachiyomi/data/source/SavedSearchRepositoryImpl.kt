@@ -25,22 +25,40 @@ class SavedSearchRepositoryImpl(
         handler.await { saved_searchQueries.deleteById(savedSearchId) }
     }
 
-    override suspend fun insert(savedSearch: SavedSearch): Long {
+    override suspend fun insert(savedSearch: SavedSearch): Long? {
         // KMK -->
         return handler.await(true) {
+            val targetId = savedSearch.id.takeIf { it > 0 }
+
             val currentSavedSearches = handler.awaitList {
                 saved_searchQueries.selectAll(SavedSearchMapper::map)
             }
-            val existedSavedSearchId = currentSavedSearches.find { currentSavedSearch ->
-                currentSavedSearch.source == savedSearch.source &&
-                    currentSavedSearch.name == savedSearch.name &&
-                    currentSavedSearch.query == savedSearch.query &&
-                    currentSavedSearch.filtersJson == savedSearch.filtersJson
-            }?.id
 
-            existedSavedSearchId
-                // KMK <--
-                ?: handler.awaitOneExecutable(true) {
+            val duplicateExists = currentSavedSearches.any { currentSavedSearch ->
+                currentSavedSearch.source == savedSearch.source &&
+                    currentSavedSearch.name.equals(savedSearch.name, ignoreCase = true) &&
+                    (targetId == null || currentSavedSearch.id != targetId)
+            }
+
+            if (duplicateExists) {
+                return@await null
+            }
+
+            if (targetId != null) {
+                saved_searchQueries.update(
+                    name = savedSearch.name,
+                    query = savedSearch.query,
+                    filtersJson = savedSearch.filtersJson,
+                    id = targetId,
+                )
+                val changes = saved_searchQueries.selectChanges().executeAsOne()
+                if (changes > 0) {
+                    targetId
+                } else {
+                    null
+                }
+            } else {
+                handler.awaitOneExecutable(true) {
                     saved_searchQueries.insert(
                         savedSearch.source,
                         savedSearch.name,
@@ -49,7 +67,9 @@ class SavedSearchRepositoryImpl(
                     )
                     saved_searchQueries.selectLastInsertedRowId()
                 }
+            }
         }
+        // KMK <--
     }
 
     override suspend fun insertAll(savedSearch: List<SavedSearch>) {
