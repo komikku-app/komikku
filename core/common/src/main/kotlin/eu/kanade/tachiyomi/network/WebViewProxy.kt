@@ -30,6 +30,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -241,6 +242,7 @@ internal class TunnelServer(
     private val okHttpAddress: (host: String) -> InetAddress?,
     // Other apps on the device can reach the proxy too: don't let them reach the device itself through it
     private val isAllowedTarget: (InetAddress) -> Boolean = { !it.isOnDevice() },
+    maxConnections: Int = MAX_CONNECTIONS,
 ) : Closeable {
 
     // IPv4, as a bare IPv6 address like ::1 is not a valid proxy rule
@@ -249,6 +251,9 @@ internal class TunnelServer(
     private val executor: ExecutorService = Executors.newCachedThreadPool { runnable ->
         Thread(runnable, "WebViewProxy").apply { isDaemon = true }
     }
+
+    // Other apps can connect too: without a limit, one could use up the app's threads and file descriptors
+    private val freeConnections = Semaphore(maxConnections)
 
     val address: String = "$LOOPBACK:${serverSocket.localPort}"
 
@@ -263,16 +268,28 @@ internal class TunnelServer(
             } catch (_: IOException) {
                 break
             }
+            if (!freeConnections.tryAcquire()) {
+                client.closeQuietly()
+                continue
+            }
             try {
-                executor.execute { handle(client) }
+                executor.execute {
+                    try {
+                        handle(client)
+                    } finally {
+                        freeConnections.release()
+                    }
+                }
             } catch (_: Exception) {
                 // The executor was shut down
+                freeConnections.release()
                 client.closeQuietly()
                 break
             }
         }
     }
 
+    /** Serves a connection, and returns once both directions of its tunnel are done. */
     private fun handle(client: Socket) {
         sockets += client
         var upstream: Socket? = null
@@ -308,8 +325,9 @@ internal class TunnelServer(
             client.tcpNoDelay = true
 
             val tunnel = Tunnel(client, remote)
-            executor.execute { tunnel.relay(remote, client) }
+            val download = executor.submit { tunnel.relay(remote, client) }
             tunnel.relay(client, remote)
+            download.get()
         } catch (_: Exception) {
             client.closeTracked()
             upstream?.closeTracked()
@@ -400,6 +418,9 @@ internal class TunnelServer(
 
     companion object {
         private const val LOOPBACK = "127.0.0.1"
+
+        // Well above the 32 connections Chromium opens to one proxy by default
+        private const val MAX_CONNECTIONS = 128
         private const val HEADER_TIMEOUT_MS = 10_000
         private const val CONNECT_TIMEOUT_MS = 10_000
         private const val FALLBACK_CONNECT_TIMEOUT_MS = 3_000
