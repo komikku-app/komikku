@@ -56,6 +56,11 @@ class ExhPreferences(
 
     val exhLenientSync: Preference<Boolean> = preferenceStore.getBoolean("eh_lenient_sync", false)
 
+    val exhFavoritesSyncSort: Preference<String> = preferenceStore.getString(
+        "eh_favorites_sync_sort",
+        ExhFavoritesSyncSort.FAVORITED,
+    )
+
     val exhShowSettingsUploadWarning: Preference<Boolean> = preferenceStore.getBoolean("eh_showSettingsUploadWarning2", true)
 
     // KMK -->
@@ -84,4 +89,9 @@ class ExhPreferences(
     )
 
     val enhancedEHentaiView: Preference<Boolean> = preferenceStore.getBoolean("enhanced_e_hentai_view", true)
+}
+
+object ExhFavoritesSyncSort {
+    const val FAVORITED = "fs_f"
+    const val PUBLISHED = "fs_p"
 }

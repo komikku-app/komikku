@@ -435,6 +435,9 @@ data object LibraryTab : Tab {
             status = screenModel.favoritesSync.status.collectAsState().value,
             setStatusIdle = { screenModel.favoritesSync.status.value = FavoritesSyncStatus.Idle },
             openManga = { navigator.push(MangaScreen(it)) },
+            // KMK -->
+            onConfirmRemoteRemoval = screenModel.favoritesSync::resolveRemoteRemoval,
+            // KMK <--
         )
 
         RecommendationSearchProgressDialog(
