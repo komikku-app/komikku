@@ -81,15 +81,6 @@ Severity: **race** = only under a thread-timing window, **minor** = small user i
 - **Fix:** only keep state for hosts that returned a challenge (take the lock only when an entry exists, create it on the first challenge), or use a bounded or weak-valued map.
 - **Upstream:** not fixed in mihon/main.
 
-## The cherry-pick log's copy check treats app names in code as the same name
-
-- **Severity:** minor (only the cherry-pick log tooling; needs an SY copy whose only difference is an app name in code)
-- **Where:** `APP_NAME_RE` and its use in `diff_lines`, in `.claude/skills/cherrypick-log/update_cherrypick_log.py`.
-- **What happens:** `diff_lines` replaces Mihon, Tachiyomi, TachiyomiSY and Komikku with one placeholder on every changed line, so that strings such as "… stored in Mihon" match their SY copy. It also does so in code, and the pattern has no word boundary at the end, so `MihonSettings` and `TachiyomiSettings` compare as the same identifier. `copy_check` can then find no difference between an SY copy and its mihon original that differ only in such a name, and the SY row becomes `O` without review. The README says the names count as one only in strings.
-- **How to hit it:** an SY copy of a mihon commit that keeps a `Tachiyomi…` class or function where mihon renamed it to `Mihon…`, with no other difference. `update` marks the SY row `O` once master has the mihon commit.
-- **Fix:** replace the names only in user-facing text: in string resources (`i18n*/**/strings.xml`, `plurals.xml`) and inside string literals of code lines, leaving identifiers alone.
-- **Upstream:** not applicable (Komikku's own tooling).
-
 ## The cherry-pick log's `update` can overwrite a `mark` made while it runs
 
 - **Severity:** race (only the cherry-pick log tooling; needs two processes writing `cherrypick_log.md` at once)
