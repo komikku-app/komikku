@@ -53,7 +53,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.ui.manga.ChapterList
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -71,42 +70,15 @@ fun MangaChapterScrollBottomBar(
     val scope = rememberCoroutineScope()
     val showBar = listState.canScrollBackward || listState.canScrollForward
 
-    val unreadIndex by remember(chapterItems, unreadChapterId) {
-        derivedStateOf {
-            val chapterId = unreadChapterId ?: return@derivedStateOf null
-            val index = chapterItems.indexOfFirst { it is ChapterList.Item && it.chapter.id == chapterId }
-            if (index == -1) return@derivedStateOf null
-            val headerCount = (listState.layoutInfo.totalItemsCount - chapterItems.size).coerceAtLeast(0)
-            headerCount + index
-        }
-    }
-    val isUnreadVisible by remember(listState, unreadIndex) {
-        derivedStateOf {
-            val index = unreadIndex ?: return@derivedStateOf false
-            listState.layoutInfo.visibleItemsInfo.any { it.index == index }
-        }
-    }
-    val isUnreadAbove by remember(listState, unreadIndex) {
-        derivedStateOf {
-            val index = unreadIndex ?: return@derivedStateOf false
-            val layoutInfo = listState.layoutInfo
-            val item = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
-            if (item != null) {
-                val viewportCenter = layoutInfo.viewportStartOffset +
-                    (layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset) / 2
-                item.offset + item.size / 2 < viewportCenter
-            } else {
-                val firstVisibleIndex = layoutInfo.visibleItemsInfo.firstOrNull()?.index ?: 0
-                index < firstVisibleIndex
-            }
-        }
-    }
+    val unreadIndex = rememberUnreadIndex(listState, chapterItems, unreadChapterId)
+    val isUnreadVisible = rememberIsUnreadVisible(listState, unreadIndex)
+    val isUnreadAbove = rememberIsUnreadAbove(listState, unreadIndex)
 
-    val hasReadChapters by remember(chapterItems) {
-        derivedStateOf { chapterItems.any { it is ChapterList.Item && it.chapter.read } }
+    val hasReadChapters = remember(chapterItems) {
+        chapterItems.any { it is ChapterList.Item && it.chapter.read }
     }
-    val hasUnreadChapters by remember(chapterItems) {
-        derivedStateOf { chapterItems.any { it is ChapterList.Item && !it.chapter.read } }
+    val hasUnreadChapters = remember(chapterItems) {
+        chapterItems.any { it is ChapterList.Item && !it.chapter.read }
     }
     val firstChapterId = remember(chapterItems) {
         chapterItems.firstOrNull { it is ChapterList.Item }?.let { (it as ChapterList.Item).chapter.id }
@@ -180,18 +152,7 @@ fun MangaChapterScrollBottomBar(
                             rotation = unreadRotation,
                             onClick = {
                                 val index = unreadIndex ?: return@ScrollBarButton
-                                scope.launch {
-                                    val layoutInfo = listState.layoutInfo
-                                    val viewportHeight =
-                                        (layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset)
-                                            .coerceAtLeast(0)
-                                    val itemHeight = layoutInfo.visibleItemsInfo
-                                        .firstOrNull { it.index == index }
-                                        ?.size
-                                        ?: 0
-                                    val scrollOffset = -(viewportHeight - itemHeight) / 2
-                                    listState.animateScrollToItem(index, scrollOffset)
-                                }
+                                scope.launch { scrollToUnread(listState, index) }
                             },
                         )
                     }
@@ -210,6 +171,60 @@ fun MangaChapterScrollBottomBar(
             }
         }
     }
+}
+
+@Composable
+private fun rememberUnreadIndex(
+    listState: LazyListState,
+    chapterItems: List<ChapterList>,
+    unreadChapterId: Long?,
+): Int? = remember(listState, chapterItems, unreadChapterId) {
+    derivedStateOf {
+        val chapterId = unreadChapterId ?: return@derivedStateOf null
+        val index = chapterItems.indexOfFirst { it is ChapterList.Item && it.chapter.id == chapterId }
+        if (index == -1) return@derivedStateOf null
+        val headerCount = (listState.layoutInfo.totalItemsCount - chapterItems.size).coerceAtLeast(0)
+        headerCount + index
+    }
+}.value
+
+@Composable
+private fun rememberIsUnreadVisible(
+    listState: LazyListState,
+    unreadIndex: Int?,
+): Boolean = remember(listState, unreadIndex) {
+    derivedStateOf {
+        val index = unreadIndex ?: return@derivedStateOf false
+        listState.layoutInfo.visibleItemsInfo.any { it.index == index }
+    }
+}.value
+
+@Composable
+private fun rememberIsUnreadAbove(
+    listState: LazyListState,
+    unreadIndex: Int?,
+): Boolean = remember(listState, unreadIndex) {
+    derivedStateOf {
+        val index = unreadIndex ?: return@derivedStateOf false
+        val layoutInfo = listState.layoutInfo
+        val item = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+        if (item != null) {
+            val viewportCenter = layoutInfo.viewportStartOffset +
+                (layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset) / 2
+            item.offset + item.size / 2 < viewportCenter
+        } else {
+            val firstVisibleIndex = layoutInfo.visibleItemsInfo.firstOrNull()?.index ?: 0
+            index < firstVisibleIndex
+        }
+    }
+}.value
+
+private suspend fun scrollToUnread(listState: LazyListState, index: Int) {
+    val layoutInfo = listState.layoutInfo
+    val viewportHeight = (layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset).coerceAtLeast(0)
+    val itemHeight = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.size ?: 0
+    val scrollOffset = -(viewportHeight - itemHeight) / 2
+    listState.animateScrollToItem(index, scrollOffset)
 }
 
 @Composable
