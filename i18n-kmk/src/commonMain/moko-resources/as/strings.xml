@@ -210,4 +210,6 @@
     <string name="discord_app_description">কমিককু - এটা মাংগা ৰিডাৰ এপ</string>
     <string name="pref_discord_show_progress_summary">বৰ্তমান পঢ়ি থকা অধ্যায় দেখুৱাওক</string>
     <string name="pref_discord_show_timestamp_summary">কাৰ্যকলাপৰ সময় দেখুৱাওক</string>
+    <string name="discord_rpc_login_rejected">ৰিচ প্ৰেজেন্স বন্ধ হৈছে। অনুগ্ৰহ কৰি Discord-ত পুনৰ লগ ইন কৰক</string>
+    <string name="discord_rpc_connection_refused">ৰিচ প্ৰেজেন্স বন্ধ হৈছে। Discord-এ সংযোগটো প্ৰত্যাখ্যান কৰিছে (%d)</string>
 </resources>
