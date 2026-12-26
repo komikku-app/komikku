@@ -171,6 +171,15 @@ class LibraryUpdateNotifier(
         }
     }
 
+    // KMK -->
+    /**
+     * Cancels the library update error notification.
+     */
+    fun cancelUpdateErrorNotification() {
+        context.cancelNotification(Notifications.ID_LIBRARY_ERROR)
+    }
+    // KMK <--
+
     /**
      * Shows the notification containing the result of the update done by the service.
      *

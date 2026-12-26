@@ -112,6 +112,13 @@ object SettingsDownloadScreen : SearchableSettings {
                     preference = downloadPreferences.removeBookmarkedChapters,
                     title = stringResource(MR.strings.pref_remove_bookmarked_chapters),
                 ),
+                // KMK -->
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = downloadPreferences.removeExcludeLocalSource,
+                    title = stringResource(KMR.strings.pref_remove_exclude_local_source),
+                    subtitle = stringResource(KMR.strings.pref_remove_exclude_local_source_summary),
+                ),
+                // KMK <--
                 getExcludedCategoriesPreference(
                     downloadPreferences = downloadPreferences,
                     categories = { categories },

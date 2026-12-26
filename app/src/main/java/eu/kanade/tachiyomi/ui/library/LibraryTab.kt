@@ -336,6 +336,9 @@ data object LibraryTab : Tab {
                             screenModel.toggleRangeSelection(category, manga)
                         },
                         onRefresh = { onClickRefresh(state.activeCategory) },
+                        // KMK -->
+                        pullToRefresh = state.pullToRefresh,
+                        // KMK <--
                         onGlobalSearchClicked = {
                             navigator.push(GlobalSearchScreen(screenModel.state.value.searchQuery ?: ""))
                         },

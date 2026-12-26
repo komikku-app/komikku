@@ -700,7 +700,9 @@ class MangaScreenModel(
                 ogThumbnailUrl = thumbnailUrl?.trimOrNull(),
                 ogDescription = description?.trimOrNull(),
                 ogGenre = tags?.nullIfEmpty(),
-                ogStatus = status ?: 0,
+                // KMK -->
+                ogStatus = status ?: manga.status,
+                // KMK <--
                 lastUpdate = manga.lastUpdate + 1,
             )
             (sourceManager.get(LocalSource.ID) as LocalSource).updateMangaInfo(manga.toSManga())
@@ -709,12 +711,15 @@ class MangaScreenModel(
                     MangaUpdate(
                         manga.id,
                         title = newTitle,
-                        author = newAuthor,
-                        artist = newArtist,
-                        thumbnailUrl = newThumbnailUrl,
-                        description = newDesc,
-                        genre = tags,
-                        status = status,
+                        // KMK -->
+                        // The repository's update query coalesces nulls, so empty values are needed to clear fields.
+                        author = newAuthor.orEmpty(),
+                        artist = newArtist.orEmpty(),
+                        thumbnailUrl = newThumbnailUrl.orEmpty(),
+                        description = newDesc.orEmpty(),
+                        genre = tags.orEmpty(),
+                        status = status ?: manga.status,
+                        // KMK <--
                     ),
                 )
             }

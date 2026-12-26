@@ -312,6 +312,11 @@ class LibraryScreenModel(
                         state.copy(
                             isLoading = false,
                             groupedFavorites = it,
+                            // KMK -->
+                            previousSearchCategoryId = state.previousSearchCategoryId.takeIf {
+                                !state.searchQuery.isNullOrBlank()
+                            },
+                            // KMK <--
                         )
                     }
                 }
@@ -321,17 +326,22 @@ class LibraryScreenModel(
             libraryPreferences.categoryTabs.changes(),
             libraryPreferences.categoryNumberOfItems.changes(),
             libraryPreferences.showContinueReadingButton.changes(),
-        ) { a, b, c -> arrayOf(a, b, c) }
-            .onEach { (showCategoryTabs, showMangaCount, showMangaContinueButton) ->
-                mutableState.update { state ->
-                    state.copy(
-                        showCategoryTabs = showCategoryTabs,
-                        showMangaCount = showMangaCount,
-                        showMangaContinueButton = showMangaContinueButton,
-                    )
-                }
+            // KMK -->
+            libraryPreferences.pullToRefresh.changes(),
+            // KMK <--
+            // KMK -->
+        ) { showCategoryTabs, showMangaCount, showMangaContinueButton, pullToRefresh ->
+            mutableState.update { state ->
+                state.copy(
+                    showCategoryTabs = showCategoryTabs,
+                    showMangaCount = showMangaCount,
+                    showMangaContinueButton = showMangaContinueButton,
+                    pullToRefresh = pullToRefresh,
+                )
             }
+        }
             .launchIn(screenModelScope)
+            // KMK <--
 
         combine(
             getLibraryItemPreferencesFlow(),
@@ -698,13 +708,13 @@ class LibraryScreenModel(
                 }
                 // SY -->
                 LibrarySort.Type.TagList -> {
-                    val manga1IndexOfTag = listOfTags.indexOfFirst {
-                        manga1.libraryManga.manga.genre?.contains(it) ?: false
-                    }
-                    val manga2IndexOfTag = listOfTags.indexOfFirst {
-                        manga2.libraryManga.manga.genre?.contains(it) ?: false
-                    }
-                    manga1IndexOfTag.compareTo(manga2IndexOfTag)
+                    // KMK -->
+                    compareMangaByTagPriority(
+                        manga1.libraryManga.manga.genre,
+                        manga2.libraryManga.manga.genre,
+                        listOfTags,
+                    )
+                    // KMK <--
                 }
                 // SY <--
             }
@@ -1468,21 +1478,61 @@ class LibraryScreenModel(
     }
 
     fun search(query: String?) {
-        mutableState.update { it.copy(searchQuery = query) }
+        mutableState.update { state ->
+            // KMK -->
+            val wasSearching = !state.searchQuery.isNullOrBlank()
+            val isSearching = !query.isNullOrBlank()
+            when {
+                !wasSearching && isSearching -> state.copy(
+                    searchQuery = query,
+                    activeCategoryId = state.activeCategoryId ?: state.activeCategory?.id,
+                    previousSearchCategoryId = state.activeCategoryId ?: state.activeCategory?.id,
+                )
+
+                wasSearching && !isSearching -> state.copy(
+                    searchQuery = query,
+                    activeCategoryId = state.previousSearchCategoryId ?: state.activeCategoryId,
+                )
+
+                else -> state.copy(searchQuery = query)
+            }
+            // KMK <--
+        }
     }
 
     fun updateActiveCategoryIndex(index: Int) {
+        val isSearchActive = !mutableState.value.searchQuery.isNullOrBlank()
         val newIndex = mutableState.updateAndGet { state ->
+            // KMK -->
+            val previousSearchCategoryId = state.previousSearchCategoryId
+            if (
+                !isSearchActive &&
+                previousSearchCategoryId != null &&
+                state.activeCategoryId == previousSearchCategoryId &&
+                state.displayedCategories.none { it.id == previousSearchCategoryId } &&
+                state.libraryData.categories.any { it.id == previousSearchCategoryId }
+            ) {
+                // Keep the category selected before search while the filtered list is still showing.
+                // If the category was deleted, fall through so the user can pick an available one.
+                return@updateAndGet state
+            }
+            val newCategoryId = state.displayedCategories.getOrNull(index)?.id
+            // KMK <--
             state.copy(
                 activeCategoryIndex = index,
                 // KMK -->
-                activeCategoryId = state.displayedCategories.getOrNull(index)?.id,
+                activeCategoryId = newCategoryId,
+                previousSearchCategoryId = previousSearchCategoryId.takeIf { isSearchActive },
                 // KMK <--
             )
         }
             .coercedActiveCategoryIndex
 
-        libraryPreferences.lastUsedCategory.set(newIndex)
+        // KMK -->
+        if (!isSearchActive) {
+            libraryPreferences.lastUsedCategory.set(newIndex)
+        }
+        // KMK <--
     }
 
     fun openChangeCategoryDialog() {
@@ -1755,6 +1805,8 @@ class LibraryScreenModel(
         private val activeCategoryIndex: Int = 0,
         // KMK -->
         private val activeCategoryId: Long? = null,
+        private val previousSearchCategoryId: Long? = null,
+        val pullToRefresh: Boolean = true,
         // KMK <--
         private val groupedFavorites: Map<Category, List</* LibraryItem */ Long>> = emptyMap(),
         // SY -->

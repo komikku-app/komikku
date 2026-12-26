@@ -58,6 +58,9 @@ class LocalSource(
     // SY -->
     private val allowHiddenFiles: () -> Boolean,
     // SY <--
+    // KMK -->
+    private val sortByFilename: () -> Boolean,
+    // KMK <--
 ) : Source, UnmeteredSource {
 
     private val json: Json by injectLazy()
@@ -174,22 +177,37 @@ class LocalSource(
                     xml.decodeFromReader<ComicInfo>(xmlReader)
                 }
             }
-        val newComicInfo = if (existingComicInfo != null) {
-            manga.run {
-                existingComicInfo.copy(
-                    series = ComicInfo.Series(title),
-                    summary = description?.let { ComicInfo.Summary(it) },
-                    writer = author?.let { ComicInfo.Writer(it) },
-                    penciller = artist?.let { ComicInfo.Penciller(it) },
-                    genre = genre?.let { ComicInfo.Genre(it) },
-                    publishingStatus = ComicInfo.PublishingStatusTachiyomi(
-                        ComicInfoPublishingStatus.toComicInfoValue(status.toLong()),
-                    ),
-                )
-            }
-        } else {
-            manga.getComicInfo()
-        }
+        // KMK -->
+        val newSummary = manga.description?.takeIf { it.isNotBlank() }?.let { ComicInfo.Summary(it) }
+        val newWriter = manga.author?.takeIf { it.isNotBlank() }?.let { ComicInfo.Writer(it) }
+        val newPenciller = manga.artist?.takeIf { it.isNotBlank() }?.let { ComicInfo.Penciller(it) }
+        val newGenre = manga.genre?.takeIf { it.isNotBlank() }?.let { ComicInfo.Genre(it) }
+        val newComicInfo = existingComicInfo?.copy(
+            series = ComicInfo.Series(manga.title),
+            summary = newSummary,
+            writer = newWriter,
+            penciller = newPenciller,
+            // The app has one aggregate artist field; clear the other artist fields so stale XML
+            // values don't reappear when refresh merges them back into artist.
+            inker = null,
+            colorist = null,
+            letterer = null,
+            coverArtist = null,
+            genre = newGenre,
+            // Tags and Categories are merged into Genre when read back, so clear them to avoid
+            // stale values restoring removed or edited tags.
+            tags = null,
+            categories = null,
+            publishingStatus = ComicInfo.PublishingStatusTachiyomi(
+                ComicInfoPublishingStatus.toComicInfoValue(manga.status.toLong()),
+            ),
+        ) ?: manga.getComicInfo().copy(
+            summary = newSummary,
+            writer = newWriter,
+            penciller = newPenciller,
+            genre = newGenre,
+        )
+        // KMK <--
 
         fileSystem.getMangaDirectory(manga.url)?.let {
             copyComicInfoFile(
@@ -214,9 +232,18 @@ class LocalSource(
 
     // Manga details related
     private suspend fun getMangaDetails(manga: SManga): SManga = withIOContext {
-        coverManager.find(manga.url)?.let {
-            manga.thumbnail_url = it.uri.toString()
+        // KMK -->
+        // Keep an external cover URL selected in Edit Info; only fall back to the local cover file
+        // when no web cover is set.
+        val hasExternalCover = manga.thumbnail_url?.let {
+            it.startsWith("http://") || it.startsWith("https://")
+        } == true
+        if (!hasExternalCover) {
+            coverManager.find(manga.url)?.let {
+                manga.thumbnail_url = it.uri.toString()
+            }
         }
+        // KMK <--
 
         // Augment manga details based on metadata files
         try {
@@ -503,7 +530,15 @@ class LocalSource(
                 }
             }
             .sortedWith { c1, c2 ->
-                c2.name.compareToCaseInsensitiveNaturalOrder(c1.name)
+                // KMK -->
+                if (sortByFilename()) {
+                    val c1Name = c1.url.substringAfterLast('/')
+                    val c2Name = c2.url.substringAfterLast('/')
+                    c2Name.compareToCaseInsensitiveNaturalOrder(c1Name)
+                } else {
+                    c2.name.compareToCaseInsensitiveNaturalOrder(c1.name)
+                }
+                // KMK <--
             }
 
         // Copy the cover from the first chapter found if not available
