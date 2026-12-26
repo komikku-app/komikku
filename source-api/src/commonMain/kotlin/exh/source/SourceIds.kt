@@ -231,9 +231,9 @@ val KOMGA_IDS = (listOf("komga") + (2..11).map { "komga ($it)" })
     .map { sourceIdOf("$it/en/1") }
     .toSet()
 
-/** Kavita (1) … Kavita (3), as computed in `Kavita.loadOAuth()`. */
+/** Kavita (1) … Kavita (3). */
 val KAVITA_IDS = (1..3).map { sourceIdOf("kavita_$it/all/1") }.toSet()
 
-/** Suwayomi, as computed in `SuwayomiApi`. */
+/** Suwayomi. */
 val SUWAYOMI_IDS = setOf(sourceIdOf("tachidesk/en/1"))
 // KMK <--
