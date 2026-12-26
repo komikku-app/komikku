@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.crash
 
 import android.content.Context
 import android.content.Intent
+import exh.log.EnhancedFilePrinter
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
@@ -32,6 +33,10 @@ class GlobalExceptionHandler private constructor(
     override fun uncaughtException(thread: Thread, exception: Throwable) {
         logcat(priority = LogPriority.ERROR, throwable = exception)
         launchActivity(applicationContext, activityToBeLaunched, exception)
+        // KMK -->
+        // The log file is written by another thread: let it write the crash before the process is killed
+        EnhancedFilePrinter.flushAll(LOG_FILE_FLUSH_TIMEOUT_MILLIS)
+        // KMK <--
         defaultHandler.uncaughtException(thread, exception)
     }
 
@@ -50,6 +55,10 @@ class GlobalExceptionHandler private constructor(
 
     companion object {
         private const val INTENT_EXTRA = "Throwable"
+
+        // KMK -->
+        private const val LOG_FILE_FLUSH_TIMEOUT_MILLIS = 2000L
+        // KMK <--
 
         fun initialize(
             applicationContext: Context,
