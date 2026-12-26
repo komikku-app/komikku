@@ -8,15 +8,6 @@ Severity: **race** = only under a thread-timing window, **minor** = small user i
 
 ---
 
-## `DownloadCache.addChapter` doesn't link source ids that share a download folder
-
-- **Severity:** minor (needs a manga with the same title under two sources with the same folder name)
-- **Where:** `addChapter` in `app/src/main/java/eu/kanade/tachiyomi/data/download/DownloadCache.kt`.
-- **What happens:** a stored stub source and an installed source can share a download folder name. `renewCache` (mihon `deeb9b2584`, picked as `df0bb4e5c3`) and the disk-cache load (`e7879d8219`) map every id that shares a folder to one `SourceDirectory`. When neither id has a folder at renew time, `addChapter` creates a `SourceDirectory` for `manga.source` alone. The other id stays unmapped until the next renew, and `getTotalDownloadCount` (`distinctBy { it.dir?.uri }`) counts only one copy if the two ever end up as separate objects for the same folder.
-- **How to hit it:** have a stub and an installed source with the same name, neither with downloads yet. Download a chapter under the installed one, then look at a same-titled manga of the stub before the cache renews.
-- **Fix:** in `addChapter`, before creating a `SourceDirectory`, reuse an existing one whose `dir.uri` matches the folder `provider.findSourceDir(source)` returned, or register the new one for every source id with the same folder name.
-- **Upstream:** not fixed; mihon/main and SY master have the same `addChapter`.
-
 ## Komikku's WebView renderer-crash handlers log with `logcat`, not `xLogE`
 
 - **Severity:** convention
