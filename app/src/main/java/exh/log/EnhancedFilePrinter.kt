@@ -8,7 +8,10 @@ import com.hippo.unifile.UniFile
 import java.io.BufferedWriter
 import java.io.IOException
 import java.util.concurrent.BlockingQueue
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration.Companion.days
 import com.elvishew.xlog.flattener.Flattener2 as Flattener
 
@@ -48,9 +51,25 @@ class EnhancedFilePrinter internal constructor(
             }
             worker.enqueue(LogItem(timeMillis, logLevel, tag, msg))
         } else {
-            doPrintln(timeMillis, logLevel, tag, msg)
+            // KMK -->
+            // Without the worker any thread writes: one at a time, closing the file after each log
+            synchronized(writer) {
+                doPrintln(timeMillis, logLevel, tag, msg)
+                writer.release()
+            }
+            // KMK <--
         }
     }
+
+    // KMK -->
+
+    /**
+     * Wait until the logs printed so far are written to the file, until [deadlineNanos] ([System.nanoTime]) at most.
+     */
+    private fun flush(deadlineNanos: Long) {
+        worker?.awaitWritten(deadlineNanos)
+    }
+    // KMK <--
 
     /**
      * Do the real job of writing log to file.
@@ -78,6 +97,12 @@ class EnhancedFilePrinter internal constructor(
                 }
             }
         }
+        // KMK -->
+        // The file is closed whenever there is nothing left to write: open it again for this line
+        if (!writer.isOpened && !writer.reopen()) {
+            return
+        }
+        // KMK <--
         val flattenedLog = flattener.flatten(timeMillis, logLevel, tag, msg).toString()
         writer.appendLog(flattenedLog)
     }
@@ -189,17 +214,55 @@ class EnhancedFilePrinter internal constructor(
         @Volatile
         private var started = false
 
+        // KMK -->
+
+        /**
+         * How many logs were enqueued, and how many of them the worker is done with.
+         */
+        private val enqueued = AtomicLong()
+        private val handled = AtomicLong()
+
+        @Volatile
+        private var thread: Thread? = null
+
+        /**
+         * Wait until the logs enqueued so far are written to the file, until [deadlineNanos] at most.
+         */
+        fun awaitWritten(deadlineNanos: Long) {
+            // Logs enqueued from now on are not waited for, so other threads that keep logging don't hold this up
+            val target = enqueued.get()
+            // A crash can come from a thread that was interrupted: wait all the same, and leave the thread interrupted
+            var interrupted = Thread.interrupted()
+            try {
+                while (handled.get() < target && System.nanoTime() - deadlineNanos < 0) {
+                    val thread = thread
+                    // Nothing is written while the worker's own thread waits here, or after it has ended
+                    if (thread != null && (thread === Thread.currentThread() || !thread.isAlive)) return
+                    try {
+                        Thread.sleep(AWAIT_WRITTEN_POLL_MILLIS)
+                    } catch (e: InterruptedException) {
+                        interrupted = true
+                    }
+                }
+            } finally {
+                if (interrupted) Thread.currentThread().interrupt()
+            }
+        }
+        // KMK <--
+
         /**
          * Enqueue the log.
          *
          * @param log the log to be written to file
          */
         fun enqueue(log: LogItem) {
-            try {
-                logs.put(log)
-            } catch (e: InterruptedException) {
-                e.printStackTrace()
-            }
+            // KMK -->
+            // Counted before it is in the queue, so the count is never behind the queue
+            enqueued.incrementAndGet()
+            // The queue has no limit, so there is never anything to wait for. Not put(): on an interrupted
+            // thread it throws, which loses the log (of a crash, for example) and the thread's interrupt
+            logs.add(log)
+            // KMK <--
         }
 
         /**
@@ -216,20 +279,47 @@ class EnhancedFilePrinter internal constructor(
          */
         fun start() {
             synchronized(this) {
+                // KMK -->
+                // Two threads printing the first logs both find the worker not started: a second thread
+                // would write to the file, and close it, while the first one is using it
+                if (started) return
+                // KMK <--
                 Thread(this).start()
                 started = true
             }
         }
 
         override fun run() {
+            // KMK -->
+            thread = Thread.currentThread()
+            // KMK <--
             try {
                 var log: LogItem
                 while (logs.take().also { log = it } != null) {
-                    doPrintln(log.timeMillis, log.level, log.tag, log.msg)
+                    // KMK -->
+                    try {
+                        // KMK <--
+                        doPrintln(log.timeMillis, log.level, log.tag, log.msg)
+                        // KMK -->
+                        // Don't keep the file open while waiting for the next log. The log folder is in the
+                        // user's storage folder, and a stream opened there holds a stable connection to the
+                        // storage provider's process until it is closed: when Android trims that process
+                        // while the app is in the background, it kills the app with it (DEPENDENCY DIED).
+                        if (logs.isEmpty()) {
+                            writer.release()
+                        }
+                    } finally {
+                        handled.incrementAndGet()
+                    }
+                    // KMK <--
                 }
             } catch (e: InterruptedException) {
                 e.printStackTrace()
                 synchronized(this) { started = false }
+                // KMK -->
+            } finally {
+                writer.release()
+                // KMK <--
             }
         }
     }
@@ -272,7 +362,8 @@ class EnhancedFilePrinter internal constructor(
         fun open(file: UniFile): Boolean {
             return try {
                 // KMK -->
-                // Append: every start of the app, and its crash screen's process, reopens the log of the day
+                // Append: the log of the day is opened again after every idle period, by every start of the app and
+                // by its crash screen's process
                 bufferedWriter = file.openOutputStream(true).bufferedWriter()
                 // KMK <--
                 lastFileName = file.name
@@ -305,6 +396,36 @@ class EnhancedFilePrinter internal constructor(
             return true
         }
 
+        // KMK -->
+
+        /**
+         * Open the current log file again after [release], to append to it.
+         *
+         * @return true if opened successfully, false otherwise
+         */
+        fun reopen(): Boolean {
+            val fileName = lastFileName ?: return false
+            val file = file ?: return false
+            if (open(file)) return true
+            // The file may have been deleted while it was closed: find or create it again
+            val newFile = folder.createFile(fileName) ?: return false
+            return open(newFile)
+        }
+
+        /**
+         * Close the current log file if it is opened, but remember it so [reopen] can append to it.
+         */
+        fun release() {
+            val bufferedWriter = bufferedWriter ?: return
+            this.bufferedWriter = null
+            try {
+                bufferedWriter.close()
+            } catch (e: IOException) {
+                e.printStackTrace()
+            }
+        }
+        // KMK <--
+
         /**
          * Append the flattened log to the end of current opened log file.
          *
@@ -327,6 +448,26 @@ class EnhancedFilePrinter internal constructor(
          * Use worker, write logs asynchronously.
          */
         private const val USE_WORKER = true
+
+        // KMK -->
+        private const val AWAIT_WRITTEN_POLL_MILLIS = 5L
+
+        /**
+         * The printers of this process, for [flushAll].
+         */
+        private val printers = CopyOnWriteArrayList<EnhancedFilePrinter>()
+
+        /**
+         * Wait until the logs printed so far are written to their files, for [timeoutMillis] at most.
+         *
+         * The files are written by other threads and are opened again for every burst of logs, so a log
+         * printed just before the process is killed, such as a crash, is lost without this.
+         */
+        fun flushAll(timeoutMillis: Long) {
+            val deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMillis)
+            printers.forEach { it.flush(deadlineNanos) }
+        }
+        // KMK <--
     }
 
     init {
@@ -334,5 +475,8 @@ class EnhancedFilePrinter internal constructor(
         if (USE_WORKER) {
             worker = Worker()
         }
+        // KMK -->
+        printers += this
+        // KMK <--
     }
 }
