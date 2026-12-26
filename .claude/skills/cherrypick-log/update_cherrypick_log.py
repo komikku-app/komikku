@@ -158,8 +158,13 @@ BUILD_VERSION_LINE_RE = re.compile(r"^(?:versionCode|versionName)\s*=")
 MIGRATION_VERSION_LINE_RE = re.compile(r"^override val version: Float =")
 # Inline fork markers (`/* SY --> */`, `// KMK <--` at a line's end), removed before comparing.
 INLINE_MARKER_RE = re.compile(r"\s*(?:/\*\s*(?:SY|EXH|KMK)\s*(?:-->|<--)?\s*\*/|//\s*(?:SY|EXH|KMK)\s*(?:-->|<--)\s*$)")
-# App names each fork puts in its strings ("… stored in Mihon"), compared as one.
-APP_NAME_RE = re.compile(r"\b(?:TachiyomiSY|Tachiyomi|Mihon|Komikku)")
+# App names each fork puts in its user-facing strings ("… stored in Mihon"), compared as one.
+# Allow lowercase grammatical suffixes (Mihonda, Tachiyomi's), while keeping identifiers such as
+# `MihonSettings` and `TachiyomiSettings` distinct.
+APP_NAME_RE = re.compile(r"\b(?:TachiyomiSY|Tachiyomi|Mihon|Komikku)[a-z]*(?![A-Za-z0-9_])")
+APP_NAME_REPLACEMENT = "<app>"
+# String resources whose changed lines are all user-facing text (not code).
+STRING_RESOURCE_NAMES = ("strings.xml", "plurals.xml")
 # Details text of a secondary row whose O came only from its primary original and whose change differs from it.
 COPY_DIFF_MARK = "differs from"
 # Details of a secondary row naming the primary commits it copies: "pick of mihon `abc`, `def` …".
@@ -356,44 +361,549 @@ def unpicked_files(
     return missing, applicable
 
 
+def is_string_resource(path: str) -> bool:
+    """True for an Android/moko string resource file (``i18n*/**/strings.xml`` or ``plurals.xml``)."""
+    parts = path.split("/")
+    return any(part.startswith("i18n") for part in parts[:-1]) and parts[-1] in STRING_RESOURCE_NAMES
+
+
+class StringResourceNormalizer:
+    """Normalize user-facing text in string-resource lines, tracking tags and comments across lines."""
+
+    def __init__(self) -> None:
+        self.in_comment = False
+        self.in_tag = False
+        self.tag_quote: str | None = None
+
+    def normalize_line(self, line: str) -> str:
+        out: list[str] = []
+        i, n = 0, len(line)
+        while i < n:
+            if self.in_comment:
+                end = line.find("-->", i)
+                if end < 0:
+                    out.append(line[i:])
+                    break
+                out.append(line[i : end + 3])
+                self.in_comment = False
+                i = end + 3
+                continue
+            if self.in_tag:
+                ch = line[i]
+                out.append(ch)
+                i += 1
+                if self.tag_quote:
+                    if ch == self.tag_quote:
+                        self.tag_quote = None
+                elif ch in "\"'":
+                    self.tag_quote = ch
+                elif ch == ">":
+                    self.in_tag = False
+                continue
+            if line.startswith("<!--", i):
+                self.in_comment = True
+                out.append("<!--")
+                i += 4
+                continue
+            if line[i] == "<":
+                self.in_tag = True
+                out.append("<")
+                i += 1
+                continue
+            end = line.find("<", i)
+            if end < 0:
+                end = n
+            out.append(APP_NAME_RE.sub(APP_NAME_REPLACEMENT, line[i:end]))
+            i = end
+        return "".join(out)
+
+
+def replace_app_names_in_string_resource_line(line: str) -> str:
+    """Normalize user-facing text nodes in a string resource line, leaving tags, attributes and comments unchanged."""
+    return StringResourceNormalizer().normalize_line(line)
+
+
+@dataclass(frozen=True)
+class _QuoteSpec:
+    normalize: bool = True
+    brace: bool = False  # `${...}` interpolation
+    ident: bool = False  # `$name` interpolation
+    escapes: bool = True
+    doubled: bool = False  # SQL-style `''` / `""` escaping
+    python_brace: bool = False  # Python f-string `{...}`
+    always_multiline: bool = False  # shell quotes may span lines without a trailing backslash
+    backslash_continue: bool = False  # a quote line ending in `\` continues on the next line
+
+
+@dataclass
+class _Syntax:
+    language: str = "none"
+    line_tokens: tuple[str, ...] = ()
+    block_open: str | None = None
+    block_close: str | None = None
+    block_nested: bool = False
+    normalize_literals: bool = False
+    quotes: dict[str, _QuoteSpec] = field(default_factory=dict)
+    triple_quotes: bool = False
+
+
+IDENT_INTERP_RE = re.compile(r"\$[A-Za-z_][A-Za-z0-9_]*")
+CSTYLE_EXTS = ("java", "c", "h", "cc", "cpp", "hpp", "cxx", "cs", "go", "rs", "swift", "dart", "scala", "groovy")
+
+
+def _comment_syntax(path: str) -> _Syntax:
+    """The comments, strings and interpolation rules of a file's language."""
+    name = path.rsplit("/", 1)[-1]
+    ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+    if ext == "py":
+        quotes = {'"': _QuoteSpec(backslash_continue=True), "'": _QuoteSpec(backslash_continue=True)}
+        return _Syntax("python", ("#",), None, None, False, True, quotes, True)
+    if ext in ("sh", "bash", "zsh"):
+        quotes = {
+            '"': _QuoteSpec(brace=True, ident=True, escapes=True, always_multiline=True),
+            "'": _QuoteSpec(escapes=False, always_multiline=True),
+        }
+        return _Syntax("shell", ("#",), None, None, False, True, quotes)
+    if ext in ("yml", "yaml", "toml"):
+        quotes = {'"': _QuoteSpec(escapes=ext == "toml"), "'": _QuoteSpec(escapes=False)}
+        return _Syntax("config", ("#",), None, None, False, True, quotes, ext == "toml")
+    if ext in ("sq", "sql"):
+        quotes = {
+            "'": _QuoteSpec(escapes=False, doubled=True),
+            '"': _QuoteSpec(normalize=False, escapes=False, doubled=True),
+            "`": _QuoteSpec(normalize=False, escapes=False, doubled=True),
+        }
+        return _Syntax("sql", ("--",), "/*", "*/", False, True, quotes)
+    if ext in ("xml", "html", "htm", "svg"):
+        return _Syntax("markup", (), "<!--", "-->", False, False)
+    if ext in ("js", "jsx", "mjs", "cjs", "ts", "tsx"):
+        quotes = {
+            '"': _QuoteSpec(backslash_continue=True),
+            "'": _QuoteSpec(backslash_continue=True),
+            "`": _QuoteSpec(brace=True),
+        }
+        return _Syntax("js", ("//",), "/*", "*/", False, True, quotes)
+    if path.endswith(".gradle"):
+        quotes = {'"': _QuoteSpec(brace=True, ident=True, backslash_continue=True), "'": _QuoteSpec(backslash_continue=True)}
+        return _Syntax("groovy", ("//",), "/*", "*/", False, True, quotes, True)
+    if ext in ("kt", "kts") or path.endswith(".gradle.kts"):
+        quotes = {'"': _QuoteSpec(brace=True, ident=True), "'": _QuoteSpec()}
+        return _Syntax("kotlin", ("//",), "/*", "*/", True, True, quotes, True)
+    if ext in CSTYLE_EXTS:
+        quotes = {'"': _QuoteSpec(backslash_continue=True), "'": _QuoteSpec(backslash_continue=True)}
+        return _Syntax("cstyle", ("//",), "/*", "*/", False, True, quotes, True)
+    # Documentation and unrecognized files: leave quoted prose unchanged.
+    return _Syntax()
+
+
+class AppNameNormalizer:
+    """Normalize app names in code lines while tracking comments, strings and interpolations across lines."""
+
+    def __init__(self, path: str, backticks: bool = False) -> None:
+        self.syntax = _comment_syntax(path)
+        self.line_tokens = self.syntax.line_tokens
+        self.block_open = self.syntax.block_open
+        self.block_close = self.syntax.block_close
+        self.block_nested = self.syntax.block_nested
+        self.quotes = dict(self.syntax.quotes)
+        if backticks and "`" not in self.quotes:
+            self.quotes["`"] = _QuoteSpec(brace=True)
+        self.mode = "code"  # code, block_comment, string, interp
+        self.block_depth = 0
+        self.string_delim = ""
+        self.string_spec: _QuoteSpec | None = None
+        self.interp_depth = 0
+        self.interp_quote: str | None = None
+        self.interp_quote_escapes = True
+        self.interp_block_depth = 0
+
+    @staticmethod
+    def _python_fstring_prefix(line: str, index: int) -> bool:
+        j = index
+        while j > 0 and line[j - 1].isalpha():
+            j -= 1
+        if j > 0 and (line[j - 1].isalnum() or line[j - 1] == "_"):
+            return False
+        prefix = line[j:index]
+        return (
+            len(prefix) <= 3
+            and all(ch in "rRbBuUfF" for ch in prefix)
+            and ("f" in prefix.lower())
+        )
+
+    def _quote_spec(self, line: str, index: int, quote: str) -> _QuoteSpec | None:
+        spec = self.quotes.get(quote)
+        if spec is None:
+            return None
+        if self.syntax.language == "python" and self._python_fstring_prefix(line, index):
+            return _QuoteSpec(
+                spec.normalize, spec.brace, spec.ident, spec.escapes, spec.doubled, True,
+                spec.always_multiline, spec.backslash_continue,
+            )
+        return spec
+
+    def _triple_spec(self, spec: _QuoteSpec) -> _QuoteSpec:
+        if self.syntax.language == "kotlin":
+            return _QuoteSpec(spec.normalize, True, True, False)
+        return spec
+
+    def _enter_interp(self, depth: int) -> None:
+        self.mode = "interp"
+        self.interp_depth = depth
+        self.interp_quote = None
+        self.interp_quote_escapes = True
+        self.interp_block_depth = 0
+
+    def normalize_line(self, line: str) -> str:
+        if not self.syntax.normalize_literals:
+            return line
+        out: list[str] = []
+        lit: list[str] = []
+        i, n = 0, len(line)
+        while i < n:
+            if self.mode == "block_comment":
+                i = self._normalize_block_comment(line, i, out)
+            elif self.mode == "interp":
+                i = self._normalize_interp(line, i, n, out)
+            elif self.mode == "string":
+                i = self._normalize_string(line, i, n, out, lit)
+            else:
+                i = self._normalize_code(line, i, n, out)
+        self._finish_string_mode(line, out, lit)
+        return "".join(out)
+
+    def _flush_lit(self, out: list[str], lit: list[str]) -> None:
+        if not lit:
+            return
+        text = "".join(lit)
+        lit.clear()
+        if self.string_spec is not None and self.string_spec.normalize:
+            text = APP_NAME_RE.sub(APP_NAME_REPLACEMENT, text)
+        out.append(text)
+
+    def _normalize_block_comment(self, line: str, i: int, out: list[str]) -> int:
+        if self.block_nested and self.block_open and line.startswith(self.block_open, i):
+            self.block_depth += 1
+            out.append(self.block_open)
+            return i + len(self.block_open)
+        if self.block_close and line.startswith(self.block_close, i):
+            self.block_depth -= 1
+            out.append(self.block_close)
+            if self.block_depth == 0:
+                self.mode = "code"
+            return i + len(self.block_close)
+        out.append(line[i])
+        return i + 1
+
+    def _normalize_interp(self, line: str, i: int, n: int, out: list[str]) -> int:
+        if self.interp_block_depth > 0:
+            return self._normalize_interp_block(line, i, out)
+        if self.interp_quote:
+            return self._normalize_interp_quote(line, i, n, out)
+        if self.block_open and line.startswith(self.block_open, i):
+            self.interp_block_depth = 1
+            out.append(self.block_open)
+            return i + len(self.block_open)
+        if any(line.startswith(tok, i) for tok in self.line_tokens):
+            out.append(line[i:])
+            return n
+        ch = line[i]
+        if ch in "\"'" or (self.syntax.language == "js" and ch == "`"):
+            return self._open_interp_quote(line, i, ch, out)
+        if ch == "{":
+            self.interp_depth += 1
+            out.append(ch)
+            return i + 1
+        if ch == "}":
+            self.interp_depth -= 1
+            out.append(ch)
+            if self.interp_depth == 0:
+                self.mode = "string"
+            return i + 1
+        out.append(ch)
+        return i + 1
+
+    def _normalize_interp_block(self, line: str, i: int, out: list[str]) -> int:
+        if self.block_nested and self.block_open and line.startswith(self.block_open, i):
+            self.interp_block_depth += 1
+            out.append(self.block_open)
+            return i + len(self.block_open)
+        if self.block_close and line.startswith(self.block_close, i):
+            self.interp_block_depth -= 1
+            out.append(self.block_close)
+            return i + len(self.block_close)
+        out.append(line[i])
+        return i + 1
+
+    def _normalize_interp_quote(self, line: str, i: int, n: int, out: list[str]) -> int:
+        quote = self.interp_quote
+        assert quote is not None
+        if self.interp_quote_escapes and line[i] == "\\":
+            if i + 1 < n:
+                out.append(line[i : i + 2])
+                return i + 2
+            out.append(line[i])
+            return i + 1
+        if line.startswith(quote, i):
+            out.append(quote)
+            self.interp_quote = None
+            return i + len(quote)
+        out.append(line[i])
+        return i + 1
+
+    def _open_interp_quote(self, line: str, i: int, ch: str, out: list[str]) -> int:
+        if self.syntax.triple_quotes and line.startswith(ch * 3, i):
+            self.interp_quote = ch * 3
+            self.interp_quote_escapes = self.syntax.language != "kotlin"
+            out.append(ch * 3)
+            return i + 3
+        self.interp_quote = ch
+        self.interp_quote_escapes = not (self.syntax.language == "shell" and ch == "'")
+        out.append(ch)
+        return i + 1
+
+    def _normalize_string(
+        self, line: str, i: int, n: int, out: list[str], lit: list[str]
+    ) -> int:
+        spec = self.string_spec
+        delim = self.string_delim
+        assert spec is not None
+        if line.startswith(delim, i):
+            if spec.doubled and len(delim) == 1 and line.startswith(delim * 2, i):
+                lit.append(delim * 2)
+                return i + 2
+            self._flush_lit(out, lit)
+            out.append(delim)
+            self.mode = "code"
+            self.string_delim = ""
+            self.string_spec = None
+            return i + len(delim)
+        ch = line[i]
+        if spec.escapes and ch == "\\":
+            return self._consume_string_escape(line, i, n, spec, lit)
+        if spec.python_brace:
+            return self._consume_python_brace(line, i, n, ch, out, lit)
+        if ch == "$":
+            return self._consume_string_dollar(line, i, n, spec, out, lit)
+        lit.append(ch)
+        return i + 1
+
+    @staticmethod
+    def _consume_string_escape(
+        line: str, i: int, n: int, spec: _QuoteSpec, lit: list[str]
+    ) -> int:
+        if spec.python_brace and i + 1 < n and line[i + 1] == "{":
+            lit.append(line[i])
+            return i + 1
+        if i + 1 < n:
+            lit.append(line[i : i + 2])
+            return i + 2
+        lit.append(line[i])
+        return i + 1
+
+    def _consume_python_brace(
+        self, line: str, i: int, n: int, ch: str, out: list[str], lit: list[str]
+    ) -> int:
+        if ch == "{":
+            if i + 1 < n and line[i + 1] == "{":
+                lit.append("{{")
+                return i + 2
+            self._flush_lit(out, lit)
+            out.append("{")
+            self._enter_interp(1)
+            return i + 1
+        if ch == "}":
+            if i + 1 < n and line[i + 1] == "}":
+                lit.append("}}")
+                return i + 2
+            lit.append("}")
+            return i + 1
+        lit.append(ch)
+        return i + 1
+
+    def _consume_string_dollar(
+        self, line: str, i: int, n: int, spec: _QuoteSpec, out: list[str], lit: list[str]
+    ) -> int:
+        if spec.brace and i + 1 < n and line[i + 1] == "{":
+            self._flush_lit(out, lit)
+            out.append("${")
+            self._enter_interp(1)
+            return i + 2
+        if spec.ident:
+            match = IDENT_INTERP_RE.match(line, i)
+            if match:
+                self._flush_lit(out, lit)
+                out.append(match.group(0))
+                return match.end()
+        lit.append("$")
+        return i + 1
+
+    def _normalize_code(self, line: str, i: int, n: int, out: list[str]) -> int:
+        if any(line.startswith(tok, i) for tok in self.line_tokens):
+            out.append(line[i:])
+            return n
+        if self.block_open and line.startswith(self.block_open, i):
+            out.append(self.block_open)
+            self.block_depth = 1
+            self.mode = "block_comment"
+            return i + len(self.block_open)
+        ch = line[i]
+        if ch in self.quotes:
+            spec = self._quote_spec(line, i, ch)
+            if spec is not None:
+                return self._open_string(line, i, ch, spec, out)
+        out.append(ch)
+        return i + 1
+
+    def _open_string(
+        self, line: str, i: int, ch: str, spec: _QuoteSpec, out: list[str]
+    ) -> int:
+        if self.syntax.triple_quotes and line.startswith(ch * 3, i):
+            delim = ch * 3
+            out.append(delim)
+            self.mode = "string"
+            self.string_delim = delim
+            self.string_spec = self._triple_spec(spec)
+            return i + 3
+        out.append(ch)
+        self.mode = "string"
+        self.string_delim = ch
+        self.string_spec = spec
+        return i + 1
+
+    def _finish_string_mode(self, line: str, out: list[str], lit: list[str]) -> None:
+        if self.mode != "string":
+            return
+        self._flush_lit(out, lit)
+        spec = self.string_spec
+        delim = self.string_delim
+        multiline = len(delim) == 3 or delim == "`"
+        if not multiline and spec is not None:
+            if spec.always_multiline:
+                multiline = True
+            elif spec.backslash_continue and _ends_with_backslash(line):
+                multiline = True
+        if not multiline:
+            self.mode = "code"
+            self.string_delim = ""
+            self.string_spec = None
+
+def _ends_with_backslash(line: str) -> bool:
+    count = 0
+    for ch in reversed(line):
+        if ch != "\\":
+            break
+        count += 1
+    return count % 2 == 1
+
+
+def replace_app_names_in_literals(line: str, backticks: bool = False, path: str = "app/A.kt") -> str:
+    """Replace app names inside string literals of a code line, leaving identifiers, comments and interpolations alone."""
+    return AppNameNormalizer(path, backticks).normalize_line(line)
+
+
+def replace_app_names_in_literal_body(
+    body: str, allow_brace: bool, allow_ident: bool, escapes: bool = True,
+) -> str:
+    """Normalize literal text while preserving template interpolation expressions unchanged."""
+    normalizer = AppNameNormalizer("app/A.kt")
+    normalizer.mode = "string"
+    normalizer.string_delim = "\x00"
+    normalizer.string_spec = _QuoteSpec(True, brace=allow_brace, ident=allow_ident, escapes=escapes)
+    return normalizer.normalize_line(body)
+
+
+@dataclass
+class _DiffFileState:
+    path: str = ""
+    header: bool = False
+    version_re: re.Pattern[str] | None = None
+    string_resource: bool = False
+    code_normalizers: dict[str, AppNameNormalizer] = field(default_factory=dict)
+    xml_normalizers: dict[str, StringResourceNormalizer] = field(default_factory=dict)
+
+
+def _diff_version_re(path: str) -> re.Pattern[str] | None:
+    if path.endswith((".gradle.kts", ".gradle")):
+        return BUILD_VERSION_LINE_RE
+    if "/migrations/" in path and path.endswith(".kt"):
+        return MIGRATION_VERSION_LINE_RE
+    return None
+
+
+def _start_diff_file(state: _DiffFileState, files: dict[str, Counter], line: str) -> None:
+    state.path = line.rsplit(" b/", 1)[-1]
+    state.header = True
+    files[state.path]  # a file with only trivial changes still counts as changed
+    state.code_normalizers.clear()
+    state.xml_normalizers.clear()
+    state.string_resource = is_string_resource(state.path)
+    state.version_re = _diff_version_re(state.path)
+
+
+def _handle_diff_header(state: _DiffFileState, files: dict[str, Counter], line: str) -> None:
+    if line.startswith("@@"):
+        state.header = False
+    elif line.startswith("Binary files "):
+        files[state.path][("~", f"binary {state.path.rsplit('/', 1)[-1]}")] += 1
+
+
+def _normalize_diff_content(state: _DiffFileState, sign: str, content: str) -> str:
+    if state.string_resource:
+        normalizer = state.xml_normalizers.get(sign)
+        if normalizer is None:
+            normalizer = state.xml_normalizers[sign] = StringResourceNormalizer()
+        return normalizer.normalize_line(content)
+    normalizer = state.code_normalizers.get(sign)
+    if normalizer is None:
+        normalizer = state.code_normalizers[sign] = AppNameNormalizer(state.path)
+    return normalizer.normalize_line(content)
+
+
+def _is_trivial_diff_line(state: _DiffFileState, content: str) -> bool:
+    return (
+        not content
+        or bool(TRIVIAL_DIFF_LINE_RE.match(content))
+        or bool(state.version_re and state.version_re.match(content))
+    )
+
+
 def diff_lines(text: str) -> dict[str, Counter]:
-    """Changed lines per file of a ``git show --format= --no-renames -U0`` diff, normalized for `copy_differences`.
+    """Changed lines per file of a ``git show --format= --no-renames`` diff, normalized for `copy_differences`.
 
     Each line is a (``+`` / ``-``, text) pair with whitespace collapsed, inline fork markers removed and app names
-    (Mihon, TachiyomiSY, …) made the same. Lines that don't tell two copies of a change apart are left out: blank lines,
-    imports (they follow the code), fork markers (``// SY -->``, ``// KMK <--``, ``// EXH``), ``versionCode`` /
-    ``versionName`` in a Gradle build file (each upstream's own release), an app migration's ``version``, and a line
-    removed and added back unchanged in the same file (a re-indent). A binary file counts as one
-    ``("~", "binary <name>")`` pair.
+    (Mihon, TachiyomiSY, …) made the same in user-facing text: string resources (``i18n*/**/strings.xml``,
+    ``plurals.xml``) and string literals in code lines, while identifiers stay distinct. Context lines (``-U3`` or
+    more) update the lexical state of both sides without being compared, so multiline comments and strings stay in
+    sync across hunks. Lines that don't tell two copies of a change apart are left out: blank lines, imports (they
+    follow the code), fork markers (``// SY -->``, ``// KMK <--``, ``// EXH``), ``versionCode`` / ``versionName`` in
+    a Gradle build file (each upstream's own release), an app migration's ``version``, and a line removed and added
+    back unchanged in the same file (a re-indent). A binary file counts as one ``("~", "binary <name>")`` pair.
     """
     files: dict[str, Counter] = defaultdict(Counter)
-    path, header, version_re = "", False, None
+    state = _DiffFileState()
+
     for line in text.splitlines():
         if line.startswith("diff --git "):
-            path, header = line.rsplit(" b/", 1)[-1], True
-            files[path]  # a file with only trivial changes still counts as changed
-            if path.endswith((".gradle.kts", ".gradle")):
-                version_re = BUILD_VERSION_LINE_RE
-            elif "/migrations/" in path and path.endswith(".kt"):
-                version_re = MIGRATION_VERSION_LINE_RE
-            else:
-                version_re = None
+            _start_diff_file(state, files, line)
             continue
-        if header:
-            if line.startswith("@@"):
-                header = False
-            elif line.startswith("Binary files "):
-                files[path][("~", f"binary {path.rsplit('/', 1)[-1]}")] += 1
+        if state.header:
+            _handle_diff_header(state, files, line)
             continue
-        if line[:1] not in ("+", "-"):
+        prefix = line[:1]
+        if prefix not in (" ", "+", "-"):
             continue
-        content = APP_NAME_RE.sub("<app>", " ".join(INLINE_MARKER_RE.sub("", line[1:]).split()))
-        if content and not TRIVIAL_DIFF_LINE_RE.match(content) and not (version_re and version_re.match(content)):
-            files[path][(line[0], content)] += 1
+        content = " ".join(INLINE_MARKER_RE.sub("", line[1:]).split())
+        if prefix == " ":
+            _normalize_diff_content(state, "-", content)
+            _normalize_diff_content(state, "+", content)
+            continue
+        content = _normalize_diff_content(state, prefix, content)
+        if not _is_trivial_diff_line(state, content):
+            files[state.path][(prefix, content)] += 1
     for lines in files.values():
         cancel_unchanged(lines)
     return files
-
 
 def cancel_unchanged(lines: Counter) -> None:
     """Drop each line both removed and added in `lines`, a `diff_lines` file: it is unchanged in the end."""
@@ -427,14 +937,14 @@ def copy_check(root: Path, copy: str, originals: list[str], primary: Upstream) -
     """Compare a secondary commit with the primary commits it copies: empty when they make the same change.
 
     Otherwise a Details text saying how much differs. Trivial differences don't count: line numbers, context, whitespace,
-    imports, fork markers, app names, version codes, files the secondary doesn't have, and lines of the primary's
-    ``partial_ignore_paths`` the copy leaves out (see `diff_lines` and `copy_differences`). Lines are compared without
-    their path, so a SQLDelight migration the copy renumbers still matches.
+    imports, fork markers, app names in user-facing strings, version codes, files the secondary doesn't have, and lines
+    of the primary's ``partial_ignore_paths`` the copy leaves out (see `diff_lines` and `copy_differences`). Lines are
+    compared without their path, so a SQLDelight migration the copy renumbers still matches.
     """
 
     def show(rev: str) -> dict[str, Counter]:
         text = git(
-            "-c", "core.quotePath=false", "show", "--format=", "--no-renames", "--no-color", "--no-ext-diff", "-U0",
+            "-c", "core.quotePath=false", "show", "--format=", "--no-renames", "--no-color", "--no-ext-diff", "-U1000000",
             rev, cwd=root,
         )
         return diff_lines(text)
