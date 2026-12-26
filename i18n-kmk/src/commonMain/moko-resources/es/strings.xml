@@ -208,4 +208,12 @@
     <string name="discord_app_description">Komikku - una aplicación para leer manga</string>
     <string name="pref_discord_show_progress_summary">Mostrar el capítulo que estás leyendo actualmente</string>
     <string name="pref_discord_show_timestamp_summary">Mostrar el tiempo de actividad</string>
+    <string name="custom_theme_palette_casual">Casual</string>
+    <string name="custom_theme_palette_pop">Pop</string>
+    <string name="custom_theme_palette_patagonia">Patagonia</string>
+    <string name="custom_theme_palette_springfield">Springfield</string>
+    <string name="connections_discord">Discord</string>
+    <string name="pref_category_discord_incognito">RPC Incognito</string>
+    <string name="theme_doom">Doom</string>
+    <string name="custom_theme_palette_outrun">Outrun</string>
 </resources>
