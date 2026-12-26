@@ -51,8 +51,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.ui.manga.ChapterList
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import tachiyomi.i18n.kmk.KMR
@@ -74,7 +76,7 @@ fun MangaChapterScrollBottomBar(
             if (chapterItems.isEmpty()) return@derivedStateOf false
             val layoutInfo = listState.layoutInfo
             val headerCount = (layoutInfo.totalItemsCount - chapterItems.size).coerceAtLeast(0)
-            val chapterRange = headerCount until (headerCount + chapterItems.size)
+            val chapterRange = headerCount until headerCount + chapterItems.size
             val visibleChapters = layoutInfo.visibleItemsInfo.count { it.index in chapterRange }
             visibleChapters < chapterItems.size &&
                 (listState.canScrollBackward || listState.canScrollForward)
@@ -118,66 +120,95 @@ fun MangaChapterScrollBottomBar(
         enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
         exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
     ) {
-        Surface(
+        MangaChapterScrollBottomBarContent(
             modifier = modifier,
-            shape = MaterialTheme.shapes.large.copy(
-                bottomEnd = ZeroCornerSize,
-                bottomStart = ZeroCornerSize,
-            ),
-            color = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp),
+            listState = listState,
+            scope = scope,
+            showFirstUnread = showFirstUnread,
+            unreadWeight = unreadWeight,
+            barMaxWidth = barMaxWidth,
+            unreadRotation = unreadRotation,
+            unreadIndex = unreadIndex,
+            isUnreadVisible = isUnreadVisible,
+            chapterItems = chapterItems,
+            unreadChapterId = unreadChapterId,
+        )
+    }
+}
+
+@Composable
+private fun MangaChapterScrollBottomBarContent(
+    modifier: Modifier,
+    listState: LazyListState,
+    scope: CoroutineScope,
+    showFirstUnread: Boolean,
+    unreadWeight: Float,
+    barMaxWidth: Dp,
+    unreadRotation: Float,
+    unreadIndex: Int?,
+    isUnreadVisible: Boolean,
+    chapterItems: List<ChapterList>,
+    unreadChapterId: Long?,
+) {
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.large.copy(
+            bottomEnd = ZeroCornerSize,
+            bottomStart = ZeroCornerSize,
+        ),
+        color = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .padding(
+                    WindowInsets.navigationBars
+                        .only(WindowInsetsSides.Bottom)
+                        .asPaddingValues(),
+                )
+                .padding(horizontal = 8.dp, vertical = 4.dp)
+                .fillMaxWidth(),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
+            Row(
                 modifier = Modifier
-                    .padding(
-                        WindowInsets.navigationBars
-                            .only(WindowInsetsSides.Bottom)
-                            .asPaddingValues(),
-                    )
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                    .widthIn(max = barMaxWidth)
                     .fillMaxWidth(),
-                contentAlignment = Alignment.Center,
             ) {
-                Row(
-                    modifier = Modifier
-                        .widthIn(max = barMaxWidth)
-                        .fillMaxWidth(),
+                ScrollBarButton(
+                    icon = Icons.Outlined.VerticalAlignTop,
+                    title = stringResource(KMR.strings.action_scroll_to_top),
+                    enabled = listState.canScrollBackward,
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        scope.launch { listState.animateScrollToItem(0) }
+                    },
+                )
+                Box(
+                    modifier = Modifier.weight(unreadWeight.coerceAtLeast(0.0001f)),
+                    contentAlignment = Alignment.Center,
                 ) {
                     ScrollBarButton(
-                        icon = Icons.Outlined.VerticalAlignTop,
-                        title = stringResource(KMR.strings.action_scroll_to_top),
-                        enabled = listState.canScrollBackward,
-                        modifier = Modifier.weight(1f),
+                        icon = Icons.Outlined.ArrowDownward,
+                        title = stringResource(KMR.strings.action_scroll_to_next_unread),
+                        enabled = showFirstUnread && unreadIndex != null && !isUnreadVisible,
+                        modifier = Modifier.alpha(unreadWeight),
+                        rotation = unreadRotation,
                         onClick = {
-                            scope.launch { listState.animateScrollToItem(0) }
-                        },
-                    )
-                    Box(
-                        modifier = Modifier.weight(unreadWeight.coerceAtLeast(0.0001f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        ScrollBarButton(
-                            icon = Icons.Outlined.ArrowDownward,
-                            title = stringResource(KMR.strings.action_scroll_to_next_unread),
-                            enabled = showFirstUnread && unreadIndex != null && !isUnreadVisible,
-                            modifier = Modifier.alpha(unreadWeight),
-                            rotation = unreadRotation,
-                            onClick = {
-                                scope.launch { scrollToUnread(listState, chapterItems, unreadChapterId) }
-                            },
-                        )
-                    }
-                    ScrollBarButton(
-                        icon = Icons.Outlined.VerticalAlignBottom,
-                        title = stringResource(KMR.strings.action_scroll_to_bottom),
-                        enabled = listState.canScrollForward,
-                        modifier = Modifier.weight(1f),
-                        onClick = {
-                            val lastIndex = listState.layoutInfo.totalItemsCount - 1
-                            if (lastIndex < 0) return@ScrollBarButton
-                            scope.launch { listState.animateScrollToItem(lastIndex) }
+                            scope.launch { scrollToUnread(listState, chapterItems, unreadChapterId) }
                         },
                     )
                 }
+                ScrollBarButton(
+                    icon = Icons.Outlined.VerticalAlignBottom,
+                    title = stringResource(KMR.strings.action_scroll_to_bottom),
+                    enabled = listState.canScrollForward,
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        val lastIndex = listState.layoutInfo.totalItemsCount - 1
+                        if (lastIndex < 0) return@ScrollBarButton
+                        scope.launch { listState.animateScrollToItem(lastIndex) }
+                    },
+                )
             }
         }
     }
