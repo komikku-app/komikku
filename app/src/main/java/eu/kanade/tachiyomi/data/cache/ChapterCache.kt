@@ -58,6 +58,12 @@ class ChapterCache(
     }
     // <-- EH
 
+    // KMK -->
+    private val keyLocks = Array(KEY_LOCK_STRIPE_COUNT) { Any() }
+
+    private fun keyLock(key: String): Any = keyLocks[(key.hashCode() and Int.MAX_VALUE) % keyLocks.size]
+    // KMK <--
+
     /**
      * Returns directory of cache.
      */
@@ -127,7 +133,10 @@ class ChapterCache(
                 it.flush()
             }
 
-            diskCache.flush()
+            // KMK -->
+            // commit() flushes the journal itself; an extra flush() would only grab the
+            // cache-global monitor and run a synchronous trimToSize() eviction per put
+            // KMK <--
             editor.commit()
             editor.abortUnlessCommitted()
         } catch (e: Exception) {
@@ -145,11 +154,26 @@ class ChapterCache(
      * @return true if in cache otherwise false.
      */
     fun isImageInCache(imageUrl: String): Boolean {
-        return try {
-            diskCache.get(DiskUtil.hashKeyForDisk(imageUrl)).use { it != null }
-        } catch (_: IOException) {
-            false
+        // KMK -->
+        val key = DiskUtil.hashKeyForDisk(imageUrl)
+        return synchronized(keyLock(key)) {
+            try {
+                val inJournal = diskCache.get(key).use { it != null }
+                if (!inJournal) return@synchronized false
+                if (!getImageFile(imageUrl).exists()) {
+                    try {
+                        diskCache.remove(key)
+                    } catch (e: Exception) {
+                        logcat(LogPriority.WARN, e) { "Failed to remove stale image from cache" }
+                    }
+                    return@synchronized false
+                }
+                true
+            } catch (_: IOException) {
+                false
+            }
         }
+        // KMK <--
     }
 
     /**
@@ -173,23 +197,24 @@ class ChapterCache(
      */
     @Throws(IOException::class)
     fun putImageToCache(imageUrl: String, response: Response) {
-        // Initialize editor (edits the values for an entry).
-        var editor: DiskLruCache.Editor? = null
+        // KMK -->
+        val key = DiskUtil.hashKeyForDisk(imageUrl)
+        synchronized(keyLock(key)) {
+            var editor: DiskLruCache.Editor? = null
 
-        try {
-            // Get editor from md5 key.
-            val key = DiskUtil.hashKeyForDisk(imageUrl)
-            editor = diskCache.edit(key) ?: return
+            try {
+                editor = diskCache.edit(key) ?: throw IOException("Unable to edit key")
 
-            // Get OutputStream and write image with Okio.
-            response.body.source().saveTo(editor.newOutputStream(0))
+                // Get OutputStream and write image with Okio.
+                response.body.source().saveTo(editor.newOutputStream(0))
 
-            diskCache.flush()
-            editor.commit()
-        } finally {
-            response.body.close()
-            editor?.abortUnlessCommitted()
+                editor.commit()
+            } finally {
+                response.body.close()
+                editor?.abortUnlessCommitted()
+            }
         }
+        // KMK <--
     }
 
     fun clear(): Int {
@@ -238,3 +263,10 @@ private const val PARAMETER_VALUE_COUNT = 1
 
 /** The maximum number of bytes this cache should use to store.  */
 private const val PARAMETER_CACHE_SIZE = 100L * 1024 * 1024
+
+// KMK -->
+// 64 stripes keep monitor contention low. The lock is held for the whole body read in
+// putImageToCache, so an isImageInCache or put on another key that shares the stripe (1 in 64)
+// waits for that download. That is the trade-off for not holding a lock per image URL
+private const val KEY_LOCK_STRIPE_COUNT = 64
+// KMK <--
