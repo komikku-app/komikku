@@ -216,4 +216,8 @@
     <string name="pref_category_discord_incognito">RPC Incognito</string>
     <string name="theme_doom">Doom</string>
     <string name="custom_theme_palette_outrun">Outrun</string>
+    <string name="library_export_failed">No se ha podido exportar la biblioteca</string>
+    <string name="delete_confirmation">¿Estás seguro de que quieres eliminar «%s»?</string>
+    <string name="discord_rpc_login_rejected">Se detuvo Rich Presence. Vuelve a iniciar sesión en Discord</string>
+    <string name="discord_rpc_connection_refused">Rich Presence se detuvo. Discord rechazó la conexión (%d)</string>
 </resources>
