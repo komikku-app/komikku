@@ -15,5 +15,11 @@ WHERE favorite = 1
 ORDER BY lastUpdate DESC;
 
 errors:
-SELECT *
-FROM libraryUpdateErrorView;
+-- KMK -->
+-- The manga url is needed to find a custom cover kept in the storage folder
+SELECT
+    libraryUpdateErrorView.*,
+    mangas.url AS mangaUrl
+FROM libraryUpdateErrorView
+JOIN mangas ON mangas._id = libraryUpdateErrorView.mangaId;
+-- KMK <--

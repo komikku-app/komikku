@@ -79,7 +79,10 @@ CASE
 END AS readCountCalculated,
 -- KMK <--
 readAt,
-readDuration
+readDuration,
+-- KMK -->
+(SELECT url FROM mangas WHERE mangas._id = historyView.mangaId) AS mangaUrl
+-- KMK <--
 FROM historyView
 WHERE historyView.readAt > 0
 -- KMK -->
@@ -121,7 +124,10 @@ CASE
 END AS readCount,
 -- KMK <--
 readAt,
-readDuration
+readDuration,
+-- KMK -->
+(SELECT url FROM mangas WHERE mangas._id = historyView.mangaId) AS mangaUrl
+-- KMK <--
 FROM historyView
 WHERE historyView.readAt > 0
 ORDER BY readAt DESC
