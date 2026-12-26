@@ -534,6 +534,9 @@ class ReaderActivity : BaseActivity() {
         }
 
         // AM (DISCORD) -->
+        // KMK -->
+        isShown = false
+        // KMK <--
         updateDiscordRPC(exitingReader = true)
         // <-- AM (DISCORD)
 
@@ -549,6 +552,9 @@ class ReaderActivity : BaseActivity() {
         viewModel.restartReadTimer()
 
         // AM (DISCORD) -->
+        // KMK -->
+        isShown = true
+        // KMK <--
         updateDiscordRPC(exitingReader = false)
         // <-- AM (DISCORD)
 
@@ -1520,6 +1526,9 @@ class ReaderActivity : BaseActivity() {
     }
 
     // KMK -->
+    /** Between onResume and onPause. The lifecycle's own state only becomes resumed after onResume returns. */
+    private var isShown = false
+
     /**
      * Updates the Discord Rich Presence (RPC) status based on the current reader activity.
      *
@@ -1531,6 +1540,9 @@ class ReaderActivity : BaseActivity() {
         // Recreated by Android, for example when the screen rotates: the new reader shows the chapter again,
         // and the app screen would flash on the profile in between
         if (exitingReader && isChangingConfigurations) return
+        // A chapter can still load after the reader was left. Showing it then would replace the update sent on leaving,
+        // and it would be remembered as still open. onResume shows it when the user comes back.
+        if (!exitingReader && !isShown) return
 
         val enabled = connectionsPreferences.enableDiscordRPC.get()
         // Built here, not in the coroutine, so it's numbered and remembered at once, see RememberedReader.
