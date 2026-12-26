@@ -5,9 +5,22 @@ import com.elvishew.xlog.Logger
 import com.elvishew.xlog.XLog
 import com.elvishew.xlog.LogLevel as XLogLevel
 
-private fun Any.xLog(): Logger = XLog.tag(this::class.java.simpleName).build()
+// KMK -->
+/**
+ * The log tag of [this]: its class name, or for a companion object the name of the class it belongs to (its own name
+ * is `Companion`, which says nothing).
+ */
+private val Any.logTag: String
+    get() {
+        val type = this::class.java
+        val name = type.simpleName
+        return if (name == "Companion") type.enclosingClass?.simpleName ?: name else name
+    }
 
-private fun Any.xLogStack(): Logger = XLog.tag(this::class.java.simpleName).enableStackTrace(0).build()
+private fun Any.xLog(): Logger = XLog.tag(logTag).build()
+
+private fun Any.xLogStack(): Logger = XLog.tag(logTag).enableStackTrace(0).build()
+// KMK <--
 
 // KMK -->
 /**
@@ -21,7 +34,7 @@ private inline fun Any.safeXLog(androidLevel: Int, log: Any?, block: () -> Unit)
     try {
         block()
     } catch (_: IllegalStateException) {
-        Log.println(androidLevel, this::class.java.simpleName, log.toString())
+        Log.println(androidLevel, /* KMK --> */ logTag /* KMK <-- */, log.toString())
     }
 }
 
@@ -29,7 +42,7 @@ private inline fun Any.safeXLog(androidLevel: Int, log: Any?, e: Throwable, bloc
     try {
         block()
     } catch (_: IllegalStateException) {
-        Log.println(androidLevel, this::class.java.simpleName, log.toString() + "\n" + Log.getStackTraceString(e))
+        Log.println(androidLevel, /* KMK --> */ logTag /* KMK <-- */, log.toString() + "\n" + Log.getStackTraceString(e))
     }
 }
 
