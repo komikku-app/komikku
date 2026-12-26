@@ -55,7 +55,13 @@ class GetUpcomingManga(
                 when {
                     it.manga.updateStrategy != UpdateStrategy.ALWAYS_UPDATE -> false
 
-                    MANGA_NON_COMPLETED in restrictions && it.manga.status.toInt() == SManga.COMPLETED -> false
+                    // 62 is the legacy cancelled status stored by some sources (see EditMangaDialog).
+                    MANGA_NON_COMPLETED in restrictions &&
+                        (
+                            it.manga.status.toInt() == SManga.COMPLETED ||
+                                it.manga.status.toInt() == SManga.CANCELLED ||
+                                it.manga.status.toInt() == 62
+                            ) -> false
 
                     MANGA_HAS_UNREAD in restrictions && it.unreadCount != 0L -> false
 
