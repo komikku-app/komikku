@@ -9,6 +9,7 @@ import java.io.InputStream
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.SocketException
 import java.net.UnknownHostException
 import kotlin.concurrent.thread
 
@@ -98,6 +99,63 @@ class WebViewProxyTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun `Connections over the limit are closed until one is free again`() {
+        TunnelServer(dns = { Dns.SYSTEM }, okHttpAddress = { null }, maxConnections = 1).use { server ->
+            val port = server.address.substringAfterLast(':').toInt()
+            // Sends no request, so it holds the only connection
+            Socket("127.0.0.1", port).use {
+                connectAndReadStatus(port) shouldBe ""
+            }
+
+            // The server notices the closed connection a moment later
+            val status = generateSequence { connectAndReadStatus(port) }
+                .onEach { if (it.isEmpty()) Thread.sleep(20) }
+                .take(100)
+                .firstOrNull { it.isNotEmpty() }
+            status shouldBe "HTTP/1.1 405 Method Not Allowed"
+        }
+    }
+
+    @Test
+    fun `A finished tunnel frees its connection`() {
+        ServerSocket(0, 50, InetAddress.getByName("127.0.0.1")).use { site ->
+            // Closes each connection right away
+            thread(isDaemon = true) {
+                runCatching { while (true) site.accept().close() }
+            }
+
+            TunnelServer(
+                dns = { Dns.SYSTEM },
+                okHttpAddress = { null },
+                isAllowedTarget = { true },
+                maxConnections = 1,
+            ).use { server ->
+                val port = server.address.substringAfterLast(':').toInt()
+                val target = "CONNECT 127.0.0.1:${site.localPort} HTTP/1.1"
+                repeat(3) {
+                    val status = generateSequence { connectAndReadStatus(port, target) }
+                        .onEach { if (it.isEmpty()) Thread.sleep(20) }
+                        .take(100)
+                        .firstOrNull { it.isNotEmpty() }
+                    status shouldBe "HTTP/1.1 200 Connection established"
+                }
+            }
+        }
+    }
+
+    /** The status line of the answer to [request], or an empty string if the connection was closed without one. */
+    private fun connectAndReadStatus(port: Int, request: String = "GET / HTTP/1.1"): String = try {
+        Socket("127.0.0.1", port).use { client ->
+            client.soTimeout = 5_000
+            client.getOutputStream().write("$request\r\n\r\n".toByteArray())
+            client.getInputStream().readHead()
+        }
+    } catch (_: SocketException) {
+        // Closed before the request was written or read
+        ""
     }
 
     private fun withProxy(dns: Dns = Dns.SYSTEM, allowAnyTarget: Boolean = false, block: (port: Int) -> Unit) {
