@@ -3,6 +3,7 @@ package eu.kanade.domain.ui
 import androidx.compose.material3.FabPosition
 import com.materialkolor.PaletteStyle
 import eu.kanade.domain.ui.model.AppTheme
+import /* KMK --> */ eu.kanade.domain.ui.model.StartupScreen /* KMK <-- */
 import eu.kanade.domain.ui.model.TabletUiMode
 import eu.kanade.domain.ui.model.ThemeMode
 import tachiyomi.core.common.preference.Preference
@@ -15,6 +16,10 @@ import java.util.Locale
 class UiPreferences(
     preferenceStore: PreferenceStore,
 ) {
+
+    // KMK -->
+    val startupScreen: Preference<StartupScreen> = preferenceStore.getEnum("pref_startup_screen", StartupScreen.LIBRARY)
+    // KMK <--
 
     val themeMode: Preference<ThemeMode> = preferenceStore.getEnum("pref_theme_mode_key", ThemeMode.SYSTEM)
 
