@@ -404,8 +404,11 @@ step 1.
     `update_cherrypick_log.py update --no-fetch`, so that a row whose status changed moves to where the log's order
     puts it now (an SY copy follows its original once one of them is `O` / `X`, and an SY-only commit moves with the
     copy it follows), but keeps only the moves of the rows this pick touched: the rows whose line differs from
-    `--base` (default `HEAD`, the log before the marks), notes included. Everything else that run changes is dropped:
-    new upstream rows, other rows' moves or Details, the header line and the summary. Then it recounts every row's
+    `--base` (default `HEAD`, the log before the marks), notes included. They move as one block, in the updated
+    order, right after the nearest preceding untouched row (or at the top when there is none), so an untouched row
+    the update also moved cannot split or swap them; untouched rows otherwise keep their order and content.
+    Everything else that run changes is dropped: new upstream rows, other rows' moves or Details, the header line
+    and the summary. Then it recounts every row's
     status into the summary table, so the pick commit's summary matches its rows. Use `--base HEAD~1` when the pick
     is already committed with its marks (an amend or a fold, step 7). It prints the rows it touched and moved.
 - **`ISSUES.md`**, in the same commit: delete each entry step 1 found the pick solves, from its `## ` heading down to
