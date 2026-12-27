@@ -42,11 +42,47 @@ class AndroidCookieJar : CookieJar {
         }
 
         return cookies.split(";")
-            .map { it.substringBefore("=") }
+            // KMK -->
+            // getCookie joins the cookies with "; "
+            .map { it.substringBefore("=").trim() }
+            // KMK <--
             .filterNames()
-            .onEach { manager.setCookie(urlString, "$it=;Max-Age=$maxAge") }
+            .onEach {
+                manager.setCookie(urlString, "$it=;Max-Age=$maxAge")
+                // KMK -->
+                // A positive maxAge would create these cookies rather than delete them
+                if (maxAge <= 0) expireOnSite(url, it, maxAge)
+                // KMK <--
+            }
             .count()
     }
+
+    // KMK -->
+    /**
+     * A cookie is only replaced by one with the same name, domain and path, and the one above is a host-only cookie on
+     * the url's own path. Sites set cookies like `cf_clearance` on their domain and the root path, so also expire the
+     * name there, on the url's host and each parent domain up to the site's. Cloudflare also partitions its clearance,
+     * and a partitioned cookie is only replaced by another partitioned one.
+     */
+    private fun expireOnSite(url: HttpUrl, name: String, maxAge: Int) {
+        val urlString = url.toString()
+        val attributes = "Max-Age=$maxAge;Path=/" + if (url.isHttps) ";Secure" else ""
+        fun expire(domain: String) {
+            manager.setCookie(urlString, "$name=;$attributes$domain")
+            // Only a secure cookie can be partitioned
+            if (url.isHttps) manager.setCookie(urlString, "$name=;$attributes$domain;SameSite=None;Partitioned")
+        }
+        expire(domain = "")
+
+        val siteDomain = url.topPrivateDomain() ?: return
+        var domain = url.host
+        while (true) {
+            expire(domain = ";Domain=$domain")
+            if (domain == siteDomain || '.' !in domain) break
+            domain = domain.substringAfter('.')
+        }
+    }
+    // KMK <--
 
     fun removeAll() {
         manager.removeAllCookies {}

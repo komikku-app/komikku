@@ -195,6 +195,7 @@
     <string name="migrationConfigScreen_smartSearchSingleEntrySubtitle">If enabled, automatically picks the best match result. Otherwise, shows all search results for manual selection.</string>
     <!-- Misc -->
     <string name="job_failed_schedule_update_check">Failed to schedule automatic library update: %s</string>
+    <string name="library_export_failed">Couldn't export the library</string>
     <string name="job_failed_schedule_backup_check">Failed to schedule automatic backup: %s</string>
     <string name="label_to_be_updated">To be updated</string>
     <string name="sponsor_me">Sponsor Me</string>
@@ -219,6 +220,7 @@
     <string name="pref_discord_incognito_summary">Overridden when Incognito Mode is enabled</string>
     <string name="pref_discord_incognito_categories_details">Entries in included categories will not be displayed in Discord</string>
     <string name="discord_accounts">Discord Accounts</string>
+    <string name="delete_confirmation">Are you sure you wish to delete \"%s\"?</string>
     <string name="active_account">Active Account</string>
     <string name="no_accounts_found">No accounts found</string>
     <string name="login_failed">Failed to login</string>
@@ -230,6 +232,8 @@
     <string name="discord_status_messing">Messing around with</string>
     <string name="discord_download_button">Read on %s</string>
     <string name="discord_app_description">Komikku - a manga reader app</string>
+    <string name="discord_rpc_login_rejected">Rich Presence stopped. Please log in to Discord again</string>
+    <string name="discord_rpc_connection_refused">Rich Presence stopped. Discord refused the connection (%d)</string>
     <!-- Discord RPC Customization -->
     <string name="pref_category_discord_customization">Discord Customization</string>
     <string name="pref_discord_custom_message">Custom Message</string>

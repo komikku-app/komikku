@@ -23,7 +23,6 @@ import eu.kanade.tachiyomi.util.system.toast
 import eu.kanade.tachiyomi.util.view.setComposeContent
 import logcat.LogPriority
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.i18n.MR
@@ -90,16 +89,40 @@ class WebViewActivity : BaseActivity() {
         }
         // AM (DISCORD) -->
         with(DiscordRPCService) {
-            discordScope.launchIO { setScreen(this@WebViewActivity, DiscordScreen.WEBVIEW) }
+            // KMK -->
+            requestScreen(this@WebViewActivity, DiscordScreen.WEBVIEW)
+            // KMK <--
         }
         // <-- AM (DISCORD)
     }
 
     // AM (DISCORD) -->
-    override fun onDestroy() {
+    // KMK -->
+    private var leftOnDiscord = false
+
+    override fun onPause() {
+        if (isFinishing) leaveOnDiscord()
+        super.onPause()
+    }
+
+    private fun leaveOnDiscord() {
+        // onDestroy can come long after onPause, when another screen or the reader was already opened
+        if (leftOnDiscord) return
+        leftOnDiscord = true
+        // KMK <--
         with(DiscordRPCService) {
-            discordScope.launchIO { setScreen(this@WebViewActivity) }
+            // KMK -->
+            requestScreen(this@WebViewActivity)
+            // KMK <--
         }
+        // KMK -->
+    }
+    // KMK <--
+
+    override fun onDestroy() {
+        // KMK -->
+        leaveOnDiscord()
+        // KMK <--
         super.onDestroy()
     }
     // <-- AM (DISCORD)

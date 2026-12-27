@@ -97,7 +97,10 @@ class ImageSaver(
 
         try {
             data().use { input ->
-                context.contentResolver.openOutputStream(picture, "w").use { output ->
+                // KMK -->
+                // "w" doesn't truncate since Android 10, a smaller image would keep the end of the one it replaces
+                context.contentResolver.openOutputStream(picture, "wt").use { output ->
+                    // KMK <--
                     input.copyTo(output!!)
                 }
             }
