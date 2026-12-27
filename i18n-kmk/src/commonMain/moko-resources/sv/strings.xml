@@ -216,4 +216,8 @@
     <string name="mangadex_session_expired_notification_text">Logga in på MangaDex igen för att fortsätta synkronisera följda titlar och läsframsteg.</string>
     <string name="whats_new_not_found">Inga versionsanteckningar hittades för den här versionen</string>
     <string name="mangadex_chapter_unavailable">Inte tillgängligt</string>
+    <string name="library_export_failed">Kunde inte exportera bibliotek</string>
+    <string name="delete_confirmation">Är du säker på att du vill ta bort ”%s”?</string>
+    <string name="discord_rpc_login_rejected">Rich Presence har stoppats. Vänligen logga in på Discord igen.</string>
+    <string name="discord_rpc_connection_refused">Rich Presence har stoppats. Discord nekade anslutningen (%d)</string>
 </resources>
