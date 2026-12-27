@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.data.sync.service
 
 import eu.kanade.domain.sync.SyncPreferences
+import eu.kanade.domain.sync.models.SyncSettings
 import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.data.backup.models.BackupCategory
 import eu.kanade.tachiyomi.data.backup.models.BackupManga
@@ -15,6 +16,9 @@ class SyncServiceMergeTest {
 
     private val syncPreferences = mockk<SyncPreferences> {
         every { uniqueDeviceID() } returns "device"
+        // KMK -->
+        every { getSyncSettings() } returns SyncSettings()
+        // KMK <--
     }
 
     private val service = object : SyncService(mockk(), Json, syncPreferences) {

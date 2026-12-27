@@ -4,11 +4,13 @@ import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.online.HttpSource
+import eu.kanade.tachiyomi.source.online.all.MergedSource
 import exh.log.xLogE
 import exh.source.EH_PACKAGE
 import exh.source.LOCAL_SOURCE_PACKAGE
 import exh.source.isEhBasedSource
 import tachiyomi.domain.source.model.StubSource
+import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.presentation.core.icons.FlagEmoji
 import tachiyomi.source.local.isLocal
 import uy.kohesive.injekt.Injekt
@@ -93,6 +95,32 @@ fun Source.isIncognitoModeEnabled(incognitoExtensions: Set<String>? = null): Boo
         else -> Injekt.get<ExtensionManager>().getExtensionPackage(id)
     }
     return extensionPackage in (incognitoExtensions ?: Injekt.get<SourcePreferences>().incognitoExtensions.get())
+}
+// KMK <--
+
+// KMK -->
+/**
+ * Whether Discord Rich Presence must be hidden for this source.
+ *
+ * Only a missing source or the local source is safe. The built-in E-Hentai and ExHentai sources are NSFW. A source
+ * whose NSFW flag can't be read counts as NSFW: a [StubSource] (its extension isn't installed), or an installed source
+ * missing from the extension list (a startup or uninstall race).
+ * A [MergedSource] entry is NSFW if any of its child sources is, or if none is found, so pass its [mangaId].
+ */
+suspend fun Source?.isNsfw(mangaId: Long? = null): Boolean {
+    if (this == null || isLocal()) return false
+    if (this is StubSource || isEhBasedSource()) return true
+    if (this is MergedSource) {
+        if (mangaId == null) return true
+        val children = Injekt.get<SourceManager>().getMergedSources(mangaId)
+            .filterNot { it is MergedSource }
+        // No children means the lookup failed (errors become an empty list) or the merge is broken
+        return children.isEmpty() || children.any { it.isNsfw() }
+    }
+    val sourceUsed = Injekt.get<ExtensionManager>().installedExtensionsFlow.value
+        .find { ext -> ext.sources.any { it.id == this.id } }
+        ?: return true
+    return sourceUsed.isNsfw
 }
 // KMK <--
 
