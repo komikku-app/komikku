@@ -35,8 +35,8 @@
 }
 
 # KMK -->
-# WebView calls these from JavaScript only, which R8 can't see, so without this it strips the bridges of the Cloudflare
-# bypass and the Discord login
+# WebView calls these from JavaScript only, which R8 can't see, so without this it strips the bridge of the Cloudflare
+# bypass
 -keepclassmembers class * {
     @android.webkit.JavascriptInterface <methods>;
 }

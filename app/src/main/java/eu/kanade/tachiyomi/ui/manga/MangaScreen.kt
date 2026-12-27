@@ -469,6 +469,24 @@ class MangaScreen(
 
         var showScanlatorsDialog by remember { mutableStateOf(false) }
 
+        // KMK -->
+        // The cover dialog's launchers live here, not in the dialog: Android can destroy the activity while the
+        // picker is open, and the recreated screen has no dialog to take the result
+        val coverScreenModel = rememberScreenModel { MangaCoverScreenModel(successState.manga.id) }
+        val getCoverContent = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) {
+            if (it == null) return@rememberLauncherForActivityResult
+            screenModel.showCoverDialog()
+            coverScreenModel.editCover(context, it)
+        }
+        val saveCoverPermissionRequester = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.RequestPermission(),
+            onResult = {
+                screenModel.showCoverDialog()
+                coverScreenModel.saveCover(context)
+            },
+        )
+        // KMK <--
+
         val onDismissRequest = {
             screenModel.dismissDialog()
             // KMK -->
@@ -547,23 +565,13 @@ class MangaScreen(
                 )
             }
             MangaScreenModel.Dialog.FullCover -> {
-                val sm = rememberScreenModel { MangaCoverScreenModel(successState.manga.id) }
+                val sm = /* KMK --> */ coverScreenModel /* KMK <-- */
                 val manga by sm.state.collectAsState()
                 if (manga != null) {
-                    val getContent = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) {
-                        if (it == null) return@rememberLauncherForActivityResult
-                        sm.editCover(context, it)
-                    }
                     // KMK -->
                     val externalStoragePermissionNotGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
                         context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
                         PackageManager.PERMISSION_DENIED
-                    val saveCoverPermissionRequester = rememberLauncherForActivityResult(
-                        contract = ActivityResultContracts.RequestPermission(),
-                        onResult = {
-                            sm.saveCover(context)
-                        },
-                    )
                     // KMK <--
                     MangaCoverDialog(
                         manga = manga!!,
@@ -581,7 +589,7 @@ class MangaScreen(
                         },
                         onEditClick = {
                             when (it) {
-                                EditCoverAction.EDIT -> getContent.launch("image/*")
+                                EditCoverAction.EDIT -> /* KMK --> */ getCoverContent /* KMK <-- */.launch("image/*")
                                 EditCoverAction.DELETE -> sm.deleteCustomCover(context)
                             }
                         },
