@@ -116,6 +116,22 @@ ON MC.manga_id = M._id
 WHERE M.source = 6969;
 
 CREATE VIEW historyViewUnique AS
+WITH unique_chapters AS (
+    SELECT
+        chapters.manga_id,
+        CASE
+            WHEN chapters.chapter_number >= 0 THEN 'n' || chapters.chapter_number
+            ELSE 's' || chapters.name
+        END AS chapter_key,
+        max(chapters.read) AS read,
+        max(chapters.bookmark) AS bookmark
+    FROM chapters
+    LEFT JOIN excluded_scanlators
+    ON chapters.manga_id = excluded_scanlators.manga_id
+    AND chapters.scanlator = excluded_scanlators.scanlator
+    WHERE excluded_scanlators.scanlator IS NULL
+    GROUP BY chapters.manga_id, chapter_key
+)
 SELECT
     history._id AS id,
     mangas._id AS mangaId,
@@ -128,6 +144,7 @@ SELECT
     chapters.chapter_number AS chapterNumber,
     mangas.chapter_flags AS chapterFlags,
     chapters.read AS read,
+    coalesce(K.read, 0) AS keyRead,
     chapters.last_page_read AS lastPageRead,
     coalesce(C.totalCount, 0) AS totalCount,
     coalesce(C.readCount, 0) AS readCount,
@@ -149,6 +166,12 @@ JOIN (
     GROUP BY chapters.manga_id
 ) AS max_last_read
 ON chapters.manga_id = max_last_read.manga_id
+LEFT JOIN unique_chapters AS K
+ON K.manga_id = chapters.manga_id
+AND K.chapter_key = CASE
+    WHEN chapters.chapter_number >= 0 THEN 'n' || chapters.chapter_number
+    ELSE 's' || chapters.name
+END
 LEFT JOIN (
     SELECT
         D.manga_id,
@@ -156,22 +179,7 @@ LEFT JOIN (
         sum(D.read) AS readCount,
         sum(D.bookmark) AS bookmarkCount,
         sum(CASE WHEN D.bookmark = 1 AND D.read = 1 THEN 1 ELSE 0 END) AS bookmarkReadCount
-    FROM (
-        SELECT
-            chapters.manga_id,
-            CASE
-                WHEN chapters.chapter_number >= 0 THEN 'n' || chapters.chapter_number
-                ELSE 's' || chapters.name
-            END AS chapter_key,
-            max(chapters.read) AS read,
-            max(chapters.bookmark) AS bookmark
-        FROM chapters
-        LEFT JOIN excluded_scanlators
-        ON chapters.manga_id = excluded_scanlators.manga_id
-        AND chapters.scanlator = excluded_scanlators.scanlator
-        WHERE excluded_scanlators.scanlator IS NULL
-        GROUP BY chapters.manga_id, chapter_key
-    ) AS D
+    FROM unique_chapters AS D
     GROUP BY D.manga_id
 ) AS C
 ON mangas._id = C.manga_id;

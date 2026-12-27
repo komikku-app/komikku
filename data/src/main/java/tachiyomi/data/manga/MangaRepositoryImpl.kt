@@ -1,5 +1,6 @@
 package tachiyomi.data.manga
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flatMapLatest
 import logcat.LogPriority
@@ -72,6 +73,9 @@ class MangaRepositoryImpl(
         }
     }
 
+    // KMK -->
+    @OptIn(ExperimentalCoroutinesApi::class)
+    // KMK <--
     override fun getLibraryMangaAsFlow(): Flow<List<LibraryManga>> {
         // KMK -->
         return libraryPreferences.uniqueChapterCount.changes().flatMapLatest { unique ->

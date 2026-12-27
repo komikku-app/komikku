@@ -7,15 +7,20 @@ import org.junit.jupiter.api.Test
 
 class ChapterKeyTest {
 
-    private fun chapter(chapterNumber: Double, name: String) = Chapter.create().copy(
+    private fun chapter(
+        chapterNumber: Double,
+        name: String,
+        scanlator: String? = null,
+    ) = Chapter.create().copy(
         chapterNumber = chapterNumber,
         name = name,
+        scanlator = scanlator,
     )
 
     @Test
     fun `same chapter number shares key across scanlators`() {
-        val a = chapter(20.0, "Chapter 20")
-        val b = chapter(20.0, "Ch. 20")
+        val a = chapter(20.0, "Chapter 20", scanlator = "Scanlator A")
+        val b = chapter(20.0, "Ch. 20", scanlator = "Scanlator B")
 
         a.uniqueKey() shouldBe b.uniqueKey()
     }

@@ -1,5 +1,6 @@
 package tachiyomi.data.history
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flatMapLatest
 import logcat.LogPriority
@@ -20,6 +21,9 @@ class HistoryRepositoryImpl(
     // KMK <--
 ) : HistoryRepository {
 
+    // KMK -->
+    @OptIn(ExperimentalCoroutinesApi::class)
+    // KMK <--
     override fun getHistory(
         query: String,
         // KMK -->
@@ -36,7 +40,7 @@ class HistoryRepositoryImpl(
                         Manga.CHAPTER_SHOW_NOT_BOOKMARKED,
                         Manga.CHAPTER_SHOW_BOOKMARKED,
                         unfinishedManga?.toLong(),
-                        unfinishedChapter,
+                        unfinishedChapter?.toLong(),
                         nonLibraryEntries,
                         query,
                         HistoryMapper::mapHistoryWithRelations,
