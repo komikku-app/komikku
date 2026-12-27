@@ -11,6 +11,7 @@ import eu.kanade.tachiyomi.data.track.mdlist.MdList
 import eu.kanade.tachiyomi.data.track.myanimelist.MyAnimeList
 import eu.kanade.tachiyomi.data.track.shikimori.Shikimori
 import eu.kanade.tachiyomi.data.track.suwayomi.Suwayomi
+import kotlinx.coroutines.flow.Flow // KMK --> // KMK <--
 import kotlinx.coroutines.flow.combine
 import uy.kohesive.injekt.injectLazy // KMK --> // KMK <--
 
@@ -59,7 +60,9 @@ class TrackerManager {
     fun getAll(ids: Set<Long>) = trackers.filter { it.id in ids }
 
     // KMK -->
-    fun orderedTrackers(): List<Tracker> {
+    fun orderedTrackers(): List<Tracker> = orderTrackers(trackers)
+
+    fun orderTrackers(trackers: List<Tracker>): List<Tracker> {
         val savedIds = trackPreferences.trackerOrder().get()
             .split(',')
             .mapNotNull { it.trim().toLongOrNull() }
@@ -71,13 +74,20 @@ class TrackerManager {
         return ordered + trackers.filterNot { it.id in orderedIds }
     }
 
+    fun orderedLoggedInTrackersFlow(): Flow<List<Tracker>> = combine(
+        loggedInTrackersFlow(),
+        trackPreferences.trackerOrder().changes(),
+    ) { loggedIn, _ ->
+        orderTrackers(loggedIn)
+    }
+
     /**
      * Moves a single tracker in the persisted order and returns the order that was saved.
      * Always starts from the latest stored order so simultaneous reorder screens cannot
      * overwrite each other's changes with stale full-list snapshots.
      */
     fun moveTracker(movedTrackerId: Long, toIndex: Int): List<Tracker>? = synchronized(trackerOrderLock) {
-        val current = orderedTrackers().toMutableList()
+        val current = orderTrackers(trackers).toMutableList()
         val fromIndex = current.indexOfFirst { it.id == movedTrackerId }
         if (fromIndex == -1 || toIndex !in current.indices) {
             null

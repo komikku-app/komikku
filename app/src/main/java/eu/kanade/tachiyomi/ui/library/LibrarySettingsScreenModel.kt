@@ -30,12 +30,14 @@ class LibrarySettingsScreenModel(
     trackerManager: TrackerManager = Injekt.get(),
 ) : ScreenModel {
 
-    val trackersFlow = trackerManager.loggedInTrackersFlow()
+    // KMK -->
+    val trackersFlow = trackerManager.orderedLoggedInTrackersFlow()
         .stateIn(
             scope = screenModelScope,
             started = SharingStarted.WhileSubscribed(5.seconds.inWholeMilliseconds),
-            initialValue = trackerManager.loggedInTrackers(),
+            initialValue = trackerManager.orderedTrackers().filter { it.isLoggedIn },
         )
+    // KMK <--
 
     // SY -->
     val grouping by libraryPreferences.groupLibraryBy.asState(screenModelScope)
