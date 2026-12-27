@@ -1,6 +1,7 @@
 package tachiyomi.data.history
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flatMapLatest
 import logcat.LogPriority
 import tachiyomi.core.common.util.lang.toLong
 import tachiyomi.core.common.util.system.logcat
@@ -9,10 +10,14 @@ import tachiyomi.domain.history.model.History
 import tachiyomi.domain.history.model.HistoryUpdate
 import tachiyomi.domain.history.model.HistoryWithRelations
 import tachiyomi.domain.history.repository.HistoryRepository
+import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.model.Manga
 
 class HistoryRepositoryImpl(
     private val handler: DatabaseHandler,
+    // KMK -->
+    private val libraryPreferences: LibraryPreferences,
+    // KMK <--
 ) : HistoryRepository {
 
     override fun getHistory(
@@ -23,28 +28,52 @@ class HistoryRepositoryImpl(
         nonLibraryEntries: Boolean?,
         // KMK <--
     ): Flow<List<HistoryWithRelations>> {
-        return handler.subscribeToList {
-            historyViewQueries.history(
-                // KMK -->
-                Manga.CHAPTER_SHOW_NOT_BOOKMARKED,
-                Manga.CHAPTER_SHOW_BOOKMARKED,
-                unfinishedManga?.toLong(),
-                unfinishedChapter,
-                nonLibraryEntries,
-                // KMK <--
-                query,
-                HistoryMapper::mapHistoryWithRelations,
-            )
+        // KMK -->
+        return libraryPreferences.uniqueChapterCount.changes().flatMapLatest { unique ->
+            handler.subscribeToList {
+                if (unique) {
+                    historyViewQueries.historyUnique(
+                        Manga.CHAPTER_SHOW_NOT_BOOKMARKED,
+                        Manga.CHAPTER_SHOW_BOOKMARKED,
+                        unfinishedManga?.toLong(),
+                        unfinishedChapter,
+                        nonLibraryEntries,
+                        query,
+                        HistoryMapper::mapHistoryWithRelations,
+                    )
+                } else {
+                    historyViewQueries.history(
+                        Manga.CHAPTER_SHOW_NOT_BOOKMARKED,
+                        Manga.CHAPTER_SHOW_BOOKMARKED,
+                        unfinishedManga?.toLong(),
+                        unfinishedChapter,
+                        nonLibraryEntries,
+                        query,
+                        HistoryMapper::mapHistoryWithRelations,
+                    )
+                }
+            }
         }
+        // KMK <--
     }
 
     override suspend fun getLastHistory(): HistoryWithRelations? {
         return handler.awaitOneOrNull {
-            historyViewQueries.getLatestHistory(
-                Manga.CHAPTER_SHOW_NOT_BOOKMARKED,
-                Manga.CHAPTER_SHOW_BOOKMARKED,
-                HistoryMapper::mapHistoryWithRelations,
-            )
+            // KMK -->
+            if (libraryPreferences.uniqueChapterCount.get()) {
+                historyViewQueries.getLatestHistoryUnique(
+                    Manga.CHAPTER_SHOW_NOT_BOOKMARKED,
+                    Manga.CHAPTER_SHOW_BOOKMARKED,
+                    HistoryMapper::mapHistoryWithRelations,
+                )
+            } else {
+                historyViewQueries.getLatestHistory(
+                    Manga.CHAPTER_SHOW_NOT_BOOKMARKED,
+                    Manga.CHAPTER_SHOW_BOOKMARKED,
+                    HistoryMapper::mapHistoryWithRelations,
+                )
+            }
+            // KMK <--
         }
     }
 

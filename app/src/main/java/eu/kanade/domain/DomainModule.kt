@@ -120,7 +120,9 @@ class DomainModule : InjektModule {
         addFactory { HideCategory(get()) }
         // KMK <--
 
-        addSingletonFactory<MangaRepository> { MangaRepositoryImpl(get()) }
+        // KMK -->
+        addSingletonFactory<MangaRepository> { MangaRepositoryImpl(get(), get()) }
+        // KMK <--
         addFactory { GetDuplicateLibraryManga(get()) }
         addFactory { GetFavorites(get()) }
         addFactory { GetLibraryManga(get()) }
@@ -173,7 +175,9 @@ class DomainModule : InjektModule {
         addFactory { GetAvailableScanlators(get()) }
         addFactory { FilterChaptersForDownload(get(), get(), get(), get()) }
 
-        addSingletonFactory<HistoryRepository> { HistoryRepositoryImpl(get()) }
+        // KMK -->
+        addSingletonFactory<HistoryRepository> { HistoryRepositoryImpl(get(), get()) }
+        // KMK <--
         addFactory { GetHistory(get()) }
         addFactory { UpsertHistory(get()) }
         addFactory { RemoveHistory(get()) }

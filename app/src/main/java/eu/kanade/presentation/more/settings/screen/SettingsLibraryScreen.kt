@@ -289,6 +289,11 @@ object SettingsLibraryScreen : SearchableSettings {
                 ),
                 // KMK -->
                 Preference.PreferenceItem.SwitchPreference(
+                    preference = libraryPreferences.uniqueChapterCount,
+                    title = stringResource(KMR.strings.pref_unique_chapter_count),
+                    subtitle = stringResource(KMR.strings.pref_unique_chapter_count_summary),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
                     preference = libraryPreferences.showEmptyCategoriesSearch,
                     title = stringResource(KMR.strings.pref_show_empty_categories_search),
                 ),

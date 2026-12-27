@@ -86,6 +86,13 @@ class LibraryPreferences(
         false,
     )
 
+    // KMK -->
+    val uniqueChapterCount: Preference<Boolean> = preferenceStore.getBoolean(
+        "pref_unique_chapter_count",
+        false,
+    )
+    // KMK <--
+
     val markDuplicateReadChapterAsRead: Preference<Set<String>> = preferenceStore.getStringSet(
         "mark_duplicate_read_chapter_read",
         emptySet(),
