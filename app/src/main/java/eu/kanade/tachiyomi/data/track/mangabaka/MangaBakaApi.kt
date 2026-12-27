@@ -39,6 +39,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.round
 
 // KMK -->
 class MangaBakaApi(private val trackerId: Long, baseClient: OkHttpClient, interceptor: MangaBakaInterceptor) {
@@ -182,7 +183,8 @@ class MangaBakaApi(private val trackerId: Long, baseClient: OkHttpClient, interc
         remote_id = item.id
         title = item.bestTitle()
         summary = item.description.orEmpty()
-        score = item.rating ?: -1.0
+        // Round the API's unrounded average so the UI shows at most two decimals.
+        score = item.rating?.let { round(it * 100.0) / 100.0 } ?: -1.0
         total_chapters = item.finalChapter
         cover_url = item.cover?.x250?.x1.orEmpty()
         tracking_url = "$BASE/${item.id}"
