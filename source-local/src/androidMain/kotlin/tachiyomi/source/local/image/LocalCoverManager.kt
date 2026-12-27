@@ -41,6 +41,11 @@ actual class LocalCoverManager(
             return null
         }
 
+        // KMK -->
+        // Read it all before the cover is opened, which empties it: the image picked can be the cover itself
+        val image = inputStream.use { it.readBytes() }
+        // KMK <--
+
         var targetFile = find(manga.url)
         if (targetFile == null) {
             // SY -->
@@ -54,11 +59,11 @@ actual class LocalCoverManager(
 
         targetFile!!
 
-        inputStream.use { input ->
+        /* KMK --> */ image.inputStream() /* KMK <-- */.use { input ->
             // SY -->
             if (encrypted) {
                 ZipWriter(context, targetFile, encrypt = true).use { writer ->
-                    writer.write(inputStream.readBytes(), DEFAULT_COVER_NAME)
+                    writer.write(/* KMK --> */ image /* KMK <-- */, DEFAULT_COVER_NAME)
                 }
                 DiskUtil.createNoMediaFile(directory, context)
 

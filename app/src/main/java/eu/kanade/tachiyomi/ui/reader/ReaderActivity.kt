@@ -534,6 +534,9 @@ class ReaderActivity : BaseActivity() {
         }
 
         // AM (DISCORD) -->
+        // KMK -->
+        isShown = false
+        // KMK <--
         updateDiscordRPC(exitingReader = true)
         // <-- AM (DISCORD)
 
@@ -549,6 +552,9 @@ class ReaderActivity : BaseActivity() {
         viewModel.restartReadTimer()
 
         // AM (DISCORD) -->
+        // KMK -->
+        isShown = true
+        // KMK <--
         updateDiscordRPC(exitingReader = false)
         // <-- AM (DISCORD)
 
@@ -1520,6 +1526,9 @@ class ReaderActivity : BaseActivity() {
     }
 
     // KMK -->
+    /** Between onResume and onPause. The lifecycle's own state only becomes resumed after onResume returns. */
+    private var isShown = false
+
     /**
      * Updates the Discord Rich Presence (RPC) status based on the current reader activity.
      *
@@ -1528,38 +1537,55 @@ class ReaderActivity : BaseActivity() {
      * If false, the Discord RPC status is set to the current reader activity, displaying details such as the manga title, chapter number, and chapter title.
      */
     private fun updateDiscordRPC(exitingReader: Boolean) {
-        if (!connectionsPreferences.enableDiscordRPC.get()) return
+        // Recreated by Android, for example when the screen rotates: the new reader shows the chapter again,
+        // and the app screen would flash on the profile in between
+        if (exitingReader && isChangingConfigurations) return
+        // A chapter can still load after the reader was left. Showing it then would replace the update sent on leaving,
+        // and it would be remembered as still open. onResume shows it when the user comes back.
+        if (!exitingReader && !isShown) return
+
+        val enabled = connectionsPreferences.enableDiscordRPC.get()
+        // Built here, not in the coroutine, so it's numbered and remembered at once, see RememberedReader.
+        // Nothing to show until the chapter is loaded.
+        val readerData = if (!exitingReader && enabled) discordReaderData() ?: return else null
+        // Must be called before launching, or leaving could be overtaken by an earlier update. Also forgotten while
+        // Rich Presence is off, so turning it on doesn't bring back a chapter that was left or read before another one.
+        val update = DiscordRPCService.newReaderUpdate(readerData)
+
+        if (!enabled) return
 
         DiscordRPCService.discordScope.launchIO {
             try {
-                if (!exitingReader) {
-                    val manga = viewModel.manga ?: return@launchIO
-                    val chapter = viewModel.currentChapter ?: return@launchIO
-
-                    DiscordRPCService.setReaderActivity(
-                        context = this@ReaderActivity,
-                        ReaderData(
-                            incognitoMode = viewModel.incognitoMode,
-                            mangaId = manga.id,
-                            mangaTitle = manga.ogTitle,
-                            thumbnailUrl = manga.thumbnailUrl.takeIf { UrlUtils.isOnlineUrl(it) } ?: manga.ogThumbnailUrl,
-                            chapterNumber = if (connectionsPreferences.useChapterTitles.get()) {
-                                chapter.name
-                            } else {
-                                chapter.chapterNumber.toString()
-                            },
-                            startTimestamp = System.currentTimeMillis(),
-                        ),
-                    )
+                if (readerData != null) {
+                    DiscordRPCService.setReaderActivity(this@ReaderActivity, readerData, update = update)
                 } else {
                     with(DiscordRPCService) {
-                        setScreen(this@ReaderActivity)
+                        setScreen(this@ReaderActivity, update = update)
                     }
                 }
             } catch (e: Exception) {
                 logcat(LogPriority.ERROR) { "Error updating Discord RPC: ${e.message}" }
             }
         }
+    }
+
+    /** What Rich Presence shows for the chapter being read, or null while it isn't loaded yet. */
+    private fun discordReaderData(): ReaderData? {
+        val manga = viewModel.manga ?: return null
+        val chapter = viewModel.currentChapter ?: return null
+
+        return ReaderData(
+            incognitoMode = viewModel.incognitoMode || viewModel.isNsfwForDiscord(manga.id),
+            mangaId = manga.id,
+            mangaTitle = manga.ogTitle,
+            thumbnailUrl = manga.thumbnailUrl.takeIf { UrlUtils.isOnlineUrl(it) } ?: manga.ogThumbnailUrl,
+            chapterNumber = if (connectionsPreferences.useChapterTitles.get()) {
+                chapter.name
+            } else {
+                chapter.chapterNumber.toString()
+            },
+            startTimestamp = System.currentTimeMillis(),
+        )
     }
     // KMK <--
 }
