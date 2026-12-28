@@ -248,4 +248,8 @@
     <string name="pref_discord_show_download_button_summary">Displays a button to download the app</string>
     <string name="pref_discord_show_discord_button">Show Discord Button</string>
     <string name="pref_discord_show_discord_button_summary">Displays a button to join the Discord server</string>
+    <!-- Yamtrack tracker -->
+    <string name="yamtrack_host_url">Host URL</string>
+    <string name="yamtrack_api_token">API token</string>
+    <string name="yamtrack_api_not_available">Yamtrack API not found. It needs Yamtrack 0.27.0 or newer with API_ENABLED=True set on the server.</string>
 </resources>
