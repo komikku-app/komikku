@@ -16,7 +16,7 @@ import tachiyomi.core.common.preference.PreferenceStore
  * of backups and syncs without private settings.
  */
 class DiscordAccountsPrivateKeyMigration : Migration {
-    override val version = 83f
+    override val version = 84f
 
     override suspend fun invoke(migrationContext: MigrationContext): Boolean {
         val preferenceStore = migrationContext.get<PreferenceStore>() ?: return false
