@@ -175,6 +175,18 @@ internal class HttpPageLoader(
         }
     }
 
+    // KMK -->
+    override fun preloadPages(count: Int) {
+        if (count <= 0) return
+        val pages = chapter.pages ?: return
+        pages.take(count).forEach { page ->
+            if (page.status == Page.State.Queue) {
+                queue.offer(PriorityPage(page, PriorityPage.ADJACENT))
+            }
+        }
+    }
+    // KMK <--
+
     /**
      * Retries a page. This method is only called from user interaction on the viewer.
      */

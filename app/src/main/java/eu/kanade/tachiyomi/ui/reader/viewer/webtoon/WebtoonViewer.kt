@@ -17,6 +17,7 @@ import androidx.recyclerview.widget.WebtoonLayoutManager
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.ui.reader.model.ChapterTransition
+import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.model.ViewerChapters
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
@@ -120,6 +121,13 @@ class WebtoonViewer(
                         val firstItem = adapter.items.getOrNull(firstIndex)
                         if (firstItem is ChapterTransition.Prev && firstItem.to != null) {
                             activity.requestPreloadChapter(firstItem.to)
+                            // KMK -->
+                        } else if (firstIndex == 0 && config.hideChapterTransitions) {
+                            val prevChapter = adapter.prevChapter
+                            if (prevChapter != null && prevChapter.state !is ReaderChapter.State.Loaded) {
+                                activity.requestPreloadChapter(prevChapter)
+                            }
+                            // KMK <--
                         }
                     }
 
@@ -216,6 +224,12 @@ class WebtoonViewer(
             activity.binding.navigationOverlay.setNavigation(config.navigator, showOnStart)
         }
 
+        // KMK -->
+        config.chapterTransitionChangedListener = {
+            activity.viewModel.state.value.viewerChapters?.let(::setChapters)
+        }
+        // KMK <--
+
         frame.layoutParams = ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
         frame.addView(recycler)
     }
@@ -236,6 +250,10 @@ class WebtoonViewer(
         return when (page.chapter) {
             (currentPage as? ReaderPage)?.chapter -> true
             nextChapter -> true
+            // KMK -->
+            adapter.nextChapter -> true
+            in adapter.extraNextChapters -> true
+            // KMK <--
             else -> false
         }
     }
@@ -264,12 +282,21 @@ class WebtoonViewer(
         logcat { "onPageSelected: ${page.number}/${pages.size}" }
         activity.onPageSelected(page)
 
+        // KMK -->
+        if (allowPreload) {
+            activity.requestPreloadUpcomingChapters(page)
+        }
+        // KMK <--
+
         // Preload next chapter once we're within the last 5 pages of the current chapter
         val inPreloadRange = pages.size - page.number < 5
         if (inPreloadRange && allowPreload && page.chapter == adapter.currentChapter) {
             logcat { "Request preload next chapter because we're at page ${page.number} of ${pages.size}" }
             val nextItem = adapter.items.getOrNull(adapter.items.size - 1)
-            val transitionChapter = (nextItem as? ChapterTransition.Next)?.to ?: (nextItem as?ReaderPage)?.chapter
+            val transitionChapter = (nextItem as? ChapterTransition.Next)?.to ?: (nextItem as? ReaderPage)?.chapter
+                // KMK -->
+                ?: adapter.nextChapter
+            // KMK <--
             if (transitionChapter != null) {
                 logcat { "Requesting to preload chapter ${transitionChapter.chapter.chapter_number}" }
                 activity.requestPreloadChapter(transitionChapter)
@@ -294,7 +321,11 @@ class WebtoonViewer(
      * Tells this viewer to set the given [chapters] as active.
      */
     override fun setChapters(chapters: ViewerChapters) {
-        val forceTransition = config.alwaysShowChapterTransition || currentPage is ChapterTransition
+        val forceTransition =
+            // KMK -->
+            !config.hideChapterTransitions &&
+                // KMK <--
+                (config.alwaysShowChapterTransition || currentPage is ChapterTransition)
         adapter.setChapters(chapters, forceTransition)
 
         if (recycler.isGone) {

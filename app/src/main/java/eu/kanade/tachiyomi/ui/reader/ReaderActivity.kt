@@ -1200,6 +1200,12 @@ class ReaderActivity : BaseActivity() {
         lifecycleScope.launchIO { viewModel.preload(chapter) }
     }
 
+    // KMK -->
+    fun requestPreloadUpcomingChapters(page: ReaderPage) {
+        viewModel.preloadUpcomingChapters(page)
+    }
+    // KMK <--
+
     /**
      * Called from the viewer to toggle the visibility of the menu. It's implemented on the
      * viewer because each one implements its own touch and key events.

@@ -60,6 +60,7 @@ import exh.util.defaultReaderType
 import exh.util.mangaType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -564,10 +565,28 @@ class ReaderViewModel @JvmOverloads constructor(
         loader.loadChapter(chapter /* SY --> */, page/* SY <-- */)
 
         val chapterPos = chapterList.indexOf(chapter)
+        // KMK -->
+        val extraNextChapters = if (chapterPos >= 0) {
+            val fromIndex = chapterPos + 2
+            if (fromIndex < chapterList.size) {
+                chapterList.subList(
+                    fromIndex,
+                    (fromIndex + MAX_EXTRA_NEXT_CHAPTERS).coerceAtMost(chapterList.size),
+                )
+            } else {
+                emptyList()
+            }
+        } else {
+            emptyList()
+        }
+        // KMK <--
         val newChapters = ViewerChapters(
             chapter,
             chapterList.getOrNull(chapterPos - 1),
             chapterList.getOrNull(chapterPos + 1),
+            // KMK -->
+            extraNextChapters,
+            // KMK <--
         )
 
         withUIContext {
@@ -583,6 +602,10 @@ class ReaderViewModel @JvmOverloads constructor(
                 )
             }
         }
+        // KMK -->
+        upcomingPreloadJob?.cancel()
+        preloadUpcomingChapters(chapter, chapter.requestedPage)
+        // KMK <--
         return newChapters
     }
 
@@ -640,11 +663,84 @@ class ReaderViewModel @JvmOverloads constructor(
         }
     }
 
+    // KMK -->
+    private var upcomingPreloadJob: Job? = null
+
+    /**
+     * Preloads upcoming chapters (and their initial images) until at least [ReaderPreferences.preloadSize]
+     * pages are buffered ahead, improving smooth scrolling for mangas with small or single-page chapters.
+     */
+    fun preloadUpcomingChapters(page: ReaderPage) {
+        preloadUpcomingChapters(page.chapter, page.index)
+    }
+
+    private fun preloadUpcomingChapters(anchorChapter: ReaderChapter, pageIndex: Int) {
+        if (upcomingPreloadJob?.isActive == true) return
+        val targetPages = readerPreferences.preloadSize.get().coerceAtLeast(MIN_PRELOAD_PAGES)
+
+        upcomingPreloadJob = viewModelScope.launchIO {
+            while (true) {
+                val viewerChapters = state.value.viewerChapters ?: break
+                val window = buildList {
+                    add(viewerChapters.currChapter)
+                    viewerChapters.nextChapter?.let(::add)
+                    addAll(viewerChapters.extraNextChapters)
+                }
+                val startIdx = window.indexOf(anchorChapter).takeIf { it >= 0 } ?: 0
+                val startChapter = window[startIdx]
+                val startPageIndex = if (startChapter == anchorChapter) pageIndex else 0
+
+                var bufferedPages = ((startChapter.pages?.size ?: 0) - startPageIndex).coerceAtLeast(0)
+                var nextToPreload: ReaderChapter? = null
+                var loadingChapter: ReaderChapter? = null
+                var imageBudget = 0
+
+                for (i in (startIdx + 1) until window.size) {
+                    if (bufferedPages >= targetPages) break
+                    val upcoming = window[i]
+                    when (upcoming.state) {
+                        is ReaderChapter.State.Loaded -> {
+                            val remainingBudget = targetPages - bufferedPages
+                            upcoming.pageLoader?.preloadPages(remainingBudget)
+                            bufferedPages += upcoming.pages?.size ?: 0
+                        }
+                        ReaderChapter.State.Loading -> {
+                            loadingChapter = upcoming
+                            break
+                        }
+                        ReaderChapter.State.Wait -> {
+                            nextToPreload = upcoming
+                            imageBudget = targetPages - bufferedPages
+                            break
+                        }
+                        else -> break
+                    }
+                }
+
+                if (loadingChapter != null) {
+                    val settled = loadingChapter.stateFlow.first { it !is ReaderChapter.State.Loading }
+                    if (settled !is ReaderChapter.State.Loaded) break
+                    continue
+                }
+
+                if (nextToPreload == null) break
+                preload(nextToPreload, imageBudget)
+                if (nextToPreload.state !is ReaderChapter.State.Loaded) break
+            }
+        }
+    }
+    // KMK <--
+
     /**
      * Called when the viewers decide it's a good time to preload a [chapter] and improve the UX so
      * that the user doesn't have to wait too long to continue reading.
      */
-    suspend fun preload(chapter: ReaderChapter) {
+    suspend fun preload(
+        chapter: ReaderChapter,
+        // KMK -->
+        preloadImageBudget: Int = 0,
+        // KMK <--
+    ) {
         if (chapter.state is ReaderChapter.State.Loaded || chapter.state == ReaderChapter.State.Loading) {
             return
         }
@@ -679,6 +775,11 @@ class ReaderViewModel @JvmOverloads constructor(
         try {
             logcat { "Preloading ${chapter.chapter.url}" }
             loader.loadChapter(chapter)
+            // KMK -->
+            if (preloadImageBudget > 0) {
+                chapter.pageLoader?.preloadPages(preloadImageBudget)
+            }
+            // KMK <--
         } catch (e: Throwable) {
             if (e is CancellationException) {
                 throw e
@@ -1577,4 +1678,11 @@ class ReaderViewModel @JvmOverloads constructor(
         ) : Event
         data class CopyImage(val uri: Uri) : Event
     }
+
+    // KMK -->
+    companion object {
+        private const val MAX_EXTRA_NEXT_CHAPTERS = 8
+        private const val MIN_PRELOAD_PAGES = 5
+    }
+    // KMK <--
 }

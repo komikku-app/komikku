@@ -248,4 +248,7 @@
     <string name="pref_discord_show_download_button_summary">Displays a button to download the app</string>
     <string name="pref_discord_show_discord_button">Show Discord Button</string>
     <string name="pref_discord_show_discord_button_summary">Displays a button to join the Discord server</string>
+    <!-- Reader -->
+    <string name="pref_hide_chapter_transitions">Hide chapter transitions</string>
+    <string name="pref_hide_chapter_transitions_summary">Remove start and end chapter banners between chapters</string>
 </resources>

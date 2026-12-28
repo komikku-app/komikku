@@ -74,11 +74,20 @@ class PagerViewerAdapter(
         val prevHasMissingChapters = calculateChapterGap(chapters.currChapter, chapters.prevChapter) > 0
         val nextHasMissingChapters = calculateChapterGap(chapters.nextChapter, chapters.currChapter) > 0
 
+        // KMK -->
+        val hideTransition = viewer.config.hideChapterTransitions
+        // KMK <--
+
         // Add previous chapter pages and transition
         chapters.prevChapter?.pages?.let(newItems::addAll)
 
         // Skip transition page if the chapter is loaded & current page is not a transition page
-        if (prevHasMissingChapters || forceTransition || chapters.prevChapter?.state !is ReaderChapter.State.Loaded) {
+        if (
+            // KMK -->
+            !hideTransition &&
+            // KMK <--
+            (prevHasMissingChapters || forceTransition || chapters.prevChapter?.state !is ReaderChapter.State.Loaded)
+        ) {
             newItems.add(ChapterTransition.Prev(chapters.currChapter, chapters.prevChapter))
         }
 
@@ -109,9 +118,14 @@ class PagerViewerAdapter(
         nextTransition = ChapterTransition.Next(chapters.currChapter, chapters.nextChapter)
             .also {
                 if (
-                    nextHasMissingChapters ||
-                    forceTransition ||
-                    chapters.nextChapter?.state !is ReaderChapter.State.Loaded
+                    // KMK -->
+                    !hideTransition &&
+                    // KMK <--
+                    (
+                        nextHasMissingChapters ||
+                            forceTransition ||
+                            chapters.nextChapter?.state !is ReaderChapter.State.Loaded
+                        )
                 ) {
                     newItems.add(it)
                 }

@@ -31,6 +31,17 @@ class WebtoonAdapter(
 
     var currentChapter: ReaderChapter? = null
 
+    // KMK -->
+    var prevChapter: ReaderChapter? = null
+        private set
+
+    var nextChapter: ReaderChapter? = null
+        private set
+
+    var extraNextChapters: List<ReaderChapter> = emptyList()
+        private set
+    // KMK <--
+
     /**
      * Context that has been wrapped to use the correct theme values based on the
      * current app theme and reader background color
@@ -44,6 +55,13 @@ class WebtoonAdapter(
     fun setChapters(chapters: ViewerChapters, forceTransition: Boolean) {
         val newItems = mutableListOf<Any>()
 
+        // KMK -->
+        val hideTransition = viewer.config.hideChapterTransitions
+        prevChapter = chapters.prevChapter
+        nextChapter = chapters.nextChapter
+        extraNextChapters = chapters.extraNextChapters
+        // KMK <--
+
         // Forces chapter transition if there is missing chapters
         val prevHasMissingChapters = calculateChapterGap(chapters.currChapter, chapters.prevChapter) > 0
         val nextHasMissingChapters = calculateChapterGap(chapters.nextChapter, chapters.currChapter) > 0
@@ -52,7 +70,12 @@ class WebtoonAdapter(
         chapters.prevChapter?.pages?.let(newItems::addAll)
 
         // Skip transition page if the chapter is loaded & current page is not a transition page
-        if (prevHasMissingChapters || forceTransition || chapters.prevChapter?.state !is ReaderChapter.State.Loaded) {
+        if (
+            // KMK -->
+            !hideTransition &&
+            // KMK <--
+            (prevHasMissingChapters || forceTransition || chapters.prevChapter?.state !is ReaderChapter.State.Loaded)
+        ) {
             newItems.add(ChapterTransition.Prev(chapters.currChapter, chapters.prevChapter))
         }
 
@@ -65,11 +88,38 @@ class WebtoonAdapter(
         currentChapter = chapters.currChapter
 
         // Add next chapter transition and pages.
-        if (nextHasMissingChapters || forceTransition || chapters.nextChapter?.state !is ReaderChapter.State.Loaded) {
+        if (
+            // KMK -->
+            !hideTransition &&
+            // KMK <--
+            (nextHasMissingChapters || forceTransition || chapters.nextChapter?.state !is ReaderChapter.State.Loaded)
+        ) {
             newItems.add(ChapterTransition.Next(chapters.currChapter, chapters.nextChapter))
         }
 
         chapters.nextChapter?.pages?.let(newItems::addAll)
+
+        // KMK -->
+        val firstNextChapter = chapters.nextChapter
+        if (firstNextChapter != null && firstNextChapter.state is ReaderChapter.State.Loaded) {
+            var previousChapter: ReaderChapter = firstNextChapter
+            for (extraChapter in chapters.extraNextChapters) {
+                val hasMissingChapters = calculateChapterGap(extraChapter, previousChapter) > 0
+                if (
+                    !hideTransition &&
+                    (hasMissingChapters || forceTransition || extraChapter.state !is ReaderChapter.State.Loaded)
+                ) {
+                    newItems.add(ChapterTransition.Next(previousChapter, extraChapter))
+                }
+                if (extraChapter.state is ReaderChapter.State.Loaded) {
+                    extraChapter.pages?.let(newItems::addAll)
+                    previousChapter = extraChapter
+                } else {
+                    break
+                }
+            }
+        }
+        // KMK <--
 
         updateItems(newItems)
     }

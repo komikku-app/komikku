@@ -81,6 +81,13 @@ class ReaderPreferences(
         true,
     )
 
+    // KMK -->
+    val hideChapterTransitions: Preference<Boolean> = preferenceStore.getBoolean(
+        "hide_chapter_transitions",
+        false,
+    )
+    // KMK <--
+
     val cropBorders: Preference<Boolean> = preferenceStore.getBoolean("crop_borders", false)
 
     val navigateToPan: Preference<Boolean> = preferenceStore.getBoolean("navigate_pan", true)
