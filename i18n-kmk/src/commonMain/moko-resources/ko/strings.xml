@@ -216,4 +216,8 @@
     <string name="mangadex_session_expired_notification_text">팔로우 및 트래킹 동기화를 유지하려면 MangaDex에 다시 로그인하세요.</string>
     <string name="mangadex_chapter_unavailable">사용 불가</string>
     <string name="whats_new_not_found">이 버전의 릴리즈 노트를 찾을 수 없습니다</string>
+    <string name="library_export_failed">라이브러리 내보내기 실패</string>
+    <string name="delete_confirmation">\"%s\"을(를) 삭제하시겠습니까?</string>
+    <string name="discord_rpc_login_rejected">Rich Presence가 중지되었습니다. Discord에 다시 로그인하세요</string>
+    <string name="discord_rpc_connection_refused">Rich Presence가 중지되었습니다. Discord가 연결을 거부했습니다(%d)</string>
 </resources>
