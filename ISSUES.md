@@ -218,3 +218,12 @@ Severity: **race** = only under a thread-timing window, **minor** = small user i
 - **How to hit it:** with Rich Presence on and a slow connection to Discord, open a chapter of an entry not opened before in this run of the app and close the reader right away; a heap dump within 30 s still has the `ReaderActivity`.
 - **Fix:** not simply `applicationContext`: the context is used for the presence texts, and on Android 12 and older the app's own language (`AppCompatDelegate.setApplicationLocales`) only applies to activities, so the texts would fall back to the system language. Resolve the texts with the activity before launching, or pass a context made with `createConfigurationContext` for the app's locales. The service's own context, used after a start or restart, has the same language problem on those versions.
 - **Upstream:** not fixed; Anikku has the same leak in its player (komikku-app/anikku#387 logged it there), and mihon and SY have no Rich Presence.
+
+## Concurrent scanlator-filter edits on the same manga can overwrite each other
+
+- **Severity:** race (needs two screens editing the same manga's scanlator filter with overlapping snapshots)
+- **Where:** `SetExcludedScanlators.await` in `app/src/main/java/eu/kanade/domain/manga/interactor/SetExcludedScanlators.kt`, called by `MangaScreenModel.setExcludedScanlators` from `ScanlatorFilterDialog`.
+- **What happens:** the dialog confirms the full excluded scanlator set it loaded when it opened, and `SetExcludedScanlators.await` replaces the manga's saved rows with that set inside one transaction. If two screens of the same manga have the filter dialog open and both confirm, the second transaction erases exclusions saved by the first. The old `String`-based implementation did the same: it computed adds and removes against the current rows but still ended with the caller's snapshot.
+- **How to hit it:** open the same manga on two screens (for example, two back-stack entries), open the scanlator filter on both, exclude a different scanlator on each, and confirm both without reloading the other dialog.
+- **Fix:** send per-entry add/remove changes or a snapshot with a version, so the interactor can apply only the user's changes against the current rows or reject stale confirmations.
+- **Upstream:** the scanlator filter is TachiyomiSY's; its old string-based implementation had the same snapshot behavior.

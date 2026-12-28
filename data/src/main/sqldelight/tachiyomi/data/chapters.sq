@@ -66,7 +66,7 @@ LEFT JOIN excluded_scanlators ES
 ON C.manga_id = ES.manga_id
 AND C.scanlator = ES.scanlator
 -- KMK -->
-AND (ES.source_id = 0 OR ES.source_id = M.source)
+AND (ES.source_id = -1 OR ES.source_id = M.source)
 -- KMK <--
 WHERE C.manga_id = :mangaId
 AND (
@@ -116,7 +116,7 @@ LEFT JOIN excluded_scanlators ES
 ON M.merge_id = ES.manga_id
 AND C.scanlator = ES.scanlator
 -- KMK -->
-AND (ES.source_id = 0 OR ES.source_id = MC.source)
+AND (ES.source_id = -1 OR ES.source_id = MC.source)
 JOIN mangas MA ON MA._id = :mangaId
 -- KMK <--
 WHERE M.merge_id = :mangaId

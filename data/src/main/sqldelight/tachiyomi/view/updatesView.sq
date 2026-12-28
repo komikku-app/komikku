@@ -23,7 +23,7 @@ LEFT JOIN excluded_scanlators
 ON mangas._id = excluded_scanlators.manga_id
 AND chapters.scanlator = excluded_scanlators.scanlator
 -- KMK -->
-AND (excluded_scanlators.source_id = 0 OR excluded_scanlators.source_id = mangas.source)
+AND (excluded_scanlators.source_id = -1 OR excluded_scanlators.source_id = mangas.source)
 -- KMK <--
 WHERE favorite = 1 AND source <> 6969
 AND date_fetch > date_added
@@ -62,7 +62,7 @@ LEFT JOIN excluded_scanlators
 ON mangas._id = excluded_scanlators.manga_id
 AND chapters.scanlator = excluded_scanlators.scanlator
 -- KMK -->
-AND (excluded_scanlators.source_id = 0 OR excluded_scanlators.source_id = CM.source)
+AND (excluded_scanlators.source_id = -1 OR excluded_scanlators.source_id = CM.source)
 WHERE mangas.favorite = 1 AND mangas.source = 6969
 AND chapters.date_fetch > mangas.date_added
 -- KMK <--

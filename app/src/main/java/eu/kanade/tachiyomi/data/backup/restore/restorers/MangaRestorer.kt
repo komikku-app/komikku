@@ -637,8 +637,8 @@ class MangaRestorer(
 
     // KMK -->
     /**
-     * Reads [BackupManga.excludedScanlatorSources] when present, or [BackupManga.excludedScanlators] with source 0 for
-     * backups made before source-aware exclusions.
+     * Reads [BackupManga.excludedScanlatorSources] when present, or [BackupManga.excludedScanlators] with the wildcard
+     * source for backups made before source-aware exclusions.
      */
     private fun BackupManga.getExcludedScanlatorEntries(): List<ScanlatorFilterEntry> {
         return if (excludedScanlatorSources.isNotEmpty()) {
@@ -661,12 +661,18 @@ class MangaRestorer(
         val existingExcludedScanlators = handler.awaitList {
             excluded_scanlatorsQueries.getExcludedScanlatorsByMangaId(manga.id, ::ScanlatorFilterEntry)
         }.toSet()
-        val toInsert = excludedScanlators.toSet().subtract(existingExcludedScanlators)
-        if (toInsert.isNotEmpty()) {
-            handler.await(inTransaction = true) {
-                toInsert.forEach {
-                    excluded_scanlatorsQueries.insert(manga.id, it.scanlator, it.sourceId)
-                }
+        val mergedExcludedScanlators = existingExcludedScanlators + excludedScanlators
+        val wildcardScanlators = mergedExcludedScanlators
+            .filter { it.sourceId == ScanlatorFilterEntry.WILDCARD_SOURCE_ID }
+            .mapTo(mutableSetOf()) { it.scanlator }
+        val normalizedExcludedScanlators = mergedExcludedScanlators.filterNot {
+            it.sourceId != ScanlatorFilterEntry.WILDCARD_SOURCE_ID && it.scanlator in wildcardScanlators
+        }.toSet()
+        if (normalizedExcludedScanlators == existingExcludedScanlators) return
+        handler.await(inTransaction = true) {
+            excluded_scanlatorsQueries.deleteByMangaId(manga.id)
+            normalizedExcludedScanlators.forEach {
+                excluded_scanlatorsQueries.insert(manga.id, it.scanlator, it.sourceId)
             }
         }
     }

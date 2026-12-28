@@ -144,7 +144,15 @@ fun ScanlatorFilterDialog(
                     }
                     TextButton(
                         onClick = {
-                            onConfirm(mutableExcludedScanlators.toSet())
+                            // KMK -->
+                            onConfirm(
+                                preserveWildcardExclusions(
+                                    mutableExcludedScanlators.toSet(),
+                                    availableScanlators,
+                                    excludedScanlators,
+                                ),
+                            )
+                            // KMK <--
                             onDismissRequest()
                         },
                     ) {
@@ -158,7 +166,11 @@ fun ScanlatorFilterDialog(
 
 // KMK -->
 private fun ScanlatorFilterEntry.filterLabel(sourceNames: Map<Long, String>): String {
-    return scanlatorLabel(sourceNames[sourceId], scanlator, showSource = sourceId != 0L) ?: scanlator
+    return scanlatorLabel(
+        sourceNames[sourceId],
+        scanlator,
+        showSource = sourceId != ScanlatorFilterEntry.WILDCARD_SOURCE_ID,
+    ) ?: scanlator
 }
 
 private fun sortScanlators(
@@ -181,5 +193,26 @@ private fun normalizeExcludedScanlators(
     return excludedScanlators.flatMap { excluded ->
         availableScanlators.filter { it.isExcludedBy(excluded) }.ifEmpty { listOf(excluded) }
     }.distinct()
+}
+
+// Keep an old wildcard exclusion as a wildcard when every available entry it covers is still selected, so it also
+// covers sources added later.
+private fun preserveWildcardExclusions(
+    selected: Set<ScanlatorFilterEntry>,
+    available: ImmutableSet<ScanlatorFilterEntry>,
+    originalExcluded: ImmutableSet<ScanlatorFilterEntry>,
+): Set<ScanlatorFilterEntry> {
+    val wildcards = originalExcluded.filter { it.sourceId == ScanlatorFilterEntry.WILDCARD_SOURCE_ID }
+    if (wildcards.isEmpty()) return selected
+
+    val result = selected.toMutableSet()
+    for (wildcard in wildcards) {
+        val covered = available.filter { it.isExcludedBy(wildcard) }
+        if (covered.isNotEmpty() && covered.all { it in result }) {
+            result.removeAll { it.scanlator == wildcard.scanlator }
+            result.add(wildcard)
+        }
+    }
+    return result
 }
 // KMK <--

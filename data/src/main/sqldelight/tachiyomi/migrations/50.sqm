@@ -1,7 +1,7 @@
 -- KMK -->
 -- Add the excluded source to scanlator exclusions, so a merged entry can exclude the same scanlator from one source
--- without hiding it in the other sources. Old merged rows keep source_id = 0 and still apply to every source.
-ALTER TABLE excluded_scanlators ADD COLUMN source_id INTEGER NOT NULL DEFAULT 0;
+-- without hiding it in the other sources. Old merged rows keep source_id = -1 and still apply to every source.
+ALTER TABLE excluded_scanlators ADD COLUMN source_id INTEGER NOT NULL DEFAULT -1;
 
 -- Recreate the views that read excluded_scanlators so merged entries match the source as well.
 DROP VIEW IF EXISTS updatesView;
@@ -29,7 +29,7 @@ ON mangas._id = chapters.manga_id
 LEFT JOIN excluded_scanlators
 ON mangas._id = excluded_scanlators.manga_id
 AND chapters.scanlator = excluded_scanlators.scanlator
-AND (excluded_scanlators.source_id = 0 OR excluded_scanlators.source_id = mangas.source)
+AND (excluded_scanlators.source_id = -1 OR excluded_scanlators.source_id = mangas.source)
 WHERE favorite = 1 AND source <> 6969
 AND date_fetch > date_added
 UNION
@@ -64,7 +64,7 @@ ON CM._id = chapters.manga_id
 LEFT JOIN excluded_scanlators
 ON mangas._id = excluded_scanlators.manga_id
 AND chapters.scanlator = excluded_scanlators.scanlator
-AND (excluded_scanlators.source_id = 0 OR excluded_scanlators.source_id = CM.source)
+AND (excluded_scanlators.source_id = -1 OR excluded_scanlators.source_id = CM.source)
 WHERE mangas.favorite = 1 AND mangas.source = 6969
 AND chapters.date_fetch > mangas.date_added
 ORDER BY datefetch DESC;
@@ -148,7 +148,7 @@ LEFT JOIN(
     LEFT JOIN excluded_scanlators
     ON ME.merge_id = excluded_scanlators.manga_id
     AND chapters.scanlator = excluded_scanlators.scanlator
-    AND (excluded_scanlators.source_id = 0 OR excluded_scanlators.source_id = CM.source)
+    AND (excluded_scanlators.source_id = -1 OR excluded_scanlators.source_id = CM.source)
     LEFT JOIN history
     ON chapters._id = history.chapter_id
     WHERE ex_scanlator IS NULL

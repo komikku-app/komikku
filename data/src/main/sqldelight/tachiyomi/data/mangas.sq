@@ -170,7 +170,7 @@ chapter_counts AS (
     ON C.manga_id = ES.manga_id
     AND C.scanlator = ES.scanlator
     -- KMK -->
-    AND (ES.source_id = 0 OR ES.source_id = M.source)
+    AND (ES.source_id = -1 OR ES.source_id = M.source)
     -- KMK <--
     WHERE ES.scanlator IS NULL
     GROUP BY M._id

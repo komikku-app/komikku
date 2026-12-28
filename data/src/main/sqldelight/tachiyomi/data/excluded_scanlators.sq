@@ -2,8 +2,8 @@ CREATE TABLE excluded_scanlators(
     manga_id INTEGER NOT NULL,
     scanlator TEXT NOT NULL,
     -- KMK -->
-    -- 0 for normal mangas and old merged exclusions that apply to every source; otherwise the excluded child source.
-    source_id INTEGER NOT NULL DEFAULT 0,
+    -- -1 for normal mangas and old merged exclusions that apply to every source; otherwise the excluded child source.
+    source_id INTEGER NOT NULL DEFAULT -1,
     -- KMK <--
     FOREIGN KEY(manga_id) REFERENCES mangas (_id)
     ON DELETE CASCADE

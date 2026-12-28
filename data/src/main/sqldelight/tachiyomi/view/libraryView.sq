@@ -85,7 +85,7 @@ LEFT JOIN(
     LEFT JOIN excluded_scanlators
     ON ME.merge_id = excluded_scanlators.manga_id
     AND chapters.scanlator = excluded_scanlators.scanlator
-    AND (excluded_scanlators.source_id = 0 OR excluded_scanlators.source_id = CM.source)
+    AND (excluded_scanlators.source_id = -1 OR excluded_scanlators.source_id = CM.source)
     -- KMK <--
     LEFT JOIN history
     ON chapters._id = history.chapter_id
