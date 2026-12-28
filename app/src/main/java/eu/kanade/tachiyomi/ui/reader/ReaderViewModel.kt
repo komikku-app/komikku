@@ -695,7 +695,7 @@ class ReaderViewModel @JvmOverloads constructor(
                 var loadingChapter: ReaderChapter? = null
                 var imageBudget = 0
 
-                for (i in (startIdx + 1) until window.size) {
+                for (i in startIdx + 1 until window.size) {
                     if (bufferedPages >= targetPages) break
                     val upcoming = window[i]
                     when (upcoming.state) {

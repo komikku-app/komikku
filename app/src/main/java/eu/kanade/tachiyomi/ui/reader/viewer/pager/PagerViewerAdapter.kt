@@ -74,19 +74,14 @@ class PagerViewerAdapter(
         val prevHasMissingChapters = calculateChapterGap(chapters.currChapter, chapters.prevChapter) > 0
         val nextHasMissingChapters = calculateChapterGap(chapters.nextChapter, chapters.currChapter) > 0
 
-        // KMK -->
-        val hideTransition = viewer.config.hideChapterTransitions
-        // KMK <--
-
         // Add previous chapter pages and transition
         chapters.prevChapter?.pages?.let(newItems::addAll)
 
         // Skip transition page if the chapter is loaded & current page is not a transition page
         if (
             // KMK -->
-            !hideTransition &&
+            shouldShowTransition(prevHasMissingChapters, forceTransition, chapters.prevChapter)
             // KMK <--
-            (prevHasMissingChapters || forceTransition || chapters.prevChapter?.state !is ReaderChapter.State.Loaded)
         ) {
             newItems.add(ChapterTransition.Prev(chapters.currChapter, chapters.prevChapter))
         }
@@ -119,13 +114,8 @@ class PagerViewerAdapter(
             .also {
                 if (
                     // KMK -->
-                    !hideTransition &&
+                    shouldShowTransition(nextHasMissingChapters, forceTransition, chapters.nextChapter)
                     // KMK <--
-                    (
-                        nextHasMissingChapters ||
-                            forceTransition ||
-                            chapters.nextChapter?.state !is ReaderChapter.State.Loaded
-                        )
                 ) {
                     newItems.add(it)
                 }
@@ -154,6 +144,17 @@ class PagerViewerAdapter(
             viewer.moveToPage(insertPageLastPage)
         }
     }
+
+    // KMK -->
+    private fun shouldShowTransition(
+        hasMissingChapters: Boolean,
+        forceTransition: Boolean,
+        targetChapter: ReaderChapter?,
+    ): Boolean {
+        if (viewer.config.hideChapterTransitions) return false
+        return hasMissingChapters || forceTransition || targetChapter?.state !is ReaderChapter.State.Loaded
+    }
+    // KMK <--
 
     /**
      * Returns the amount of items of the adapter.
