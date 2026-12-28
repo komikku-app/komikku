@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.data.backup.create.creators
 
 import eu.kanade.tachiyomi.data.backup.create.BackupOptions
 import eu.kanade.tachiyomi.data.backup.models.BackupChapter
+import eu.kanade.tachiyomi.data.backup.models.BackupExcludedScanlator
 import eu.kanade.tachiyomi.data.backup.models.BackupFlatMetadata
 import eu.kanade.tachiyomi.data.backup.models.BackupHistory
 import eu.kanade.tachiyomi.data.backup.models.BackupManga
@@ -68,9 +69,14 @@ class MangaBackupCreator(
         }
         // SY <--
 
-        mangaObject.excludedScanlators = handler.awaitList {
-            excluded_scanlatorsQueries.getExcludedScanlatorsByMangaId(manga.id)
+        // KMK -->
+        // Keep the old list for older app versions and the source-aware entries for this version.
+        val excludedScanlators = handler.awaitList {
+            excluded_scanlatorsQueries.getExcludedScanlatorsByMangaId(manga.id, ::BackupExcludedScanlator)
         }
+        mangaObject.excludedScanlators = excludedScanlators.map { it.scanlator }.distinct()
+        mangaObject.excludedScanlatorSources = excludedScanlators
+        // KMK <--
 
         if (options.chapters) {
             // Backup all the chapters

@@ -8,6 +8,7 @@ import tachiyomi.data.DatabaseHandler
 import tachiyomi.data.MemoColumnAdapter
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ChapterUpdate
+import tachiyomi.domain.chapter.model.ScanlatorFilterEntry
 import tachiyomi.domain.chapter.repository.ChapterRepository
 import tachiyomi.domain.manga.model.Manga
 
@@ -183,16 +184,22 @@ class ChapterRepositoryImpl(
         }
     }
 
-    override suspend fun getScanlatorsByMergeId(mangaId: Long): List<String> {
+    // KMK -->
+    private fun scanlatorFilterEntry(scanlator: String?, sourceId: Long): ScanlatorFilterEntry {
+        return ScanlatorFilterEntry(scanlator.orEmpty(), sourceId)
+    }
+
+    override suspend fun getScanlatorEntriesByMergeId(mangaId: Long): List<ScanlatorFilterEntry> {
         return handler.awaitList {
-            chaptersQueries.getScanlatorsByMergeId(mangaId) { it.orEmpty() }
+            chaptersQueries.getScanlatorEntriesByMergeId(mangaId, ::scanlatorFilterEntry)
         }
     }
 
-    override fun getScanlatorsByMergeIdAsFlow(mangaId: Long): Flow<List<String>> {
+    override fun getScanlatorEntriesByMergeIdAsFlow(mangaId: Long): Flow<List<ScanlatorFilterEntry>> {
         return handler.subscribeToList {
-            chaptersQueries.getScanlatorsByMergeId(mangaId) { it.orEmpty() }
+            chaptersQueries.getScanlatorEntriesByMergeId(mangaId, ::scanlatorFilterEntry)
         }
     }
+    // KMK <--
     // SY <--
 }

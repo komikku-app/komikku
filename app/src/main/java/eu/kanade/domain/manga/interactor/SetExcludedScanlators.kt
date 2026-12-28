@@ -1,22 +1,26 @@
 package eu.kanade.domain.manga.interactor
 
 import tachiyomi.data.DatabaseHandler
+import tachiyomi.domain.chapter.model.ScanlatorFilterEntry
 
 class SetExcludedScanlators(
     private val handler: DatabaseHandler,
 ) {
 
-    suspend fun await(mangaId: Long, excludedScanlators: Set<String>) {
+    // KMK -->
+    suspend fun await(mangaId: Long, excludedScanlators: Set<ScanlatorFilterEntry>) {
         handler.await(inTransaction = true) {
             val currentExcluded = handler.awaitList {
-                excluded_scanlatorsQueries.getExcludedScanlatorsByMangaId(mangaId)
+                excluded_scanlatorsQueries.getExcludedScanlatorsByMangaId(mangaId, ::ScanlatorFilterEntry)
             }.toSet()
-            val toAdd = excludedScanlators.minus(currentExcluded)
-            for (scanlator in toAdd) {
-                excluded_scanlatorsQueries.insert(mangaId, scanlator)
+            if (currentExcluded == excludedScanlators) {
+                return@await
             }
-            val toRemove = currentExcluded.minus(excludedScanlators)
-            excluded_scanlatorsQueries.remove(mangaId, toRemove)
+            excluded_scanlatorsQueries.deleteByMangaId(mangaId)
+            for (entry in excludedScanlators) {
+                excluded_scanlatorsQueries.insert(mangaId, entry.scanlator, entry.sourceId)
+            }
         }
     }
+    // KMK <--
 }

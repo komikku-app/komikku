@@ -1,22 +1,31 @@
 CREATE TABLE excluded_scanlators(
     manga_id INTEGER NOT NULL,
     scanlator TEXT NOT NULL,
+    -- KMK -->
+    -- 0 for normal mangas and old merged exclusions that apply to every source; otherwise the excluded child source.
+    source_id INTEGER NOT NULL DEFAULT 0,
+    -- KMK <--
     FOREIGN KEY(manga_id) REFERENCES mangas (_id)
     ON DELETE CASCADE
 );
 
 CREATE INDEX idx_excluded_scanlators_manga_id_scanlator ON excluded_scanlators(manga_id, scanlator);
 
+-- KMK -->
 insert:
-INSERT INTO excluded_scanlators(manga_id, scanlator)
-VALUES (:mangaId, :scanlator);
+INSERT INTO excluded_scanlators(manga_id, scanlator, source_id)
+VALUES (:mangaId, :scanlator, :sourceId);
+-- KMK <--
 
-remove:
+-- KMK -->
+deleteByMangaId:
 DELETE FROM excluded_scanlators
-WHERE manga_id = :mangaId
-AND scanlator IN :scanlators;
+WHERE manga_id = :mangaId;
+-- KMK <--
 
 getExcludedScanlatorsByMangaId:
-SELECT scanlator
+-- KMK -->
+SELECT scanlator, source_id
+-- KMK <--
 FROM excluded_scanlators
 WHERE manga_id = :mangaId;

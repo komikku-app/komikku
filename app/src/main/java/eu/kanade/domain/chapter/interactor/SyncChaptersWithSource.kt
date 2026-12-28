@@ -249,7 +249,12 @@ class SyncChaptersWithSource(
         // Note that last_update actually represents last time the chapter list changed at all
         updateManga.awaitUpdateLastUpdate(manga.id)
 
-        val excludedScanlators = getExcludedScanlators.await(manga.id).toHashSet()
+        // KMK -->
+        // A source id of 0 is an old exclusion that applies to every source.
+        val excludedScanlators = getExcludedScanlators.await(manga.id)
+            .filter { it.sourceId == 0L || it.sourceId == manga.source }
+            .mapTo(HashSet()) { it.scanlator }
+        // KMK <--
 
         return updatedToAdd.filterNot { it.url in changedOrDuplicateReadUrls || it.scanlator in excludedScanlators }
     }

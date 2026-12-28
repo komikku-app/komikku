@@ -65,6 +65,9 @@ JOIN mangas M ON C.manga_id = M._id
 LEFT JOIN excluded_scanlators ES
 ON C.manga_id = ES.manga_id
 AND C.scanlator = ES.scanlator
+-- KMK -->
+AND (ES.source_id = 0 OR ES.source_id = M.source)
+-- KMK <--
 WHERE C.manga_id = :mangaId
 AND (
     :applyFilter = 0
@@ -106,10 +109,14 @@ FROM (
 ) AS M
 JOIN chapters C
 ON C.manga_id = M.manga_id
+-- KMK -->
+JOIN mangas MC ON MC._id = C.manga_id
+-- KMK <--
 LEFT JOIN excluded_scanlators ES
 ON M.merge_id = ES.manga_id
 AND C.scanlator = ES.scanlator
 -- KMK -->
+AND (ES.source_id = 0 OR ES.source_id = MC.source)
 JOIN mangas MA ON MA._id = :mangaId
 -- KMK <--
 WHERE M.merge_id = :mangaId
@@ -127,13 +134,14 @@ AND (
 ORDER BY C.manga_id, C.source_order;
 -- KMK <--
 
-getScanlatorsByMergeId:
-SELECT scanlator
-FROM (
-    SELECT manga_id FROM merged WHERE merge_id = ?
-) AS M
-JOIN chapters
-ON chapters.manga_id = M.manga_id;
+-- KMK -->
+getScanlatorEntriesByMergeId:
+SELECT DISTINCT chapters.scanlator, mangas.source
+FROM merged
+JOIN mangas ON mangas._id = merged.manga_id
+JOIN chapters ON chapters.manga_id = merged.manga_id
+WHERE merged.merge_id = :mangaId;
+-- KMK <--
 
 removeChaptersWithIds:
 DELETE FROM chapters

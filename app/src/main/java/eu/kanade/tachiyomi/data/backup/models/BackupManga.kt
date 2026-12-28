@@ -52,6 +52,9 @@ class BackupManga(
     @ProtoNumber(601) var flatMetadata: BackupFlatMetadata? = null,
     @ProtoNumber(602) var customStatus: Int = 0,
     @ProtoNumber(603) var customThumbnailUrl: String? = null,
+    // KMK -->
+    @ProtoNumber(604) var excludedScanlatorSources: List<BackupExcludedScanlator> = emptyList(),
+    // KMK <--
 
     // J2K specific values
     @ProtoNumber(800) var customTitle: String? = null,

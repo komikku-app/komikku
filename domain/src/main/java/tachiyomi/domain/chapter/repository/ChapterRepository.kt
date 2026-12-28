@@ -3,6 +3,7 @@ package tachiyomi.domain.chapter.repository
 import kotlinx.coroutines.flow.Flow
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ChapterUpdate
+import tachiyomi.domain.chapter.model.ScanlatorFilterEntry
 
 interface ChapterRepository {
 
@@ -38,8 +39,10 @@ interface ChapterRepository {
         applyFilter: Boolean = false,
     ): Flow<List<Chapter>>
 
-    suspend fun getScanlatorsByMergeId(mangaId: Long): List<String>
+    // KMK -->
+    suspend fun getScanlatorEntriesByMergeId(mangaId: Long): List<ScanlatorFilterEntry>
 
-    fun getScanlatorsByMergeIdAsFlow(mangaId: Long): Flow<List<String>>
+    fun getScanlatorEntriesByMergeIdAsFlow(mangaId: Long): Flow<List<ScanlatorFilterEntry>>
+    // KMK <--
     // SY <--
 }

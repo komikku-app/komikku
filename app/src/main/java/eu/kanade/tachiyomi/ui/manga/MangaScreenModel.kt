@@ -127,6 +127,7 @@ import tachiyomi.domain.chapter.interactor.UpdateChapter
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ChapterUpdate
 import tachiyomi.domain.chapter.model.NoChaptersException
+import tachiyomi.domain.chapter.model.ScanlatorFilterEntry
 import tachiyomi.domain.chapter.service.calculateChapterGap
 import tachiyomi.domain.chapter.service.getChapterSort
 import tachiyomi.domain.library.service.LibraryPreferences
@@ -1946,11 +1947,13 @@ class MangaScreenModel(
         updateSuccessState { it.copy(dialog = Dialog.Migrate(target = manga, current = duplicate)) }
     }
 
-    fun setExcludedScanlators(excludedScanlators: Set<String>) {
+    // KMK -->
+    fun setExcludedScanlators(excludedScanlators: Set<ScanlatorFilterEntry>) {
         screenModelScope.launchIO {
             setExcludedScanlators.await(mangaId, excludedScanlators)
         }
     }
+    // KMK <--
 
     // SY -->
     fun showEditMangaInfoDialog() {
@@ -1993,8 +1996,10 @@ class MangaScreenModel(
             val source: Source,
             val isFromSource: Boolean,
             val chapters: List<ChapterList.Item>,
-            val availableScanlators: ImmutableSet<String>,
-            val excludedScanlators: ImmutableSet<String>,
+            // KMK -->
+            val availableScanlators: ImmutableSet<ScanlatorFilterEntry>,
+            val excludedScanlators: ImmutableSet<ScanlatorFilterEntry>,
+            // KMK <--
             val trackingCount: Int = 0,
             val hasLoggedInTrackers: Boolean = false,
             val isRefreshingData: Boolean = false,
@@ -2091,7 +2096,11 @@ class MangaScreenModel(
             }
 
             val scanlatorFilterActive: Boolean
-                get() = excludedScanlators.intersect(availableScanlators).isNotEmpty()
+                // KMK -->
+                get() = availableScanlators.any { available ->
+                    excludedScanlators.any { available.isExcludedBy(it) }
+                }
+            // KMK <--
 
             val filterActive: Boolean
                 get() = scanlatorFilterActive || manga.chaptersFiltered()
