@@ -8,6 +8,9 @@ import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.source.online.all.MergedSource
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import mihon.core.archive.archiveReader
 import mihon.core.archive.epubReader
 import tachiyomi.core.common.i18n.stringResource
@@ -20,6 +23,7 @@ import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.i18n.MR
 import tachiyomi.source.local.LocalSource
 import tachiyomi.source.local.io.Format
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Loader used to retrieve the [PageLoader] for a given chapter.
@@ -38,46 +42,63 @@ class ChapterLoader(
     // SY <--
 ) {
 
+    // KMK -->
+    private val chapterLoadLocks = ConcurrentHashMap<ReaderChapter, Mutex>()
+    // KMK <--
+
     /**
      * Assigns the chapter's page loader and loads the its pages. Returns immediately if the chapter
      * is already loaded.
      */
     suspend fun loadChapter(chapter: ReaderChapter /* SY --> */, page: Int? = null/* SY <-- */) {
-        if (chapterIsReady(chapter)) {
-            return
-        }
-
-        chapter.state = ReaderChapter.State.Loading
-        withIOContext {
-            logcat { "Loading pages for ${chapter.chapter.name}" }
-            try {
-                val loader = getPageLoader(chapter)
-                chapter.pageLoader = loader
-
-                val pages = loader.getPages()
-                    .onEach { it.chapter = chapter }
-
-                if (pages.isEmpty()) {
-                    throw Exception(context.stringResource(MR.strings.page_list_empty_error))
-                }
-
-                // If the chapter is partially read, set the starting page to the last the user read
-                // otherwise use the requested page.
-                if (!chapter.chapter.read /* --> EH */ ||
-                    readerPrefs
-                        .preserveReadingPosition
-                        .get() ||
-                    page != null // <-- EH
-                ) {
-                    chapter.requestedPage = /* SY --> */ page ?: /* SY <-- */ chapter.chapter.last_page_read
-                }
-
-                chapter.state = ReaderChapter.State.Loaded(pages)
-            } catch (e: Throwable) {
-                chapter.state = ReaderChapter.State.Error(e)
-                throw e
+        // KMK -->
+        chapterLoadLocks.computeIfAbsent(chapter) { Mutex() }.withLock {
+            // KMK <--
+            if (chapterIsReady(chapter)) {
+                return
             }
+
+            chapter.state = ReaderChapter.State.Loading
+            withIOContext {
+                logcat { "Loading pages for ${chapter.chapter.name}" }
+                try {
+                    val loader = getPageLoader(chapter)
+                    chapter.pageLoader = loader
+
+                    val pages = loader.getPages()
+                        .onEach { it.chapter = chapter }
+
+                    if (pages.isEmpty()) {
+                        throw Exception(context.stringResource(MR.strings.page_list_empty_error))
+                    }
+
+                    // If the chapter is partially read, set the starting page to the last the user read
+                    // otherwise use the requested page.
+                    if (!chapter.chapter.read /* --> EH */ ||
+                        readerPrefs
+                            .preserveReadingPosition
+                            .get() ||
+                        page != null // <-- EH
+                    ) {
+                        chapter.requestedPage = /* SY --> */ page ?: /* SY <-- */ chapter.chapter.last_page_read
+                    }
+
+                    chapter.state = ReaderChapter.State.Loaded(pages)
+                    // KMK -->
+                } catch (e: CancellationException) {
+                    chapter.pageLoader?.recycle()
+                    chapter.pageLoader = null
+                    chapter.state = ReaderChapter.State.Wait
+                    throw e
+                    // KMK <--
+                } catch (e: Throwable) {
+                    chapter.state = ReaderChapter.State.Error(e)
+                    throw e
+                }
+            }
+            // KMK -->
         }
+        // KMK <--
     }
 
     /**

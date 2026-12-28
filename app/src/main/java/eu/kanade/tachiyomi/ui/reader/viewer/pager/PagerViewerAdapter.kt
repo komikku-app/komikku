@@ -151,7 +151,9 @@ class PagerViewerAdapter(
         forceTransition: Boolean,
         targetChapter: ReaderChapter?,
     ): Boolean {
-        if (viewer.config.hideChapterTransitions) return false
+        if (viewer.config.hideChapterTransitions) {
+            return targetChapter?.state is ReaderChapter.State.Error
+        }
         return hasMissingChapters || forceTransition || targetChapter?.state !is ReaderChapter.State.Loaded
     }
     // KMK <--

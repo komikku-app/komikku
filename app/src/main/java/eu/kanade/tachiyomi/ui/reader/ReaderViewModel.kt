@@ -603,7 +603,6 @@ class ReaderViewModel @JvmOverloads constructor(
             }
         }
         // KMK -->
-        upcomingPreloadJob?.cancel()
         preloadUpcomingChapters(chapter, chapter.requestedPage)
         // KMK <--
         return newChapters
@@ -664,6 +663,8 @@ class ReaderViewModel @JvmOverloads constructor(
     }
 
     // KMK -->
+    private val preloadAnchorLock = Any()
+    private var pendingPreloadAnchor: Pair<ReaderChapter, Int>? = null
     private var upcomingPreloadJob: Job? = null
 
     /**
@@ -675,58 +676,75 @@ class ReaderViewModel @JvmOverloads constructor(
     }
 
     private fun preloadUpcomingChapters(anchorChapter: ReaderChapter, pageIndex: Int) {
-        if (upcomingPreloadJob?.isActive == true) return
-        val targetPages = readerPreferences.preloadSize.get().coerceAtLeast(MIN_PRELOAD_PAGES)
-
-        upcomingPreloadJob = viewModelScope.launchIO {
-            while (true) {
-                val viewerChapters = state.value.viewerChapters ?: break
-                val window = buildList {
-                    add(viewerChapters.currChapter)
-                    viewerChapters.nextChapter?.let(::add)
-                    addAll(viewerChapters.extraNextChapters)
-                }
-                val startIdx = window.indexOf(anchorChapter).takeIf { it >= 0 } ?: 0
-                val startChapter = window[startIdx]
-                val startPageIndex = if (startChapter == anchorChapter) pageIndex else 0
-
-                var bufferedPages = ((startChapter.pages?.size ?: 0) - startPageIndex).coerceAtLeast(0)
-                var nextToPreload: ReaderChapter? = null
-                var loadingChapter: ReaderChapter? = null
-                var imageBudget = 0
-
-                for (i in startIdx + 1 until window.size) {
-                    if (bufferedPages >= targetPages) break
-                    val upcoming = window[i]
-                    when (upcoming.state) {
-                        is ReaderChapter.State.Loaded -> {
-                            val remainingBudget = targetPages - bufferedPages
-                            upcoming.pageLoader?.preloadPages(remainingBudget)
-                            bufferedPages += upcoming.pages?.size ?: 0
-                        }
-                        ReaderChapter.State.Loading -> {
-                            loadingChapter = upcoming
-                            break
-                        }
-                        ReaderChapter.State.Wait -> {
-                            nextToPreload = upcoming
-                            imageBudget = targetPages - bufferedPages
-                            break
-                        }
-                        else -> break
-                    }
-                }
-
-                if (loadingChapter != null) {
-                    val settled = loadingChapter.stateFlow.first { it !is ReaderChapter.State.Loading }
-                    if (settled !is ReaderChapter.State.Loaded) break
-                    continue
-                }
-
-                if (nextToPreload == null) break
-                preload(nextToPreload, imageBudget)
-                if (nextToPreload.state !is ReaderChapter.State.Loaded) break
+        synchronized(preloadAnchorLock) {
+            pendingPreloadAnchor = anchorChapter to pageIndex
+            if (upcomingPreloadJob?.isActive == true) return
+            upcomingPreloadJob = viewModelScope.launchIO {
+                runUpcomingPreloadLoop()
             }
+        }
+    }
+
+    private suspend fun runUpcomingPreloadLoop() {
+        while (true) {
+            val (anchorChapter, pageIndex) = synchronized(preloadAnchorLock) {
+                val next = pendingPreloadAnchor
+                pendingPreloadAnchor = null
+                next
+            } ?: return
+            fillPreloadBuffer(anchorChapter, pageIndex)
+        }
+    }
+
+    private suspend fun fillPreloadBuffer(anchorChapter: ReaderChapter, pageIndex: Int) {
+        val targetPages = readerPreferences.preloadSize.get().coerceAtLeast(MIN_PRELOAD_PAGES)
+        while (synchronized(preloadAnchorLock) { pendingPreloadAnchor == null }) {
+            val viewerChapters = state.value.viewerChapters ?: break
+            val window = buildList {
+                add(viewerChapters.currChapter)
+                viewerChapters.nextChapter?.let(::add)
+                addAll(viewerChapters.extraNextChapters)
+            }
+            val startIdx = window.indexOf(anchorChapter).takeIf { it >= 0 } ?: 0
+            val startChapter = window[startIdx]
+            val startPageIndex = if (startChapter == anchorChapter) pageIndex else 0
+
+            var bufferedPages = ((startChapter.pages?.size ?: 0) - startPageIndex - 1).coerceAtLeast(0)
+            var nextToPreload: ReaderChapter? = null
+            var loadingChapter: ReaderChapter? = null
+            var imageBudget = 0
+
+            for (i in startIdx + 1 until window.size) {
+                if (bufferedPages >= targetPages) break
+                val upcoming = window[i]
+                when (upcoming.state) {
+                    is ReaderChapter.State.Loaded -> {
+                        val remainingBudget = targetPages - bufferedPages
+                        upcoming.pageLoader?.preloadPages(remainingBudget)
+                        bufferedPages += upcoming.pages?.size ?: 0
+                    }
+                    ReaderChapter.State.Loading -> {
+                        loadingChapter = upcoming
+                        break
+                    }
+                    ReaderChapter.State.Wait -> {
+                        nextToPreload = upcoming
+                        imageBudget = targetPages - bufferedPages
+                        break
+                    }
+                    else -> break
+                }
+            }
+
+            if (loadingChapter != null) {
+                val settled = loadingChapter.stateFlow.first { it !is ReaderChapter.State.Loading }
+                if (settled !is ReaderChapter.State.Loaded) break
+                continue
+            }
+
+            if (nextToPreload == null) break
+            preload(nextToPreload, imageBudget)
+            if (nextToPreload.state !is ReaderChapter.State.Loaded) break
         }
     }
     // KMK <--

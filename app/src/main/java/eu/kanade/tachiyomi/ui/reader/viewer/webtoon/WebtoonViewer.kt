@@ -133,7 +133,17 @@ class WebtoonViewer(
 
                     val lastIndex = layoutManager.findLastEndVisibleItemPosition()
                     val lastItem = adapter.items.getOrNull(lastIndex)
-                    if (lastItem is ChapterTransition.Next && lastItem.to == null) {
+                    if (
+                        (lastItem is ChapterTransition.Next && lastItem.to == null) ||
+                        // KMK -->
+                        (
+                            config.hideChapterTransitions &&
+                                dy > 0 &&
+                                adapter.nextChapter == null &&
+                                !recyclerView.canScrollVertically(1)
+                            )
+                        // KMK <--
+                    ) {
                         activity.showMenu()
                     }
                 }
@@ -293,8 +303,10 @@ class WebtoonViewer(
         if (inPreloadRange && allowPreload && page.chapter == adapter.currentChapter) {
             logcat { "Request preload next chapter because we're at page ${page.number} of ${pages.size}" }
             val nextItem = adapter.items.getOrNull(adapter.items.size - 1)
-            val transitionChapter = (nextItem as? ChapterTransition.Next)?.to ?: (nextItem as? ReaderPage)?.chapter
-                // KMK -->
+            val transitionChapter = (nextItem as? ChapterTransition.Next)?.to
+                ?: (nextItem as? ReaderPage)?.chapter
+                    // KMK -->
+                    ?.takeIf { it != adapter.currentChapter }
                 ?: adapter.nextChapter
             // KMK <--
             if (transitionChapter != null) {
