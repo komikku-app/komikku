@@ -214,4 +214,10 @@
     <string name="ext_store_signing_key_changed">擴充套件儲存庫 %1$s 目前指向 %2$s，其簽章金鑰不同，因此未進行更新。若您信任新的儲存庫，請先移除 %1$s 再重新加入。</string>
     <string name="mangadex_session_expired_notification_title">MangaDex 登入工作階段已過期</string>
     <string name="mangadex_session_expired_notification_text">請重新登入 MangaDex 以繼續同步您的追蹤與閱讀進度。</string>
+    <string name="whats_new_not_found">找不到此版本的更新說明</string>
+    <string name="mangadex_chapter_unavailable">無法使用</string>
+    <string name="delete_confirmation">確定要刪除「%s」嗎？</string>
+    <string name="discord_rpc_login_rejected">Rich Presence 已停止，請重新登入 Discord</string>
+    <string name="discord_rpc_connection_refused">Rich Presence 已停止，Discord 拒絕連線（%d）</string>
+    <string name="library_export_failed">無法匯出書庫</string>
 </resources>
