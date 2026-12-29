@@ -214,4 +214,10 @@
     <string name="ext_store_signing_key_changed">확장 앱 스토어 %1$s의 현재 연결 대상(%2$s)이 다른 키로 서명되어 있어 업데이트하지 않았습니다. 새 스토어를 신뢰한다면 %1$s 항목을 제거한 후 다시 추가하세요.</string>
     <string name="mangadex_session_expired_notification_title">MangaDex 세션 만료</string>
     <string name="mangadex_session_expired_notification_text">팔로우 및 트래킹 동기화를 유지하려면 MangaDex에 다시 로그인하세요.</string>
+    <string name="mangadex_chapter_unavailable">사용 불가</string>
+    <string name="whats_new_not_found">이 버전의 릴리즈 노트를 찾을 수 없습니다</string>
+    <string name="library_export_failed">라이브러리 내보내기 실패</string>
+    <string name="delete_confirmation">\"%s\"을(를) 삭제하시겠습니까?</string>
+    <string name="discord_rpc_login_rejected">Rich Presence가 중지되었습니다. Discord에 다시 로그인하세요</string>
+    <string name="discord_rpc_connection_refused">Rich Presence가 중지되었습니다. Discord가 연결을 거부했습니다(%d)</string>
 </resources>
