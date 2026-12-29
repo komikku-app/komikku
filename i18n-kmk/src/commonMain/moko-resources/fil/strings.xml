@@ -204,4 +204,12 @@
     <string name="migrationConfigScreen_smartSearchSingleEntryTitle">Gamitin ang matalinong paghahanap</string>
     <string name="migrationConfigScreen_smartSearchSingleEntrySubtitle">Kapag napagana, awtomatikong pipiliin ang pinaka-akmang resulta. Kung hindi, ipakikita ang lahat ng resulta para manual na makapili.</string>
     <string name="pref_webdav_folder">Folder ng WebDAV data</string>
+    <string name="ext_update_signature_mismatch">Hindi na-update ang %1$s: nilagdaan ang update gamit ang ibang key kaysa sa naka-install na extension</string>
+    <string name="ext_store_signing_key_changed">Nakatuon na ngayon ang extension repo na %1$s sa %2$s, na nilagdaan gamit ang ibang key, kaya hindi ito na-update. Kung pinagkakatiwalaan mo ang bagong repo, alisin ang %1$s at idagdag itong muli.</string>
+    <string name="mangadex_session_expired_notification_title">Lumipas ang session sa Mangadex</string>
+    <string name="mangadex_session_expired_notification_text">Mag-log in muli sa MangaDex upang patuloy na ma-sync ang iyong mga follow at tracking.</string>
+    <string name="mangadex_chapter_unavailable">Di-available</string>
+    <string name="web_dav">WebDAV</string>
+    <string name="whats_new_not_found">Walang nahanap na mga release note para sa bersyon na ito</string>
+    <string name="pref_category_discord_incognito">RPC Incognito</string>
 </resources>

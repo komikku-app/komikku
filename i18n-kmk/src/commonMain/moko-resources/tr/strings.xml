@@ -212,4 +212,8 @@
     <string name="pref_discord_show_discord_button_summary">Discord sunucusuna katılmak için bir buton gösterir</string>
     <string name="ext_update_signature_mismatch">%1$s güncellenmedi: bu güncelleme yüklü uzantıdan farklı bir şekilde imzalanmış</string>
     <string name="ext_store_signing_key_changed">%1$s uzantı deposu %2$s olarak değişti ve bunu imzalamak için kullanılan anahtar farklı, bu yüzden güncellenmedi. Eğer yeni depoya güveniyorsanız %1$s deposunu kaldırıp geri ekleyin.</string>
+    <string name="mangadex_session_expired_notification_title">MangaDex oturum süresi doldu</string>
+    <string name="mangadex_session_expired_notification_text">Takip ettiğiniz ve izlemesi etkin olan içerikleri eşitlemeye devam etmek için MangaDex\'e tekrar giriş yapın.</string>
+    <string name="mangadex_chapter_unavailable">Mevcut değil</string>
+    <string name="whats_new_not_found">Bu sürüm için değişim kaydı yok</string>
 </resources>
