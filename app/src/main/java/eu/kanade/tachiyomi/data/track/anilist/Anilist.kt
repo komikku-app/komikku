@@ -240,6 +240,11 @@ class Anilist(id: Long) : BaseTracker(id, "AniList"), DeletableTracker {
     override suspend fun searchById(id: String): TrackSearch? {
         return try {
             api.searchById(id)
+                // KMK -->
+                // Adding by ID skips the search screen and its private switch, and [bind] sends this value: keep the
+                // one the entry already has on the user's list, so that a private entry doesn't become public
+                .apply { private = api.findLibManga(this, getUsername().toInt())?.private ?: false }
+            // KMK <--
         } catch (e: Exception) {
             xLogW("Error during searchById '$id': ${e.message}", e)
             null
