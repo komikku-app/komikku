@@ -210,10 +210,12 @@ class MigrationConfigScreen(private val mangaIds: Collection<Long>) : Screen() {
             },
         ) { contentPadding ->
             val reorderableState = rememberReorderableLazyListState(lazyListState, contentPadding) { from, to ->
-                val fromIndex = selectedSources.indexOfFirst { it.id == from.key }
-                val toIndex = selectedSources.indexOfFirst { it.id == to.key }
-                if (fromIndex == -1 || toIndex == -1) return@rememberReorderableLazyListState
-                screenModel.orderSource(fromIndex, toIndex)
+                // KMK -->
+                // Positions here can differ from those in the full list, so pass IDs instead
+                val fromSource = selectedSources.find { it.id == from.key } ?: return@rememberReorderableLazyListState
+                val toSource = selectedSources.find { it.id == to.key } ?: return@rememberReorderableLazyListState
+                screenModel.orderSource(fromSource.id, toSource.id)
+                // KMK <--
             }
             // KMK -->
             Box(
@@ -499,8 +501,13 @@ class MigrationConfigScreen(private val mangaIds: Collection<Long>) : Screen() {
             }
         }
 
-        fun orderSource(from: Int, to: Int) {
+        fun orderSource(/* KMK --> */ fromId: Long, toId: Long /* KMK <-- */) {
             updateSources {
+                // KMK -->
+                val from = it.indexOfFirst { source -> source.id == fromId }
+                val to = it.indexOfFirst { source -> source.id == toId }
+                if (from == -1 || to == -1) return@updateSources it
+                // KMK <--
                 it.toMutableList()
                     .apply {
                         add(to, removeAt(from))
