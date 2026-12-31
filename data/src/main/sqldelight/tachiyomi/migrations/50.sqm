@@ -3,4 +3,11 @@
 -- entry of that source. With url in the index it reads only the matching rows.
 CREATE INDEX IF NOT EXISTS idx_mangas_source_url ON mangas(source, url);
 DROP INDEX IF EXISTS idx_mangas_source;
+
+-- Deleting a manga looks up the merged rows pointing to it (ON DELETE SET NULL), which read the whole table without
+-- an index on manga_id.
+CREATE INDEX IF NOT EXISTS idx_merged_manga_id ON merged(manga_id);
+
+-- history.chapter_id is UNIQUE, so SQLite already has an automatic index on it and never used this one.
+DROP INDEX IF EXISTS history_history_chapter_id_index;
 -- KMK <--
