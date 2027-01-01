@@ -65,7 +65,11 @@ WHERE dateUpload > :after
 LIMIT :limit;
 
 getRecentUpdatesWithFilters:
-SELECT *
+SELECT
+    updatesView.*,
+    -- KMK -->
+    (SELECT url FROM mangas WHERE mangas._id = updatesView.mangaId) AS mangaUrl
+    -- KMK <--
 FROM updatesView
 WHERE dateUpload > :after
 AND (:read IS NULL OR read = :read)
@@ -82,7 +86,11 @@ AND (
 LIMIT :limit;
 
 getUpdatesByReadStatus:
-SELECT *
+SELECT
+    updatesView.*,
+    -- KMK -->
+    (SELECT url FROM mangas WHERE mangas._id = updatesView.mangaId) AS mangaUrl
+    -- KMK <--
 FROM updatesView
 WHERE read = :read
 AND dateUpload > :after

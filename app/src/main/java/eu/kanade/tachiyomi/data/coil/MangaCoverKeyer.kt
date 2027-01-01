@@ -23,7 +23,10 @@ class MangaCoverKeyer(
     private val coverCache: CoverCache = Injekt.get(),
 ) : Keyer<MangaCover> {
     override fun key(data: MangaCover, options: Options): String {
-        return if (coverCache.getCustomCoverFile(data.mangaId).exists()) {
+        // KMK --> Use the cache or the copy kept in the storage folder
+        val hasCustomCover = coverCache.hasCustomCover(data)
+        // KMK <--
+        return if (hasCustomCover) {
             "${data.mangaId};${data.lastModified}"
         } else {
             "${data.url};${data.lastModified}"

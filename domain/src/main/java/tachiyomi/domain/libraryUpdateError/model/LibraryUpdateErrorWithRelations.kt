@@ -10,4 +10,8 @@ data class LibraryUpdateErrorWithRelations(
     val errorId: Long,
     val messageId: Long,
     val lastUpdate: Long,
+    // KMK -->
+    /** Source url of the manga, used to find its custom cover in the storage folder. */
+    val mangaUrl: String,
+    // KMK <--
 )

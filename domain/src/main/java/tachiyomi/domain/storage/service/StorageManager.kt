@@ -55,6 +55,11 @@ class StorageManager(
                     parent.createDirectory(DOWNLOADS_PATH).also {
                         DiskUtil.createNoMediaFile(it, context)
                     }
+                    // KMK -->
+                    parent.createDirectory(COVERS_PATH).also {
+                        DiskUtil.createNoMediaFile(it, context)
+                    }
+                    // KMK <--
                 }
                 _changes.send(Unit)
             }
@@ -81,6 +86,18 @@ class StorageManager(
     fun getLocalSourceDirectory(): UniFile? {
         return baseDir?.createDirectory(LOCAL_SOURCE_PATH)
     }
+
+    // KMK -->
+    /**
+     * Directory where custom covers are kept next to the downloads, so they can be
+     * reused after reinstalling or restoring a backup.
+     */
+    fun getCoversDirectory(): UniFile? {
+        return baseDir?.createDirectory(COVERS_PATH)?.also {
+            DiskUtil.createNoMediaFile(it, context)
+        }
+    }
+    // KMK <--
 
     // SY -->
     fun getLogsDirectory(): UniFile? {
@@ -226,3 +243,7 @@ private const val LOCAL_SOURCE_PATH = "local"
 // SY -->
 private const val LOGS_PATH = "logs"
 // SY <--
+
+// KMK -->
+private const val COVERS_PATH = "covers"
+// KMK <--

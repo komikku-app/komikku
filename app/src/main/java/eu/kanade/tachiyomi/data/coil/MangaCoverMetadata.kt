@@ -102,9 +102,22 @@ object MangaCoverMetadata {
             val file = ogFile
                 ?: coverCache.getCustomCoverFile(mangaCover.mangaId).takeIf { it.exists() }
                 ?: coverCache.getCoverFile(mangaCover.url)
-            if (file == null || !file.exists()) return
-            // if the file exists and there was still an error then the file is corrupted
-            BitmapFactory.decodeFile(file.path, options)
+            // KMK --> The custom cover may only be in the storage folder, e.g. after a restore
+            if (file != null && file.exists()) {
+                // KMK <--
+                // if the file exists and there was still an error then the file is corrupted
+                BitmapFactory.decodeFile(file.path, options)
+            } else {
+                // KMK -->
+                if (coverCache.hasCustomCover(mangaCover)) {
+                    coverCache.openDurableCustomCover(mangaCover)?.use { stream ->
+                        BitmapFactory.decodeStream(stream, null, options)
+                    }
+                } else {
+                    null
+                }
+                // KMK <--
+            }
         }
 
         bitmap?.let {
