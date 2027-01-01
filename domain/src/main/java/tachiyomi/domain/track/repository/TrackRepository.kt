@@ -24,4 +24,21 @@ interface TrackRepository {
     suspend fun insert(track: Track)
 
     suspend fun insertAll(tracks: List<Track>)
+
+    // KMK -->
+    /**
+     * Inserts [track] unless its tracker already has an entry for the manga. An entry with the status
+     * [replaceableStatus] is replaced all the same.
+     *
+     * @return whether [track] was inserted.
+     */
+    suspend fun insertIfNotTracked(track: Track, replaceableStatus: Long? = null): Boolean
+
+    /**
+     * Updates the entry [track] was read from, unless it was removed or replaced by another one since.
+     *
+     * @return whether the entry was updated.
+     */
+    suspend fun updateIfStillTracked(track: Track): Boolean
+    // KMK <--
 }

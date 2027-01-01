@@ -70,11 +70,24 @@ interface Tracker {
     fun saveCredentials(username: String, password: String)
 
     // TODO: move this to an interactor, and update all trackers based on common data
-    suspend fun register(item: Track, mangaId: Long)
+    suspend fun register(item: Track, mangaId: Long, /* KMK --> */ replaceExisting: Boolean = true /* KMK <-- */)
 
     suspend fun setRemoteStatus(track: Track, status: Long)
 
-    suspend fun setRemoteLastChapterRead(track: Track, chapterNumber: Int): /* KMK --> */ Track /* KMK <-- */
+    // KMK -->
+    /**
+     * @param onlyRaise whether to leave an entry alone that is already further than [chapterNumber], for a progress that
+     * the user didn't choose.
+     * @return [track], with the progress it has now.
+     */
+    // KMK <--
+    suspend fun setRemoteLastChapterRead(
+        track: Track,
+        chapterNumber: Int,
+        // KMK -->
+        onlyRaise: Boolean = false,
+    ): Track
+    // KMK <--
 
     suspend fun setRemoteScore(track: Track, scoreString: String)
 

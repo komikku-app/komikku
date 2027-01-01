@@ -43,9 +43,11 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.icerock.moko.resources.StringResource
+import eu.kanade.domain.track.interactor.DeleteRemoteTrack
 import eu.kanade.domain.track.interactor.RefreshTracks
 import eu.kanade.domain.track.model.toDbTrack
 import eu.kanade.domain.track.service.TrackPreferences
+import eu.kanade.domain.track.store.DelayedTrackingStore
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.track.TrackChapterSelector
 import eu.kanade.presentation.track.TrackDateSelector
@@ -70,6 +72,7 @@ import exh.metadata.metadata.base.TrackerIdMetadata
 import exh.source.MERGED_SOURCE_ID
 import exh.source.getMainSource
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -349,7 +352,10 @@ data class TrackInfoDialogHomeScreen(
             trackerManager.get(trackerId)?.let { tracker ->
                 try {
                     tracker.searchById(remoteId)?.let { track ->
-                        tracker.register(track, mangaId)
+                        // KMK -->
+                        // The entry may have been tracked during the lookup, which outlives the sheet: keep that one
+                        tracker.register(track, mangaId, replaceExisting = false)
+                        // KMK <--
                         return true
                     }
                 } catch (e: Throwable) {
@@ -964,7 +970,15 @@ private data class TrackerRemoveScreen(
         private val track: Track,
         private val tracker: Tracker,
         private val deleteTrack: DeleteTrack = Injekt.get(),
+        // KMK -->
+        private val delayedTrackingStore: DelayedTrackingStore = Injekt.get(),
+        private val deleteRemoteTrack: DeleteRemoteTrack = Injekt.get(),
+        // KMK <--
     ) : ScreenModel {
+
+        // KMK -->
+        private var removal: Job? = null
+        // KMK <--
 
         fun getName() = tracker.name
 
@@ -973,7 +987,10 @@ private data class TrackerRemoveScreen(
         fun deleteMangaFromService() {
             screenModelScope.launchNonCancellable {
                 try {
-                    (tracker as DeletableTracker).delete(track)
+                    // KMK -->
+                    removal?.join()
+                    deleteRemoteTrack.await(track, tracker as DeletableTracker)
+                    // KMK <--
                 } catch (e: Exception) {
                     logcat(LogPriority.ERROR, e) { "Failed to delete entry from service" }
                 }
@@ -981,7 +998,12 @@ private data class TrackerRemoveScreen(
         }
 
         fun unregisterTracking(serviceId: Long) {
-            screenModelScope.launchNonCancellable { deleteTrack.await(mangaId, serviceId) }
+            /* KMK --> */ removal = /* KMK <-- */ screenModelScope.launchNonCancellable {
+                // KMK -->
+                // The next entry added can get the same row ID, and would receive the chapter still waiting to be sent
+                if (deleteTrack.await(mangaId, serviceId)) delayedTrackingStore.remove(track.id)
+                // KMK <--
+            }
         }
     }
 }

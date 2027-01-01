@@ -12,6 +12,7 @@ class DelayedTrackingStore(context: Context) {
      */
     private val preferences = context.getSharedPreferences("tracking_queue", Context.MODE_PRIVATE)
 
+    /* KMK --> */ @Synchronized /* KMK <-- */
     fun add(trackId: Long, lastChapterRead: Double) {
         val previousLastChapterRead = preferences.getFloat(trackId.toString(), 0f)
         if (lastChapterRead > previousLastChapterRead) {
@@ -27,6 +28,24 @@ class DelayedTrackingStore(context: Context) {
             remove(trackId.toString())
         }
     }
+
+    // KMK -->
+    /**
+     * @return the chapter waiting for [trackId], or null if there is none.
+     */
+    fun get(trackId: Long): Float? {
+        return if (preferences.contains(trackId.toString())) preferences.getFloat(trackId.toString(), 0f) else null
+    }
+
+    /**
+     * Removes the chapter waiting for [trackId], unless a later one than [lastChapterRead] was queued meanwhile.
+     */
+    @Synchronized
+    fun removeUpTo(trackId: Long, lastChapterRead: Float) {
+        val queued = get(trackId) ?: return
+        if (queued <= lastChapterRead) remove(trackId)
+    }
+    // KMK <--
 
     fun getItems(): List<DelayedTrackingItem> {
         return preferences.all.mapNotNull {

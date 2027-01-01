@@ -8,11 +8,22 @@ class DeleteTrack(
     private val trackRepository: TrackRepository,
 ) {
 
-    suspend fun await(mangaId: Long, trackerId: Long) {
-        try {
+    // KMK -->
+    /**
+     * @return false when the database fails, so the track is still there.
+     */
+    // KMK <--
+    suspend fun await(mangaId: Long, trackerId: Long): /* KMK --> */ Boolean /* KMK <-- */ {
+        return try {
             trackRepository.delete(mangaId, trackerId)
+            // KMK -->
+            true
+            // KMK <--
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e)
+            // KMK -->
+            false
+            // KMK <--
         }
     }
 }

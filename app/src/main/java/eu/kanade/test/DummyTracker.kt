@@ -91,6 +91,9 @@ data class DummyTracker(
     override suspend fun register(
         item: eu.kanade.tachiyomi.data.database.models.Track,
         mangaId: Long,
+        // KMK -->
+        replaceExisting: Boolean,
+        // KMK <--
     ) = Unit
 
     override suspend fun setRemoteStatus(
@@ -101,7 +104,10 @@ data class DummyTracker(
     override suspend fun setRemoteLastChapterRead(
         track: eu.kanade.tachiyomi.data.database.models.Track,
         chapterNumber: Int,
-    ) /* KMK --> */ = track /* KMK <-- */
+        // KMK -->
+        onlyRaise: Boolean,
+    ) = track
+    // KMK <--
 
     override suspend fun setRemoteScore(
         track: eu.kanade.tachiyomi.data.database.models.Track,
