@@ -37,3 +37,13 @@ DELETE FROM saved_search;
 
 selectLastInsertedRowId:
 SELECT last_insert_rowid();
+
+-- KMK -->
+update:
+UPDATE saved_search
+SET name = :name, query = :query, filters_json = :filtersJson
+WHERE _id = :id;
+
+selectChanges:
+SELECT changes();
+-- KMK <--
