@@ -78,6 +78,7 @@ needs ``tomllib``).
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime as dt
 import difflib
 import json
@@ -88,6 +89,11 @@ from collections import Counter, defaultdict
 from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from pathlib import Path
+
+try:
+    import fcntl
+except ImportError:  # non-Unix: no locking available, the snapshot check still refuses stale writes
+    fcntl = None  # type: ignore[assignment]
 
 try:
     import tomllib  # Python 3.11+; without it the dependency-version check is off
@@ -1043,8 +1049,13 @@ def parse_rows(path: Path) -> list[tuple[int, Row]]:
     """Return (line_index, Row) for every commit row in an existing log file."""
     if not path.exists():
         return []
+    return parse_rows_text(path.read_text(encoding="utf-8"))
+
+
+def parse_rows_text(text: str) -> list[tuple[int, Row]]:
+    """Return (line_index, Row) for every commit row in `text` (a log file's content)."""
     rows = []
-    for i, line in enumerate(path.read_text(encoding="utf-8").splitlines()):
+    for i, line in enumerate(text.splitlines()):
         if not line.startswith("|"):
             continue
         m = ROW_LINK_RE.search(line)
@@ -1056,6 +1067,37 @@ def parse_rows(path: Path) -> list[tuple[int, Row]]:
             continue
         rows.append((i, Row(full=m.group(2), github=m.group(1), cells=cells)))
     return rows
+
+
+def read_log_snapshot(path: Path) -> str | None:
+    """The log file's content now (None when it does not exist), to compare against before writing."""
+    return path.read_text(encoding="utf-8") if path.exists() else None
+
+
+def refuse_if_log_changed(path: Path, snapshot: str | None, command: str) -> None:
+    """Exit without writing when the log changed since `snapshot` was taken, so a concurrent mark/update
+    made in between is not silently overwritten (see ISSUES.md)."""
+    if read_log_snapshot(path) != snapshot:
+        sys.exit(
+            f"{path} changed while {command} was running (a concurrent mark/update?); "
+            f"not overwriting it - rerun {command}"
+        )
+
+
+@contextlib.contextmanager
+def log_write_lock(path: Path):
+    """Exclusive lock making a snapshot check and its write atomic against other update/mark runs, which
+    take the same lock around their check and write. No-op where `fcntl` is unavailable."""
+    if fcntl is None:
+        yield
+        return
+    lock_path = Path(str(path) + ".lock")
+    with lock_path.open("a+", encoding="utf-8") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(fh, fcntl.LOCK_UN)
 
 
 def esc(text: str) -> str:
@@ -1631,6 +1673,10 @@ def recheck_kept_row(old_cells: list[str], status: str, details: list[str]) -> l
 
 
 def cmd_update(root: Path, cfg: Config, args: argparse.Namespace) -> None:
+    # Snapshot before fetching/building: entries are built from the refs fetched here, so the baseline
+    # rows must be the log as of that same moment, not a newer one a concurrent run may have written.
+    out = root / cfg.output
+    snapshot = read_log_snapshot(out)
     if not args.no_fetch:
         for up in cfg.upstreams:
             print(f"fetching {up.ref} ...", file=sys.stderr)
@@ -1639,8 +1685,7 @@ def cmd_update(root: Path, cfg: Config, args: argparse.Namespace) -> None:
     builder = Builder(root, cfg)
     entries = builder.build()
 
-    out = root / cfg.output
-    old_rows = {r.full: r for _, r in parse_rows(out)}
+    old_rows = {r.full: r for _, r in parse_rows_text(snapshot or "")}
     gh_to_up = {u.github.lower(): u for u in cfg.upstreams}
     new_hashes = {e.commit.full for e in entries}
 
@@ -1788,7 +1833,9 @@ def cmd_update(root: Path, cfg: Config, args: argparse.Namespace) -> None:
     if args.dry_run:
         print(text if args.verbose else "\n".join(summary))
     else:
-        out.write_text(text, encoding="utf-8")
+        with log_write_lock(out):
+            refuse_if_log_changed(out, snapshot, "update")
+            out.write_text(text, encoding="utf-8")
     print(
         f"{'(dry run) ' if args.dry_run else ''}{out}: {len(entries)} commits, "
         f"{added} new, {changed} status changes, {len(gone)} gone, "
@@ -1873,7 +1920,8 @@ def mark_copy_check(root: Path, cfg: Config, row: Row) -> str:
 
 def cmd_mark(root: Path, cfg: Config, args: argparse.Namespace) -> None:
     out = root / cfg.output
-    rows = [(i, r) for i, r in parse_rows(out) if r.full.startswith(args.hash.lower())]
+    snapshot = read_log_snapshot(out)
+    rows = [(i, r) for i, r in parse_rows_text(snapshot or "") if r.full.startswith(args.hash.lower())]
     if not rows:
         sys.exit(f"no row matches {args.hash}")
     if len(rows) > 1:
@@ -1898,9 +1946,11 @@ def cmd_mark(root: Path, cfg: Config, args: argparse.Namespace) -> None:
     if args.note:
         note = esc(args.note)
         cells[-1] = note if args.replace_note or not cells[-1] else f"{cells[-1]}; {note}"
-    text_lines = out.read_text(encoding="utf-8").splitlines()
+    text_lines = (snapshot or "").splitlines()
     text_lines[line_no] = format_row(cells)
-    out.write_text("\n".join(text_lines) + "\n", encoding="utf-8")
+    with log_write_lock(out):
+        refuse_if_log_changed(out, snapshot, "mark")
+        out.write_text("\n".join(text_lines) + "\n", encoding="utf-8")
     print(f"{row.full[:SHORT_LEN]}: status '{row.status}' -> '{cells[0]}'", file=sys.stderr)
 
 

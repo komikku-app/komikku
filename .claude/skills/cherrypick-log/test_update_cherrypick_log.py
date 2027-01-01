@@ -744,6 +744,20 @@ class MarkTest(unittest.TestCase):
         self.assertEqual(row.status, "O")
         self.assertEqual(row.cells[-1], "Plan 2026-12-03: later")
 
+    def test_mark_refuses_when_the_log_changed_underneath_it(self):
+        self.write("?")
+        out = self.dir / "out.md"
+        args = dict(hash=self.full[:10], status=None, note="x", replace_note=False, force=False, no_verify=False)
+        # Simulate a concurrent mark landing between cmd_mark's read and its write.
+        orig = m.read_log_snapshot
+        def racing(path):
+            snap = orig(path)
+            path.write_text(path.read_text(encoding="utf-8") + "concurrent\n", encoding="utf-8")
+            return snap
+        with mock.patch.object(m, "read_log_snapshot", racing), mock.patch("sys.stderr"):
+            with self.assertRaises(SystemExit):
+                m.cmd_mark(self.dir, self.cfg, m.argparse.Namespace(**args))
+
 
 class ExcludeIdentityTest(unittest.TestCase):
     """Only commits authored solely by the excluded identity are dropped."""
