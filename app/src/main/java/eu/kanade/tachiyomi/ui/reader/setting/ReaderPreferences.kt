@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.BlendMode
 import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.tachiyomi.ui.reader.viewer.pager.PagerConfig
+import eu.kanade.tachiyomi.util.upscale.UpscaleModel
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.preference.getEnum
@@ -35,6 +36,23 @@ class ReaderPreferences(
     val doubleTapAnimSpeed: Preference<Int> = preferenceStore.getInt("pref_double_tap_anim_speed", 500)
 
     val showPageNumber: Preference<Boolean> = preferenceStore.getBoolean("pref_show_page_number_key", true)
+
+    // KMK -->
+    val aiUpscaleEnabled: Preference<Boolean> = preferenceStore.getBoolean("pref_ai_upscale_enabled", false)
+
+    val aiUpscaleModel: Preference<UpscaleModel> =
+        preferenceStore.getEnum("pref_ai_upscale_model", UpscaleModel.REALESRGAN_ANIMEVIDEOV3)
+
+    val aiUpscaleBatchSize: Preference<Int> = preferenceStore.getInt("pref_ai_upscale_batch_size", 3)
+
+    val aiUpscaleWifiOnlyDownloads: Preference<Boolean> = preferenceStore.getBoolean("pref_ai_upscale_wifi_only", true)
+
+    val aiUpscalePrefetchAheadCount: Preference<Int> = preferenceStore.getInt("pref_ai_upscale_prefetch_ahead", 4)
+
+    val aiUpscaleTileOverlap: Preference<Int> = preferenceStore.getInt("pref_ai_upscale_tile_overlap", 0)
+
+    val aiUpscaleCacheSize: Preference<Int> = preferenceStore.getInt("pref_ai_upscale_cache_size_mb", 350)
+    // KMK <--
 
     val showReadingMode: Preference<Boolean> = preferenceStore.getBoolean("pref_show_reading_mode", true)
 
