@@ -13,6 +13,7 @@ import exh.GalleryAdder
 import exh.eh.EHentaiUpdateWorker
 import exh.log.ResettableLogger
 import exh.log.safeXLogTag
+import exh.metadata.metadata.EHentaiSearchMetadata
 import exh.source.EH_SOURCE_ID
 import exh.source.EXH_SOURCE_ID
 import exh.source.ExhPreferences
@@ -21,6 +22,7 @@ import exh.util.ThrottleManager
 import exh.util.createPartialWakeLock
 import exh.util.createWifiLock
 import exh.util.ignore
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,6 +43,7 @@ import tachiyomi.domain.manga.interactor.GetLibraryManga
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.FavoriteEntry
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.model.MangaUpdate
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.i18n.sy.SYMR
 import uy.kohesive.injekt.Injekt
@@ -148,15 +151,28 @@ class FavoritesSyncHelper(val context: Context) {
                 storage.getChangedDbEntries()
             }
 
+            // KMK -->
+            val (remoteChangesToApply, localChangesToApply) = confirmRemoteRemovals(
+                remoteChanges = remoteChanges,
+                localChanges = localChanges,
+                remoteFavorites = favorites.first,
+            )
+            // KMK <--
+
             // Apply remote categories
             status.value = FavoritesSyncStatus.Processing.SyncingCategoryNames
             applyRemoteCategories(favorites.second)
 
             // Apply change sets
-            applyChangeSetToLocal(errorList, remoteChanges)
-            if (localChanges != null) {
-                applyChangeSetToRemote(errorList, localChanges)
+            // KMK -->
+            applyChangeSetToLocal(errorList, remoteChangesToApply)
+            if (localChangesToApply != null) {
+                applyChangeSetToRemote(errorList, localChangesToApply)
             }
+
+            status.value = FavoritesSyncStatus.Processing.ReorderingLibrary
+            reorderLibraryToRemote(favorites.first)
+            // KMK <--
 
             status.value = FavoritesSyncStatus.Processing.CleaningUp
             storage.snapshotEntries()
@@ -193,6 +209,91 @@ class FavoritesSyncHelper(val context: Context) {
             status.value = FavoritesSyncStatus.CompleteWithErrors(errorList)
         }
     }
+
+    // KMK -->
+    private var remoteRemovalDecision: CompletableDeferred<Boolean>? = null
+
+    /**
+     * Answers [FavoritesSyncStatus.ConfirmRemoteRemoval]: `true` removes the galleries from the E-Hentai favorites,
+     * `false` keeps them there and downloads them to the library again.
+     */
+    fun resolveRemoteRemoval(removeFromRemote: Boolean) {
+        remoteRemovalDecision?.complete(removeFromRemote)
+    }
+
+    /**
+     * Guards against wiping E-Hentai favorites by accident, e.g. clearing the library to re-sync it in a new order
+     * while favorites uploading is enabled. When many galleries would be removed from E-Hentai, asks the user first.
+     * If they keep them, those removals are dropped and the galleries are downloaded again in E-Hentai's order.
+     */
+    private suspend fun confirmRemoteRemovals(
+        remoteChanges: ChangeSet,
+        localChanges: ChangeSet?,
+        remoteFavorites: List<EHentai.ParsedManga>,
+    ): Pair<ChangeSet, ChangeSet?> {
+        if (localChanges == null) return remoteChanges to null
+
+        val remoteOrder = remoteFavorites.withIndex()
+            .associate { (index, parsed) -> EHentaiSearchMetadata.galleryId(parsed.manga.url) to index }
+        // Galleries already gone from E-Hentai don't need confirming
+        val stillOnRemote = localChanges.removed.filter { it.gid in remoteOrder }
+        if (!isMassRemoteRemoval(stillOnRemote.size, remoteFavorites.size)) return remoteChanges to localChanges
+
+        val decision = CompletableDeferred<Boolean>()
+        remoteRemovalDecision = decision
+        status.value = FavoritesSyncStatus.ConfirmRemoteRemoval(stillOnRemote.size)
+        val removeFromRemote = try {
+            decision.await()
+        } finally {
+            remoteRemovalDecision = null
+        }
+        if (removeFromRemote) return remoteChanges to localChanges
+
+        val redownload = (remoteChanges.added + stillOnRemote.filter { kept -> remoteChanges.added.none { it.gid == kept.gid } })
+            .sortedBy { remoteOrder[it.gid] ?: Int.MAX_VALUE }
+        val keptOnRemote = stillOnRemote.toSet()
+        return remoteChanges.copy(added = redownload) to localChanges.copy(removed = localChanges.removed.filterNot { it in keptOnRemote })
+    }
+
+    private fun isMassRemoteRemoval(removedCount: Int, remoteCount: Int) =
+        removedCount >= MASS_REMOTE_REMOVAL_THRESHOLD || (removedCount > 0 && removedCount * 2 >= remoteCount)
+
+    /**
+     * Makes the library's "Date added" order of E-Hentai favorites match [remoteFavorites] (oldest first, in the
+     * selected sync sort). The galleries' existing added dates are handed back out in that order, so nothing is
+     * removed or downloaded again, E-Hentai is not touched, and other sources keep their place in the library.
+     * Does nothing when the order already matches.
+     */
+    private suspend fun reorderLibraryToRemote(remoteFavorites: List<EHentai.ParsedManga>) {
+        val remoteOrder = remoteFavorites.withIndex()
+            .associate { (index, parsed) -> EHentaiSearchMetadata.galleryId(parsed.manga.url) to index }
+
+        val inRemoteOrder = getLibraryManga.await()
+            .map { it.manga }
+            .filter { it.favorite && it.isEhBasedManga() }
+            .distinctBy { it.id }
+            .mapNotNull { manga -> remoteOrder[EHentaiSearchMetadata.galleryId(manga.url)]?.let { it to manga } }
+            .sortedBy { (index, _) -> index }
+            .map { (_, manga) -> manga }
+
+        val alreadyOrdered = inRemoteOrder.zipWithNext().all { (older, newer) -> older.dateAdded < newer.dateAdded }
+        if (alreadyOrdered) return
+
+        // Reuse the same dates, oldest first, nudged so each one is strictly later than the previous
+        var previous = Long.MIN_VALUE
+        val dates = inRemoteOrder.map { it.dateAdded }.sorted().map { date ->
+            maxOf(date, previous + 1).also { previous = it }
+        }
+
+        val updates = inRemoteOrder.zip(dates)
+            .filter { (manga, date) -> manga.dateAdded != date }
+            .map { (manga, date) -> MangaUpdate(id = manga.id, dateAdded = date) }
+        if (updates.isNotEmpty()) {
+            updateManga.awaitAll(updates)
+            logger()?.d("Reordered ${updates.size} E-Hentai favorites in the library to match E-Hentai")
+        }
+    }
+    // KMK <--
 
     private suspend fun applyRemoteCategories(categories: List<String>) {
         val localCategories = getCategories.await()
@@ -413,6 +514,11 @@ class FavoritesSyncHelper(val context: Context) {
 
     companion object {
         private val THROTTLE_WARN = 1.seconds
+
+        // KMK -->
+        /** Removing this many galleries (or at least half of the E-Hentai favorites) asks for confirmation first. */
+        private const val MASS_REMOTE_REMOVAL_THRESHOLD = 10
+        // KMK <--
     }
 }
 
@@ -461,6 +567,12 @@ sealed class FavoritesSyncStatus {
     @Serializable
     data object Initializing : FavoritesSyncStatus()
 
+    // KMK -->
+    /** Waiting for the user to confirm removing [galleryCount] galleries from the E-Hentai favorites. */
+    @Serializable
+    data class ConfirmRemoteRemoval(val galleryCount: Int) : FavoritesSyncStatus()
+    // KMK <--
+
     @Serializable
     sealed class Processing : FavoritesSyncStatus() {
         data object VerifyingLibrary : Processing()
@@ -485,6 +597,9 @@ sealed class FavoritesSyncStatus {
             val isThrottling: Boolean,
             val title: String,
         ) : Processing()
+        // KMK -->
+        data object ReorderingLibrary : Processing()
+        // KMK <--
         data object CleaningUp : Processing()
     }
 
