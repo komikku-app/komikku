@@ -53,21 +53,56 @@ def split_gone(lines: list[str]) -> tuple[list[str], list[str]]:
 
 
 def place(marked: list[str], updated: list[str], touched: set[str]) -> list[str]:
-    """`marked` with each touched row moved to its position in `updated`; every other row stays where it is. Only
-    the main table is reordered: the "Gone from upstream" section is kept as it is, and no row moves into it."""
+    """`marked` with the touched rows placed where `updated` puts them, in their computed order; untouched rows keep
+    their old relative order. Only the main table is reordered: the "Gone from upstream" section is kept as it is, and
+    no row moves into it.
+
+    Untouched rows that `updated` also reordered (e.g. SY-only rows whose anchoring copy a pick settled) cannot be
+    moved here, so touched rows are merged against the old untouched order by their rank in `updated`: at each step the
+    next untouched row and the next touched row in computed order compete by their position in `updated`. This keeps
+    touched rows in computed order among themselves and places them relative to the nearest untouched row whose old
+    position allows it.
+    """
     marked, gone = split_gone(marked)
-    order = [key(line) for line in split_gone(updated)[0] if key(line)]
-    movable = touched & set(order)  # a touched row the update didn't list in the main table stays where it is
+    new_order = [key(line) for line in split_gone(updated)[0] if key(line)]
+    old_order = [key(line) for line in marked if key(line)]
+    old_set = set(old_order)
+    present_new = list(dict.fromkeys(h for h in new_order if h in old_set))
+    movable = touched & set(present_new)  # a touched row the update didn't list in the main table stays where it is
     rows = {key(line): line for line in marked if key(line) in movable}
+    untouched = [h for h in old_order if h not in movable]
+
+    # Ranks for the merge: all old rows in `updated`'s order, with rows `updated` doesn't list put before the next old
+    # row that it does list, as in their old order.
+    ranks = list(present_new)
+    present_set = set(present_new)
+    for i, h in enumerate(old_order):
+        if h in present_set:
+            continue
+        later = next((n for n in old_order[i + 1:] if n in present_set), None)
+        at = ranks.index(later) if later is not None else len(ranks)
+        ranks.insert(at, h)
+    rank = {h: i for i, h in enumerate(ranks)}
+    in_computed = [h for h in present_new if h in movable]
+    final_order: list[str] = []
+    i = j = 0
+    while i < len(untouched) or j < len(in_computed):
+        if j == len(in_computed) or (i < len(untouched) and rank[untouched[i]] < rank[in_computed[j]]):
+            final_order.append(untouched[i])
+            i += 1
+        else:
+            final_order.append(in_computed[j])
+            j += 1
+
     result = [line for line in marked if key(line) not in movable]
     present = {key(line) for line in result if key(line)}
     # where the table's rows start: every line above the first row is kept, so its index is the same in `result`
     first_row = next((j for j, line in enumerate(marked) if key(line)), len(marked))
-    for i in range(len(order) - 1, -1, -1):  # back to front, so the row after each one is already placed
-        h = order[i]
+    for pos in range(len(final_order) - 1, -1, -1):  # back to front, so the row after each one is already placed
+        h = final_order[pos]
         if h not in movable:
             continue
-        after = next((n for n in order[i + 1:] if n in present), None)
+        after = next((n for n in final_order[pos + 1:] if n in present), None)
         if after is None:
             at = max((j + 1 for j, line in enumerate(result) if key(line)), default=first_row)
         else:

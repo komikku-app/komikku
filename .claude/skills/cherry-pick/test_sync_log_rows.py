@@ -44,6 +44,13 @@ class PlaceTest(unittest.TestCase):
         out = s.place(main + [c, a, b] + gone, main + [a, b, c] + gone, {"cccccccccc"})
         self.assertEqual(out, main + [a, b, c] + gone)
 
+    def test_touched_rows_keep_computed_order_when_untouched_rows_also_move(self):
+        main = ["## Commits", "| Status |", "|:-:|"]
+        a, b, c, d = (row("O", ch * 10) for ch in "abcd")
+        # old a,b,c,d; touched a,b; update computes b,c,a,d (reversing the touched rows and moving untouched c too)
+        out = s.place(main + [a, b, c, d], main + [b, c, a, d], {"a" * 10, "b" * 10})
+        self.assertEqual(out, main + [b, c, a, d])
+
 
 class RecountEmptyUpstreamTest(unittest.TestCase):
     def test_an_upstream_with_no_rows_left_gets_zeros(self):
