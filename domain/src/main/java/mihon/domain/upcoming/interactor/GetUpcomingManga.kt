@@ -10,6 +10,7 @@ import tachiyomi.domain.library.service.LibraryPreferences.Companion.MANGA_NON_R
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.MANGA_OUTSIDE_RELEASE_PERIOD
 import tachiyomi.domain.manga.interactor.GetLibraryManga
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.model.isCompletedOrCancelled
 import tachiyomi.domain.manga.repository.MangaRepository
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -55,7 +56,7 @@ class GetUpcomingManga(
                 when {
                     it.manga.updateStrategy != UpdateStrategy.ALWAYS_UPDATE -> false
 
-                    MANGA_NON_COMPLETED in restrictions && it.manga.status.toInt() == SManga.COMPLETED -> false
+                    MANGA_NON_COMPLETED in restrictions && it.manga.status.isCompletedOrCancelled() -> false
 
                     MANGA_HAS_UNREAD in restrictions && it.unreadCount != 0L -> false
 

@@ -17,10 +17,13 @@ import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FindReplace
 import androidx.compose.material.icons.outlined.FlipToBack
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.VerticalAlignBottom
 import androidx.compose.material.icons.outlined.VerticalAlignTop
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.surfaceColorAtElevation
@@ -60,9 +63,14 @@ import kotlin.time.Duration.Companion.seconds
 @Composable
 fun LibraryUpdateErrorScreen(
     state: LibraryUpdateErrorScreenState,
+    snackbarHostState: SnackbarHostState,
     onClick: (LibraryUpdateErrorItem) -> Unit,
     onClickCover: (LibraryUpdateErrorItem) -> Unit,
     onMultiMigrateClicked: () -> Unit,
+    // KMK -->
+    onRetryAllClicked: () -> Unit,
+    onUpdateSelectedClicked: () -> Unit,
+    // KMK <--
     onSelectAll: (Boolean) -> Unit,
     onInvertSelection: () -> Unit,
     onErrorsDelete: () -> Unit,
@@ -119,6 +127,9 @@ fun LibraryUpdateErrorScreen(
                 onClickSelectAll = { onSelectAll(true) },
                 onClickInvertSelection = onInvertSelection,
                 onClickDeleteErrors = onErrorsDelete,
+                // KMK -->
+                onRetryAllClicked = onRetryAllClicked,
+                // KMK <--
                 scrollBehavior = scrollBehavior,
             )
         },
@@ -126,6 +137,9 @@ fun LibraryUpdateErrorScreen(
             LibraryUpdateErrorBottomBar(
                 selected = state.selected,
                 onMultiMigrateClicked = onMultiMigrateClicked,
+                // KMK -->
+                onUpdateSelectedClicked = onUpdateSelectedClicked,
+                // KMK <--
                 enableScrollToTop = enableScrollToTop,
                 enableScrollToBottom = enableScrollToBottom,
                 scrollToTop = {
@@ -160,6 +174,9 @@ fun LibraryUpdateErrorScreen(
                 },
             )
         },
+        // KMK -->
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        // KMK <--
     ) { contentPadding ->
         when {
             state.isLoading -> LoadingScreen(modifier = Modifier.padding(contentPadding))
@@ -193,6 +210,9 @@ private fun LibraryUpdateErrorBottomBar(
     modifier: Modifier = Modifier,
     selected: List<LibraryUpdateErrorItem>,
     onMultiMigrateClicked: () -> Unit,
+    // KMK -->
+    onUpdateSelectedClicked: () -> Unit,
+    // KMK <--
     enableScrollToTop: Boolean,
     enableScrollToBottom: Boolean,
     scrollToTop: () -> Unit,
@@ -218,7 +238,9 @@ private fun LibraryUpdateErrorBottomBar(
         ),
     ) {
         val haptic = LocalHapticFeedback.current
-        val confirm = remember { mutableStateListOf(false, false, false, false, false) }
+        // KMK -->
+        val confirm = remember { mutableStateListOf(false, false, false, false, false, false) }
+        // KMK <--
         var resetJob by remember { mutableStateOf<Job?>(null) }
         val onLongClickItem: (Int) -> Unit = { toConfirmIndex ->
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -262,11 +284,25 @@ private fun LibraryUpdateErrorBottomBar(
                 },
                 enabled = enableScrollToPrevious,
             )
+            // KMK -->
+            Button(
+                title = stringResource(KMR.strings.action_update),
+                icon = Icons.Outlined.Refresh,
+                toConfirm = confirm[2],
+                onLongClick = { onLongClickItem(2) },
+                onClick = if (selected.isNotEmpty()) {
+                    onUpdateSelectedClicked
+                } else {
+                    {}
+                },
+                enabled = selected.isNotEmpty(),
+            )
+            // KMK <--
             Button(
                 title = stringResource(MR.strings.migrate),
                 icon = Icons.Outlined.FindReplace,
-                toConfirm = confirm[2],
-                onLongClick = { onLongClickItem(2) },
+                toConfirm = confirm[3],
+                onLongClick = { onLongClickItem(3) },
                 onClick = if (selected.isNotEmpty()) {
                     onMultiMigrateClicked
                 } else {
@@ -277,8 +313,8 @@ private fun LibraryUpdateErrorBottomBar(
             Button(
                 title = stringResource(KMR.strings.action_scroll_to_next),
                 icon = Icons.Outlined.ArrowDownward,
-                toConfirm = confirm[3],
-                onLongClick = { onLongClickItem(3) },
+                toConfirm = confirm[4],
+                onLongClick = { onLongClickItem(4) },
                 onClick = if (enableScrollToNext) {
                     scrollToNext
                 } else {
@@ -289,8 +325,8 @@ private fun LibraryUpdateErrorBottomBar(
             Button(
                 title = stringResource(KMR.strings.action_scroll_to_bottom),
                 icon = Icons.Outlined.VerticalAlignBottom,
-                toConfirm = confirm[4],
-                onLongClick = { onLongClickItem(4) },
+                toConfirm = confirm[5],
+                onLongClick = { onLongClickItem(5) },
                 onClick = if (enableScrollToBottom) {
                     scrollToBottom
                 } else {
@@ -312,6 +348,9 @@ private fun LibraryUpdateErrorAppBar(
     onClickSelectAll: () -> Unit,
     onClickInvertSelection: () -> Unit,
     onClickDeleteErrors: () -> Unit,
+    // KMK -->
+    onRetryAllClicked: () -> Unit,
+    // KMK <--
     scrollBehavior: TopAppBarScrollBehavior,
 ) {
     AppBar(
@@ -319,8 +358,14 @@ private fun LibraryUpdateErrorAppBar(
         navigateUp = navigateUp,
         actions = {
             if (itemCnt > 0) {
+                // KMK -->
                 AppBarActions(
                     persistentListOf(
+                        AppBar.Action(
+                            title = stringResource(KMR.strings.action_retry_all),
+                            icon = Icons.Outlined.Refresh,
+                            onClick = onRetryAllClicked,
+                        ),
                         AppBar.Action(
                             title = stringResource(MR.strings.action_select_all),
                             icon = Icons.Outlined.SelectAll,
@@ -328,6 +373,7 @@ private fun LibraryUpdateErrorAppBar(
                         ),
                     ),
                 )
+                // KMK <--
             }
         },
         actionModeCounter = selectedCount,

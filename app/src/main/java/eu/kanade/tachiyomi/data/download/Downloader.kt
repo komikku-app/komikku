@@ -42,6 +42,7 @@ import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.supervisorScope
 import logcat.LogPriority
 import mihon.core.archive.CbzCrypto
@@ -58,12 +59,14 @@ import tachiyomi.core.common.util.system.logcat
 import tachiyomi.core.metadata.comicinfo.COMIC_INFO_FILE
 import tachiyomi.core.metadata.comicinfo.ComicInfo
 import tachiyomi.domain.category.interactor.GetCategories
+import tachiyomi.domain.chapter.interactor.GetChapter
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.i18n.MR
+import tachiyomi.source.local.isLocal
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.File
@@ -84,6 +87,9 @@ class Downloader(
     private val downloadPreferences: DownloadPreferences = Injekt.get(),
     private val xml: XML = Injekt.get(),
     private val getCategories: GetCategories = Injekt.get(),
+    // KMK -->
+    private val getChapter: GetChapter = Injekt.get(),
+    // KMK <--
     private val getTracks: GetTracks = Injekt.get(),
     // SY -->
     private val sourcePreferences: SourcePreferences = Injekt.get(),
@@ -124,9 +130,35 @@ class Downloader(
     init {
         launchNow {
             val chapters = async { store.restore() }
-            addAllToQueue(chapters.await())
+            // KMK -->
+            // Reconcile restored queued downloads against the latest persisted read state and
+            // automatic cleanup exclusions immediately before adding them.
+            addAllToQueue(chapters.await().filterNot { it.isReadAndEligibleForCleanup() })
+            // KMK <--
         }
     }
+
+    // KMK -->
+    private fun Download.isReadAndEligibleForCleanup(): Boolean {
+        if (!downloadPreferences.removeAfterMarkedAsRead.get() &&
+            downloadPreferences.removeAfterReadSlots.get() < 0
+        ) {
+            return false
+        }
+        val freshChapter = runBlocking { getChapter.await(chapter.id) } ?: return false
+        if (!freshChapter.read) return false
+        if (manga.isLocal() && downloadPreferences.removeExcludeLocalSource.get()) return false
+        val categoriesToExclude = downloadPreferences.removeExcludeCategories.get()
+            .map(String::toLong).toSet()
+        val categoriesForManga = runBlocking { getCategories.await(manga.id) }
+            .map { it.id }
+            .ifEmpty { listOf(0) }
+        if (categoriesForManga.intersect(categoriesToExclude).isNotEmpty()) return false
+        if (freshChapter.bookmark && !downloadPreferences.removeBookmarkedChapters.get()) return false
+        return true
+    }
+    // KMK <--
+
 
     /**
      * Starts the downloader. It doesn't do anything if it's already running or there isn't anything
@@ -304,6 +336,14 @@ class Downloader(
             .sortedByDescending { it.sourceOrder }
             // Filter out those already enqueued.
             .filter { chapter -> queueState.value.none { it.chapter.id == chapter.id } }
+            // KMK -->
+            // Skip chapters that were marked read (and are eligible for cleanup) while this enqueue was in flight.
+            .filter { chapter ->
+                if (chapter.read) return@filter true
+                val freshChapter = runBlocking { getChapter.await(chapter.id) } ?: return@filter true
+                !Download(source, manga, freshChapter).isReadAndEligibleForCleanup()
+            }
+            // KMK <--
             // Create a download for each one.
             .map { Download(source, manga, it) }
             .toList()

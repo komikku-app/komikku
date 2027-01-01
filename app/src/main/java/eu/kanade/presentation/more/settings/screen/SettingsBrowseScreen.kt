@@ -110,6 +110,13 @@ object SettingsBrowseScreen : SearchableSettings {
                         title = stringResource(SYMR.strings.pref_local_source_hidden_folders),
                         subtitle = stringResource(SYMR.strings.pref_local_source_hidden_folders_summery),
                     ),
+                    // KMK -->
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = sourcePreferences.localSourceSortByFilename,
+                        title = stringResource(KMR.strings.pref_local_source_sort_by_filename),
+                        subtitle = stringResource(KMR.strings.pref_local_source_sort_by_filename_summary),
+                    ),
+                    // KMK <--
                 ),
             ),
             Preference.PreferenceGroup(

@@ -227,6 +227,16 @@ class ChapterRecognitionTest {
         assertChapter(mangaTitle, "Fairy Tail 404 specialvol002", 404.97)
     }
 
+    // KMK -->
+    @Test
+    fun `Chapter title containing bonus and vol`() {
+        val mangaTitle = "Fairy Tail"
+
+        assertChapter(mangaTitle, "Fairy Tail 404.bonusvol002", 404.96)
+        assertChapter(mangaTitle, "Fairy Tail 404 bonusvol002", 404.96)
+    }
+    // KMK <--
+
     @Test
     fun `Chapter title containing commas`() {
         val mangaTitle = "One Piece"

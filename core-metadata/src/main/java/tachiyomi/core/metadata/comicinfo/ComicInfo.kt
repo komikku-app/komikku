@@ -33,20 +33,22 @@ fun SManga.getComicInfo() = ComicInfo(
 
 fun SManga.copyFromComicInfo(comicInfo: ComicInfo) {
     comicInfo.series?.let { title = it.value }
-    comicInfo.writer?.let { author = it.value }
-    comicInfo.summary?.let { description = it.value }
+    // KMK -->
+    author = comicInfo.writer?.value?.takeIf { it.isNotBlank() }
+    description = comicInfo.summary?.value?.takeIf { it.isNotBlank() }
 
-    listOfNotNull(
+    genre = listOfNotNull(
         comicInfo.genre?.value,
         comicInfo.tags?.value,
         comicInfo.categories?.value,
     )
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
         .distinct()
-        .joinToString(", ") { it.trim() }
+        .joinToString(", ")
         .takeIf { it.isNotEmpty() }
-        ?.let { genre = it }
 
-    listOfNotNull(
+    artist = listOfNotNull(
         comicInfo.penciller?.value,
         comicInfo.inker?.value,
         comicInfo.colorist?.value,
@@ -54,10 +56,12 @@ fun SManga.copyFromComicInfo(comicInfo: ComicInfo) {
         comicInfo.coverArtist?.value,
     )
         .flatMap { it.split(", ") }
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
         .distinct()
-        .joinToString(", ") { it.trim() }
+        .joinToString(", ")
         .takeIf { it.isNotEmpty() }
-        ?.let { artist = it }
+    // KMK <--
 
     status = ComicInfoPublishingStatus.toSMangaValue(comicInfo.publishingStatus?.value)
 }

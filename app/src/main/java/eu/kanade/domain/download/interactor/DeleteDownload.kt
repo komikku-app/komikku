@@ -11,9 +11,22 @@ class DeleteDownload(
     private val downloadManager: DownloadManager,
 ) {
 
-    suspend fun awaitAll(manga: Manga, vararg chapters: Chapter) = withNonCancellableContext {
+    suspend fun awaitAll(
+        manga: Manga,
+        // KMK -->
+        excludeLocalSource: Boolean = false,
+        // KMK <--
+        vararg chapters: Chapter,
+    ) = withNonCancellableContext {
         sourceManager.get(manga.source)?.let { source ->
-            downloadManager.deleteChapters(chapters.toList(), manga, source)
+            // KMK -->
+            downloadManager.deleteChaptersNow(
+                chapters.toList(),
+                manga,
+                source,
+                excludeLocalSource = excludeLocalSource,
+            )
+            // KMK <--
         }
     }
 }

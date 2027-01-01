@@ -45,6 +45,11 @@ class LibraryPreferences(
         Preference.appStateKey("pref_show_updating_progress_banner_key"),
         true,
     )
+
+    val pullToRefresh: Preference<Boolean> = preferenceStore.getBoolean(
+        "pref_library_pull_to_refresh",
+        true,
+    )
     // KMK <--
 
     val coverRatios: Preference<Set<String>> = preferenceStore.getStringSet(
