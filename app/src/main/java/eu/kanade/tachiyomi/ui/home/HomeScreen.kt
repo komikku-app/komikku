@@ -38,6 +38,7 @@ import cafe.adriel.voyager.navigator.tab.TabNavigator
 import eu.kanade.core.preference.asState
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.ui.UiPreferences
+import /* KMK --> */ eu.kanade.domain.ui.model.StartupScreen /* KMK <-- */
 import eu.kanade.presentation.util.Screen
 import eu.kanade.presentation.util.isTabletUi
 import eu.kanade.tachiyomi.ui.browse.BrowseTab
@@ -98,8 +99,23 @@ object HomeScreen : Screen() {
         }
         // SY <--
 
+        // KMK -->
+        // Only use the preference as the initial tab. Voyager restores the current tab,
+        // and explicit navigation from shortcuts and notifications still takes precedence.
+        val startupTab = remember {
+            when (Injekt.get<UiPreferences>().startupScreen.get()) {
+                StartupScreen.LIBRARY -> LibraryTab
+                StartupScreen.UPDATES -> UpdatesTab
+                StartupScreen.HISTORY -> HistoryTab
+                StartupScreen.BROWSE -> BrowseTab
+            }
+        }
+        // KMK <--
+
         TabNavigator(
-            tab = LibraryTab,
+            // KMK -->
+            tab = startupTab,
+            // KMK <--
             key = TabNavigatorKey,
         ) { tabNavigator ->
             // Provide usable navigator to content screen
