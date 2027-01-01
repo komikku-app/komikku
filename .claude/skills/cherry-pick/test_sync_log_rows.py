@@ -44,6 +44,21 @@ class PlaceTest(unittest.TestCase):
         out = s.place(main + [c, a, b] + gone, main + [a, b, c] + gone, {"cccccccccc"})
         self.assertEqual(out, main + [a, b, c] + gone)
 
+    def test_touched_rows_keep_their_order_when_the_update_also_moves_an_untouched_row(self):
+        main = ["## Commits", "| Status |", "|:-:|"]
+        gone = ["", "## Gone from upstream", "", "| Status |", "|:-:|", row("", "eeeeeeeeee")]
+        a, b, c, d = row("O", "aaaaaaaaaa"), row("O", "bbbbbbbbbb"), row("", "cccccccccc"), row("", "dddddddddd")
+        out = s.place(main + [a, b, c, d] + gone, main + [a, d, b, c] + gone, {"aaaaaaaaaa", "bbbbbbbbbb"})
+        # the touched block (a, b in updated order) goes to the top; untouched rows keep their marked order
+        self.assertEqual(out, main + [a, b, c, d] + gone)
+
+    def test_a_touched_row_is_not_split_from_its_anchor_by_crossed_rows(self):
+        main = ["## Commits", "| Status |", "|:-:|"]
+        gone = ["", "## Gone from upstream", "", "| Status |", "|:-:|", row("", "eeeeeeeeee")]
+        y, x, z, n = row("", "cccccccccc"), row("O", "aaaaaaaaaa"), row("", "bbbbbbbbbb"), row("", "dddddddddd")
+        out = s.place(main + [y, x, z, n] + gone, main + [x, n, y, z] + gone, {"aaaaaaaaaa"})
+        self.assertEqual(out, main + [x, y, z, n] + gone)
+
 
 class RecountEmptyUpstreamTest(unittest.TestCase):
     def test_an_upstream_with_no_rows_left_gets_zeros(self):
