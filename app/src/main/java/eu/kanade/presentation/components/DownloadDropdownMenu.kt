@@ -8,6 +8,7 @@ import androidx.compose.ui.unit.DpOffset
 import eu.kanade.presentation.manga.DownloadAction
 import kotlinx.collections.immutable.persistentListOf
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 
@@ -18,6 +19,9 @@ fun DownloadDropdownMenu(
     onDownloadClicked: (DownloadAction) -> Unit,
     modifier: Modifier = Modifier,
     offset: DpOffset = /* KMK --> */ DefaultDropdownMenuOffset, /* KMK <-- */
+    // KMK -->
+    showCustomRange: Boolean = false,
+    // KMK <--
 ) {
     DropdownMenu(
         expanded = expanded,
@@ -28,6 +32,9 @@ fun DownloadDropdownMenu(
             DownloadDropdownMenuItems(
                 onDismissRequest = onDismissRequest,
                 onDownloadClicked = onDownloadClicked,
+                // KMK -->
+                showCustomRange = showCustomRange,
+                // KMK <--
             )
         },
     )
@@ -37,6 +44,9 @@ fun DownloadDropdownMenu(
 private fun DownloadDropdownMenuItems(
     onDismissRequest: () -> Unit,
     onDownloadClicked: (DownloadAction) -> Unit,
+    // KMK -->
+    showCustomRange: Boolean = false,
+    // KMK <--
 ) {
     val options = persistentListOf(
         DownloadAction.NEXT_1_CHAPTER to pluralStringResource(MR.plurals.download_amount, 1, 1),
@@ -55,5 +65,16 @@ private fun DownloadDropdownMenuItems(
                 onDismissRequest()
             },
         )
+        // KMK -->
+        if (showCustomRange && downloadAction == DownloadAction.NEXT_25_CHAPTERS) {
+            DropdownMenuItem(
+                text = { Text(text = stringResource(KMR.strings.download_custom_range)) },
+                onClick = {
+                    onDownloadClicked(DownloadAction.CUSTOM_RANGE)
+                    onDismissRequest()
+                },
+            )
+        }
+        // KMK <--
     }
 }
