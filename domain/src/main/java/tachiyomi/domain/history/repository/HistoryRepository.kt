@@ -23,6 +23,10 @@ interface HistoryRepository {
     suspend fun getHistoryByMangaId(mangaId: Long): List<History>
 
     // KMK -->
+    suspend fun getHistoryByChapterIds(chapterIds: List<Long>): List<History>
+    // KMK <--
+
+    // KMK -->
     suspend fun resetHistory(historyIds: List<Long>)
 
     suspend fun resetHistoryByMangaIds(mangaIds: List<Long>)

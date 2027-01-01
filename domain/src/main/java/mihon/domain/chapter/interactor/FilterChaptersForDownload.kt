@@ -1,11 +1,16 @@
 package mihon.domain.chapter.interactor
 
 import exh.source.MERGED_SOURCE_ID
+import kotlinx.coroutines.CancellationException
+import logcat.LogPriority
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.interactor.GetMergedChaptersByMangaId
 import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.chapter.repository.ChapterRepository
 import tachiyomi.domain.download.service.DownloadPreferences
+import tachiyomi.domain.history.repository.HistoryRepository
 import tachiyomi.domain.manga.model.Manga
 
 /**
@@ -20,6 +25,10 @@ class FilterChaptersForDownload(
     private val getMergedChaptersByMangaId: GetMergedChaptersByMangaId,
     private val downloadPreferences: DownloadPreferences,
     private val getCategories: GetCategories,
+    // KMK -->
+    private val chapterRepository: ChapterRepository,
+    private val historyRepository: HistoryRepository,
+    // KMK <--
 ) {
 
     /**
@@ -39,7 +48,13 @@ class FilterChaptersForDownload(
             return emptyList()
         }
 
-        if (!downloadPreferences.downloadNewUnreadChaptersOnly.get()) return newChapters
+        // KMK -->
+        val startedChaptersOnly = downloadPreferences.downloadNewStartedChaptersOnly.get()
+        val unreadChaptersOnly = downloadPreferences.downloadNewUnreadChaptersOnly.get()
+        if (!unreadChaptersOnly && !startedChaptersOnly) return newChapters
+        if (startedChaptersOnly && !hasStartedReading(manga)) return emptyList()
+        if (!unreadChaptersOnly) return newChapters
+        // KMK <--
 
         // SY -->
         val existingChapters = if (manga.source == MERGED_SOURCE_ID) {
@@ -57,6 +72,38 @@ class FilterChaptersForDownload(
 
         return newChapters.filterNot { it.chapterNumber in readChapterNumbers }
     }
+
+    // KMK -->
+    /**
+     * Checks reading progress against unfiltered, non-deduplicated chapters so hidden or merged-away
+     * chapters still count as started. History rows cover a chapter opened on its first page, where
+     * `lastPageRead` stays 0. On query failure, allows the download rather than dropping it.
+     */
+    private suspend fun hasStartedReading(manga: Manga): Boolean {
+        val chapters = try {
+            if (manga.source == MERGED_SOURCE_ID) {
+                chapterRepository.getMergedChapterByMangaId(manga.id, applyFilter = false)
+            } else {
+                chapterRepository.getChapterByMangaId(manga.id, applyFilter = false)
+            }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            logcat(LogPriority.WARN, e) { "Failed to load chapters for started check of manga ${manga.id}" }
+            return true
+        }
+
+        if (chapters.any { it.read || it.lastPageRead > 0L }) return true
+        if (chapters.isEmpty()) return false
+
+        return try {
+            historyRepository.getHistoryByChapterIds(chapters.map { it.id }).isNotEmpty()
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            logcat(LogPriority.WARN, e) { "Failed to load history for started check of manga ${manga.id}" }
+            true
+        }
+    }
+    // KMK <--
 
     /**
      * Determines whether new chapters should be downloaded for the manga based on user preferences and the

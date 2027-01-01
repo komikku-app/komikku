@@ -35,6 +35,17 @@ ON H.chapter_id = C._id
 WHERE C.manga_id = :mangaId AND C.url = :chapterUrl AND C._id = H.chapter_id;
 
 -- KMK -->
+getHistoryByChapterIds:
+SELECT
+H._id,
+H.chapter_id,
+H.last_read,
+H.time_read
+FROM history H
+WHERE H.chapter_id IN :chapterIds AND H.last_read > 0;
+-- KMK <--
+
+-- KMK -->
 resetHistoryByIds:
 -- KMK <--
 UPDATE history

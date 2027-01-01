@@ -49,6 +49,13 @@ class DownloadPreferences(
         false,
     )
 
+    // KMK -->
+    val downloadNewStartedChaptersOnly: Preference<Boolean> = preferenceStore.getBoolean(
+        "download_new_started_chapters_only",
+        false,
+    )
+    // KMK <--
+
     val parallelSourceLimit: Preference<Int> = preferenceStore.getInt("download_parallel_source_limit", 5)
 
     val parallelPageLimit: Preference<Int> = preferenceStore.getInt("download_parallel_page_limit", 5)

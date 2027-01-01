@@ -141,6 +141,9 @@ object SettingsDownloadScreen : SearchableSettings {
     ): Preference.PreferenceGroup {
         val downloadNewChaptersPref = downloadPreferences.downloadNewChapters
         val downloadNewUnreadChaptersOnlyPref = downloadPreferences.downloadNewUnreadChaptersOnly
+        // KMK -->
+        val downloadNewStartedChaptersOnlyPref = downloadPreferences.downloadNewStartedChaptersOnly
+        // KMK <--
         val downloadNewChapterCategoriesPref = downloadPreferences.downloadNewChapterCategories
         val downloadNewChapterCategoriesExcludePref = downloadPreferences.downloadNewChapterCategoriesExclude
 
@@ -178,6 +181,13 @@ object SettingsDownloadScreen : SearchableSettings {
                     title = stringResource(MR.strings.pref_download_new_unread_chapters_only),
                     enabled = downloadNewChapters,
                 ),
+                // KMK -->
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = downloadNewStartedChaptersOnlyPref,
+                    title = stringResource(KMR.strings.pref_download_new_started_only),
+                    enabled = downloadNewChapters,
+                ),
+                // KMK <--
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(MR.strings.categories),
                     subtitle = getCategoriesLabel(
