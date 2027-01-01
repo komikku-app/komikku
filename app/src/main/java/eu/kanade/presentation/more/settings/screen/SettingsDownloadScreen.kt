@@ -108,6 +108,13 @@ object SettingsDownloadScreen : SearchableSettings {
                     ),
                     title = stringResource(MR.strings.pref_remove_after_read),
                 ),
+                // KMK -->
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = downloadPreferences.disableLocalChapterDelete,
+                    title = stringResource(KMR.strings.pref_disable_local_chapter_delete),
+                    subtitle = stringResource(KMR.strings.pref_disable_local_chapter_delete_summary),
+                ),
+                // KMK <--
                 Preference.PreferenceItem.SwitchPreference(
                     preference = downloadPreferences.removeBookmarkedChapters,
                     title = stringResource(MR.strings.pref_remove_bookmarked_chapters),
