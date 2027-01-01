@@ -17,6 +17,15 @@ Severity: **race** = only under a thread-timing window, **minor** = small user i
 - **Fix:** in `addChapter`, before creating a `SourceDirectory`, reuse an existing one whose `dir.uri` matches the folder `provider.findSourceDir(source)` returned, or register the new one for every source id with the same folder name.
 - **Upstream:** not fixed; mihon/main and SY master have the same `addChapter`.
 
+## `PagePreviewCache` flushes the DiskLruCache before committing, so a concurrent put is dropped
+
+- **Severity:** performance (needs two concurrent puts of the same preview)
+- **Where:** `putImageToCache` and `putPageListToCache` in `app/src/main/java/eu/kanade/tachiyomi/data/cache/PagePreviewCache.kt`, which call `diskCache.flush()` before `editor.commit()`.
+- **What happens:** `commit()` flushes the journal itself, so the `flush()` only adds a grab of the cache-global monitor and a synchronous `trimToSize()` eviction per put. `DiskLruCache.edit(key)` rejects a second concurrent writer with `null`: `putImageToCache` throws `IOException`, which `PagePreviewFetcher.writeResponseToPagePreviewCache` logs before falling back to the network source, so the image still shows; `putPageListToCache` returns silently, so that list is not cached until the next request. The same pattern in `ChapterCache` opened the `.0` file before the first writer committed, which was the ENOENT reader crash fixed alongside its stripe locks; here the cost is a redundant fetch, not a missing image.
+- **How to hit it:** `PagePreviewFetcher` and `GetPagePreviews` requesting the same preview at the same time, for example two page-preview cells, or page 1 scrolling into view while its list is fetched.
+- **Fix:** the `ChapterCache` treatment: a per-key stripe lock around puts and checks, `commit()` alone, no extra `flush()`.
+- **Upstream:** TachiyomiSY has the same flush-before-commit; mihon has no page-preview cache.
+
 ## Komikku's WebView renderer-crash handlers log with `logcat`, not `xLogE`
 
 - **Severity:** convention
