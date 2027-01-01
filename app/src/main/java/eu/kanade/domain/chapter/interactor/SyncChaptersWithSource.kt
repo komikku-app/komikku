@@ -17,6 +17,7 @@ import tachiyomi.domain.chapter.interactor.ShouldUpdateDbChapter
 import tachiyomi.domain.chapter.interactor.UpdateChapter
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.NoChaptersException
+import tachiyomi.domain.chapter.model.ScanlatorFilterEntry
 import tachiyomi.domain.chapter.model.toChapterUpdate
 import tachiyomi.domain.chapter.repository.ChapterRepository
 import tachiyomi.domain.chapter.service.ChapterRecognition
@@ -249,7 +250,12 @@ class SyncChaptersWithSource(
         // Note that last_update actually represents last time the chapter list changed at all
         updateManga.awaitUpdateLastUpdate(manga.id)
 
-        val excludedScanlators = getExcludedScanlators.await(manga.id).toHashSet()
+        // KMK -->
+        // A wildcard source id is an old exclusion that applies to every source.
+        val excludedScanlators = getExcludedScanlators.await(manga.id)
+            .filter { it.sourceId == ScanlatorFilterEntry.WILDCARD_SOURCE_ID || it.sourceId == manga.source }
+            .mapTo(HashSet()) { it.scanlator }
+        // KMK <--
 
         return updatedToAdd.filterNot { it.url in changedOrDuplicateReadUrls || it.scanlator in excludedScanlators }
     }

@@ -18,6 +18,7 @@ import tachiyomi.data.manga.MergedMangaMapper
 import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.chapter.model.ScanlatorFilterEntry
 import tachiyomi.domain.manga.interactor.FetchInterval
 import tachiyomi.domain.manga.interactor.GetFlatMetadataById
 import tachiyomi.domain.manga.interactor.GetMangaByUrlAndSourceId
@@ -108,7 +109,9 @@ class MangaRestorer(
                 backupCategories = backupCategories,
                 history = backupManga.history,
                 tracks = backupManga.tracking,
-                excludedScanlators = backupManga.excludedScanlators,
+                // KMK -->
+                excludedScanlators = backupManga.getExcludedScanlatorEntries(),
+                // KMK <--
                 // SY -->
                 mergedMangaReferences = backupManga.mergedMangaReferences,
                 flatMetadata = backupManga.flatMetadata,
@@ -370,7 +373,9 @@ class MangaRestorer(
         backupCategories: List<BackupCategory>,
         history: List<BackupHistory>,
         tracks: List<BackupTracking>,
-        excludedScanlators: List<String>,
+        // KMK -->
+        excludedScanlators: List<ScanlatorFilterEntry>,
+        // KMK <--
         // SY -->
         mergedMangaReferences: List<BackupMergedMangaReference>,
         flatMetadata: BackupFlatMetadata?,
@@ -630,28 +635,48 @@ class MangaRestorer(
 
     private fun Track.forComparison() = this.copy(id = 0L, mangaId = 0L)
 
+    // KMK -->
+    /**
+     * Reads [BackupManga.excludedScanlatorSources] when present, or [BackupManga.excludedScanlators] with the wildcard
+     * source for backups made before source-aware exclusions.
+     */
+    private fun BackupManga.getExcludedScanlatorEntries(): List<ScanlatorFilterEntry> {
+        return if (excludedScanlatorSources.isNotEmpty()) {
+            excludedScanlatorSources.map { ScanlatorFilterEntry(it.scanlator, it.sourceId) }
+        } else {
+            excludedScanlators.map { ScanlatorFilterEntry(it) }
+        }
+    }
+    // KMK <--
+
     /**
      * Restores the excluded scanlators for the manga.
      *
      * @param manga the manga whose excluded scanlators have to be restored.
      * @param excludedScanlators the excluded scanlators to restore.
      */
-    private suspend fun restoreExcludedScanlators(manga: Manga, excludedScanlators: List<String>) {
+    // KMK -->
+    private suspend fun restoreExcludedScanlators(manga: Manga, excludedScanlators: List<ScanlatorFilterEntry>) {
         if (excludedScanlators.isEmpty()) return
         val existingExcludedScanlators = handler.awaitList {
-            excluded_scanlatorsQueries.getExcludedScanlatorsByMangaId(manga.id)
-            // KMK -->
+            excluded_scanlatorsQueries.getExcludedScanlatorsByMangaId(manga.id, ::ScanlatorFilterEntry)
         }.toSet()
-        val toInsert = excludedScanlators.toSet().subtract(existingExcludedScanlators)
-        if (toInsert.isNotEmpty()) {
-            handler.await(inTransaction = true) {
-                // KMK <--
-                toInsert.forEach {
-                    excluded_scanlatorsQueries.insert(manga.id, it)
-                }
+        val mergedExcludedScanlators = existingExcludedScanlators + excludedScanlators
+        val wildcardScanlators = mergedExcludedScanlators
+            .filter { it.sourceId == ScanlatorFilterEntry.WILDCARD_SOURCE_ID }
+            .mapTo(mutableSetOf()) { it.scanlator }
+        val normalizedExcludedScanlators = mergedExcludedScanlators.filterNot {
+            it.sourceId != ScanlatorFilterEntry.WILDCARD_SOURCE_ID && it.scanlator in wildcardScanlators
+        }.toSet()
+        if (normalizedExcludedScanlators == existingExcludedScanlators) return
+        handler.await(inTransaction = true) {
+            excluded_scanlatorsQueries.deleteByMangaId(manga.id)
+            normalizedExcludedScanlators.forEach {
+                excluded_scanlatorsQueries.insert(manga.id, it.scanlator, it.sourceId)
             }
         }
     }
+    // KMK <--
 }
 
 // KMK -->

@@ -77,13 +77,18 @@ LEFT JOIN(
         -- KMK <--
         excluded_scanlators.scanlator AS ex_scanlator
     FROM chapters
-    LEFT JOIN excluded_scanlators
-    ON chapters.manga_id = excluded_scanlators.manga_id
-    AND chapters.scanlator = excluded_scanlators.scanlator
-    LEFT JOIN history
-    ON chapters._id = history.chapter_id
+    -- KMK -->
+    JOIN mangas CM
+    ON CM._id = chapters.manga_id
     LEFT JOIN merged ME
     ON ME.manga_id = chapters.manga_id
+    LEFT JOIN excluded_scanlators
+    ON ME.merge_id = excluded_scanlators.manga_id
+    AND chapters.scanlator = excluded_scanlators.scanlator
+    AND (excluded_scanlators.source_id = -1 OR excluded_scanlators.source_id = CM.source)
+    -- KMK <--
+    LEFT JOIN history
+    ON chapters._id = history.chapter_id
     WHERE ex_scanlator IS NULL
     GROUP BY ME.merge_id
 ) AS C

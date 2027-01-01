@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.source.online.all
 
+import eu.kanade.domain.manga.interactor.GetExcludedScanlators
 import eu.kanade.domain.manga.model.toSManga
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.source.Source
@@ -21,6 +22,7 @@ import mihon.domain.source.interactor.UpdateMangaFromRemote
 import okhttp3.Response
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.chapter.model.ScanlatorFilterEntry
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.interactor.GetMergedReferencesById
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
@@ -37,6 +39,9 @@ class MergedSource : HttpSource() {
     private val sourceManager: SourceManager by injectLazy()
     private val downloadManager: DownloadManager by injectLazy()
     private val filterChaptersForDownload: FilterChaptersForDownload by injectLazy()
+    // KMK -->
+    private val getExcludedScanlators: GetExcludedScanlators by injectLazy()
+    // KMK <--
 
     override val id: Long = MERGED_SOURCE_ID
 
@@ -110,6 +115,10 @@ class MergedSource : HttpSource() {
             "Manga references are empty, chapters unavailable, merge is likely corrupted"
         }
 
+        // KMK -->
+        val excludedScanlators = getExcludedScanlators.await(manga.id)
+        // KMK <--
+
         val semaphore = Semaphore(5)
         var exception: Exception? = null
         return supervisorScope {
@@ -123,11 +132,20 @@ class MergedSource : HttpSource() {
                                 try {
                                     val (source, loadedManga, reference) = it.load()
                                     if (loadedManga != null && reference.getChapterUpdates) {
+                                        // KMK -->
+                                        val excludedForSource = excludedScanlators
+                                            .filter {
+                                                it.sourceId == ScanlatorFilterEntry.WILDCARD_SOURCE_ID ||
+                                                    it.sourceId == loadedManga.source
+                                            }
+                                            .mapTo(HashSet()) { it.scanlator }
                                         val results = updateMangaFromRemote(
                                             source = source,
                                             manga = loadedManga,
                                             fetchChapters = true,
                                         ).getOrThrow().newChapters
+                                            .filterNot { it.scanlator in excludedForSource }
+                                        // KMK <--
 
                                         if (downloadChapters && reference.downloadChapters) {
                                             val chaptersToDownload = filterChaptersForDownload.await(manga, results)

@@ -63,6 +63,7 @@ import eu.kanade.presentation.util.Screen
 import eu.kanade.presentation.util.isTabletUi
 import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.Source
+import eu.kanade.tachiyomi.source.getNameForMangaInfo
 import eu.kanade.tachiyomi.source.isLocalOrStub
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.browse.BulkFavoriteScreenModel
@@ -656,9 +657,17 @@ class MangaScreen(
         }
 
         if (showScanlatorsDialog) {
+            // KMK -->
+            val sourceNames = remember(successState.mergedData) {
+                successState.mergedData?.sources.orEmpty().associate { it.id to it.getNameForMangaInfo() }
+            }
+            // KMK <--
             ScanlatorFilterDialog(
                 availableScanlators = successState.availableScanlators,
                 excludedScanlators = successState.excludedScanlators,
+                // KMK -->
+                sourceNames = sourceNames,
+                // KMK <--
                 onDismissRequest = { showScanlatorsDialog = false },
                 onConfirm = screenModel::setExcludedScanlators,
             )

@@ -28,7 +28,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import eu.kanade.tachiyomi.util.chapter.scanlatorLabel
 import kotlinx.collections.immutable.ImmutableSet
+import tachiyomi.domain.chapter.model.ScanlatorFilterEntry
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.TextButton
 import tachiyomi.presentation.core.components.material.padding
@@ -36,15 +38,24 @@ import tachiyomi.presentation.core.i18n.stringResource
 
 @Composable
 fun ScanlatorFilterDialog(
-    availableScanlators: ImmutableSet<String>,
-    excludedScanlators: ImmutableSet<String>,
+    // KMK -->
+    availableScanlators: ImmutableSet<ScanlatorFilterEntry>,
+    excludedScanlators: ImmutableSet<ScanlatorFilterEntry>,
+    sourceNames: Map<Long, String>,
+    // KMK <--
     onDismissRequest: () -> Unit,
-    onConfirm: (Set<String>) -> Unit,
+    // KMK -->
+    onConfirm: (Set<ScanlatorFilterEntry>) -> Unit,
+    // KMK <--
 ) {
-    val sortedAvailableScanlators = remember(availableScanlators) {
-        availableScanlators.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it })
+    // KMK -->
+    val sortedAvailableScanlators = remember(availableScanlators, sourceNames) {
+        sortScanlators(availableScanlators, sourceNames)
     }
-    val mutableExcludedScanlators = remember(excludedScanlators) { excludedScanlators.toMutableStateList() }
+    val mutableExcludedScanlators = remember(availableScanlators, excludedScanlators) {
+        normalizeExcludedScanlators(availableScanlators, excludedScanlators).toMutableStateList()
+    }
+    // KMK <--
     AlertDialog(
         onDismissRequest = onDismissRequest,
         title = { Text(text = stringResource(MR.strings.exclude_scanlators)) },
@@ -60,19 +71,21 @@ fun ScanlatorFilterDialog(
                     items(
                         items = sortedAvailableScanlators,
                         contentType = { "item" },
-                        key = { it },
-                    ) { scanlator ->
+                        key = { "${it.sourceId}:${it.scanlator}" },
+                    ) { entry ->
+                        val isExcluded = mutableExcludedScanlators.contains(entry)
                         // KMK <--
-                        val isExcluded = mutableExcludedScanlators.contains(scanlator)
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .clickable {
+                                    // KMK -->
                                     if (isExcluded) {
-                                        mutableExcludedScanlators.remove(scanlator)
+                                        mutableExcludedScanlators.remove(entry)
                                     } else {
-                                        mutableExcludedScanlators.add(scanlator)
+                                        mutableExcludedScanlators.add(entry)
                                     }
+                                    // KMK <--
                                 }
                                 .minimumInteractiveComponentSize()
                                 .clip(MaterialTheme.shapes.small)
@@ -93,7 +106,9 @@ fun ScanlatorFilterDialog(
                                 contentDescription = null,
                             )
                             Text(
-                                text = scanlator,
+                                // KMK -->
+                                text = entry.filterLabel(sourceNames),
+                                // KMK <--
                                 style = MaterialTheme.typography.bodyMedium,
                                 modifier = Modifier.padding(start = 24.dp),
                             )
@@ -129,7 +144,15 @@ fun ScanlatorFilterDialog(
                     }
                     TextButton(
                         onClick = {
-                            onConfirm(mutableExcludedScanlators.toSet())
+                            // KMK -->
+                            onConfirm(
+                                preserveWildcardExclusions(
+                                    mutableExcludedScanlators.toSet(),
+                                    availableScanlators,
+                                    excludedScanlators,
+                                ),
+                            )
+                            // KMK <--
                             onDismissRequest()
                         },
                     ) {
@@ -140,3 +163,56 @@ fun ScanlatorFilterDialog(
         },
     )
 }
+
+// KMK -->
+private fun ScanlatorFilterEntry.filterLabel(sourceNames: Map<Long, String>): String {
+    return scanlatorLabel(
+        sourceNames[sourceId],
+        scanlator,
+        showSource = sourceId != ScanlatorFilterEntry.WILDCARD_SOURCE_ID,
+    ) ?: scanlator
+}
+
+private fun sortScanlators(
+    scanlators: ImmutableSet<ScanlatorFilterEntry>,
+    sourceNames: Map<Long, String>,
+): List<ScanlatorFilterEntry> {
+    return scanlators.sortedWith(
+        compareBy<ScanlatorFilterEntry> { it.filterLabel(sourceNames).lowercase() }
+            .thenBy { it.scanlator.lowercase() }
+            .thenBy { it.sourceId },
+    )
+}
+
+// Replace old wildcard exclusions with the available entries they cover. Keep exclusions that no longer match an
+// available entry so they stay saved for when that scanlator returns.
+private fun normalizeExcludedScanlators(
+    availableScanlators: ImmutableSet<ScanlatorFilterEntry>,
+    excludedScanlators: ImmutableSet<ScanlatorFilterEntry>,
+): List<ScanlatorFilterEntry> {
+    return excludedScanlators.flatMap { excluded ->
+        availableScanlators.filter { it.isExcludedBy(excluded) }.ifEmpty { listOf(excluded) }
+    }.distinct()
+}
+
+// Keep an old wildcard exclusion as a wildcard when every available entry it covers is still selected, so it also
+// covers sources added later.
+private fun preserveWildcardExclusions(
+    selected: Set<ScanlatorFilterEntry>,
+    available: ImmutableSet<ScanlatorFilterEntry>,
+    originalExcluded: ImmutableSet<ScanlatorFilterEntry>,
+): Set<ScanlatorFilterEntry> {
+    val wildcards = originalExcluded.filter { it.sourceId == ScanlatorFilterEntry.WILDCARD_SOURCE_ID }
+    if (wildcards.isEmpty()) return selected
+
+    val result = selected.toMutableSet()
+    for (wildcard in wildcards) {
+        val covered = available.filter { it.isExcludedBy(wildcard) }
+        if (covered.isNotEmpty() && covered.all { it in result }) {
+            result.removeAll { it.scanlator == wildcard.scanlator }
+            result.add(wildcard)
+        }
+    }
+    return result
+}
+// KMK <--

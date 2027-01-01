@@ -169,6 +169,9 @@ chapter_counts AS (
     LEFT JOIN excluded_scanlators ES
     ON C.manga_id = ES.manga_id
     AND C.scanlator = ES.scanlator
+    -- KMK -->
+    AND (ES.source_id = -1 OR ES.source_id = M.source)
+    -- KMK <--
     WHERE ES.scanlator IS NULL
     GROUP BY M._id
 )
