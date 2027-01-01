@@ -158,8 +158,167 @@ BUILD_VERSION_LINE_RE = re.compile(r"^(?:versionCode|versionName)\s*=")
 MIGRATION_VERSION_LINE_RE = re.compile(r"^override val version: Float =")
 # Inline fork markers (`/* SY --> */`, `// KMK <--` at a line's end), removed before comparing.
 INLINE_MARKER_RE = re.compile(r"\s*(?:/\*\s*(?:SY|EXH|KMK)\s*(?:-->|<--)?\s*\*/|//\s*(?:SY|EXH|KMK)\s*(?:-->|<--)\s*$)")
-# App names each fork puts in its strings ("… stored in Mihon"), compared as one.
+# App names each fork puts in its strings ("… stored in Mihon"), compared as one - but only in user-facing
+# text: the text nodes of string resources, and the literal text of string literals in code (outside their
+# `${…}` / `$name` interpolations). Identifiers (`MihonSettings`), comments, XML attributes and interpolated
+# expressions are code, not mentions of the app, and must stay distinct (`TachiyomiSettings` is another class).
 APP_NAME_RE = re.compile(r"\b(?:TachiyomiSY|Tachiyomi|Mihon|Komikku)")
+# File kinds whose quoted text is code or UI markup; in any other file (docs, workflows, …) quoted app names
+# are left as they are, so a difference there still counts.
+CODE_SUFFIXES = (".kt", ".kts", ".gradle", ".java", ".scala", ".groovy", ".py", ".js", ".ts", ".sql", ".sq", ".aidl", ".xml")
+
+def is_string_resource_path(path: str) -> bool:
+    parts = path.split("/")
+    return parts[0].startswith("i18n") and parts[-1] in ("strings.xml", "plurals.xml")
+
+def _interpolation_end(text: str, start: int) -> int:
+    """Index just past the `}` closing the `${` at `start`, skipping nested braces and string literals."""
+    depth, j = 0, start
+    while j < len(text):
+        ch = text[j]
+        if ch == '"':
+            j += 1
+            while j < len(text) and text[j] != '"':
+                j += 2 if text[j] == "\\" else 1
+        elif ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return j + 1
+        j += 1
+    return len(text)
+
+def _name_reference_end(text: str, start: int) -> int | None:
+    """Index just past the `$name` reference at `start`, or None when there is none."""
+    if text[start] != "$" or start + 1 >= len(text) or not (text[start + 1].isalpha() or text[start + 1] == "_"):
+        return None
+    j = start + 1
+    while j < len(text) and (text[j].isalnum() or text[j] == "_"):
+        j += 1
+    return j
+
+def _normalize_literal_text(text: str) -> str:
+    """App names in one literal's text, leaving `${…}` interpolations, `$name` references and escapes alone."""
+    out, i = [], 0
+    while i < len(text):
+        if text.startswith("${", i):
+            j = _interpolation_end(text, i)
+            out.append(text[i:j])
+            i = j
+        elif (j := _name_reference_end(text, i)) is not None:
+            out.append(text[i:j])
+            i = j
+        elif text[i] == "\\":
+            out.append(text[i : i + 2])
+            i += 2
+        else:
+            j = i
+            while j < len(text) and text[j] not in "$\\":
+                j += 1
+            out.append(APP_NAME_RE.sub("<app>", text[i:j]))
+            i = j
+    return "".join(out)
+
+def _normalize_xml_text(text: str) -> str:
+    """App names in XML text nodes only; tags and attributes (resource IDs like `name="mihon_foo"`) are left."""
+    parts = re.split(r"(<[^>]*>)", text)
+    return "".join(part if part.startswith("<") else APP_NAME_RE.sub("<app>", part) for part in parts)
+
+def _find_unescaped(text: str, needle: str, start: int) -> int:
+    i = start
+    while i < len(text):
+        if text[i] == "\\":
+            i += 2
+        elif text.startswith(needle, i):
+            return i
+        else:
+            i += 1
+    return -1
+
+def _line_comment_for(path: str) -> str:
+    if path.endswith(".py"):
+        return "#"
+    return "--" if path.endswith((".sql", ".sq")) else "//"
+
+def _consume_stateful(text: str, i: int, state: dict, out: list[str]) -> int:
+    """Consume from inside a block comment / triple-quoted literal. -1: not in one; -2: rest of line done."""
+    if state["block_comment"]:
+        end = text.find("*/", i)
+        if end < 0:
+            out.append(text[i:])
+            return -2
+        out.append(text[i : end + 2])
+        state["block_comment"] = False
+        return end + 2
+    if state["triple"]:
+        end = text.find('"""', i)
+        if end < 0:
+            out.append(_normalize_literal_text(text[i:]))
+            return -2
+        out.append(_normalize_literal_text(text[i:end]) + '"""')
+        state["triple"] = False
+        return end + 3
+    return -1
+
+def _consume_token(text: str, i: int, state: dict, out: list[str], line_comment: str) -> int:
+    """Consume one token at `i` (triple/quoted literal, comment start) or a single code char. -2: line done."""
+    if text.startswith('"""', i):
+        end = text.find('"""', i + 3)
+        if end < 0:
+            out.append('"""' + _normalize_literal_text(text[i + 3 :]))
+            state["triple"] = True
+            return -2
+        out.append('"""' + _normalize_literal_text(text[i + 3 : end]) + '"""')
+        return end + 3
+    if text.startswith(line_comment, i):
+        out.append(text[i:])
+        return -2
+    if text.startswith("/*", i):
+        end = text.find("*/", i + 2)
+        if end < 0:
+            out.append(text[i:])
+            state["block_comment"] = True
+            return -2
+        out.append(text[i : end + 2])
+        return end + 2
+    if text[i] == '"':
+        end = _find_unescaped(text, '"', i + 1)
+        if end < 0:
+            out.append('"' + _normalize_literal_text(text[i + 1 :]))
+            return -2
+        out.append('"' + _normalize_literal_text(text[i + 1 : end]) + '"')
+        return end + 1
+    if text[i] == "'":
+        end = _find_unescaped(text, "'", i + 1)
+        if end < 0:
+            out.append(text[i:])
+            return -2
+        out.append(text[i : end + 1])
+        return end + 1
+    out.append(text[i])
+    return i + 1
+
+def normalize_app_names(text: str, path: str, state: dict | None = None) -> str:
+    """Replace app names with one placeholder in user-facing text only (see the note at `APP_NAME_RE`):
+    XML text nodes, and literal text in code files. `state` carries an unterminated triple-quoted literal
+    or block comment across the lines of one file in `diff_lines`; a fresh one is used for a single line."""
+    if state is None:
+        state = {"triple": False, "block_comment": False}
+    if is_string_resource_path(path) or path.endswith(".xml"):
+        return _normalize_xml_text(text)
+    if not path.endswith(CODE_SUFFIXES):
+        return text
+    line_comment = _line_comment_for(path)
+    out, i = [], 0
+    while i < len(text):
+        nxt = _consume_stateful(text, i, state, out)
+        if nxt == -1:
+            nxt = _consume_token(text, i, state, out, line_comment)
+        if nxt == -2:
+            break
+        i = nxt
+    return "".join(out)
 # Details text of a secondary row whose O came only from its primary original and whose change differs from it.
 COPY_DIFF_MARK = "differs from"
 # Details of a secondary row naming the primary commits it copies: "pick of mihon `abc`, `def` …".
@@ -360,7 +519,8 @@ def diff_lines(text: str) -> dict[str, Counter]:
     """Changed lines per file of a ``git show --format= --no-renames -U0`` diff, normalized for `copy_differences`.
 
     Each line is a (``+`` / ``-``, text) pair with whitespace collapsed, inline fork markers removed and app names
-    (Mihon, TachiyomiSY, …) made the same. Lines that don't tell two copies of a change apart are left out: blank lines,
+    (Mihon, TachiyomiSY, …) made the same in user-facing text only (see `normalize_app_names`). Lines that don't
+    tell two copies of a change apart are left out: blank lines,
     imports (they follow the code), fork markers (``// SY -->``, ``// KMK <--``, ``// EXH``), ``versionCode`` /
     ``versionName`` in a Gradle build file (each upstream's own release), an app migration's ``version``, and a line
     removed and added back unchanged in the same file (a re-indent). A binary file counts as one
@@ -368,9 +528,11 @@ def diff_lines(text: str) -> dict[str, Counter]:
     """
     files: dict[str, Counter] = defaultdict(Counter)
     path, header, version_re = "", False, None
+    name_state = {"triple": False, "block_comment": False}
     for line in text.splitlines():
         if line.startswith("diff --git "):
             path, header = line.rsplit(" b/", 1)[-1], True
+            name_state = {"triple": False, "block_comment": False}
             files[path]  # a file with only trivial changes still counts as changed
             if path.endswith((".gradle.kts", ".gradle")):
                 version_re = BUILD_VERSION_LINE_RE
@@ -387,7 +549,7 @@ def diff_lines(text: str) -> dict[str, Counter]:
             continue
         if line[:1] not in ("+", "-"):
             continue
-        content = APP_NAME_RE.sub("<app>", " ".join(INLINE_MARKER_RE.sub("", line[1:]).split()))
+        content = normalize_app_names(" ".join(INLINE_MARKER_RE.sub("", line[1:]).split()), path, name_state)
         if content and not TRIVIAL_DIFF_LINE_RE.match(content) and not (version_re and version_re.match(content)):
             files[path][(line[0], content)] += 1
     for lines in files.values():

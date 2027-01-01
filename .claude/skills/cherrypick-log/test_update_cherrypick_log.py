@@ -611,7 +611,8 @@ class CopyCheckTest(unittest.TestCase):
                 "app/A.kt": Counter({
                     ("+", "val x = 1"): 1,
                     ("-", "-- a SQL comment the header check must not take for a file header"): 1,
-                    ("+", '<string name="a">Stored in <app></string>'): 1,
+                    # app names outside a string resource or literal are code text, left as they are
+                    ("+", '<string name="a">Stored in Mihon</string>'): 1,
                 }),
                 "app/res/icon.png": Counter({("~", "binary icon.png"): 1}),
             },
@@ -634,9 +635,47 @@ class CopyCheckTest(unittest.TestCase):
         )
 
     def test_app_names_compare_as_one(self):
-        mihon = m.diff_lines(unified("i18n/tr.xml", "-Mihonda saklanan"))
-        sy = m.diff_lines(unified("i18n/tr.xml", "-Tachiyomida saklanan"))
-        self.assertEqual(mihon["i18n/tr.xml"], sy["i18n/tr.xml"])
+        mihon = m.diff_lines(unified("i18n/base/strings.xml", "-Mihonda saklanan"))
+        sy = m.diff_lines(unified("i18n/base/strings.xml", "-Tachiyomida saklanan"))
+        self.assertEqual(mihon["i18n/base/strings.xml"], sy["i18n/base/strings.xml"])
+        # the same names inside a string literal in code compare as one too
+        mihon = m.diff_lines(unified("app/A.kt", '+"Stored in Mihon"'))
+        sy = m.diff_lines(unified("app/A.kt", '+"Stored in Tachiyomi"'))
+        self.assertEqual(mihon["app/A.kt"], sy["app/A.kt"])
+
+    def test_app_names_in_code_identifiers_stay_distinct(self):
+        mihon = m.diff_lines(unified("app/A.kt", "-MihonSettings()"))
+        sy = m.diff_lines(unified("app/A.kt", "-TachiyomiSettings()"))
+        self.assertNotEqual(mihon["app/A.kt"], sy["app/A.kt"])
+
+    def test_app_names_in_interpolations_and_comments_stay_distinct(self):
+        for line in ('+"${MihonSettings}"', '+"$MihonSettings"', '+"ok" // Stored in Mihon'):
+            other = line.replace("Mihon", "Tachiyomi")
+            self.assertNotEqual(
+                m.diff_lines(unified("app/A.kt", line))["app/A.kt"],
+                m.diff_lines(unified("app/A.kt", other))["app/A.kt"],
+                line,
+            )
+        # in non-code files quoted app names are left alone too
+        self.assertNotEqual(
+            m.diff_lines(unified("README.md", '+"Stored in Mihon"'))["README.md"],
+            m.diff_lines(unified("README.md", '+"Stored in Tachiyomi"'))["README.md"],
+        )
+        # literal text around an interpolation still compares as one
+        self.assertEqual(
+            m.diff_lines(unified("app/A.kt", '+"Stored in Mihon: ${x}"'))["app/A.kt"],
+            m.diff_lines(unified("app/A.kt", '+"Stored in Tachiyomi: ${x}"'))["app/A.kt"],
+        )
+
+    def test_app_names_in_resource_attributes_stay_distinct(self):
+        mihon = m.diff_lines(unified("i18n/base/strings.xml", '-<string name="mihon_foo">x</string>'))
+        sy = m.diff_lines(unified("i18n/base/strings.xml", '-<string name="tachiyomi_foo">x</string>'))
+        self.assertNotEqual(mihon["i18n/base/strings.xml"], sy["i18n/base/strings.xml"])
+
+    def test_app_names_in_multiline_literals(self):
+        mihon = m.diff_lines(unified("app/A.kt", '+val s = """', "+Stored in Mihon", '+"""'))
+        sy = m.diff_lines(unified("app/A.kt", '+val s = """', "+Stored in Tachiyomi", '+"""'))
+        self.assertEqual(mihon["app/A.kt"], sy["app/A.kt"])
 
     def test_copy_differences(self):
         original = m.diff_lines(
