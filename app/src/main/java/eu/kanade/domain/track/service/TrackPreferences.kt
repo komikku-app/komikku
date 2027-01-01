@@ -68,5 +68,15 @@ class TrackPreferences(
 
     // KMK -->
     val autoSyncProgressFromTrackers: Preference<Boolean> = preferenceStore.getBoolean("pref_auto_sync_progress_from_trackers_key", true)
+
+    val comickOAuthPending: Preference<String> = preferenceStore.getString(
+        Preference.appStateKey("comick_oauth_pending"),
+        "",
+    )
+
+    val comickRecommendationsEnabled: Preference<Boolean> = preferenceStore.getBoolean(
+        Preference.privateKey("pref_comick_recommendations_enabled"),
+        false,
+    )
     // KMK <--
 }
