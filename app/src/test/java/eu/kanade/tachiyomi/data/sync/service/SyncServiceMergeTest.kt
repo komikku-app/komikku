@@ -95,4 +95,28 @@ class SyncServiceMergeTest {
 
         mergedManga(local, remote).favorite shouldBe false
     }
+
+    // KMK -->
+    @Test
+    fun `a library copy wins over the same entry sent as a merged entry's child without a library time`() {
+        // The other device has the entry outside its library as the child of a merged entry, and refreshed it since
+        val local = manga(favorite = true, version = 3, favoriteModifiedAt = 100, categories = listOf(1), dateAdded = 42)
+        val remote = manga(favorite = false, version = 5, favoriteModifiedAt = null)
+
+        val merged = mergedManga(local, remote)
+
+        merged.favorite shouldBe true
+        merged.favoriteModifiedAt shouldBe 100
+        merged.dateAdded shouldBe 42
+        merged.categories shouldContainExactly listOf(1L)
+    }
+
+    @Test
+    fun `a library copy with a higher version keeps its state over a child without a library time`() {
+        val local = manga(favorite = false, version = 3, favoriteModifiedAt = null)
+        val remote = manga(favorite = true, version = 5, favoriteModifiedAt = 100, categories = listOf(1))
+
+        mergedManga(local, remote).favorite shouldBe true
+    }
+    // KMK <--
 }
