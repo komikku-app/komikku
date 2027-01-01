@@ -123,11 +123,20 @@ class LocalSource(
         filters.forEach { filter ->
             when (filter) {
                 is OrderBy.Popular -> {
-                    mangaDirs = if (filter.state!!.ascending) {
-                        mangaDirs.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name.orEmpty() })
-                    } else {
-                        mangaDirs.sortedWith(compareByDescending(String.CASE_INSENSITIVE_ORDER) { it.name.orEmpty() })
+                    // KMK -->
+                    val selection = filter.state!!
+                    val sortByDate = selection.index == 1
+                    mangaDirs = when {
+                        sortByDate && selection.ascending -> mangaDirs.sortedBy(UniFile::lastModified)
+                        sortByDate -> mangaDirs.sortedByDescending(UniFile::lastModified)
+                        selection.ascending -> mangaDirs.sortedWith(
+                            compareBy(String.CASE_INSENSITIVE_ORDER) { it.name.orEmpty() },
+                        )
+                        else -> mangaDirs.sortedWith(
+                            compareByDescending(String.CASE_INSENSITIVE_ORDER) { it.name.orEmpty() },
+                        )
                     }
+                    // KMK <--
                 }
                 is OrderBy.Latest -> {
                     mangaDirs = if (filter.state!!.ascending) {
