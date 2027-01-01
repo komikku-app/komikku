@@ -28,6 +28,7 @@ import eu.kanade.core.util.addOrRemove
 import eu.kanade.core.util.insertSeparators
 import eu.kanade.domain.chapter.interactor.GetAvailableScanlators
 import eu.kanade.domain.chapter.interactor.SetReadStatus
+import eu.kanade.domain.chapter.model.toSChapter
 import eu.kanade.domain.manga.interactor.GetExcludedScanlators
 import eu.kanade.domain.manga.interactor.GetPagePreviews
 import eu.kanade.domain.manga.interactor.SetExcludedScanlators
@@ -48,6 +49,7 @@ import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.manga.DownloadAction
 import eu.kanade.presentation.manga.components.ChapterDownloadAction
 import eu.kanade.presentation.util.formattedMessage
+import eu.kanade.tachiyomi.data.cache.ChapterCache
 import eu.kanade.tachiyomi.data.coil.getBestColor
 import eu.kanade.tachiyomi.data.download.DownloadCache
 import eu.kanade.tachiyomi.data.download.DownloadManager
@@ -108,6 +110,7 @@ import logcat.LogPriority
 import mihon.domain.chapter.interactor.FilterChaptersForDownload
 import mihon.domain.manga.model.toDomainManga
 import mihon.domain.source.interactor.UpdateMangaFromRemote
+import mihon.feature.migration.list.search.SmartSourceSearchEngine
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.CheckboxState
 import tachiyomi.core.common.preference.TriState
@@ -129,6 +132,7 @@ import tachiyomi.domain.chapter.model.ChapterUpdate
 import tachiyomi.domain.chapter.model.NoChaptersException
 import tachiyomi.domain.chapter.service.calculateChapterGap
 import tachiyomi.domain.chapter.service.getChapterSort
+import tachiyomi.domain.history.interactor.GetNextChapters
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.libraryUpdateError.interactor.DeleteLibraryUpdateErrors
 import tachiyomi.domain.libraryUpdateError.interactor.InsertLibraryUpdateErrors
@@ -187,6 +191,8 @@ class MangaScreenModel(
     // KMK -->
     private val sourcePreferences: SourcePreferences = Injekt.get(),
     private val downloadProvider: DownloadProvider = Injekt.get(),
+    private val chapterCache: ChapterCache = Injekt.get(),
+    private val getNextChapters: GetNextChapters = Injekt.get(),
     // KMK <--
     private val trackerManager: TrackerManager = Injekt.get(),
     private val trackChapter: TrackChapter = Injekt.get(),
@@ -513,6 +519,16 @@ class MangaScreenModel(
                     )
                 }
                 // KMK -->
+                // Start loading the chapter the user is likely to start reading next, so opening a
+                // manga and reading straight into it does not wait for the chapter to load. The
+                // initial refresh above is awaited, so this also covers the first chapter.
+                prefetchNextChapter()
+                // KMK -->
+                // Search other sources for chapters when the current source has none, if the user opted in.
+                if (needRefreshChapter && sourcePreferences.autoSearchOtherSources.get()) {
+                    autoSearchChapters(manga)
+                }
+                // KMK -->
                 launch { syncTrackers() }
                 launch { fetchRelatedMangasFromSource() }
                 // KMK <--
@@ -586,6 +602,86 @@ class MangaScreenModel(
     }
     // KMK <--
 
+    // KMK -->
+    /**
+     * Starts loading the first unread chapter, the one the user is likely to start reading, without
+     * the user having to open the chapter first. The chapter's page list is cached, so the reader
+     * opens it without waiting for the source.
+     */
+    fun prefetchNextChapter() {
+        val mangaId = manga?.id ?: return
+        screenModelScope.launchIO {
+            val currentManga = getManga.await(mangaId) ?: return@launchIO
+            val chapter = getNextChapters.await(mangaId, onlyUnread = true).firstOrNull() ?: return@launchIO
+            // A merged manga's chapters belong to its child manga, whose source can load their pages.
+            val sourceId = if (currentManga.source == MERGED_SOURCE_ID) {
+                getManga.await(chapter.mangaId)?.source?.takeIf { it != MERGED_SOURCE_ID } ?: return@launchIO
+            } else {
+                currentManga.source
+            }
+            val source = sourceManager.getOrStub(sourceId)
+            val pages = try {
+                source.getPageList(chapter.toSChapter())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e) { "Failed to load page list for chapter ${chapter.id}" }
+                return@launchIO
+            }
+            chapterCache.putPageListToCache(chapter, pages)
+        }
+    }
+
+    /**
+     * Whether [manga] already has chapters in its own source, queried from the database so a refresh
+     * that just finished is seen before merging a search result.
+     */
+    private suspend fun hasChapters(manga: Manga): Boolean = if (manga.source == MERGED_SOURCE_ID) {
+        getMergedChaptersByMangaId.await(manga.id, applyFilter = true).isNotEmpty()
+    } else {
+        getMangaAndChapters.awaitChapters(manga.id, applyFilter = true).isNotEmpty()
+    }
+
+    /**
+     * Automatically searches other sources for chapters of a manga that has none in its own source,
+     * when the user opted in.
+     */
+    fun autoSearchChapters(manga: Manga) {
+        screenModelScope.launchIO {
+            try {
+                if (hasChapters(manga)) return@launchIO
+                var foundManga: Manga? = null
+                for (source in sourceManager.getOnlineSources()) {
+                    if (source.id == manga.source || source.id == MERGED_SOURCE_ID) continue
+                    foundManga = try {
+                        SmartSourceSearchEngine(null).deepSearch(source, manga.title)?.let {
+                            networkToLocalManga(it)
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        logcat(LogPriority.ERROR, e) {
+                            "Automatic chapter search failed on ${source.name} for ${manga.title}"
+                        }
+                        null
+                    }
+                    if (foundManga != null) break
+                }
+                foundManga ?: return@launchIO
+                // Skip merging if a refresh or a concurrent merge supplied chapters while searching.
+                if (hasChapters(manga)) return@launchIO
+                smartSearchMerge.smartSearchMerge(foundManga, manga.id)
+                // The merged entry now has chapters from the found source; prefetch its first unread chapter.
+                prefetchNextChapter()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e) { "Automatic chapter search failed for ${manga.title}" }
+            }
+        }
+    }
+    // KMK <--
+
     fun fetchAllFromSource(manualFetch: Boolean = true) {
         screenModelScope.launch {
             updateSuccessState { it.copy(isRefreshingData = true) }
@@ -595,6 +691,7 @@ class MangaScreenModel(
                 fetchChapters = true,
             )
             // KMK -->
+            prefetchNextChapter()
             launch { syncTrackers() }
             // KMK <--
             updateSuccessState { it.copy(isRefreshingData = false) }
