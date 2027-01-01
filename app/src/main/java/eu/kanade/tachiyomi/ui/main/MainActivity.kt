@@ -272,7 +272,9 @@ class MainActivity : BaseActivity() {
                 0,
             )
             val previewCurrentVersion = BuildConfig.COMMIT_COUNT.toInt()
-            var isCheckingWhatsNew by remember { mutableStateOf(false) }
+            // The What's new lookup state lives in WhatsNewPending (below): it runs on Migrator.scope and
+            // outlives this activity, so neither the result nor the in-flight flag can stay in composition
+            // state captured by the lookup's callbacks.
 
             // Saved so the just-updated dialog survives recreation (didMigration is false then), and a
             // pending app update keeps waiting for it
@@ -417,9 +419,26 @@ class MainActivity : BaseActivity() {
                     // Upstream skips CheckForUpdates on recreation; it stays composed here so a saved
                     // pendingUpdate is still shown, and only the checks run on launch
                     isLaunch = isLaunch,
-                    isShowingWhatsNew = { showChangelog || isCheckingWhatsNew },
+                    isShowingWhatsNew = {
+                        showChangelog || WhatsNewPending.isChecking || WhatsNewPending.release != null
+                    },
                     // KMK <--
                 )
+                // KMK -->
+                // Push from this navigator, so a lookup that finished after recreation still shows.
+                LaunchedEffect(WhatsNewPending.release) {
+                    val release = WhatsNewPending.release ?: return@LaunchedEffect
+                    navigator.push(
+                        WhatsNewScreen(
+                            currentVersion = BuildConfig.VERSION_NAME,
+                            versionName = release.version,
+                            changelogInfo = release.info,
+                            releaseLink = release.releaseLink,
+                        ),
+                    )
+                    WhatsNewPending.release = null
+                }
+                // KMK <--
                 ShowOnboarding()
             }
 
@@ -440,23 +459,20 @@ class MainActivity : BaseActivity() {
                     onDismissRequest = { showChangelog = false },
                     onOpenWhatsNew = {
                         showChangelog = false
-                        if (!isCheckingWhatsNew) {
+                        if (!WhatsNewPending.isChecking) {
                             // Set before launching so a pending app update waits for the What's new screen
-                            isCheckingWhatsNew = true
+                            WhatsNewPending.isChecking = true
                             scope.launch {
                                 getReleaseNotes(
                                     context = context,
                                     onAvailableUpdate = { result ->
-                                        val whatsNewScreen = WhatsNewScreen(
-                                            currentVersion = BuildConfig.VERSION_NAME,
-                                            versionName = result.release.version,
-                                            changelogInfo = result.release.info,
-                                            releaseLink = result.release.releaseLink,
-                                        )
-                                        navigator?.push(whatsNewScreen)
+                                        // Process-wide holder, pushed by the current navigator above: this
+                                        // callback may run after the launching activity was recreated, when
+                                        // composition state it captured belongs to the dead activity.
+                                        WhatsNewPending.release = result.release
                                     },
                                     onFinish = {
-                                        isCheckingWhatsNew = false
+                                        WhatsNewPending.isChecking = false
                                     },
                                 )
                             }
@@ -786,6 +802,17 @@ private const val SPLASH_MAX_DURATION = 5000 // ms
 private const val SPLASH_EXIT_ANIM_DURATION = 400L // ms
 
 // KMK -->
+/**
+ * What's new lookup state that outlives activity instances. The lookup runs on `Migrator.scope`, so its
+ * callbacks can fire after the launching activity was recreated and captured composition state is dead;
+ * holding the flag and result here lets the recreated composition observe and push them. Lost on process
+ * death, where the restored dialog simply lets the user tap again.
+ */
+private object WhatsNewPending {
+    var isChecking by mutableStateOf(false)
+    var release by mutableStateOf<Release?>(null)
+}
+
 private val PendingReleaseSaver = listSaver<Release?, String>(
     save = { release ->
         release?.let { listOf(it.version, it.info, it.releaseLink, it.downloadLink) }.orEmpty()

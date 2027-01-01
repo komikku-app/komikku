@@ -117,16 +117,6 @@ Severity: **race** = only under a thread-timing window, **minor** = small user i
 - **Fix:** keep the touched rows in their computed order among themselves: place them as one sequence, each relative to the nearest untouched row that keeps its relative position in both orders, or also move the untouched rows `update` moved because of the touched ones.
 - **Upstream:** not applicable (Komikku's own tooling).
 
-## What's new from the just-updated dialog is lost if the activity is recreated during the lookup
-
-- **Severity:** minor (only while the release notes are being fetched, usually under a second)
-- **Where:** `onOpenWhatsNew` of the `WhatsNewDialog` in `MainActivity.onCreate` (`app/src/main/java/eu/kanade/tachiyomi/ui/main/MainActivity.kt`), which calls `AboutScreen.getReleaseNotes`.
-- **What happens:** the lookup runs on `Migrator.scope`, not the activity, and its result pushes `WhatsNewScreen` with `navigator?.push`, the field of the activity that started it. If the activity is recreated (rotation, theme change) before the lookup ends, the screen goes to the old activity's navigator and never shows. `isCheckingWhatsNew` is only remembered, so the new activity also forgets the lookup; a pending app update then shows right away.
-- **How to hit it:** update the app, tap "What's new" in the just-updated dialog and rotate the device before the screen opens.
-- **Don't just save `isCheckingWhatsNew`:** making it `rememberSaveable` (suggested in review of komikku-app/komikku#2051) is worse than the bug. `Migrator.scope` is an app-wide `CoroutineScope(Dispatchers.IO + Job())`, so the lookup outlives the activity, and its `onFinish` clears the `isCheckingWhatsNew` state of the composition that started it. The recreated activity restores its own copy as `true`, and nothing ever sets that copy back to `false`. `CheckForUpdates` waits on that flag (`isShowingWhatsNew`) before pushing a pending update, so the update screen would never show while the app process lives, instead of showing too early.
-- **Fix:** run the lookup in the composition (`rememberCoroutineScope`) or keep its result in saved state (as `CheckForUpdates` does with `pendingUpdate`), and push `WhatsNewScreen` from the current navigator.
-- **Upstream:** not applicable (the What's new flow is Komikku's own).
-
 ## A replaced or cancelled app update download keeps writing to `update.apk`
 
 - **Severity:** race (needs a download replaced while it runs, then a network error in the old one)
