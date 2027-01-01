@@ -9,6 +9,7 @@ import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.presentation.util.ioCoroutineScope
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.source.Source
+import eu.kanade.tachiyomi.util.lang.toBlacklistNormalizedTitle
 import exh.log.xLogE
 import kotlinx.collections.immutable.PersistentMap
 import kotlinx.collections.immutable.persistentMapOf
@@ -105,6 +106,14 @@ abstract class SearchScreenModel(
         screenModelScope.launch {
             preferences.globalSearchPinnedState.changes().collectLatest { state ->
                 mutableState.update { it.copy(sourceFilter = state) }
+            }
+        }
+
+        mutableState.update { it.copy(blacklistedTitles = preferences.blacklistedTitles()) }
+
+        screenModelScope.launch {
+            preferences.blacklistedTitlesChanges().collectLatest { blacklistedTitles ->
+                mutableState.update { it.copy(blacklistedTitles = blacklistedTitles) }
             }
         }
         // KMK <--
@@ -352,12 +361,25 @@ abstract class SearchScreenModel(
         // KMK -->
         // The search the items belong to
         val searchId: Int = 0,
+        val blacklistedTitles: Set<String> = emptySet(),
         // KMK <--
     ) {
         val progress: Int = items.count { it.value !is SearchItemResult.Loading }
         val total: Int = items.size
-        val filteredItems = items.filter { (_, result) -> result.isVisible(onlyShowHasResults) }
+        // KMK -->
+        val filteredItems = items.mapValues { (_, result) ->
+            if (result is SearchItemResult.Success && blacklistedTitles.isNotEmpty()) {
+                result.copy(
+                    result = result.result.filter { manga ->
+                        manga.title.toBlacklistNormalizedTitle() !in blacklistedTitles
+                    },
+                )
+            } else {
+                result
+            }
+        }.filter { (_, result) -> result.isVisible(onlyShowHasResults) }
             .toImmutableMap()
+        // KMK <--
     }
 
     sealed interface Dialog {
