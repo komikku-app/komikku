@@ -524,17 +524,23 @@ class MangaScreenModel(
     }
 
     // KMK -->
+    private fun MangaCover.isCurrentCover(): Boolean {
+        val current = successState?.manga?.asMangaCover() ?: return false
+        return current.mangaId == mangaId && current.url == url && current.lastModified == lastModified
+    }
+
     /**
      * Get the color of the manga cover by loading cover with ImageRequest directly from network.
      */
     fun setPaletteColor(model: Any) {
-        if (model is ImageRequest && model.defined.sizeResolver != null) return
-
-        val imageRequestBuilder = if (model is ImageRequest) {
-            model.newBuilder()
-        } else {
-            ImageRequest.Builder(context).data(model)
+        val requestedCover = when (model) {
+            is Manga -> model.asMangaCover()
+            is MangaCover -> model
+            else -> return
         }
+        if (!requestedCover.isCurrentCover()) return
+
+        val imageRequestBuilder = ImageRequest.Builder(context).data(model)
             .allowHardware(false)
 
         val generatePalette: (Image) -> Unit = { image ->
@@ -543,18 +549,14 @@ class MangaScreenModel(
                 Palette.from(bitmap).generate {
                     screenModelScope.launchIO {
                         if (it == null) return@launchIO
-                        val mangaCover = when (model) {
-                            is Manga -> model.asMangaCover()
-                            is MangaCover -> model
-                            else -> return@launchIO
-                        }
-                        if (mangaCover.isMangaFavorite) {
+                        if (!requestedCover.isCurrentCover()) return@launchIO
+                        if (requestedCover.isMangaFavorite) {
                             it.dominantSwatch?.let { swatch ->
-                                mangaCover.dominantCoverColors = swatch.rgb to swatch.titleTextColor
+                                requestedCover.dominantCoverColors = swatch.rgb to swatch.titleTextColor
                             }
                         }
                         val vibrantColor = it.getBestColor() ?: return@launchIO
-                        mangaCover.vibrantCoverColor = vibrantColor
+                        requestedCover.vibrantCoverColor = vibrantColor
                         updateSuccessState { state ->
                             state.copy(seedColor = Color(vibrantColor))
                         }
