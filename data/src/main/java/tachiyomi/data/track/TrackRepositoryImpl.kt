@@ -1,6 +1,7 @@
 package tachiyomi.data.track
 
 import kotlinx.coroutines.flow.Flow
+import tachiyomi.data.Database
 import tachiyomi.data.DatabaseHandler
 import tachiyomi.domain.track.model.Track
 import tachiyomi.domain.track.repository.TrackRepository
@@ -61,6 +62,52 @@ class TrackRepositoryImpl(
     override suspend fun insertAll(tracks: List<Track>) {
         insertValues(*tracks.toTypedArray())
     }
+
+    // KMK -->
+    // Both check and write in one transaction, so that no other write gets in between. A failed read throws instead of
+    // counting as no entry.
+    override suspend fun insertIfNotTracked(track: Track, replaceableStatus: Long?): Boolean {
+        return handler.await(inTransaction = true) {
+            val existing = getTrack(track.mangaId, track.trackerId)
+            val canInsert = existing == null || existing.status == replaceableStatus
+            if (canInsert) insertValues(track)
+            canInsert
+        }
+    }
+
+    override suspend fun updateIfStillTracked(track: Track): Boolean {
+        return handler.await(inTransaction = true) {
+            val existing = getTrack(track.mangaId, track.trackerId)
+            val canUpdate = existing != null && existing.isSameEntryAs(track)
+            if (canUpdate) {
+                manga_syncQueries.update(
+                    mangaId = track.mangaId,
+                    syncId = track.trackerId,
+                    mediaId = track.remoteId,
+                    libraryId = track.libraryId,
+                    title = track.title,
+                    lastChapterRead = track.lastChapterRead,
+                    totalChapter = track.totalChapters,
+                    status = track.status,
+                    score = track.score,
+                    trackingUrl = track.remoteUrl,
+                    startDate = track.startDate,
+                    finishDate = track.finishDate,
+                    private = track.private,
+                    // Not the track's own ID: one that was just registered doesn't have it yet
+                    id = existing.id,
+                )
+            }
+            canUpdate
+        }
+    }
+
+    private fun Database.getTrack(mangaId: Long, trackerId: Long): Track? {
+        return manga_syncQueries.getTracksByMangaId(mangaId, TrackMapper::mapTrack)
+            .executeAsList()
+            .find { it.trackerId == trackerId }
+    }
+    // KMK <--
 
     private suspend fun insertValues(vararg tracks: Track) {
         handler.await(inTransaction = true) {

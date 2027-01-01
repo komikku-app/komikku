@@ -39,13 +39,30 @@ class DelayedTrackingUpdateJob(private val context: Context, workerParams: Worke
                     if (track == null) {
                         delayedTrackingStore.remove(it.trackId)
                     }
+                    // KMK -->
+                    // Reached by a refresh or an edit meanwhile. Left in the queue, it would be sent again once the
+                    // progress is lowered.
+                    if (track != null && track.lastChapterRead.toFloat() >= it.lastChapterRead) {
+                        delayedTrackingStore.removeUpTo(it.trackId, track.lastChapterRead.toFloat())
+                        return@mapNotNull null
+                    }
+                    // KMK <--
                     track?.copy(lastChapterRead = it.lastChapterRead.toDouble())
                 }
                 .forEach { track ->
                     logcat(LogPriority.DEBUG) {
                         "Updating delayed track item: ${track.mangaId}, last chapter read: ${track.lastChapterRead}"
                     }
-                    trackChapter.await(context, track.mangaId, track.lastChapterRead, setupJobOnFailure = false)
+                    trackChapter.await(
+                        context,
+                        track.mangaId,
+                        track.lastChapterRead,
+                        setupJobOnFailure = false,
+                        // KMK -->
+                        // Not the manga's other tracks: each has its own item, unless a later edit dropped it
+                        trackId = track.id,
+                        // KMK <--
+                    )
                 }
         }
 
