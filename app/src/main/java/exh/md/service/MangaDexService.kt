@@ -142,6 +142,7 @@ class MangaDexService(
                 addPathSegment("feed")
                 addQueryParameter("limit", "500")
                 addQueryParameter("includes[]", MdConstants.Types.scanlator)
+                addQueryParameter("includes[]", MdConstants.Types.user)
                 addQueryParameter("order[volume]", "desc")
                 addQueryParameter("order[chapter]", "desc")
                 addQueryParameter("contentRating[]", "safe")

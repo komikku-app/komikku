@@ -18,6 +18,7 @@ object MdConstants {
         const val coverArt = "cover_art"
         const val manga = "manga"
         const val scanlator = "scanlation_group"
+        const val user = "user"
     }
 
     val mdAtHomeTokenLifespan = 5.minutes.inWholeMilliseconds
