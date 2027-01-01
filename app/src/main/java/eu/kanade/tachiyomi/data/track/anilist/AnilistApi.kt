@@ -457,6 +457,7 @@ class AnilistApi(val client: OkHttpClient, interceptor: AnilistInterceptor) {
     // SY -->
     suspend fun searchById(id: String): TrackSearch {
         return withIOContext {
+            // KMK --> ask for the staff too: ALSearchItem requires it
             val query = $$"""
             |query ($mangaId: Int!) {
                 |Media (id: $mangaId) {
@@ -477,10 +478,24 @@ class AnilistApi(val client: OkHttpClient, interceptor: AnilistInterceptor) {
                         |day
                     |}
                     |averageScore
+                    |staff {
+                        |edges {
+                            |role
+                            |id
+                            |node {
+                                |name {
+                                    |full
+                                    |userPreferred
+                                    |native
+                                |}
+                            |}
+                        |}
+                    |}
                 |}
             |}
             |
             """.trimMargin()
+            // KMK <--
             val payload = buildJsonObject {
                 put("query", query)
                 putJsonObject("variables") {
