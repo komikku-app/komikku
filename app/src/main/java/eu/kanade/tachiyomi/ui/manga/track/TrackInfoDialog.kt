@@ -289,7 +289,10 @@ data class TrackInfoDialogHomeScreen(
         // SY -->
         fun newSearch(navigator: Navigator, item: TrackItem, mangaTitle: String) {
             screenModelScope.launchNonCancellable {
-                if (trackPreferences.resolveUsingSourceMetadata.get()) {
+                // KMK -->
+                // Only for a new entry: this is also called to change a tracked one, which must open the search
+                if (item.track == null && trackPreferences.resolveUsingSourceMetadata.get()) {
+                    // KMK <--
                     // Check if the tracker id is contained in the metadata
                     val result = getTrackerIdFromMetadata(item.tracker.id)
                     if (result != null) {
