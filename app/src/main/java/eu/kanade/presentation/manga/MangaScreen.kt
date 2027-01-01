@@ -110,6 +110,7 @@ import exh.ui.metadata.adapters.MangaDexDescription
 import exh.ui.metadata.adapters.NHentaiDescription
 import exh.ui.metadata.adapters.PururinDescription
 import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.chapter.model.uniqueKey
 import tachiyomi.domain.chapter.service.missingChaptersCount
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.model.Manga
@@ -446,6 +447,7 @@ private fun MangaScreenSmallImpl(
     var offsetX by remember { mutableFloatStateOf(0f) }
     val fabPosition by uiPreferences.readButtonPosition.collectAsState()
     val readButtonPosition = uiPreferences.readButtonPosition
+    val uniqueChapterCount by Injekt.get<LibraryPreferences>().uniqueChapterCount.collectAsState()
     // KMK <--
 
     BackHandler(enabled = isAnySelected) {
@@ -774,9 +776,12 @@ private fun MangaScreenSmallImpl(
                         val missingChapterCount = remember(chapters) {
                             chapters.map { it.chapter.chapterNumber }.missingChaptersCount()
                         }
+                        val chapterCount = remember(chapters, uniqueChapterCount) {
+                            chapters.displayChapterCount(uniqueChapterCount)
+                        }
                         ChapterHeader(
                             enabled = !isAnySelected,
-                            chapterCount = chapters.size,
+                            chapterCount = chapterCount,
                             missingChapterCount = missingChapterCount,
                             onClick = onFilterClicked,
                         )
@@ -905,6 +910,7 @@ private fun MangaScreenLargeImpl(
     var offsetX by remember { mutableFloatStateOf(0f) }
     val fabPosition by uiPreferences.readButtonPosition.collectAsState()
     val readButtonPosition = uiPreferences.readButtonPosition
+    val uniqueChapterCount by Injekt.get<LibraryPreferences>().uniqueChapterCount.collectAsState()
     // KMK <--
 
     val insetPadding = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal).asPaddingValues()
@@ -1209,9 +1215,12 @@ private fun MangaScreenLargeImpl(
                                 val missingChapterCount = remember(chapters) {
                                     chapters.map { it.chapter.chapterNumber }.missingChaptersCount()
                                 }
+                                val chapterCount = remember(chapters, uniqueChapterCount) {
+                                    chapters.displayChapterCount(uniqueChapterCount)
+                                }
                                 ChapterHeader(
                                     enabled = !isAnySelected,
-                                    chapterCount = chapters.size,
+                                    chapterCount = chapterCount,
                                     missingChapterCount = missingChapterCount,
                                     onClick = onFilterButtonClicked,
                                 )
@@ -1436,3 +1445,8 @@ fun metadataDescription(source: Source): MetadataDescriptionComposable? {
     }
 }
 // SY <--
+
+// KMK -->
+private fun List<ChapterList.Item>.displayChapterCount(unique: Boolean): Int =
+    if (unique) distinctBy { it.chapter.uniqueKey() }.size else size
+// KMK <--

@@ -1,0 +1,186 @@
+-- KMK -->
+-- Unique chapter count views: each chapter number (or exact name) counts once.
+CREATE VIEW libraryViewUnique AS
+SELECT
+    M.*,
+    coalesce(C.total, 0) AS totalCount,
+    coalesce(C.readCount, 0) AS readCount,
+    coalesce(C.latestUpload, 0) AS latestUpload,
+    coalesce(C.fetchedAt, 0) AS chapterFetchedAt,
+    coalesce(C.lastRead, 0) AS lastRead,
+    coalesce(C.bookmarkCount, 0) AS bookmarkCount,
+    coalesce(C.bookmarkReadCount, 0) AS bookmarkedReadCount,
+    coalesce(MC.categories, '0') AS categories
+FROM mangas M
+LEFT JOIN (
+    SELECT
+        D.manga_id,
+        count(*) AS total,
+        sum(D.read) AS readCount,
+        coalesce(max(D.date_upload), 0) AS latestUpload,
+        coalesce(max(D.last_read), 0) AS lastRead,
+        coalesce(max(D.date_fetch), 0) AS fetchedAt,
+        sum(D.bookmark) AS bookmarkCount,
+        sum(CASE WHEN D.bookmark = 1 AND D.read = 1 THEN 1 ELSE 0 END) AS bookmarkReadCount
+    FROM (
+        SELECT
+            chapters.manga_id,
+            CASE
+                WHEN chapters.chapter_number >= 0 THEN 'n' || chapters.chapter_number
+                ELSE 's' || chapters.name
+            END AS chapter_key,
+            max(chapters.read) AS read,
+            max(chapters.bookmark) AS bookmark,
+            max(chapters.date_upload) AS date_upload,
+            max(chapters.date_fetch) AS date_fetch,
+            max(history.last_read) AS last_read
+        FROM chapters
+        LEFT JOIN excluded_scanlators
+        ON chapters.manga_id = excluded_scanlators.manga_id
+        AND chapters.scanlator = excluded_scanlators.scanlator
+        LEFT JOIN history
+        ON chapters._id = history.chapter_id
+        WHERE excluded_scanlators.scanlator IS NULL
+        GROUP BY chapters.manga_id, chapter_key
+    ) AS D
+    GROUP BY D.manga_id
+) AS C
+ON M._id = C.manga_id
+LEFT JOIN (
+    SELECT manga_id, group_concat(category_id) AS categories
+    FROM mangas_categories
+    GROUP BY manga_id
+) AS MC
+ON MC.manga_id = M._id
+WHERE M.source <> 6969
+UNION
+SELECT
+    M.*,
+    coalesce(C.total, 0) AS totalCount,
+    coalesce(C.readCount, 0) AS readCount,
+    coalesce(C.latestUpload, 0) AS latestUpload,
+    coalesce(C.fetchedAt, 0) AS chapterFetchedAt,
+    coalesce(C.lastRead, 0) AS lastRead,
+    coalesce(C.bookmarkCount, 0) AS bookmarkCount,
+    coalesce(C.bookmarkReadCount, 0) AS bookmarkedReadCount,
+    coalesce(MC.categories, '0') AS categories
+FROM mangas M
+LEFT JOIN (
+    SELECT merged.manga_id, merged.merge_id
+    FROM merged
+    GROUP BY merged.merge_id
+) AS ME
+ON ME.merge_id = M._id
+LEFT JOIN (
+    SELECT
+        D.merge_id,
+        count(*) AS total,
+        sum(D.read) AS readCount,
+        coalesce(max(D.date_upload), 0) AS latestUpload,
+        coalesce(max(D.last_read), 0) AS lastRead,
+        coalesce(max(D.date_fetch), 0) AS fetchedAt,
+        sum(D.bookmark) AS bookmarkCount,
+        sum(CASE WHEN D.bookmark = 1 AND D.read = 1 THEN 1 ELSE 0 END) AS bookmarkReadCount
+    FROM (
+        SELECT
+            ME.merge_id,
+            CASE
+                WHEN chapters.chapter_number >= 0 THEN 'n' || chapters.chapter_number
+                ELSE 's' || chapters.name
+            END AS chapter_key,
+            max(chapters.read) AS read,
+            max(chapters.bookmark) AS bookmark,
+            max(chapters.date_upload) AS date_upload,
+            max(chapters.date_fetch) AS date_fetch,
+            max(history.last_read) AS last_read
+        FROM chapters
+        LEFT JOIN excluded_scanlators
+        ON chapters.manga_id = excluded_scanlators.manga_id
+        AND chapters.scanlator = excluded_scanlators.scanlator
+        LEFT JOIN history
+        ON chapters._id = history.chapter_id
+        LEFT JOIN merged ME
+        ON ME.manga_id = chapters.manga_id
+        WHERE excluded_scanlators.scanlator IS NULL
+        GROUP BY ME.merge_id, chapter_key
+    ) AS D
+    GROUP BY D.merge_id
+) AS C
+ON M._id = C.merge_id
+LEFT JOIN (
+    SELECT manga_id, group_concat(category_id) AS categories
+    FROM mangas_categories
+    GROUP BY manga_id
+) AS MC
+ON MC.manga_id = M._id
+WHERE M.source = 6969;
+
+CREATE VIEW historyViewUnique AS
+WITH unique_chapters AS (
+    SELECT
+        chapters.manga_id,
+        CASE
+            WHEN chapters.chapter_number >= 0 THEN 'n' || chapters.chapter_number
+            ELSE 's' || chapters.name
+        END AS chapter_key,
+        max(chapters.read) AS read,
+        max(chapters.bookmark) AS bookmark
+    FROM chapters
+    LEFT JOIN excluded_scanlators
+    ON chapters.manga_id = excluded_scanlators.manga_id
+    AND chapters.scanlator = excluded_scanlators.scanlator
+    WHERE excluded_scanlators.scanlator IS NULL
+    GROUP BY chapters.manga_id, chapter_key
+)
+SELECT
+    history._id AS id,
+    mangas._id AS mangaId,
+    chapters._id AS chapterId,
+    mangas.title,
+    mangas.thumbnail_url AS thumbnailUrl,
+    mangas.source,
+    mangas.favorite,
+    mangas.cover_last_modified,
+    chapters.chapter_number AS chapterNumber,
+    mangas.chapter_flags AS chapterFlags,
+    chapters.read AS read,
+    coalesce(K.read, 0) AS keyRead,
+    chapters.last_page_read AS lastPageRead,
+    coalesce(C.totalCount, 0) AS totalCount,
+    coalesce(C.readCount, 0) AS readCount,
+    coalesce(C.bookmarkCount, 0) AS bookmarkCount,
+    coalesce(C.bookmarkReadCount, 0) AS bookmarkReadCount,
+    history.last_read AS readAt,
+    history.time_read AS readDuration,
+    max_last_read.last_read AS maxReadAt,
+    max_last_read.chapter_id AS maxReadAtChapterId
+FROM mangas
+JOIN chapters
+ON mangas._id = chapters.manga_id
+JOIN history
+ON chapters._id = history.chapter_id
+JOIN (
+    SELECT chapters.manga_id, chapters._id AS chapter_id, MAX(history.last_read) AS last_read
+    FROM chapters JOIN history
+    ON chapters._id = history.chapter_id
+    GROUP BY chapters.manga_id
+) AS max_last_read
+ON chapters.manga_id = max_last_read.manga_id
+LEFT JOIN unique_chapters AS K
+ON K.manga_id = chapters.manga_id
+AND K.chapter_key = CASE
+    WHEN chapters.chapter_number >= 0 THEN 'n' || chapters.chapter_number
+    ELSE 's' || chapters.name
+END
+LEFT JOIN (
+    SELECT
+        D.manga_id,
+        count(*) AS totalCount,
+        sum(D.read) AS readCount,
+        sum(D.bookmark) AS bookmarkCount,
+        sum(CASE WHEN D.bookmark = 1 AND D.read = 1 THEN 1 ELSE 0 END) AS bookmarkReadCount
+    FROM unique_chapters AS D
+    GROUP BY D.manga_id
+) AS C
+ON mangas._id = C.manga_id;
+-- KMK <--

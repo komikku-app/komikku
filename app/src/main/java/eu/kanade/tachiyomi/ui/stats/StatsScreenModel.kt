@@ -12,6 +12,7 @@ import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.source.model.SManga
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
@@ -50,7 +51,9 @@ class StatsScreenModel(
 
     init {
         // SY -->
-        _allRead.onEach { allRead ->
+        // KMK -->
+        _allRead.combine(preferences.uniqueChapterCount.changes()) { allRead, _ -> allRead }.onEach { allRead ->
+            // KMK <--
             mutableState.update { StatsScreenState.Loading }
             val libraryManga = getLibraryManga.await() + if (allRead) {
                 getReadMangaNotInLibraryView.await()

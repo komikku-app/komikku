@@ -126,3 +126,142 @@ FROM historyView
 WHERE historyView.readAt > 0
 ORDER BY readAt DESC
 LIMIT 1;
+
+-- KMK -->
+CREATE VIEW historyViewUnique AS
+WITH unique_chapters AS (
+    SELECT
+        chapters.manga_id,
+        CASE
+            WHEN chapters.chapter_number >= 0 THEN 'n' || chapters.chapter_number
+            ELSE 's' || chapters.name
+        END AS chapter_key,
+        max(chapters.read) AS read,
+        max(chapters.bookmark) AS bookmark
+    FROM chapters
+    LEFT JOIN excluded_scanlators
+    ON chapters.manga_id = excluded_scanlators.manga_id
+    AND chapters.scanlator = excluded_scanlators.scanlator
+    WHERE excluded_scanlators.scanlator IS NULL
+    GROUP BY chapters.manga_id, chapter_key
+)
+SELECT
+    history._id AS id,
+    mangas._id AS mangaId,
+    chapters._id AS chapterId,
+    mangas.title,
+    mangas.thumbnail_url AS thumbnailUrl,
+    mangas.source,
+    mangas.favorite,
+    mangas.cover_last_modified,
+    chapters.chapter_number AS chapterNumber,
+    mangas.chapter_flags AS chapterFlags,
+    chapters.read AS read,
+    coalesce(K.read, 0) AS keyRead,
+    chapters.last_page_read AS lastPageRead,
+    coalesce(C.totalCount, 0) AS totalCount,
+    coalesce(C.readCount, 0) AS readCount,
+    coalesce(C.bookmarkCount, 0) AS bookmarkCount,
+    coalesce(C.bookmarkReadCount, 0) AS bookmarkReadCount,
+    history.last_read AS readAt,
+    history.time_read AS readDuration,
+    max_last_read.last_read AS maxReadAt,
+    max_last_read.chapter_id AS maxReadAtChapterId
+FROM mangas
+JOIN chapters
+ON mangas._id = chapters.manga_id
+JOIN history
+ON chapters._id = history.chapter_id
+JOIN (
+    SELECT chapters.manga_id, chapters._id AS chapter_id, MAX(history.last_read) AS last_read
+    FROM chapters JOIN history
+    ON chapters._id = history.chapter_id
+    GROUP BY chapters.manga_id
+) AS max_last_read
+ON chapters.manga_id = max_last_read.manga_id
+LEFT JOIN unique_chapters AS K
+ON K.manga_id = chapters.manga_id
+AND K.chapter_key = CASE
+    WHEN chapters.chapter_number >= 0 THEN 'n' || chapters.chapter_number
+    ELSE 's' || chapters.name
+END
+LEFT JOIN (
+    SELECT
+        D.manga_id,
+        count(*) AS totalCount,
+        sum(D.read) AS readCount,
+        sum(D.bookmark) AS bookmarkCount,
+        sum(CASE WHEN D.bookmark = 1 AND D.read = 1 THEN 1 ELSE 0 END) AS bookmarkReadCount
+    FROM unique_chapters AS D
+    GROUP BY D.manga_id
+) AS C
+ON mangas._id = C.manga_id;
+
+historyUnique:
+SELECT
+id,
+mangaId,
+chapterId,
+title,
+thumbnailUrl,
+source,
+favorite,
+cover_last_modified,
+chapterNumber,
+read,
+lastPageRead,
+CASE
+    WHEN (chapterFlags & :bookmarkUnmask) != 0 THEN totalCount - bookmarkCount
+    WHEN (chapterFlags & :bookmarkMask) != 0 THEN bookmarkCount
+    ELSE totalCount
+END AS totalCountCalculated,
+CASE
+    WHEN (chapterFlags & :bookmarkUnmask) != 0 THEN readCount - bookmarkReadCount
+    WHEN (chapterFlags & :bookmarkMask) != 0 THEN bookmarkReadCount
+    ELSE readCount
+END AS readCountCalculated,
+readAt,
+readDuration
+FROM historyViewUnique
+WHERE historyViewUnique.readAt > 0
+AND (
+    :unfinishedManga IS NULL
+    OR (:unfinishedManga = 1 AND totalCountCalculated > readCountCalculated)
+    OR (:unfinishedManga = 0 AND totalCountCalculated <= readCountCalculated)
+)
+AND (:unfinishedChapter IS NULL OR historyViewUnique.keyRead != :unfinishedChapter)
+AND (:nonLibraryEntries IS NULL OR favorite != :nonLibraryEntries)
+AND maxReadAtChapterId = historyViewUnique.chapterId
+AND lower(historyViewUnique.title) LIKE ('%' || :query || '%')
+ORDER BY readAt DESC;
+
+getLatestHistoryUnique:
+SELECT
+id,
+mangaId,
+chapterId,
+title,
+thumbnailUrl,
+source,
+favorite,
+cover_last_modified,
+chapterNumber,
+read,
+lastPageRead,
+CASE
+    WHEN (chapterFlags & :bookmarkUnmask) != 0 THEN totalCount - bookmarkCount
+    WHEN (chapterFlags & :bookmarkMask) != 0 THEN bookmarkCount
+    ELSE totalCount
+END AS totalCount,
+CASE
+    WHEN (chapterFlags & :bookmarkUnmask) != 0 THEN readCount - bookmarkReadCount
+    WHEN (chapterFlags & :bookmarkMask) != 0 THEN bookmarkReadCount
+    ELSE readCount
+END AS readCount,
+readAt,
+readDuration
+FROM historyViewUnique
+WHERE historyViewUnique.readAt > 0
+ORDER BY readAt DESC
+LIMIT 1;
+-- KMK <--

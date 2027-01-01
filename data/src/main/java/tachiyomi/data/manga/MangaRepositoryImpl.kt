@@ -1,6 +1,8 @@
 package tachiyomi.data.manga
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flatMapLatest
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.data.DatabaseHandler
@@ -8,6 +10,7 @@ import tachiyomi.data.MemoColumnAdapter
 import tachiyomi.data.StringListColumnAdapter
 import tachiyomi.data.UpdateStrategyColumnAdapter
 import tachiyomi.domain.library.model.LibraryManga
+import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaUpdate
 import tachiyomi.domain.manga.model.MangaWithChapterCount
@@ -17,6 +20,9 @@ import java.time.ZoneId
 
 class MangaRepositoryImpl(
     private val handler: DatabaseHandler,
+    // KMK -->
+    private val libraryPreferences: LibraryPreferences,
+    // KMK <--
 ) : MangaRepository {
 
     override suspend fun getMangaById(id: Long): Manga {
@@ -56,11 +62,32 @@ class MangaRepositoryImpl(
     }
 
     override suspend fun getLibraryManga(): List<LibraryManga> {
-        return handler.awaitList { libraryViewQueries.library(MangaMapper::mapLibraryManga) }
+        return handler.awaitList {
+            // KMK -->
+            if (libraryPreferences.uniqueChapterCount.get()) {
+                libraryViewQueries.libraryUnique(MangaMapper::mapLibraryManga)
+            } else {
+                libraryViewQueries.library(MangaMapper::mapLibraryManga)
+            }
+            // KMK <--
+        }
     }
 
+    // KMK -->
+    @OptIn(ExperimentalCoroutinesApi::class)
+    // KMK <--
     override fun getLibraryMangaAsFlow(): Flow<List<LibraryManga>> {
-        return handler.subscribeToList { libraryViewQueries.library(MangaMapper::mapLibraryManga) }
+        // KMK -->
+        return libraryPreferences.uniqueChapterCount.changes().flatMapLatest { unique ->
+            handler.subscribeToList {
+                if (unique) {
+                    libraryViewQueries.libraryUnique(MangaMapper::mapLibraryManga)
+                } else {
+                    libraryViewQueries.library(MangaMapper::mapLibraryManga)
+                }
+            }
+        }
+        // KMK <--
     }
 
     override fun getFavoritesBySourceId(sourceId: Long): Flow<List<Manga>> {
@@ -213,7 +240,15 @@ class MangaRepositoryImpl(
     }
 
     override suspend fun getReadMangaNotInLibraryView(): List<LibraryManga> {
-        return handler.awaitList { libraryViewQueries.readMangaNonLibrary(MangaMapper::mapLibraryManga) }
+        return handler.awaitList {
+            // KMK -->
+            if (libraryPreferences.uniqueChapterCount.get()) {
+                libraryViewQueries.readMangaNonLibraryUnique(MangaMapper::mapLibraryManga)
+            } else {
+                libraryViewQueries.readMangaNonLibrary(MangaMapper::mapLibraryManga)
+            }
+            // KMK <--
+        }
     }
     // SY <--
 }
