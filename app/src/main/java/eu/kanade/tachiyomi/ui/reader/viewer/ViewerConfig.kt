@@ -16,12 +16,19 @@ abstract class ViewerConfig(readerPreferences: ReaderPreferences, private val sc
 
     var navigationModeChangedListener: (() -> Unit)? = null
 
+    // KMK -->
+    var chapterTransitionChangedListener: (() -> Unit)? = null
+    // KMK <--
+
     var tappingInverted = ReaderPreferences.TappingInvertMode.NONE
     var longTapEnabled = true
     var doubleTapAnimDuration = 500
     var volumeKeysEnabled = false
     var volumeKeysInverted = false
     var alwaysShowChapterTransition = true
+    // KMK -->
+    var hideChapterTransitions = false
+    // KMK <--
     var navigationMode = 0
         protected set
 
@@ -58,7 +65,20 @@ abstract class ViewerConfig(readerPreferences: ReaderPreferences, private val sc
             .register({ volumeKeysInverted = it })
 
         readerPreferences.alwaysShowChapterTransition
-            .register({ alwaysShowChapterTransition = it })
+            .register(
+                { alwaysShowChapterTransition = it },
+                // KMK -->
+                { chapterTransitionChangedListener?.invoke() },
+                // KMK <--
+            )
+
+        // KMK -->
+        readerPreferences.hideChapterTransitions
+            .register(
+                { hideChapterTransitions = it },
+                { chapterTransitionChangedListener?.invoke() },
+            )
+        // KMK <--
 
         forceNavigationOverlay = readerPreferences.showNavigationOverlayNewUser.get()
         if (forceNavigationOverlay) {

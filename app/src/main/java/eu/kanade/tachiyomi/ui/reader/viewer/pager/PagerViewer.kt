@@ -165,6 +165,12 @@ abstract class PagerViewer(
             val showOnStart = config.navigationOverlayOnStart || config.forceNavigationOverlay
             activity.binding.navigationOverlay.setNavigation(config.navigator, showOnStart)
         }
+
+        // KMK -->
+        config.chapterTransitionChangedListener = {
+            activity.viewModel.state.value.viewerChapters?.let(::setChapters)
+        }
+        // KMK <--
     }
 
     override fun destroy() {
@@ -258,6 +264,12 @@ abstract class PagerViewer(
             return
         }
 
+        // KMK -->
+        if (allowPreload) {
+            activity.requestPreloadUpcomingChapters(page)
+        }
+        // KMK <--
+
         // Preload next chapter once we're within the last 5 pages of the current chapter
         val inPreloadRange = pages.size - page.number < 5
         if (inPreloadRange && allowPreload && page.chapter == adapter.currentChapter) {
@@ -303,8 +315,14 @@ abstract class PagerViewer(
         // If we don't the size change could put us on a new chapter
         pager.removeOnPageChangeListener(pagerListener)
 
-        val forceTransition = config.alwaysShowChapterTransition ||
-            adapter.joinedItems.getOrNull(pager.currentItem)?.first is ChapterTransition
+        val forceTransition =
+            // KMK -->
+            !config.hideChapterTransitions &&
+                // KMK <--
+                (
+                    config.alwaysShowChapterTransition ||
+                        adapter.joinedItems.getOrNull(pager.currentItem)?.first is ChapterTransition
+                    )
         adapter.setChapters(chapters, forceTransition)
 
         // Layout the pager once a chapter is being set
