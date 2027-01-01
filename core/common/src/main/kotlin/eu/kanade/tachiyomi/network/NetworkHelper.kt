@@ -184,9 +184,26 @@ import kotlin.random.Random
     private fun saveResponseToFile(response: Response, outputFile: File, startPosition: Long) {
         val body = response.body
 
+        // KMK -->
+        // A bodyless success (e.g. 204) must never truncate a resumable download. Fail before touching
+        // the file so the caller's retry loop preserves it; an unknown length (-1) is not bodyless.
+        if (response.code != 206 && body.contentLength() == 0L) {
+            throw IOException("Empty response body (code ${response.code}) for resumed download")
+        }
+        // KMK <--
+
         // Use RandomAccessFile to write from specific position
         RandomAccessFile(outputFile, "rw").use { file ->
-            file.seek(startPosition)
+            // KMK -->
+            // Only a 206 carries the requested range. A 200 means the server ignored Range and sent the
+            // whole file, so restart from an empty file instead of appending a duplicate prefix.
+            if (response.code == 206) {
+                file.seek(startPosition)
+            } else if (response.code == 200 && startPosition > 0L) {
+                file.setLength(0L)
+                file.seek(0L)
+            }
+            // KMK <--
             body.byteStream().use { input ->
                 val buffer = ByteArray(8 * 1024)
                 var bytesRead: Int
