@@ -253,7 +253,13 @@ fun MangaActionRow(
     // KMK -->
     val libraryPreferences: LibraryPreferences = Injekt.get()
     val restrictions = libraryPreferences.autoUpdateMangaRestrictions.get()
-    val notSkipCompleted = MANGA_NON_COMPLETED !in restrictions || status != SManga.COMPLETED.toLong()
+    // 62 is the legacy cancelled status stored by some sources (see EditMangaDialog).
+    val notSkipCompleted = MANGA_NON_COMPLETED !in restrictions ||
+        (
+            status != SManga.COMPLETED.toLong() &&
+                status != SManga.CANCELLED.toLong() &&
+                status != 62L
+            )
     val selectedInterval by remember(interval) { mutableIntStateOf(if (interval < 0) -interval else 0) }
     // KMK <--
     val defaultActionButtonColor = MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_ALPHA)
