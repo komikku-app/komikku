@@ -45,6 +45,11 @@ class LibraryPreferences(
         Preference.appStateKey("pref_show_updating_progress_banner_key"),
         true,
     )
+
+    val showChapterScrollButtons: Preference<Boolean> = preferenceStore.getBoolean(
+        Preference.appStateKey("pref_show_chapter_scroll_buttons_key"),
+        true,
+    )
     // KMK <--
 
     val coverRatios: Preference<Set<String>> = preferenceStore.getStringSet(
@@ -56,7 +61,6 @@ class LibraryPreferences(
         Preference.appStateKey("pref_library_cover_colors_key"),
         emptySet(),
     )
-    // KMK <--
 
     val autoUpdateDeviceRestrictions: Preference<Set<String>> = preferenceStore.getStringSet(
         "library_update_restriction",

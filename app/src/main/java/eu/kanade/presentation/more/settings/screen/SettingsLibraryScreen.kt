@@ -245,6 +245,12 @@ object SettingsLibraryScreen : SearchableSettings {
         return Preference.PreferenceGroup(
             title = stringResource(MR.strings.pref_behavior),
             preferenceItems = persistentListOf(
+                // KMK -->
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = libraryPreferences.showChapterScrollButtons,
+                    title = stringResource(KMR.strings.pref_show_chapter_scroll_buttons),
+                ),
+                // KMK <--
                 Preference.PreferenceItem.ListPreference(
                     preference = libraryPreferences.swipeToStartAction,
                     entries = persistentMapOf(
