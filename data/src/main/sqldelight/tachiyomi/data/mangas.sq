@@ -233,6 +233,14 @@ AND (
         FROM chapters
         WHERE read = 1
         OR last_page_read != 0
+        -- KMK -->
+        -- Entries that are only in the history, as in getReadMangaNotInLibrary
+        UNION
+        SELECT chapters.manga_id
+        FROM history
+        JOIN chapters ON chapters._id = history.chapter_id
+        WHERE history.last_read > 0
+        -- KMK <--
     )
 ) AND _id NOT IN (
      SELECT DISTINCT manga_id FROM merged WHERE manga_id != merge_id

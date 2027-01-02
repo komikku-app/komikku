@@ -1,12 +1,15 @@
 package tachiyomi.data.manga
 
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import tachiyomi.data.InMemoryDatabase
 
-/** Which entries outside the library count as read, and so are saved in a backup. */
+/**
+ * Which entries outside the library count as read: a backup saves them, and clearing the database keeps them.
+ */
 class ReadMangaNotInLibraryTest {
 
     private val db = InMemoryDatabase()
@@ -30,6 +33,28 @@ class ReadMangaNotInLibraryTest {
 
         urls shouldContainExactlyInAnyOrder listOf(READ, IN_PROGRESS, LEFT_ON_FIRST_PAGE)
     }
+
+    @Test
+    fun `clearing the database keeps entries that are only in the history when read entries are kept`() {
+        db.database.mangasQueries.deleteNonLibraryManga(listOf(SOURCE), keepReadManga = 1)
+
+        remainingUrls() shouldContainExactlyInAnyOrder listOf(READ, IN_PROGRESS, LEFT_ON_FIRST_PAGE, IN_LIBRARY)
+        historyOf(LEFT_ON_FIRST_PAGE) shouldBe 1
+    }
+
+    @Test
+    fun `clearing the database removes every entry outside the library when read entries aren't kept`() {
+        db.database.mangasQueries.deleteNonLibraryManga(listOf(SOURCE), keepReadManga = 0)
+
+        remainingUrls() shouldContainExactlyInAnyOrder listOf(IN_LIBRARY)
+        historyOf(LEFT_ON_FIRST_PAGE) shouldBe 0
+    }
+
+    private fun remainingUrls() = db.database.mangasQueries.getAllManga().executeAsList().map { it.url }
+
+    private fun historyOf(url: String) = db.database.historyQueries.getHistoryByMangaId(ids.getValue(url))
+        .executeAsList()
+        .size
 
     private val ids = mutableMapOf<String, Long>()
 
