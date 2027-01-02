@@ -1,6 +1,7 @@
 package eu.kanade.domain.track.interactor
 
 import eu.kanade.domain.track.model.toDbTrack
+import eu.kanade.domain.track.service.TrackRequestLock
 import eu.kanade.tachiyomi.data.track.EnhancedTracker
 import eu.kanade.tachiyomi.data.track.Tracker
 import logcat.LogPriority
@@ -12,6 +13,11 @@ import tachiyomi.domain.track.interactor.InsertTrack
 import tachiyomi.domain.track.model.Track
 import kotlin.math.max
 
+// KMK -->
+/**
+ * Both functions have to be called while holding the entry's [TrackRequestLock], with a track that was read since.
+ */
+// KMK <--
 class SyncChapterProgressWithTrack(
     private val updateChapter: UpdateChapter,
     private val insertTrack: InsertTrack,
@@ -82,7 +88,9 @@ class SyncChapterProgressWithTrack(
             if (lastRead > remoteTrack.lastChapterRead) {
                 tracker.update(updatedTrack.toDbTrack())
                 // update Track in database
-                insertTrack.await(updatedTrack)
+                // KMK -->
+                insertTrack.awaitIfStillTracked(updatedTrack)
+                // KMK <--
             }
             // KMK -->
             // Always update local chapters following Tracker even past chapters
