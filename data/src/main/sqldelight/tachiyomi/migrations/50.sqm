@@ -1,0 +1,6 @@
+-- KMK -->
+-- Looking up an entry by source and url used the index on source alone, added in migration 45, and so read every
+-- entry of that source. With url in the index it reads only the matching rows.
+CREATE INDEX IF NOT EXISTS idx_mangas_source_url ON mangas(source, url);
+DROP INDEX IF EXISTS idx_mangas_source;
+-- KMK <--
