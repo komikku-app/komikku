@@ -1,6 +1,7 @@
 package tachiyomi.presentation.core.components
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -180,10 +181,18 @@ fun SliderItem(
     valueRange: IntProgression,
     label: String,
     onChange: (Int) -> Unit,
+    // KMK -->
+    modifier: Modifier = Modifier,
+    // KMK <--
     steps: Int = with(valueRange) { (last - first) - 1 },
     valueString: String = value.toString(),
     labelStyle: TextStyle = MaterialTheme.typography.bodyMedium,
     pillColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    // KMK -->
+    onValueChangeFinished: (() -> Unit)? = null,
+    interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    titleTrailing: (@Composable () -> Unit)? = null,
+    // KMK <--
 ) {
     BaseSliderItem(
         value = value,
@@ -194,10 +203,15 @@ fun SliderItem(
         onChange = onChange,
         titleStyle = labelStyle,
         pillColor = pillColor,
-        modifier = Modifier.padding(
+        modifier = modifier.padding(
             horizontal = SettingsItemsPaddings.Horizontal,
             vertical = SettingsItemsPaddings.Vertical,
         ),
+        // KMK -->
+        onValueChangeFinished = onValueChangeFinished,
+        interactionSource = interactionSource,
+        titleTrailing = titleTrailing,
+        // KMK <--
     )
 }
 
@@ -214,6 +228,11 @@ fun BaseSliderItem(
     titleStyle: TextStyle = MaterialTheme.typography.titleLarge,
     subtitleStyle: TextStyle = MaterialTheme.typography.bodySmall,
     pillColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    // KMK -->
+    onValueChangeFinished: (() -> Unit)? = null,
+    interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    titleTrailing: (@Composable () -> Unit)? = null,
+    // KMK <--
 ) {
     val haptic = LocalHapticFeedback.current
     Column(
@@ -239,6 +258,9 @@ fun BaseSliderItem(
                     )
                 }
             }
+            // KMK -->
+            titleTrailing?.invoke()
+            // KMK <--
             Pill(
                 text = valueString,
                 style = MaterialTheme.typography.bodyMedium,
@@ -254,6 +276,10 @@ fun BaseSliderItem(
             },
             valueRange = valueRange,
             steps = steps,
+            // KMK -->
+            onValueChangeFinished = onValueChangeFinished,
+            interactionSource = interactionSource,
+            // KMK <--
         )
     }
 }

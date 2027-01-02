@@ -200,6 +200,98 @@ class ReaderPreferences(
 
     // KMK -->
     val smallerTapZone: Preference<Boolean> = preferenceStore.getBoolean("reader_navigation_smaller_tap_zone", false)
+
+    val springLoadedSlider: Preference<Boolean> = preferenceStore.getBoolean("pref_reader_spring_loaded_slider", false)
+
+    val springLoadedSliderPosition: Preference<SpringLoadedSliderPosition> = preferenceStore.getEnum(
+        "pref_reader_spring_loaded_slider_position",
+        SpringLoadedSliderPosition.BOTTOM,
+    )
+
+    val springLoadedSliderSyncVertical: Preference<Boolean> = preferenceStore.getBoolean(
+        "pref_reader_spring_loaded_slider_sync_vertical",
+        false,
+    )
+
+    val springLoadedSliderInvertMode: Preference<SpringLoadedSliderInvertMode> = preferenceStore.getEnum(
+        "pref_reader_spring_loaded_slider_invert_mode",
+        SpringLoadedSliderInvertMode.AUTO,
+    )
+
+    val springLoadedSliderSize: Preference<SpringLoadedSliderSize> = preferenceStore.getEnum(
+        "pref_reader_spring_loaded_slider_size",
+        SpringLoadedSliderSize.MEDIUM,
+    )
+
+    val springLoadedSliderOpacity: Preference<Int> = preferenceStore.getInt(
+        "pref_reader_spring_loaded_slider_opacity",
+        100,
+    )
+
+    private val springLoadedSliderActivePresetMap: Map<SpringLoadedSliderPosition, Preference<Int>> =
+        SpringLoadedSliderPosition.entries.associateWith { position ->
+            preferenceStore.getInt("pref_reader_spring_loaded_slider_active_preset_${position.name.lowercase()}", 0)
+        }
+
+    fun springLoadedSliderActivePreset(position: SpringLoadedSliderPosition): Preference<Int> =
+        springLoadedSliderActivePresetMap.getValue(position)
+
+    private val springLoadedSliderPrefsMap:
+        Map<Triple<SpringLoadedSliderPosition, Boolean, Int>, SpringLoadedSliderModePrefs> =
+        buildMap {
+            SpringLoadedSliderPosition.entries.forEach { position ->
+                listOf(false, true).forEach { isLandscape ->
+                    (0..2).forEach { presetIndex ->
+                        put(
+                            Triple(position, isLandscape, presetIndex),
+                            SpringLoadedSliderModePrefs(preferenceStore, position, isLandscape, presetIndex),
+                        )
+                    }
+                }
+            }
+        }
+
+    fun springLoadedSliderPrefs(
+        position: SpringLoadedSliderPosition,
+        isLandscape: Boolean,
+        presetIndex: Int = 0,
+    ): SpringLoadedSliderModePrefs {
+        return springLoadedSliderPrefsMap.getValue(Triple(position, isLandscape, presetIndex))
+    }
+
+    fun setSpringLoadedSliderParam(
+        position: SpringLoadedSliderPosition,
+        isLandscape: Boolean,
+        presetIndex: Int = 0,
+        setter: SpringLoadedSliderModePrefs.() -> Unit,
+    ) {
+        if (springLoadedSliderSyncVertical.get() && position != SpringLoadedSliderPosition.BOTTOM) {
+            springLoadedSliderPrefs(SpringLoadedSliderPosition.LEFT, isLandscape, presetIndex).setter()
+            springLoadedSliderPrefs(SpringLoadedSliderPosition.RIGHT, isLandscape, presetIndex).setter()
+        } else {
+            springLoadedSliderPrefs(position, isLandscape, presetIndex).setter()
+        }
+    }
+
+    fun syncVerticalSpringLoadedSliderParams(
+        sourcePosition: SpringLoadedSliderPosition,
+        isLandscape: Boolean,
+        presetIndex: Int = 0,
+    ) {
+        if (sourcePosition == SpringLoadedSliderPosition.BOTTOM) return
+        val source = springLoadedSliderPrefs(sourcePosition, isLandscape, presetIndex)
+        val targetPosition = if (sourcePosition == SpringLoadedSliderPosition.LEFT) {
+            SpringLoadedSliderPosition.RIGHT
+        } else {
+            SpringLoadedSliderPosition.LEFT
+        }
+        val target = springLoadedSliderPrefs(targetPosition, isLandscape, presetIndex)
+        target.bottomOffset.set(source.bottomOffset.get())
+        target.sideOffset.set(source.sideOffset.get())
+        target.leftOffsetX.set(source.leftOffsetX.get())
+        target.rightOffsetX.set(source.rightOffsetX.get())
+        target.buttonSpacing.set(source.buttonSpacing.get())
+    }
     // KMK <--
 
     // endregion
@@ -287,6 +379,91 @@ class ReaderPreferences(
         R16_9(KMR.strings.scale_type_16_9, 9f / 16f),
         R20_9(KMR.strings.scale_type_20_9, 9f / 20f),
     }
+
+    enum class SpringLoadedSliderInvertMode(val titleRes: StringResource) {
+        AUTO(MR.strings.pref_spring_loaded_slider_invert_auto),
+        OFF(MR.strings.pref_spring_loaded_slider_invert_off),
+        ON(MR.strings.pref_spring_loaded_slider_invert_on),
+    }
+
+    enum class SpringLoadedSliderSize(val titleRes: StringResource, val buttonSizeDp: Int, val iconSizeDp: Int) {
+        SMALL(MR.strings.pref_spring_loaded_slider_size_small, 36, 18),
+        MEDIUM(MR.strings.pref_spring_loaded_slider_size_medium, 44, 22),
+        LARGE(MR.strings.pref_spring_loaded_slider_size_large, 52, 26),
+    }
+
+    enum class SpringLoadedSliderPosition(
+        val titleRes: StringResource,
+        val settingsTitleRes: StringResource,
+    ) {
+        BOTTOM(
+            MR.strings.pref_spring_loaded_slider_position_bottom,
+            MR.strings.pref_spring_loaded_slider_settings_bottom,
+        ),
+        LEFT(
+            MR.strings.pref_spring_loaded_slider_position_left,
+            MR.strings.pref_spring_loaded_slider_settings_left,
+        ),
+        RIGHT(
+            MR.strings.pref_spring_loaded_slider_position_right,
+            MR.strings.pref_spring_loaded_slider_settings_right,
+        ),
+    }
+
+    class SpringLoadedSliderModePrefs(
+        preferenceStore: PreferenceStore,
+        position: SpringLoadedSliderPosition,
+        isLandscape: Boolean,
+        presetIndex: Int = 0,
+    ) {
+        private val orientationKey = if (isLandscape) "landscape" else "portrait"
+        private val presetSuffix = if (presetIndex == 0) "" else "_p$presetIndex"
+        private val posName = position.name.lowercase()
+        private val keyPrefix = "pref_reader_spring_loaded_slider_percent_${orientationKey}_$posName$presetSuffix"
+        private val baseKeyPrefix = "pref_reader_spring_loaded_slider_${orientationKey}_$posName$presetSuffix"
+
+        init {
+            preferenceStore.getInt("${baseKeyPrefix}_bottom_offset", 0).delete()
+            preferenceStore.getInt("${baseKeyPrefix}_side_offset", 0).delete()
+        }
+
+        val defaultBottomOffset: Int = when {
+            position == SpringLoadedSliderPosition.BOTTOM -> 10
+            isLandscape -> 40
+            else -> 20
+        }
+
+        val defaultSideOffset: Int = when {
+            position == SpringLoadedSliderPosition.BOTTOM -> 50
+            isLandscape -> 15
+            else -> 50
+        }
+
+        val bottomOffset: Preference<Int> = preferenceStore.getInt(
+            "${keyPrefix}_bottom_offset",
+            defaultBottomOffset,
+        )
+
+        val sideOffset: Preference<Int> = preferenceStore.getInt(
+            "${keyPrefix}_side_offset",
+            defaultSideOffset,
+        )
+
+        val leftOffsetX: Preference<Int> = preferenceStore.getInt(
+            "${baseKeyPrefix}_left_offset_x",
+            SLIDER_LEFT_OFFSET_X_DEFAULT,
+        )
+
+        val rightOffsetX: Preference<Int> = preferenceStore.getInt(
+            "${baseKeyPrefix}_right_offset_x",
+            SLIDER_RIGHT_OFFSET_X_DEFAULT,
+        )
+
+        val buttonSpacing: Preference<Int> = preferenceStore.getInt(
+            "${baseKeyPrefix}_button_spacing",
+            SLIDER_BUTTON_SPACING_DEFAULT,
+        )
+    }
     // KMK <--
 
     object ArchiveReaderMode {
@@ -298,6 +475,13 @@ class ReaderPreferences(
     companion object {
         const val WEBTOON_PADDING_MIN = 0
         const val WEBTOON_PADDING_MAX = 25
+
+        // KMK -->
+        const val SLIDER_LEFT_OFFSET_X_DEFAULT = -10
+        const val SLIDER_RIGHT_OFFSET_X_DEFAULT = 10
+        const val SLIDER_BUTTON_SPACING_DEFAULT = 16
+        val SLIDER_BUTTON_SPACING_RANGE = -36..120
+        // KMK <--
 
         const val MILLI_CONVERSION = 100
 

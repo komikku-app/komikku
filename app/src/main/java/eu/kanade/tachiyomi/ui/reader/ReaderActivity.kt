@@ -22,31 +22,48 @@ import android.view.View
 import android.view.View.LAYER_TYPE_HARDWARE
 import android.view.WindowManager
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.core.content.getSystemService
 import androidx.core.graphics.Insets
@@ -75,6 +92,12 @@ import eu.kanade.presentation.reader.ReaderPageIndicator
 import eu.kanade.presentation.reader.ReadingModeSelectDialog
 import eu.kanade.presentation.reader.appbars.NavBarType
 import eu.kanade.presentation.reader.appbars.ReaderAppBars
+import eu.kanade.presentation.reader.components.SliderPreviewState
+import eu.kanade.presentation.reader.components.SpringLoadedPageSlider
+import eu.kanade.presentation.reader.components.SpringLoadedSliderDragOverlay
+import eu.kanade.presentation.reader.components.SpringLoadedSliderHalfScreenGuide
+import eu.kanade.presentation.reader.components.SpringLoadedSliderPreview
+import eu.kanade.presentation.reader.components.computeSpringLoadedSliderBounds
 import eu.kanade.presentation.reader.settings.ReaderSettingsDialog
 import eu.kanade.presentation.theme.TachiyomiTheme
 import eu.kanade.tachiyomi.R
@@ -146,6 +169,7 @@ import tachiyomi.presentation.core.util.collectAsState
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.ByteArrayOutputStream
+import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.seconds
 import androidx.compose.ui.graphics.Color as ComposeColor
 
@@ -326,6 +350,110 @@ class ReaderActivity : BaseActivity() {
             // KMK <--
             val state by viewModel.state.collectAsState()
             val showPageNumber by readerPreferences.showPageNumber.collectAsState()
+            // KMK -->
+            val springLoadedSlider by readerPreferences.springLoadedSlider.collectAsState()
+            val springLoadedSliderPosition by readerPreferences.springLoadedSliderPosition.collectAsState()
+            val resolvedReadingMode = remember(state.manga, state.viewer) {
+                ReadingMode.fromPreference(viewModel.getMangaReadingMode(resolveDefault = true))
+            }
+            val isWebtoonMode = resolvedReadingMode.type is ReadingMode.ViewerType.Webtoon
+            val effectiveSliderPosition = if (isWebtoonMode &&
+                springLoadedSliderPosition == ReaderPreferences.SpringLoadedSliderPosition.BOTTOM
+            ) {
+                ReaderPreferences.SpringLoadedSliderPosition.RIGHT
+            } else {
+                springLoadedSliderPosition
+            }
+            val springLoadedSliderInvertMode by readerPreferences.springLoadedSliderInvertMode.collectAsState()
+            val isSliderInverted = when (springLoadedSliderInvertMode) {
+                ReaderPreferences.SpringLoadedSliderInvertMode.AUTO ->
+                    resolvedReadingMode == ReadingMode.RIGHT_TO_LEFT &&
+                        effectiveSliderPosition == ReaderPreferences.SpringLoadedSliderPosition.BOTTOM
+                ReaderPreferences.SpringLoadedSliderInvertMode.OFF -> false
+                ReaderPreferences.SpringLoadedSliderInvertMode.ON -> true
+            }
+            var sliderPreview by remember { mutableStateOf<SpringLoadedSliderPreview?>(null) }
+            var draggingSliderPosition by remember {
+                mutableStateOf<ReaderPreferences.SpringLoadedSliderPosition?>(null)
+            }
+            var restoreSliderPosition by remember {
+                mutableStateOf<ReaderPreferences.SpringLoadedSliderPosition?>(null)
+            }
+            var activeDragCommit by remember { mutableStateOf<(() -> Unit)?>(null) }
+            val isAdjustingSlider = sliderPreview != null
+            val isDraggingSliderPosition = draggingSliderPosition != null
+            val isSettingsDialogOpen = state.dialog is ReaderViewModel.Dialog.Settings
+            val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+            var pendingSliderModeHint by remember {
+                mutableStateOf<ReaderPreferences.SpringLoadedSliderPosition?>(null)
+            }
+            var activeSliderModeHint by remember {
+                mutableStateOf<ReaderPreferences.SpringLoadedSliderPosition?>(null)
+            }
+            var lastVerticalModeHint by remember {
+                mutableStateOf(ReaderPreferences.SpringLoadedSliderPosition.LEFT)
+            }
+            var sliderModeHintToken by remember { mutableIntStateOf(0) }
+            var lastObservedSliderEnabled by remember { mutableStateOf(springLoadedSlider) }
+            var lastObservedSliderPosition by remember { mutableStateOf(springLoadedSliderPosition) }
+
+            LaunchedEffect(springLoadedSlider, springLoadedSliderPosition) {
+                val wasEnabled = lastObservedSliderEnabled
+                val prevPosition = lastObservedSliderPosition
+                lastObservedSliderEnabled = springLoadedSlider
+                lastObservedSliderPosition = springLoadedSliderPosition
+
+                if (!springLoadedSlider) {
+                    pendingSliderModeHint = null
+                    activeSliderModeHint = null
+                } else if (!wasEnabled || prevPosition != springLoadedSliderPosition) {
+                    pendingSliderModeHint = springLoadedSliderPosition
+                }
+            }
+
+            val isOnReadingScreen = !state.menuVisible &&
+                !isSettingsDialogOpen &&
+                !isDraggingSliderPosition &&
+                !isAdjustingSlider
+            LaunchedEffect(isOnReadingScreen, pendingSliderModeHint) {
+                if (isOnReadingScreen && pendingSliderModeHint != null) {
+                    val hint = pendingSliderModeHint
+                    pendingSliderModeHint = null
+                    activeSliderModeHint = hint
+                    if (hint != null && hint != ReaderPreferences.SpringLoadedSliderPosition.BOTTOM) {
+                        lastVerticalModeHint = hint
+                    }
+                    sliderModeHintToken++
+                } else if (!isOnReadingScreen) {
+                    activeSliderModeHint = null
+                }
+            }
+            LaunchedEffect(sliderModeHintToken) {
+                if (sliderModeHintToken == 0 || activeSliderModeHint == null) return@LaunchedEffect
+                delay(1350L)
+                activeSliderModeHint = null
+            }
+
+            fun exitDragSliderPosition() {
+                val finishedPosition = draggingSliderPosition ?: return
+                activeDragCommit?.invoke()
+                draggingSliderPosition = null
+                restoreSliderPosition = finishedPosition
+                viewModel.openSettingsDialog()
+                setMenuVisibility(true)
+            }
+
+            BackHandler(enabled = isDraggingSliderPosition) {
+                exitDragSliderPosition()
+            }
+
+            LaunchedEffect(isSettingsDialogOpen) {
+                if (!isSettingsDialogOpen) {
+                    sliderPreview = null
+                }
+            }
+            // KMK <--
             val settingsScreenModel = remember {
                 ReaderSettingsScreenModel(
                     readerState = viewModel.state,
@@ -334,8 +462,18 @@ class ReaderActivity : BaseActivity() {
                 )
             }
 
-            Box(modifier = Modifier.fillMaxSize()) {
-                if (!state.menuVisible && showPageNumber) {
+            // KMK -->
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val containerWidthDp = maxWidth.value
+                val containerHeightDp = maxHeight.value
+                val density = LocalDensity.current
+                val statusTopDp = with(density) { WindowInsets.statusBars.getTop(density).toDp().value }
+                val cutoutTopDp = with(density) { WindowInsets.displayCutout.getTop(density).toDp().value }
+                val topSafeInsetDp = maxOf(statusTopDp, cutoutTopDp, 24f)
+                val navBottomDp = with(density) { WindowInsets.navigationBars.getBottom(density).toDp().value }
+
+                if (!state.menuVisible && !isAdjustingSlider && !isDraggingSliderPosition && showPageNumber) {
+                    // KMK <--
                     ReaderPageIndicator(
                         // SY -->
                         currentPage = state.currentPageText,
@@ -349,7 +487,200 @@ class ReaderActivity : BaseActivity() {
 
                 ContentOverlay(state = state)
 
-                AppBars(state = state)
+                AppBars(
+                    state = state,
+                    // KMK -->
+                    forceHide = isAdjustingSlider || isDraggingSliderPosition,
+                    // KMK <--
+                )
+
+                // KMK -->
+                val showSpringLoadedSlider = isAdjustingSlider || isDraggingSliderPosition || (
+                    springLoadedSlider && !state.menuVisible && !isSettingsDialogOpen
+                    )
+                if (showSpringLoadedSlider) {
+                    val activeSliderPosition = draggingSliderPosition
+                        ?: sliderPreview?.position
+                        ?: effectiveSliderPosition
+                    val activePresetIndex by remember(activeSliderPosition) {
+                        readerPreferences.springLoadedSliderActivePreset(activeSliderPosition)
+                    }.collectAsState()
+                    val activePreviewState = if (isDraggingSliderPosition) {
+                        SliderPreviewState.STATIC
+                    } else {
+                        sliderPreview?.state ?: SliderPreviewState.NONE
+                    }
+                    val springLoadedSliderSize by readerPreferences.springLoadedSliderSize.collectAsState()
+                    val springLoadedSliderOpacity by readerPreferences.springLoadedSliderOpacity.collectAsState()
+
+                    key(activeSliderPosition, isLandscape, isDraggingSliderPosition, activePresetIndex) {
+                        val sliderPrefs = remember(activeSliderPosition, isLandscape, activePresetIndex) {
+                            readerPreferences.springLoadedSliderPrefs(
+                                activeSliderPosition,
+                                isLandscape,
+                                activePresetIndex,
+                            )
+                        }
+                        val springLoadedSliderBottomOffset by sliderPrefs.bottomOffset.collectAsState()
+                        val springLoadedSliderSideOffset by sliderPrefs.sideOffset.collectAsState()
+                        val springLoadedSliderLeftOffsetX by sliderPrefs.leftOffsetX.collectAsState()
+                        val springLoadedSliderRightOffsetX by sliderPrefs.rightOffsetX.collectAsState()
+                        val springLoadedSliderButtonSpacing by sliderPrefs.buttonSpacing.collectAsState()
+
+                        val sliderBounds = computeSpringLoadedSliderBounds(
+                            position = activeSliderPosition,
+                            buttonSpacingDp = springLoadedSliderButtonSpacing,
+                            buttonSizeDp = springLoadedSliderSize.buttonSizeDp,
+                            iconSizeDp = springLoadedSliderSize.iconSizeDp,
+                            containerWidthDp = containerWidthDp,
+                            containerHeightDp = containerHeightDp,
+                            topSafeInsetDp = topSafeInsetDp,
+                            bottomSafeInsetDp = navBottomDp,
+                        )
+                        val currentSliderBounds by rememberUpdatedState(sliderBounds)
+
+                        var dragBottomPercent by remember {
+                            mutableFloatStateOf(springLoadedSliderBottomOffset.coerceIn(0, 100).toFloat())
+                        }
+                        var dragSidePercent by remember {
+                            mutableFloatStateOf(springLoadedSliderSideOffset.coerceIn(0, 100).toFloat())
+                        }
+                        var hasDragged by remember { mutableStateOf(false) }
+
+                        fun commitDragOffsets() {
+                            if (!hasDragged) return
+                            val finalBottom = dragBottomPercent.roundToInt().coerceIn(0, 100)
+                            val finalSide = dragSidePercent.roundToInt().coerceIn(0, 100)
+                            hasDragged = false
+                            readerPreferences.setSpringLoadedSliderParam(
+                                activeSliderPosition,
+                                isLandscape,
+                                activePresetIndex,
+                            ) {
+                                bottomOffset.set(finalBottom)
+                                sideOffset.set(finalSide)
+                            }
+                        }
+
+                        if (isDraggingSliderPosition) {
+                            DisposableEffect(Unit) {
+                                activeDragCommit = ::commitDragOffsets
+                                onDispose { activeDragCommit = null }
+                            }
+                            if (activeSliderPosition != ReaderPreferences.SpringLoadedSliderPosition.BOTTOM) {
+                                val guideHintRes = if (
+                                    activeSliderPosition == ReaderPreferences.SpringLoadedSliderPosition.LEFT
+                                ) {
+                                    MR.strings.pref_spring_loaded_slider_drag_hint_left
+                                } else {
+                                    MR.strings.pref_spring_loaded_slider_drag_hint_right
+                                }
+                                SpringLoadedSliderHalfScreenGuide(
+                                    position = activeSliderPosition,
+                                    text = stringResource(guideHintRes),
+                                )
+                            }
+                        }
+
+                        val sliderAlignment = when (activeSliderPosition) {
+                            ReaderPreferences.SpringLoadedSliderPosition.BOTTOM -> Alignment.BottomCenter
+                            ReaderPreferences.SpringLoadedSliderPosition.LEFT -> Alignment.BottomStart
+                            ReaderPreferences.SpringLoadedSliderPosition.RIGHT -> Alignment.BottomEnd
+                        }
+                        val displayedBottomPercent = if (isDraggingSliderPosition) {
+                            dragBottomPercent.roundToInt().coerceIn(0, 100)
+                        } else {
+                            springLoadedSliderBottomOffset.coerceIn(0, 100)
+                        }
+                        val displayedSidePercent = if (isDraggingSliderPosition) {
+                            dragSidePercent.roundToInt().coerceIn(0, 100)
+                        } else {
+                            springLoadedSliderSideOffset.coerceIn(0, 100)
+                        }
+                        val isBottomHintHighlighted = !isDraggingSliderPosition &&
+                            activeSliderModeHint == ReaderPreferences.SpringLoadedSliderPosition.BOTTOM &&
+                            activeSliderPosition == ReaderPreferences.SpringLoadedSliderPosition.BOTTOM
+                        SpringLoadedPageSlider(
+                            onPreviousPage = {
+                                when (val viewer = state.viewer) {
+                                    is PagerViewer -> viewer.moveToPrevious()
+                                    is WebtoonViewer -> viewer.scrollUp()
+                                }
+                            },
+                            onNextPage = {
+                                when (val viewer = state.viewer) {
+                                    is PagerViewer -> viewer.moveToNext()
+                                    is WebtoonViewer -> viewer.scrollDown()
+                                }
+                            },
+                            position = activeSliderPosition,
+                            bottomOffsetPercent = displayedBottomPercent,
+                            sideOffsetPercent = displayedSidePercent,
+                            leftOffsetXDp = springLoadedSliderLeftOffsetX,
+                            rightOffsetXDp = springLoadedSliderRightOffsetX,
+                            buttonSpacingDp = springLoadedSliderButtonSpacing,
+                            buttonSizeDp = springLoadedSliderSize.buttonSizeDp,
+                            iconSizeDp = springLoadedSliderSize.iconSizeDp,
+                            opacityPercent = springLoadedSliderOpacity,
+                            previewState = activePreviewState,
+                            highlighted = isDraggingSliderPosition || isBottomHintHighlighted,
+                            interactive = !isDraggingSliderPosition,
+                            inverted = isSliderInverted,
+                            containerWidthDp = containerWidthDp,
+                            containerHeightDp = containerHeightDp,
+                            topSafeInsetDp = topSafeInsetDp,
+                            bottomSafeInsetDp = navBottomDp,
+                            modifier = Modifier
+                                .align(sliderAlignment)
+                                .navigationBarsPadding(),
+                        )
+
+                        if (isDraggingSliderPosition) {
+                            SpringLoadedSliderDragOverlay(
+                                position = activeSliderPosition,
+                                doneText = stringResource(MR.strings.pref_spring_loaded_slider_drag_done),
+                                bottomHintText = stringResource(MR.strings.pref_spring_loaded_slider_drag_hint_bottom),
+                                onDragDeltaDp = { dxDp, dyDp ->
+                                    hasDragged = true
+                                    val deltaSideDp = when (activeSliderPosition) {
+                                        ReaderPreferences.SpringLoadedSliderPosition.RIGHT -> -dxDp
+                                        ReaderPreferences.SpringLoadedSliderPosition.BOTTOM,
+                                        ReaderPreferences.SpringLoadedSliderPosition.LEFT,
+                                        -> dxDp
+                                    }
+                                    val bounds = currentSliderBounds
+                                    val deltaSidePercent = if (bounds.maxSideOffsetDp > 0f) {
+                                        (deltaSideDp / bounds.maxSideOffsetDp) * 100f
+                                    } else {
+                                        0f
+                                    }
+                                    val deltaBottomPercent = if (bounds.maxBottomOffsetDp > 0f) {
+                                        (-dyDp / bounds.maxBottomOffsetDp) * 100f
+                                    } else {
+                                        0f
+                                    }
+                                    dragSidePercent = (dragSidePercent + deltaSidePercent).coerceIn(0f, 100f)
+                                    dragBottomPercent = (dragBottomPercent + deltaBottomPercent).coerceIn(0f, 100f)
+                                },
+                                onDragFinished = ::commitDragOffsets,
+                                onDone = ::exitDragSliderPosition,
+                            )
+                        }
+                    }
+                }
+                AnimatedVisibility(
+                    visible = activeSliderModeHint != null &&
+                        activeSliderModeHint != ReaderPreferences.SpringLoadedSliderPosition.BOTTOM &&
+                        !isDraggingSliderPosition,
+                    enter = fadeIn(tween(200)),
+                    exit = fadeOut(tween(400)),
+                ) {
+                    SpringLoadedSliderHalfScreenGuide(
+                        position = lastVerticalModeHint,
+                        text = stringResource(lastVerticalModeHint.titleRes),
+                    )
+                }
+                // KMK <--
             }
 
             // KMK -->
@@ -388,10 +719,29 @@ class ReaderActivity : BaseActivity() {
 
                 is ReaderViewModel.Dialog.Settings -> {
                     ReaderSettingsDialog(
-                        onDismissRequest = onDismissRequest,
+                        onDismissRequest = {
+                            // KMK -->
+                            sliderPreview = null
+                            restoreSliderPosition = null
+                            // KMK <--
+                            onDismissRequest()
+                        },
                         onShowMenus = { setMenuVisibility(true) },
                         onHideMenus = { setMenuVisibility(false) },
                         screenModel = settingsScreenModel,
+                        // KMK -->
+                        onPreviewChanged = { sliderPreview = it },
+                        initialSliderPosition = restoreSliderPosition,
+                        onInitialSliderPositionConsumed = { restoreSliderPosition = null },
+                        onStartDragPosition = { position ->
+                            sliderPreview = null
+                            pendingSliderModeHint = null
+                            activeSliderModeHint = null
+                            draggingSliderPosition = position
+                            onDismissRequest()
+                            setMenuVisibility(false)
+                        },
+                        // KMK <--
                     )
                 }
 
@@ -647,7 +997,12 @@ class ReaderActivity : BaseActivity() {
     }
 
     @Composable
-    fun AppBars(state: ReaderViewModel.State) {
+    fun AppBars(
+        state: ReaderViewModel.State,
+        // KMK -->
+        forceHide: Boolean = false,
+        // KMK <--
+    ) {
         if (!ifSourcesLoaded()) {
             return
         }
@@ -690,7 +1045,7 @@ class ReaderActivity : BaseActivity() {
         // SY <--
 
         ReaderAppBars(
-            visible = state.menuVisible,
+            visible = state.menuVisible/* KMK --> */ && !forceHide/* KMK <-- */,
 
             mangaTitle = state.manga?.title,
             chapterTitle = state.currentChapter?.chapter?.name,

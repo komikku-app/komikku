@@ -1,14 +1,56 @@
 package eu.kanade.presentation.reader.settings
 
+import android.content.res.Configuration
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.dp
 import eu.kanade.domain.manga.model.readerOrientation
 import eu.kanade.domain.manga.model.readingMode
+import eu.kanade.presentation.reader.components.SliderPreviewState
+import eu.kanade.presentation.reader.components.SpringLoadedSliderPreview
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsScreenModel
@@ -20,53 +62,744 @@ import tachiyomi.i18n.sy.SYMR
 import tachiyomi.presentation.core.components.CheckboxItem
 import tachiyomi.presentation.core.components.HeadingItem
 import tachiyomi.presentation.core.components.SettingsChipRow
+import tachiyomi.presentation.core.components.SettingsItemsPaddings
 import tachiyomi.presentation.core.components.SliderItem
+import tachiyomi.presentation.core.components.material.DISABLED_ALPHA
+import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
 import java.text.NumberFormat
 
+// KMK -->
+private val SliderPresetStrings = listOf(
+    MR.strings.pref_spring_loaded_slider_preset_1,
+    MR.strings.pref_spring_loaded_slider_preset_2,
+    MR.strings.pref_spring_loaded_slider_preset_3,
+)
+
+private data class SliderCustomKey(
+    val isLandscape: Boolean,
+    val position: ReaderPreferences.SpringLoadedSliderPosition,
+    val param: ActiveSliderSetting,
+    val presetIndex: Int,
+)
+// KMK <--
+
 @Composable
-internal fun ReadingModePage(screenModel: ReaderSettingsScreenModel) {
-    HeadingItem(MR.strings.pref_category_for_this_series)
-    val manga by screenModel.mangaFlow.collectAsState()
-
-    val readingMode = remember(manga) { ReadingMode.fromPreference(manga?.readingMode?.toInt()) }
-    SettingsChipRow(MR.strings.pref_category_reading_mode) {
-        ReadingMode.entries.map {
-            FilterChip(
-                selected = it == readingMode,
-                onClick = { screenModel.onChangeReadingMode(it) },
-                label = { Text(stringResource(it.stringRes)) },
-            )
+internal fun ReadingModePage(
+    screenModel: ReaderSettingsScreenModel,
+    // KMK -->
+    onPreviewChanged: (SpringLoadedSliderPreview?) -> Unit = {},
+    initialSliderPosition: ReaderPreferences.SpringLoadedSliderPosition? = null,
+    onInitialSliderPositionConsumed: () -> Unit = {},
+    onStartDragPosition: (ReaderPreferences.SpringLoadedSliderPosition) -> Unit = {},
+    // KMK <--
+) {
+    // KMK -->
+    var editingSliderPosition by remember {
+        mutableStateOf(initialSliderPosition)
+    }
+    LaunchedEffect(initialSliderPosition) {
+        if (initialSliderPosition != null) {
+            editingSliderPosition = initialSliderPosition
+            onInitialSliderPositionConsumed()
         }
     }
 
-    val orientation = remember(manga) { ReaderOrientation.fromPreference(manga?.readerOrientation?.toInt()) }
-    SettingsChipRow(MR.strings.rotation_type) {
-        ReaderOrientation.entries.map {
-            FilterChip(
-                selected = it == orientation,
-                onClick = { screenModel.onChangeOrientation(it) },
-                label = { Text(stringResource(it.stringRes)) },
-            )
-        }
-    }
-
-    val viewer by screenModel.viewerFlow.collectAsState()
-    if (viewer is WebtoonViewer) {
-        WebtoonViewerSettings(
-            screenModel,
-            // KMK -->
-            readingMode,
-            // KMK <--
+    val currentEditingPosition = editingSliderPosition
+    if (currentEditingPosition != null) {
+        SpringLoadedSliderSettingsPage(
+            screenModel = screenModel,
+            position = currentEditingPosition,
+            onBack = { editingSliderPosition = null },
+            onPreviewChanged = onPreviewChanged,
+            onStartDragPosition = { onStartDragPosition(currentEditingPosition) },
         )
-        // SY -->
-        WebtoonWithGapsViewerSettings(screenModel)
-        // SY <--
+        return
+    }
+
+    val springLoadedSlider by screenModel.preferences.springLoadedSlider.collectAsState()
+    val springLoadedSliderPosition by screenModel.preferences.springLoadedSliderPosition.collectAsState()
+    val springLoadedSliderInvertMode by screenModel.preferences.springLoadedSliderInvertMode.collectAsState()
+    val springLoadedSliderSize by screenModel.preferences.springLoadedSliderSize.collectAsState()
+    val springLoadedSliderOpacity by screenModel.preferences.springLoadedSliderOpacity.collectAsState()
+    val activePresetPref = remember(springLoadedSliderPosition) {
+        screenModel.preferences.springLoadedSliderActivePreset(springLoadedSliderPosition)
+    }
+    val activePresetIndex by activePresetPref.collectAsState()
+
+    val opacityInteraction = remember { MutableInteractionSource() }
+    val isOpacityActive by opacityInteraction.collectIsDraggedAsState()
+    val isOpacityPressed by opacityInteraction.collectIsPressedAsState()
+    val isOpacityInteracting = isOpacityActive || isOpacityPressed
+    val pageOtherAlpha by animateFloatAsState(
+        targetValue = if (isOpacityInteracting) 0f else 1f,
+        animationSpec = tween(durationMillis = 150),
+        label = "readingModePageOtherAlpha",
+    )
+    LaunchedEffect(isOpacityInteracting) {
+        if (isOpacityInteracting) {
+            onPreviewChanged(SpringLoadedSliderPreview(springLoadedSliderPosition, SliderPreviewState.STATIC))
+        } else {
+            onPreviewChanged(null)
+        }
+    }
+
+    Column(modifier = Modifier.graphicsLayer { alpha = pageOtherAlpha }) {
+        // KMK <--
+        HeadingItem(MR.strings.pref_category_for_this_series)
+        val manga by screenModel.mangaFlow.collectAsState()
+
+        val readingMode = remember(manga) { ReadingMode.fromPreference(manga?.readingMode?.toInt()) }
+        SettingsChipRow(MR.strings.pref_category_reading_mode) {
+            ReadingMode.entries.map {
+                FilterChip(
+                    selected = it == readingMode,
+                    onClick = { screenModel.onChangeReadingMode(it) },
+                    label = { Text(stringResource(it.stringRes)) },
+                )
+            }
+        }
+
+        val orientation = remember(manga) { ReaderOrientation.fromPreference(manga?.readerOrientation?.toInt()) }
+        SettingsChipRow(MR.strings.rotation_type) {
+            ReaderOrientation.entries.map {
+                FilterChip(
+                    selected = it == orientation,
+                    onClick = { screenModel.onChangeOrientation(it) },
+                    label = { Text(stringResource(it.stringRes)) },
+                )
+            }
+        }
+
+        val viewer by screenModel.viewerFlow.collectAsState()
+        if (viewer is WebtoonViewer) {
+            WebtoonViewerSettings(
+                screenModel,
+                // KMK -->
+                readingMode,
+                // KMK <--
+            )
+            // SY -->
+            WebtoonWithGapsViewerSettings(screenModel)
+            // SY <--
+        } else {
+            PagerViewerSettings(screenModel)
+        }
+
+        // KMK -->
+        HeadingItem(MR.strings.pref_spring_loaded_slider)
+        FlowRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = SettingsItemsPaddings.Horizontal,
+                    top = 0.dp,
+                    end = SettingsItemsPaddings.Horizontal,
+                    bottom = SettingsItemsPaddings.Vertical,
+                ),
+            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            ReaderPreferences.SpringLoadedSliderPosition.entries.forEach { position ->
+                val selected = springLoadedSlider && springLoadedSliderPosition == position
+                FilterChip(
+                    selected = selected,
+                    onClick = {
+                        if (selected) {
+                            screenModel.preferences.springLoadedSlider.set(false)
+                        } else {
+                            screenModel.preferences.springLoadedSliderPosition.set(position)
+                            screenModel.preferences.springLoadedSlider.set(true)
+                        }
+                    },
+                    label = { Text(stringResource(position.titleRes)) },
+                    trailingIcon = {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .clickable { editingSliderPosition = position },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Settings,
+                                contentDescription = stringResource(position.settingsTitleRes),
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    },
+                )
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = SettingsItemsPaddings.Horizontal,
+                    top = 0.dp,
+                    end = SettingsItemsPaddings.Horizontal,
+                    bottom = SettingsItemsPaddings.Vertical,
+                ),
+            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+        ) {
+            SliderPresetStrings.forEachIndexed { index, stringRes ->
+                FilterChip(
+                    selected = activePresetIndex == index,
+                    onClick = { activePresetPref.set(index) },
+                    label = { Text(stringResource(stringRes)) },
+                )
+            }
+        }
+        SettingsChipRow(MR.strings.pref_spring_loaded_slider_size) {
+            ReaderPreferences.SpringLoadedSliderSize.entries.forEach { size ->
+                FilterChip(
+                    selected = springLoadedSliderSize == size,
+                    onClick = { screenModel.preferences.springLoadedSliderSize.set(size) },
+                    label = { Text(stringResource(size.titleRes)) },
+                )
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable {
+                    val nextMode = when (springLoadedSliderInvertMode) {
+                        ReaderPreferences.SpringLoadedSliderInvertMode.AUTO ->
+                            ReaderPreferences.SpringLoadedSliderInvertMode.ON
+                        ReaderPreferences.SpringLoadedSliderInvertMode.ON ->
+                            ReaderPreferences.SpringLoadedSliderInvertMode.OFF
+                        ReaderPreferences.SpringLoadedSliderInvertMode.OFF ->
+                            ReaderPreferences.SpringLoadedSliderInvertMode.AUTO
+                    }
+                    screenModel.preferences.springLoadedSliderInvertMode.set(nextMode)
+                }
+                .padding(
+                    horizontal = SettingsItemsPaddings.Horizontal,
+                    vertical = SettingsItemsPaddings.Vertical,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(MR.strings.pref_spring_loaded_slider_invert),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Text(
+                    text = stringResource(springLoadedSliderInvertMode.titleRes),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+
+    val opacityModifier = if (isOpacityInteracting) {
+        Modifier
+            .padding(horizontal = 8.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f))
     } else {
-        PagerViewerSettings(screenModel)
+        Modifier
+    }
+    SliderItem(
+        value = springLoadedSliderOpacity,
+        valueRange = 10..100,
+        steps = 8,
+        label = stringResource(MR.strings.pref_spring_loaded_slider_opacity),
+        valueString = "$springLoadedSliderOpacity%",
+        onChange = { screenModel.preferences.springLoadedSliderOpacity.set(it) },
+        pillColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        modifier = opacityModifier,
+        interactionSource = opacityInteraction,
+    )
+    // KMK <--
+}
+
+// KMK -->
+private enum class ActiveSliderSetting(val previewState: SliderPreviewState) {
+    BottomOffset(SliderPreviewState.STATIC),
+    SideOffset(SliderPreviewState.STATIC),
+    LeftOffsetX(SliderPreviewState.ACTIVE_PREV),
+    RightOffsetX(SliderPreviewState.ACTIVE_NEXT),
+    ButtonSpacing(SliderPreviewState.STATIC),
+}
+
+@Composable
+private fun rememberSliderInteractionSource(
+    slider: ActiveSliderSetting,
+    activeSlider: ActiveSliderSetting?,
+    onActiveChanged: (ActiveSliderSetting?) -> Unit,
+): MutableInteractionSource {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val isDragged by interactionSource.collectIsDraggedAsState()
+    val isActive = isPressed || isDragged
+    val currentActiveSlider by rememberUpdatedState(activeSlider)
+    val currentOnActiveChanged by rememberUpdatedState(onActiveChanged)
+    LaunchedEffect(isActive) {
+        if (isActive) {
+            currentOnActiveChanged(slider)
+        } else if (currentActiveSlider == slider) {
+            currentOnActiveChanged(null)
+        }
+    }
+    return interactionSource
+}
+
+@Composable
+private fun ParamResetToggleButton(
+    currentValue: Int,
+    defaultValue: Int,
+    lastCustomValue: Int?,
+    onToggle: () -> Unit,
+) {
+    val canToggle = currentValue != defaultValue || lastCustomValue != null
+    val iconTint = when {
+        !canToggle -> MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_ALPHA)
+        currentValue == defaultValue -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(28.dp)
+            .clip(CircleShape)
+            .clickable(enabled = canToggle, onClick = onToggle),
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Refresh,
+            contentDescription = stringResource(MR.strings.action_reset),
+            tint = iconTint,
+            modifier = Modifier.size(18.dp),
+        )
     }
 }
+
+@Composable
+private fun SpringLoadedSliderSettingsPage(
+    screenModel: ReaderSettingsScreenModel,
+    position: ReaderPreferences.SpringLoadedSliderPosition,
+    onBack: () -> Unit,
+    onPreviewChanged: (SpringLoadedSliderPreview?) -> Unit,
+    onStartDragPosition: () -> Unit,
+) {
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val isVerticalPosition = position != ReaderPreferences.SpringLoadedSliderPosition.BOTTOM
+    val orientationRes = if (isLandscape) {
+        MR.strings.pref_spring_loaded_slider_orientation_landscape
+    } else {
+        MR.strings.pref_spring_loaded_slider_orientation_portrait
+    }
+
+    val activePresetPref = remember(position) {
+        screenModel.preferences.springLoadedSliderActivePreset(position)
+    }
+    val activePresetIndex by activePresetPref.collectAsState()
+
+    var activeSlider by remember { mutableStateOf<ActiveSliderSetting?>(null) }
+    val lastCustomValues = remember {
+        mutableStateMapOf<SliderCustomKey, Int>()
+    }
+    val currentOnPreviewChanged by rememberUpdatedState(onPreviewChanged)
+
+    LaunchedEffect(activeSlider, position) {
+        currentOnPreviewChanged(
+            activeSlider?.let { SpringLoadedSliderPreview(position, it.previewState) },
+        )
+    }
+    DisposableEffect(Unit) {
+        onDispose { currentOnPreviewChanged(null) }
+    }
+
+    val otherItemAlpha by animateFloatAsState(
+        targetValue = if (activeSlider != null) 0f else 1f,
+        animationSpec = tween(durationMillis = 150),
+        label = "sliderSettingsOtherItemAlpha",
+    )
+
+    fun sliderAlpha(slider: ActiveSliderSetting): Float {
+        return if (activeSlider == null || activeSlider == slider) 1f else otherItemAlpha
+    }
+
+    @Composable
+    fun sliderModifier(slider: ActiveSliderSetting): Modifier {
+        val isCurrentActive = activeSlider == slider
+        val activeBgModifier = if (isCurrentActive) {
+            Modifier
+                .padding(horizontal = 8.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f))
+        } else {
+            Modifier
+        }
+        return activeBgModifier.graphicsLayer { alpha = sliderAlpha(slider) }
+    }
+
+    Row(
+        modifier = Modifier
+            .clickable(onClick = onBack)
+            .fillMaxWidth()
+            .graphicsLayer { alpha = otherItemAlpha }
+            .padding(
+                horizontal = SettingsItemsPaddings.Horizontal,
+                vertical = SettingsItemsPaddings.Vertical,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+            contentDescription = null,
+        )
+        Text(
+            text = "${stringResource(position.settingsTitleRes)} (${stringResource(orientationRes)})",
+            style = MaterialTheme.typography.titleMedium,
+        )
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer { alpha = otherItemAlpha }
+            .padding(
+                start = SettingsItemsPaddings.Horizontal,
+                top = 0.dp,
+                end = SettingsItemsPaddings.Horizontal,
+                bottom = SettingsItemsPaddings.Vertical,
+            ),
+        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+    ) {
+        SliderPresetStrings.forEachIndexed { index, stringRes ->
+            FilterChip(
+                selected = activePresetIndex == index,
+                onClick = { activePresetPref.set(index) },
+                label = { Text(stringResource(stringRes)) },
+            )
+        }
+    }
+
+    Button(
+        onClick = onStartDragPosition,
+        modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer { alpha = otherItemAlpha }
+            .padding(
+                horizontal = SettingsItemsPaddings.Horizontal,
+                vertical = 4.dp,
+            ),
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.DragHandle,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(text = stringResource(MR.strings.pref_spring_loaded_slider_drag_position))
+    }
+
+    val syncVertical by screenModel.preferences.springLoadedSliderSyncVertical.collectAsState()
+
+    fun writeParam(setter: ReaderPreferences.SpringLoadedSliderModePrefs.() -> Unit) {
+        screenModel.preferences.setSpringLoadedSliderParam(position, isLandscape, activePresetIndex, setter)
+    }
+
+    fun recordLastCustom(param: ActiveSliderSetting, value: Int) {
+        if (syncVertical && isVerticalPosition) {
+            lastCustomValues[
+                SliderCustomKey(
+                    isLandscape,
+                    ReaderPreferences.SpringLoadedSliderPosition.LEFT,
+                    param,
+                    activePresetIndex,
+                ),
+            ] = value
+            lastCustomValues[
+                SliderCustomKey(
+                    isLandscape,
+                    ReaderPreferences.SpringLoadedSliderPosition.RIGHT,
+                    param,
+                    activePresetIndex,
+                ),
+            ] = value
+        } else {
+            lastCustomValues[SliderCustomKey(isLandscape, position, param, activePresetIndex)] = value
+        }
+    }
+
+    fun toggleParamDefault(
+        param: ActiveSliderSetting,
+        currentValue: Int,
+        defaultValue: Int,
+        setter: ReaderPreferences.SpringLoadedSliderModePrefs.(Int) -> Unit,
+    ) {
+        val lastCustom = lastCustomValues[SliderCustomKey(isLandscape, position, param, activePresetIndex)]
+        if (currentValue != defaultValue) {
+            recordLastCustom(param, currentValue)
+            writeParam { setter(defaultValue) }
+        } else if (lastCustom != null) {
+            writeParam { setter(lastCustom) }
+        }
+    }
+
+    if (isVerticalPosition) {
+        Box(modifier = Modifier.graphicsLayer { alpha = otherItemAlpha }) {
+            CheckboxItem(
+                label = stringResource(MR.strings.pref_spring_loaded_slider_sync_vertical),
+                checked = syncVertical,
+                onClick = {
+                    val newValue = !syncVertical
+                    screenModel.preferences.springLoadedSliderSyncVertical.set(newValue)
+                    if (newValue) {
+                        screenModel.preferences.syncVerticalSpringLoadedSliderParams(
+                            position,
+                            isLandscape,
+                            activePresetIndex,
+                        )
+                        val targetPosition = if (position == ReaderPreferences.SpringLoadedSliderPosition.LEFT) {
+                            ReaderPreferences.SpringLoadedSliderPosition.RIGHT
+                        } else {
+                            ReaderPreferences.SpringLoadedSliderPosition.LEFT
+                        }
+                        ActiveSliderSetting.entries.forEach { param ->
+                            val saved = lastCustomValues[
+                                SliderCustomKey(isLandscape, position, param, activePresetIndex),
+                            ]
+                            if (saved != null) {
+                                lastCustomValues[
+                                    SliderCustomKey(isLandscape, targetPosition, param, activePresetIndex),
+                                ] = saved
+                            } else {
+                                lastCustomValues.remove(
+                                    SliderCustomKey(isLandscape, targetPosition, param, activePresetIndex),
+                                )
+                            }
+                        }
+                    }
+                },
+            )
+        }
+    }
+
+    key(position, isLandscape, activePresetIndex) {
+        val sliderPrefs = remember(position, isLandscape, activePresetIndex) {
+            screenModel.preferences.springLoadedSliderPrefs(position, isLandscape, activePresetIndex)
+        }
+        val springLoadedSliderBottomOffset by sliderPrefs.bottomOffset.collectAsState()
+        val springLoadedSliderSideOffset by sliderPrefs.sideOffset.collectAsState()
+        val springLoadedSliderLeftOffsetX by sliderPrefs.leftOffsetX.collectAsState()
+        val springLoadedSliderRightOffsetX by sliderPrefs.rightOffsetX.collectAsState()
+        val springLoadedSliderButtonSpacing by sliderPrefs.buttonSpacing.collectAsState()
+
+        val sideOffsetLabelRes = when (position) {
+            ReaderPreferences.SpringLoadedSliderPosition.BOTTOM ->
+                MR.strings.pref_spring_loaded_slider_horizontal_position
+            ReaderPreferences.SpringLoadedSliderPosition.LEFT ->
+                MR.strings.pref_spring_loaded_slider_left_edge_distance
+            ReaderPreferences.SpringLoadedSliderPosition.RIGHT ->
+                MR.strings.pref_spring_loaded_slider_right_edge_distance
+        }
+        val prevOffsetLabelRes = if (isVerticalPosition) {
+            MR.strings.pref_spring_loaded_slider_up_swipe_offset
+        } else {
+            MR.strings.pref_spring_loaded_slider_left_swipe_offset
+        }
+        val nextOffsetLabelRes = if (isVerticalPosition) {
+            MR.strings.pref_spring_loaded_slider_down_swipe_offset
+        } else {
+            MR.strings.pref_spring_loaded_slider_right_swipe_offset
+        }
+
+        val bottomOffsetRange = 0..100
+        val sideOffsetRange = 0..100
+
+        val bottomOffsetInteraction = rememberSliderInteractionSource(
+            slider = ActiveSliderSetting.BottomOffset,
+            activeSlider = activeSlider,
+            onActiveChanged = { activeSlider = it },
+        )
+        SliderItem(
+            value = springLoadedSliderBottomOffset,
+            valueRange = bottomOffsetRange,
+            steps = 99,
+            label = stringResource(MR.strings.pref_spring_loaded_slider_bottom_offset),
+            valueString = "$springLoadedSliderBottomOffset%",
+            onChange = { writeParam { bottomOffset.set(it) } },
+            pillColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            modifier = sliderModifier(ActiveSliderSetting.BottomOffset),
+            onValueChangeFinished = {
+                if (activeSlider == ActiveSliderSetting.BottomOffset) activeSlider = null
+            },
+            interactionSource = bottomOffsetInteraction,
+            titleTrailing = {
+                ParamResetToggleButton(
+                    currentValue = springLoadedSliderBottomOffset,
+                    defaultValue = sliderPrefs.defaultBottomOffset,
+                    lastCustomValue = lastCustomValues[
+                        SliderCustomKey(isLandscape, position, ActiveSliderSetting.BottomOffset, activePresetIndex),
+                    ],
+                    onToggle = {
+                        toggleParamDefault(
+                            param = ActiveSliderSetting.BottomOffset,
+                            currentValue = springLoadedSliderBottomOffset,
+                            defaultValue = sliderPrefs.defaultBottomOffset,
+                            setter = { bottomOffset.set(it) },
+                        )
+                    },
+                )
+            },
+        )
+
+        val sideOffsetInteraction = rememberSliderInteractionSource(
+            slider = ActiveSliderSetting.SideOffset,
+            activeSlider = activeSlider,
+            onActiveChanged = { activeSlider = it },
+        )
+        SliderItem(
+            value = springLoadedSliderSideOffset,
+            valueRange = sideOffsetRange,
+            steps = 99,
+            label = stringResource(sideOffsetLabelRes),
+            valueString = "$springLoadedSliderSideOffset%",
+            onChange = { writeParam { sideOffset.set(it) } },
+            pillColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            modifier = sliderModifier(ActiveSliderSetting.SideOffset),
+            onValueChangeFinished = {
+                if (activeSlider == ActiveSliderSetting.SideOffset) activeSlider = null
+            },
+            interactionSource = sideOffsetInteraction,
+            titleTrailing = {
+                ParamResetToggleButton(
+                    currentValue = springLoadedSliderSideOffset,
+                    defaultValue = sliderPrefs.defaultSideOffset,
+                    lastCustomValue = lastCustomValues[
+                        SliderCustomKey(isLandscape, position, ActiveSliderSetting.SideOffset, activePresetIndex),
+                    ],
+                    onToggle = {
+                        toggleParamDefault(
+                            param = ActiveSliderSetting.SideOffset,
+                            currentValue = springLoadedSliderSideOffset,
+                            defaultValue = sliderPrefs.defaultSideOffset,
+                            setter = { sideOffset.set(it) },
+                        )
+                    },
+                )
+            },
+        )
+
+        val leftOffsetInteraction = rememberSliderInteractionSource(
+            slider = ActiveSliderSetting.LeftOffsetX,
+            activeSlider = activeSlider,
+            onActiveChanged = { activeSlider = it },
+        )
+        SliderItem(
+            value = springLoadedSliderLeftOffsetX,
+            valueRange = -100..100,
+            steps = 0,
+            label = stringResource(prevOffsetLabelRes),
+            valueString = "${springLoadedSliderLeftOffsetX}dp",
+            onChange = { writeParam { leftOffsetX.set(it) } },
+            pillColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            modifier = sliderModifier(ActiveSliderSetting.LeftOffsetX),
+            onValueChangeFinished = {
+                if (activeSlider == ActiveSliderSetting.LeftOffsetX) activeSlider = null
+            },
+            interactionSource = leftOffsetInteraction,
+            titleTrailing = {
+                ParamResetToggleButton(
+                    currentValue = springLoadedSliderLeftOffsetX,
+                    defaultValue = ReaderPreferences.SLIDER_LEFT_OFFSET_X_DEFAULT,
+                    lastCustomValue = lastCustomValues[
+                        SliderCustomKey(isLandscape, position, ActiveSliderSetting.LeftOffsetX, activePresetIndex),
+                    ],
+                    onToggle = {
+                        toggleParamDefault(
+                            param = ActiveSliderSetting.LeftOffsetX,
+                            currentValue = springLoadedSliderLeftOffsetX,
+                            defaultValue = ReaderPreferences.SLIDER_LEFT_OFFSET_X_DEFAULT,
+                            setter = { leftOffsetX.set(it) },
+                        )
+                    },
+                )
+            },
+        )
+
+        val rightOffsetInteraction = rememberSliderInteractionSource(
+            slider = ActiveSliderSetting.RightOffsetX,
+            activeSlider = activeSlider,
+            onActiveChanged = { activeSlider = it },
+        )
+        SliderItem(
+            value = springLoadedSliderRightOffsetX,
+            valueRange = -100..100,
+            steps = 0,
+            label = stringResource(nextOffsetLabelRes),
+            valueString = "${springLoadedSliderRightOffsetX}dp",
+            onChange = { writeParam { rightOffsetX.set(it) } },
+            pillColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            modifier = sliderModifier(ActiveSliderSetting.RightOffsetX),
+            onValueChangeFinished = {
+                if (activeSlider == ActiveSliderSetting.RightOffsetX) activeSlider = null
+            },
+            interactionSource = rightOffsetInteraction,
+            titleTrailing = {
+                ParamResetToggleButton(
+                    currentValue = springLoadedSliderRightOffsetX,
+                    defaultValue = ReaderPreferences.SLIDER_RIGHT_OFFSET_X_DEFAULT,
+                    lastCustomValue = lastCustomValues[
+                        SliderCustomKey(isLandscape, position, ActiveSliderSetting.RightOffsetX, activePresetIndex),
+                    ],
+                    onToggle = {
+                        toggleParamDefault(
+                            param = ActiveSliderSetting.RightOffsetX,
+                            currentValue = springLoadedSliderRightOffsetX,
+                            defaultValue = ReaderPreferences.SLIDER_RIGHT_OFFSET_X_DEFAULT,
+                            setter = { rightOffsetX.set(it) },
+                        )
+                    },
+                )
+            },
+        )
+
+        val buttonSpacingInteraction = rememberSliderInteractionSource(
+            slider = ActiveSliderSetting.ButtonSpacing,
+            activeSlider = activeSlider,
+            onActiveChanged = { activeSlider = it },
+        )
+        SliderItem(
+            value = springLoadedSliderButtonSpacing,
+            valueRange = ReaderPreferences.SLIDER_BUTTON_SPACING_RANGE,
+            steps = 0,
+            label = stringResource(MR.strings.pref_spring_loaded_slider_button_spacing),
+            valueString = "${springLoadedSliderButtonSpacing}dp",
+            onChange = { writeParam { buttonSpacing.set(it) } },
+            pillColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            modifier = sliderModifier(ActiveSliderSetting.ButtonSpacing),
+            onValueChangeFinished = {
+                if (activeSlider == ActiveSliderSetting.ButtonSpacing) activeSlider = null
+            },
+            interactionSource = buttonSpacingInteraction,
+            titleTrailing = {
+                ParamResetToggleButton(
+                    currentValue = springLoadedSliderButtonSpacing,
+                    defaultValue = ReaderPreferences.SLIDER_BUTTON_SPACING_DEFAULT,
+                    lastCustomValue = lastCustomValues[
+                        SliderCustomKey(isLandscape, position, ActiveSliderSetting.ButtonSpacing, activePresetIndex),
+                    ],
+                    onToggle = {
+                        toggleParamDefault(
+                            param = ActiveSliderSetting.ButtonSpacing,
+                            currentValue = springLoadedSliderButtonSpacing,
+                            defaultValue = ReaderPreferences.SLIDER_BUTTON_SPACING_DEFAULT,
+                            setter = { buttonSpacing.set(it) },
+                        )
+                    },
+                )
+            },
+        )
+    }
+}
+// KMK <--
 
 @Composable
 private fun PagerViewerSettings(screenModel: ReaderSettingsScreenModel) {
