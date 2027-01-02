@@ -29,6 +29,14 @@ interface PreferenceStore {
     ): Preference<T>
 
     fun getAll(): Map<String, *>
+
+    // KMK -->
+    fun putInts(values: Map<String, Int>) {
+        values.forEach { (key, value) ->
+            getInt(key).set(value)
+        }
+    }
+    // KMK <--
 }
 
 fun PreferenceStore.getLongArray(

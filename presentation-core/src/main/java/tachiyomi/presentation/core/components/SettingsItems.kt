@@ -187,6 +187,7 @@ fun SliderItem(
     onChange: (Int) -> Unit,
     // KMK -->
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     // KMK <--
     steps: Int = with(valueRange) { (last - first) - 1 },
     valueString: String = value.toString(),
@@ -206,11 +207,13 @@ fun SliderItem(
         SliderDefaults.Thumb(
             interactionSource = interactionSource,
             colors = sliderColors,
+            enabled = enabled,
         )
     },
     track: @Composable (SliderState) -> Unit = { sliderState ->
         SliderDefaults.Track(
             colors = sliderColors,
+            enabled = enabled,
             sliderState = sliderState,
         )
     },
@@ -232,6 +235,7 @@ fun SliderItem(
             // KMK <--
         ),
         // KMK -->
+        enabled = enabled,
         onValueChangeFinished = onValueChangeFinished,
         interactionSource = interactionSource,
         titleTrailing = titleTrailing,
@@ -259,6 +263,7 @@ fun BaseSliderItem(
     subtitleStyle: TextStyle = MaterialTheme.typography.bodySmall,
     pillColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
     // KMK -->
+    enabled: Boolean = true,
     onValueChangeFinished: (() -> Unit)? = null,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     titleTrailing: (@Composable () -> Unit)? = null,
@@ -270,11 +275,13 @@ fun BaseSliderItem(
         SliderDefaults.Thumb(
             interactionSource = interactionSource,
             colors = sliderColors,
+            enabled = enabled,
         )
     },
     track: @Composable (SliderState) -> Unit = { sliderState ->
         SliderDefaults.Track(
             colors = sliderColors,
+            enabled = enabled,
             sliderState = sliderState,
         )
     },
@@ -328,6 +335,7 @@ fun BaseSliderItem(
             },
             // KMK -->
             modifier = sliderModifier,
+            enabled = enabled,
             // KMK <--
             valueRange = valueRange,
             steps = steps,

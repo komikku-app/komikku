@@ -52,6 +52,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import eu.kanade.domain.manga.model.readerOrientation
@@ -78,10 +80,24 @@ import java.text.NumberFormat
 
 // KMK -->
 private val SliderPresetStrings = listOf(
-    MR.strings.pref_spring_loaded_slider_preset_1,
-    MR.strings.pref_spring_loaded_slider_preset_2,
-    MR.strings.pref_spring_loaded_slider_preset_3,
+    KMR.strings.pref_spring_loaded_slider_preset_1,
+    KMR.strings.pref_spring_loaded_slider_preset_2,
+    KMR.strings.pref_spring_loaded_slider_preset_3,
 )
+
+private fun Modifier.blockPointerInput(blocked: Boolean): Modifier = if (blocked) {
+    pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) {
+                awaitPointerEvent(PointerEventPass.Initial)
+                    .changes
+                    .forEach { it.consume() }
+            }
+        }
+    }
+} else {
+    this
+}
 
 private data class SliderCustomKey(
     val isLandscape: Boolean,
@@ -102,17 +118,22 @@ internal fun ReadingModePage(
     // KMK <--
 ) {
     // KMK -->
+    val manga by screenModel.mangaFlow.collectAsState()
+    val readingMode = remember(manga) { ReadingMode.fromPreference(manga?.readingMode?.toInt()) }
+    val viewer by screenModel.viewerFlow.collectAsState()
+    val isWebtoonMode = viewer is WebtoonViewer || readingMode.type is ReadingMode.ViewerType.Webtoon
+
     var editingSliderPosition by remember {
-        mutableStateOf(initialSliderPosition)
+        mutableStateOf(initialSliderPosition?.effectiveFor(isWebtoonMode))
     }
-    LaunchedEffect(initialSliderPosition) {
+    LaunchedEffect(initialSliderPosition, isWebtoonMode) {
         if (initialSliderPosition != null) {
-            editingSliderPosition = initialSliderPosition
+            editingSliderPosition = initialSliderPosition.effectiveFor(isWebtoonMode)
             onInitialSliderPositionConsumed()
         }
     }
 
-    val currentEditingPosition = editingSliderPosition
+    val currentEditingPosition = editingSliderPosition?.effectiveFor(isWebtoonMode)
     if (currentEditingPosition != null) {
         SpringLoadedSliderSettingsPage(
             screenModel = screenModel,
@@ -126,11 +147,12 @@ internal fun ReadingModePage(
 
     val springLoadedSlider by screenModel.preferences.springLoadedSlider.collectAsState()
     val springLoadedSliderPosition by screenModel.preferences.springLoadedSliderPosition.collectAsState()
+    val effectiveSliderPosition = springLoadedSliderPosition.effectiveFor(isWebtoonMode)
     val springLoadedSliderInvertMode by screenModel.preferences.springLoadedSliderInvertMode.collectAsState()
     val springLoadedSliderSize by screenModel.preferences.springLoadedSliderSize.collectAsState()
     val springLoadedSliderOpacity by screenModel.preferences.springLoadedSliderOpacity.collectAsState()
-    val activePresetPref = remember(springLoadedSliderPosition) {
-        screenModel.preferences.springLoadedSliderActivePreset(springLoadedSliderPosition)
+    val activePresetPref = remember(effectiveSliderPosition) {
+        screenModel.preferences.springLoadedSliderActivePreset(effectiveSliderPosition)
     }
     val activePresetIndex by activePresetPref.collectAsState()
 
@@ -143,24 +165,28 @@ internal fun ReadingModePage(
         animationSpec = tween(durationMillis = 150),
         label = "readingModePageOtherAlpha",
     )
-    LaunchedEffect(isOpacityInteracting, springLoadedSliderPosition) {
+    LaunchedEffect(isOpacityInteracting, effectiveSliderPosition) {
         if (isOpacityInteracting) {
-            onPreviewChanged(SpringLoadedSliderPreview.Normal(springLoadedSliderPosition))
+            onPreviewChanged(SpringLoadedSliderPreview.Normal(effectiveSliderPosition))
         } else {
             onPreviewChanged(SpringLoadedSliderPreview.None)
         }
     }
+    val isPageOtherInteractive = !isOpacityInteracting && pageOtherAlpha > 0.05f
 
-    Column(modifier = Modifier.graphicsLayer { alpha = pageOtherAlpha }) {
+    Column(
+        modifier = Modifier
+            .graphicsLayer { alpha = pageOtherAlpha }
+            .blockPointerInput(!isPageOtherInteractive),
+    ) {
         // KMK <--
         HeadingItem(MR.strings.pref_category_for_this_series)
-        val manga by screenModel.mangaFlow.collectAsState()
 
-        val readingMode = remember(manga) { ReadingMode.fromPreference(manga?.readingMode?.toInt()) }
         SettingsChipRow(MR.strings.pref_category_reading_mode) {
             ReadingMode.entries.map {
                 FilterChip(
                     selected = it == readingMode,
+                    enabled = isPageOtherInteractive,
                     onClick = { screenModel.onChangeReadingMode(it) },
                     label = { Text(stringResource(it.stringRes)) },
                 )
@@ -172,13 +198,13 @@ internal fun ReadingModePage(
             ReaderOrientation.entries.map {
                 FilterChip(
                     selected = it == orientation,
+                    enabled = isPageOtherInteractive,
                     onClick = { screenModel.onChangeOrientation(it) },
                     label = { Text(stringResource(it.stringRes)) },
                 )
             }
         }
 
-        val viewer by screenModel.viewerFlow.collectAsState()
         if (viewer is WebtoonViewer) {
             WebtoonViewerSettings(
                 screenModel,
@@ -194,7 +220,7 @@ internal fun ReadingModePage(
         }
 
         // KMK -->
-        HeadingItem(MR.strings.pref_spring_loaded_slider)
+        HeadingItem(KMR.strings.pref_spring_loaded_slider)
         FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
@@ -211,6 +237,7 @@ internal fun ReadingModePage(
                 val selected = springLoadedSlider && springLoadedSliderPosition == position
                 FilterChip(
                     selected = selected,
+                    enabled = isPageOtherInteractive,
                     onClick = {
                         if (selected) {
                             screenModel.preferences.springLoadedSlider.set(false)
@@ -226,7 +253,9 @@ internal fun ReadingModePage(
                             modifier = Modifier
                                 .size(22.dp)
                                 .clip(CircleShape)
-                                .clickable { editingSliderPosition = position },
+                                .clickable(enabled = isPageOtherInteractive) {
+                                    editingSliderPosition = position.effectiveFor(isWebtoonMode)
+                                },
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Settings,
@@ -252,15 +281,17 @@ internal fun ReadingModePage(
             SliderPresetStrings.forEachIndexed { index, stringRes ->
                 FilterChip(
                     selected = activePresetIndex == index,
+                    enabled = isPageOtherInteractive,
                     onClick = { activePresetPref.set(index) },
                     label = { Text(stringResource(stringRes)) },
                 )
             }
         }
-        SettingsChipRow(MR.strings.pref_spring_loaded_slider_size) {
+        SettingsChipRow(KMR.strings.pref_spring_loaded_slider_size) {
             ReaderPreferences.SpringLoadedSliderSize.entries.forEach { size ->
                 FilterChip(
                     selected = springLoadedSliderSize == size,
+                    enabled = isPageOtherInteractive,
                     onClick = { screenModel.preferences.springLoadedSliderSize.set(size) },
                     label = { Text(stringResource(size.titleRes)) },
                 )
@@ -269,7 +300,7 @@ internal fun ReadingModePage(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable {
+                .clickable(enabled = isPageOtherInteractive) {
                     val nextMode = when (springLoadedSliderInvertMode) {
                         ReaderPreferences.SpringLoadedSliderInvertMode.AUTO ->
                             ReaderPreferences.SpringLoadedSliderInvertMode.ON
@@ -288,7 +319,7 @@ internal fun ReadingModePage(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = stringResource(MR.strings.pref_spring_loaded_slider_invert),
+                    text = stringResource(KMR.strings.pref_spring_loaded_slider_invert),
                     style = MaterialTheme.typography.bodyLarge,
                 )
                 Text(
@@ -304,7 +335,7 @@ internal fun ReadingModePage(
         value = springLoadedSliderOpacity,
         valueRange = 10..100,
         steps = 8,
-        label = stringResource(MR.strings.pref_spring_loaded_slider_opacity),
+        label = stringResource(KMR.strings.pref_spring_loaded_slider_opacity),
         valueString = "$springLoadedSliderOpacity%",
         onChange = { screenModel.preferences.springLoadedSliderOpacity.set(it) },
         isActive = isOpacityInteracting,
@@ -335,6 +366,7 @@ private fun PreviewSliderItem(
     isActive: Boolean,
     interactionSource: MutableInteractionSource,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     onValueChangeFinished: (() -> Unit)? = null,
     titleTrailing: (@Composable () -> Unit)? = null,
 ) {
@@ -361,6 +393,7 @@ private fun PreviewSliderItem(
         horizontalPadding = if (isActive) 16.dp else SettingsItemsPaddings.Horizontal,
         verticalPadding = if (isActive) 4.dp else SettingsItemsPaddings.Vertical,
         modifier = modifier.then(activeBgModifier),
+        enabled = enabled,
         sliderModifier = if (isActive) Modifier.height(PreviewSliderHeight) else Modifier,
         sliderColors = sliderColors,
         onValueChangeFinished = onValueChangeFinished,
@@ -377,6 +410,7 @@ private fun PreviewSliderItem(
                 SliderDefaults.Thumb(
                     interactionSource = interactionSource,
                     colors = sliderColors,
+                    enabled = enabled,
                 )
             }
         },
@@ -389,6 +423,7 @@ private fun PreviewSliderItem(
             } else {
                 SliderDefaults.Track(
                     colors = sliderColors,
+                    enabled = enabled,
                     sliderState = sliderState,
                 )
             }
@@ -467,8 +502,9 @@ private fun ParamResetToggleButton(
     lastCustomValue: Int?,
     onToggle: () -> Unit,
     dimmed: Boolean = false,
+    enabled: Boolean = true,
 ) {
-    val canToggle = currentValue != defaultValue || lastCustomValue != null
+    val canToggle = enabled && (currentValue != defaultValue || lastCustomValue != null)
     val iconTint = when {
         dimmed && !canToggle -> Color.White.copy(alpha = 0.25f)
         dimmed -> PreviewTextColor
@@ -503,9 +539,9 @@ private fun SpringLoadedSliderSettingsPage(
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val isVerticalPosition = position != ReaderPreferences.SpringLoadedSliderPosition.BOTTOM
     val orientationRes = if (isLandscape) {
-        MR.strings.pref_spring_loaded_slider_orientation_landscape
+        KMR.strings.pref_spring_loaded_slider_orientation_landscape
     } else {
-        MR.strings.pref_spring_loaded_slider_orientation_portrait
+        KMR.strings.pref_spring_loaded_slider_orientation_portrait
     }
 
     val activePresetPref = remember(position) {
@@ -540,20 +576,29 @@ private fun SpringLoadedSliderSettingsPage(
         animationSpec = tween(durationMillis = 150),
         label = "sliderSettingsOtherItemAlpha",
     )
+    val otherItemsInteractive = activeSlider == null && otherItemAlpha > 0.05f
+
+    fun isSliderInteractive(slider: ActiveSliderSetting): Boolean {
+        return activeSlider == null || activeSlider == slider || otherItemAlpha > 0.05f
+    }
 
     fun sliderAlpha(slider: ActiveSliderSetting): Float {
         return if (activeSlider == null || activeSlider == slider) 1f else otherItemAlpha
     }
 
     fun sliderModifier(slider: ActiveSliderSetting): Modifier {
-        return Modifier.graphicsLayer { alpha = sliderAlpha(slider) }
+        val interactive = isSliderInteractive(slider)
+        return Modifier
+            .graphicsLayer { alpha = sliderAlpha(slider) }
+            .blockPointerInput(!interactive)
     }
 
     Row(
         modifier = Modifier
-            .clickable(onClick = onBack)
+            .clickable(enabled = otherItemsInteractive, onClick = onBack)
             .fillMaxWidth()
             .graphicsLayer { alpha = otherItemAlpha }
+            .blockPointerInput(!otherItemsInteractive)
             .padding(
                 horizontal = SettingsItemsPaddings.Horizontal,
                 vertical = SettingsItemsPaddings.Vertical,
@@ -575,6 +620,7 @@ private fun SpringLoadedSliderSettingsPage(
         modifier = Modifier
             .fillMaxWidth()
             .graphicsLayer { alpha = otherItemAlpha }
+            .blockPointerInput(!otherItemsInteractive)
             .padding(
                 start = SettingsItemsPaddings.Horizontal,
                 top = 0.dp,
@@ -586,6 +632,7 @@ private fun SpringLoadedSliderSettingsPage(
         SliderPresetStrings.forEachIndexed { index, stringRes ->
             FilterChip(
                 selected = activePresetIndex == index,
+                enabled = otherItemsInteractive,
                 onClick = { activePresetPref.set(index) },
                 label = { Text(stringResource(stringRes)) },
             )
@@ -594,9 +641,11 @@ private fun SpringLoadedSliderSettingsPage(
 
     Button(
         onClick = onStartDragPosition,
+        enabled = otherItemsInteractive,
         modifier = Modifier
             .fillMaxWidth()
             .graphicsLayer { alpha = otherItemAlpha }
+            .blockPointerInput(!otherItemsInteractive)
             .padding(
                 horizontal = SettingsItemsPaddings.Horizontal,
                 vertical = 4.dp,
@@ -608,7 +657,7 @@ private fun SpringLoadedSliderSettingsPage(
             modifier = Modifier.size(18.dp),
         )
         Spacer(modifier = Modifier.width(8.dp))
-        Text(text = stringResource(MR.strings.pref_spring_loaded_slider_drag_position))
+        Text(text = stringResource(KMR.strings.pref_spring_loaded_slider_drag_position))
     }
 
     val syncVertical by screenModel.preferences.springLoadedSliderSyncVertical.collectAsState()
@@ -656,11 +705,16 @@ private fun SpringLoadedSliderSettingsPage(
     }
 
     if (isVerticalPosition) {
-        Box(modifier = Modifier.graphicsLayer { alpha = otherItemAlpha }) {
+        Box(
+            modifier = Modifier
+                .graphicsLayer { alpha = otherItemAlpha }
+                .blockPointerInput(!otherItemsInteractive),
+        ) {
             CheckboxItem(
-                label = stringResource(MR.strings.pref_spring_loaded_slider_sync_vertical),
+                label = stringResource(KMR.strings.pref_spring_loaded_slider_sync_vertical),
                 checked = syncVertical,
                 onClick = {
+                    if (!otherItemsInteractive) return@CheckboxItem
                     val newValue = !syncVertical
                     screenModel.preferences.springLoadedSliderSyncVertical.set(newValue)
                     if (newValue) {
@@ -706,21 +760,21 @@ private fun SpringLoadedSliderSettingsPage(
 
         val sideOffsetLabelRes = when (position) {
             ReaderPreferences.SpringLoadedSliderPosition.BOTTOM ->
-                MR.strings.pref_spring_loaded_slider_horizontal_position
+                KMR.strings.pref_spring_loaded_slider_horizontal_position
             ReaderPreferences.SpringLoadedSliderPosition.LEFT ->
-                MR.strings.pref_spring_loaded_slider_left_edge_distance
+                KMR.strings.pref_spring_loaded_slider_left_edge_distance
             ReaderPreferences.SpringLoadedSliderPosition.RIGHT ->
-                MR.strings.pref_spring_loaded_slider_right_edge_distance
+                KMR.strings.pref_spring_loaded_slider_right_edge_distance
         }
         val prevOffsetLabelRes = if (isVerticalPosition) {
-            MR.strings.pref_spring_loaded_slider_up_swipe_offset
+            KMR.strings.pref_spring_loaded_slider_up_swipe_offset
         } else {
-            MR.strings.pref_spring_loaded_slider_left_swipe_offset
+            KMR.strings.pref_spring_loaded_slider_left_swipe_offset
         }
         val nextOffsetLabelRes = if (isVerticalPosition) {
-            MR.strings.pref_spring_loaded_slider_down_swipe_offset
+            KMR.strings.pref_spring_loaded_slider_down_swipe_offset
         } else {
-            MR.strings.pref_spring_loaded_slider_right_swipe_offset
+            KMR.strings.pref_spring_loaded_slider_right_swipe_offset
         }
 
         val bottomOffsetRange = 0..100
@@ -735,11 +789,12 @@ private fun SpringLoadedSliderSettingsPage(
             value = springLoadedSliderBottomOffset,
             valueRange = bottomOffsetRange,
             steps = 99,
-            label = stringResource(MR.strings.pref_spring_loaded_slider_bottom_offset),
+            label = stringResource(KMR.strings.pref_spring_loaded_slider_bottom_offset),
             valueString = "$springLoadedSliderBottomOffset%",
             onChange = { writeParam { bottomOffset.set(it) } },
             isActive = activeSlider == ActiveSliderSetting.BottomOffset,
             modifier = sliderModifier(ActiveSliderSetting.BottomOffset),
+            enabled = isSliderInteractive(ActiveSliderSetting.BottomOffset),
             onValueChangeFinished = {
                 if (activeSlider == ActiveSliderSetting.BottomOffset) activeSlider = null
             },
@@ -760,6 +815,7 @@ private fun SpringLoadedSliderSettingsPage(
                         )
                     },
                     dimmed = activeSlider == ActiveSliderSetting.BottomOffset,
+                    enabled = isSliderInteractive(ActiveSliderSetting.BottomOffset),
                 )
             },
         )
@@ -778,6 +834,7 @@ private fun SpringLoadedSliderSettingsPage(
             onChange = { writeParam { sideOffset.set(it) } },
             isActive = activeSlider == ActiveSliderSetting.SideOffset,
             modifier = sliderModifier(ActiveSliderSetting.SideOffset),
+            enabled = isSliderInteractive(ActiveSliderSetting.SideOffset),
             onValueChangeFinished = {
                 if (activeSlider == ActiveSliderSetting.SideOffset) activeSlider = null
             },
@@ -798,6 +855,7 @@ private fun SpringLoadedSliderSettingsPage(
                         )
                     },
                     dimmed = activeSlider == ActiveSliderSetting.SideOffset,
+                    enabled = isSliderInteractive(ActiveSliderSetting.SideOffset),
                 )
             },
         )
@@ -816,6 +874,7 @@ private fun SpringLoadedSliderSettingsPage(
             onChange = { writeParam { leftOffsetX.set(it) } },
             isActive = activeSlider == ActiveSliderSetting.LeftOffsetX,
             modifier = sliderModifier(ActiveSliderSetting.LeftOffsetX),
+            enabled = isSliderInteractive(ActiveSliderSetting.LeftOffsetX),
             onValueChangeFinished = {
                 if (activeSlider == ActiveSliderSetting.LeftOffsetX) activeSlider = null
             },
@@ -836,6 +895,7 @@ private fun SpringLoadedSliderSettingsPage(
                         )
                     },
                     dimmed = activeSlider == ActiveSliderSetting.LeftOffsetX,
+                    enabled = isSliderInteractive(ActiveSliderSetting.LeftOffsetX),
                 )
             },
         )
@@ -854,6 +914,7 @@ private fun SpringLoadedSliderSettingsPage(
             onChange = { writeParam { rightOffsetX.set(it) } },
             isActive = activeSlider == ActiveSliderSetting.RightOffsetX,
             modifier = sliderModifier(ActiveSliderSetting.RightOffsetX),
+            enabled = isSliderInteractive(ActiveSliderSetting.RightOffsetX),
             onValueChangeFinished = {
                 if (activeSlider == ActiveSliderSetting.RightOffsetX) activeSlider = null
             },
@@ -874,6 +935,7 @@ private fun SpringLoadedSliderSettingsPage(
                         )
                     },
                     dimmed = activeSlider == ActiveSliderSetting.RightOffsetX,
+                    enabled = isSliderInteractive(ActiveSliderSetting.RightOffsetX),
                 )
             },
         )
@@ -887,11 +949,12 @@ private fun SpringLoadedSliderSettingsPage(
             value = springLoadedSliderButtonSpacing,
             valueRange = ReaderPreferences.SLIDER_BUTTON_SPACING_RANGE,
             steps = 0,
-            label = stringResource(MR.strings.pref_spring_loaded_slider_button_spacing),
+            label = stringResource(KMR.strings.pref_spring_loaded_slider_button_spacing),
             valueString = "${springLoadedSliderButtonSpacing}dp",
             onChange = { writeParam { buttonSpacing.set(it) } },
             isActive = activeSlider == ActiveSliderSetting.ButtonSpacing,
             modifier = sliderModifier(ActiveSliderSetting.ButtonSpacing),
+            enabled = isSliderInteractive(ActiveSliderSetting.ButtonSpacing),
             onValueChangeFinished = {
                 if (activeSlider == ActiveSliderSetting.ButtonSpacing) activeSlider = null
             },
@@ -912,6 +975,7 @@ private fun SpringLoadedSliderSettingsPage(
                         )
                     },
                     dimmed = activeSlider == ActiveSliderSetting.ButtonSpacing,
+                    enabled = isSliderInteractive(ActiveSliderSetting.ButtonSpacing),
                 )
             },
         )

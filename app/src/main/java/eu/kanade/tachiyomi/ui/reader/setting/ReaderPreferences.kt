@@ -13,7 +13,9 @@ import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
 
 class ReaderPreferences(
-    preferenceStore: PreferenceStore,
+    // KMK -->
+    private val preferenceStore: PreferenceStore,
+    // KMK <--
 ) {
 
     // region General
@@ -241,7 +243,7 @@ class ReaderPreferences(
         buildMap {
             SpringLoadedSliderPosition.entries.forEach { position ->
                 listOf(false, true).forEach { isLandscape ->
-                    (0..2).forEach { presetIndex ->
+                    for (presetIndex in 0..2) {
                         put(
                             Triple(position, isLandscape, presetIndex),
                             SpringLoadedSliderModePrefs(preferenceStore, position, isLandscape, presetIndex),
@@ -251,12 +253,16 @@ class ReaderPreferences(
             }
         }
 
+    private val sliderSyncLock = Any()
+
     fun springLoadedSliderPrefs(
         position: SpringLoadedSliderPosition,
         isLandscape: Boolean,
         presetIndex: Int = 0,
     ): SpringLoadedSliderModePrefs {
-        return springLoadedSliderPrefsMap.getValue(Triple(position, isLandscape, presetIndex))
+        return springLoadedSliderPrefsMap.getValue(
+            Triple(position, isLandscape, presetIndex.coerceIn(0, 2)),
+        )
     }
 
     fun setSpringLoadedSliderParam(
@@ -265,11 +271,54 @@ class ReaderPreferences(
         presetIndex: Int = 0,
         setter: SpringLoadedSliderModePrefs.() -> Unit,
     ) {
-        if (springLoadedSliderSyncVertical.get() && position != SpringLoadedSliderPosition.BOTTOM) {
-            springLoadedSliderPrefs(SpringLoadedSliderPosition.LEFT, isLandscape, presetIndex).setter()
-            springLoadedSliderPrefs(SpringLoadedSliderPosition.RIGHT, isLandscape, presetIndex).setter()
-        } else {
-            springLoadedSliderPrefs(position, isLandscape, presetIndex).setter()
+        val safePresetIndex = presetIndex.coerceIn(0, 2)
+        synchronized(sliderSyncLock) {
+            val recorded = mutableMapOf<String, Int>()
+            val recordingPrefs = SpringLoadedSliderModePrefs(
+                preferenceStore = RecordingIntPreferenceStore(preferenceStore, recorded),
+                position = position,
+                isLandscape = isLandscape,
+                presetIndex = safePresetIndex,
+                migrateLegacy = false,
+            )
+            recordingPrefs.setter()
+            if (recorded.isEmpty()) return
+
+            val source = springLoadedSliderPrefs(position, isLandscape, safePresetIndex)
+            if (springLoadedSliderSyncVertical.get() && position != SpringLoadedSliderPosition.BOTTOM) {
+                val left = springLoadedSliderPrefs(SpringLoadedSliderPosition.LEFT, isLandscape, safePresetIndex)
+                val right = springLoadedSliderPrefs(SpringLoadedSliderPosition.RIGHT, isLandscape, safePresetIndex)
+                val updates = buildMap {
+                    recorded.forEach { (key, value) ->
+                        when (key) {
+                            source.bottomOffset.key() -> {
+                                put(left.bottomOffset.key(), value)
+                                put(right.bottomOffset.key(), value)
+                            }
+                            source.sideOffset.key() -> {
+                                put(left.sideOffset.key(), value)
+                                put(right.sideOffset.key(), value)
+                            }
+                            source.leftOffsetX.key() -> {
+                                put(left.leftOffsetX.key(), value)
+                                put(right.leftOffsetX.key(), value)
+                            }
+                            source.rightOffsetX.key() -> {
+                                put(left.rightOffsetX.key(), value)
+                                put(right.rightOffsetX.key(), value)
+                            }
+                            source.buttonSpacing.key() -> {
+                                put(left.buttonSpacing.key(), value)
+                                put(right.buttonSpacing.key(), value)
+                            }
+                            else -> put(key, value)
+                        }
+                    }
+                }
+                preferenceStore.putInts(updates)
+            } else {
+                preferenceStore.putInts(recorded)
+            }
         }
     }
 
@@ -279,18 +328,25 @@ class ReaderPreferences(
         presetIndex: Int = 0,
     ) {
         if (sourcePosition == SpringLoadedSliderPosition.BOTTOM) return
-        val source = springLoadedSliderPrefs(sourcePosition, isLandscape, presetIndex)
-        val targetPosition = if (sourcePosition == SpringLoadedSliderPosition.LEFT) {
-            SpringLoadedSliderPosition.RIGHT
-        } else {
-            SpringLoadedSliderPosition.LEFT
+        val safePresetIndex = presetIndex.coerceIn(0, 2)
+        synchronized(sliderSyncLock) {
+            val source = springLoadedSliderPrefs(sourcePosition, isLandscape, safePresetIndex)
+            val targetPosition = if (sourcePosition == SpringLoadedSliderPosition.LEFT) {
+                SpringLoadedSliderPosition.RIGHT
+            } else {
+                SpringLoadedSliderPosition.LEFT
+            }
+            val target = springLoadedSliderPrefs(targetPosition, isLandscape, safePresetIndex)
+            preferenceStore.putInts(
+                mapOf(
+                    target.bottomOffset.key() to source.bottomOffset.get(),
+                    target.sideOffset.key() to source.sideOffset.get(),
+                    target.leftOffsetX.key() to source.leftOffsetX.get(),
+                    target.rightOffsetX.key() to source.rightOffsetX.get(),
+                    target.buttonSpacing.key() to source.buttonSpacing.get(),
+                ),
+            )
         }
-        val target = springLoadedSliderPrefs(targetPosition, isLandscape, presetIndex)
-        target.bottomOffset.set(source.bottomOffset.get())
-        target.sideOffset.set(source.sideOffset.get())
-        target.leftOffsetX.set(source.leftOffsetX.get())
-        target.rightOffsetX.set(source.rightOffsetX.get())
-        target.buttonSpacing.set(source.buttonSpacing.get())
     }
     // KMK <--
 
@@ -381,15 +437,15 @@ class ReaderPreferences(
     }
 
     enum class SpringLoadedSliderInvertMode(val titleRes: StringResource) {
-        AUTO(MR.strings.pref_spring_loaded_slider_invert_auto),
-        OFF(MR.strings.pref_spring_loaded_slider_invert_off),
-        ON(MR.strings.pref_spring_loaded_slider_invert_on),
+        AUTO(KMR.strings.pref_spring_loaded_slider_invert_auto),
+        OFF(KMR.strings.pref_spring_loaded_slider_invert_off),
+        ON(KMR.strings.pref_spring_loaded_slider_invert_on),
     }
 
     enum class SpringLoadedSliderSize(val titleRes: StringResource, val buttonSizeDp: Int, val iconSizeDp: Int) {
-        SMALL(MR.strings.pref_spring_loaded_slider_size_small, 36, 18),
-        MEDIUM(MR.strings.pref_spring_loaded_slider_size_medium, 44, 22),
-        LARGE(MR.strings.pref_spring_loaded_slider_size_large, 52, 26),
+        SMALL(KMR.strings.pref_spring_loaded_slider_size_small, 36, 18),
+        MEDIUM(KMR.strings.pref_spring_loaded_slider_size_medium, 44, 22),
+        LARGE(KMR.strings.pref_spring_loaded_slider_size_large, 52, 26),
     }
 
     enum class SpringLoadedSliderPosition(
@@ -397,17 +453,21 @@ class ReaderPreferences(
         val settingsTitleRes: StringResource,
     ) {
         BOTTOM(
-            MR.strings.pref_spring_loaded_slider_position_bottom,
-            MR.strings.pref_spring_loaded_slider_settings_bottom,
+            KMR.strings.pref_spring_loaded_slider_position_bottom,
+            KMR.strings.pref_spring_loaded_slider_settings_bottom,
         ),
         LEFT(
-            MR.strings.pref_spring_loaded_slider_position_left,
-            MR.strings.pref_spring_loaded_slider_settings_left,
+            KMR.strings.pref_spring_loaded_slider_position_left,
+            KMR.strings.pref_spring_loaded_slider_settings_left,
         ),
         RIGHT(
-            MR.strings.pref_spring_loaded_slider_position_right,
-            MR.strings.pref_spring_loaded_slider_settings_right,
+            KMR.strings.pref_spring_loaded_slider_position_right,
+            KMR.strings.pref_spring_loaded_slider_settings_right,
         ),
+        ;
+
+        fun effectiveFor(isWebtoonMode: Boolean): SpringLoadedSliderPosition =
+            if (isWebtoonMode && this == BOTTOM) RIGHT else this
     }
 
     class SpringLoadedSliderModePrefs(
@@ -415,17 +475,13 @@ class ReaderPreferences(
         position: SpringLoadedSliderPosition,
         isLandscape: Boolean,
         presetIndex: Int = 0,
+        migrateLegacy: Boolean = true,
     ) {
         private val orientationKey = if (isLandscape) "landscape" else "portrait"
         private val presetSuffix = if (presetIndex == 0) "" else "_p$presetIndex"
         private val posName = position.name.lowercase()
         private val keyPrefix = "pref_reader_spring_loaded_slider_percent_${orientationKey}_$posName$presetSuffix"
         private val baseKeyPrefix = "pref_reader_spring_loaded_slider_${orientationKey}_$posName$presetSuffix"
-
-        init {
-            preferenceStore.getInt("${baseKeyPrefix}_bottom_offset", 0).delete()
-            preferenceStore.getInt("${baseKeyPrefix}_side_offset", 0).delete()
-        }
 
         val defaultBottomOffset: Int = when {
             position == SpringLoadedSliderPosition.BOTTOM -> 10
@@ -449,6 +505,26 @@ class ReaderPreferences(
             defaultSideOffset,
         )
 
+        init {
+            if (migrateLegacy) {
+                val legacyBottomOffset = preferenceStore.getInt("${baseKeyPrefix}_bottom_offset", 0)
+                if (legacyBottomOffset.isSet()) {
+                    if (!bottomOffset.isSet()) {
+                        bottomOffset.set(legacyBottomOffset.get().coerceIn(0, 100))
+                    }
+                    legacyBottomOffset.delete()
+                }
+
+                val legacySideOffset = preferenceStore.getInt("${baseKeyPrefix}_side_offset", 0)
+                if (legacySideOffset.isSet()) {
+                    if (!sideOffset.isSet()) {
+                        sideOffset.set(legacySideOffset.get().coerceIn(0, 100))
+                    }
+                    legacySideOffset.delete()
+                }
+            }
+        }
+
         val leftOffsetX: Preference<Int> = preferenceStore.getInt(
             "${baseKeyPrefix}_left_offset_x",
             SLIDER_LEFT_OFFSET_X_DEFAULT,
@@ -463,6 +539,24 @@ class ReaderPreferences(
             "${baseKeyPrefix}_button_spacing",
             SLIDER_BUTTON_SPACING_DEFAULT,
         )
+    }
+
+    private class RecordingIntPreferenceStore(
+        private val delegate: PreferenceStore,
+        private val recorded: MutableMap<String, Int>,
+    ) : PreferenceStore by delegate {
+        override fun getInt(key: String, defaultValue: Int): Preference<Int> {
+            val real = delegate.getInt(key, defaultValue)
+            return object : Preference<Int> by real {
+                override fun get(): Int = recorded[key] ?: real.get()
+
+                override fun set(value: Int) {
+                    recorded[key] = value
+                }
+
+                override fun isSet(): Boolean = key in recorded || real.isSet()
+            }
+        }
     }
     // KMK <--
 

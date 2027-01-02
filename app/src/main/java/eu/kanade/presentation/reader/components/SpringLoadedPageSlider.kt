@@ -107,6 +107,8 @@ fun computeSpringLoadedSliderBounds(
     containerHeightDp: Float,
     topSafeInsetDp: Float,
     bottomSafeInsetDp: Float,
+    leftSafeInsetDp: Float = 0f,
+    rightSafeInsetDp: Float = 0f,
 ): SpringLoadedSliderBounds {
     val isVertical = position != SpringLoadedSliderPosition.BOTTOM
     val clampedSpacing = buttonSpacingDp.coerceIn(ReaderPreferences.SLIDER_BUTTON_SPACING_RANGE)
@@ -121,10 +123,13 @@ fun computeSpringLoadedSliderBounds(
 
     val maxBottomOffsetDp = (containerHeightDp - topSafeInsetDp - bottomSafeInsetDp - sliderHeightDp)
         .coerceAtLeast(0f)
-    val maxSideOffsetDp = if (isVertical) {
-        (containerWidthDp / 2f - sliderWidthDp).coerceAtLeast(0f)
-    } else {
-        (containerWidthDp - sliderWidthDp).coerceAtLeast(0f)
+    val maxSideOffsetDp = when (position) {
+        SpringLoadedSliderPosition.BOTTOM ->
+            (containerWidthDp - leftSafeInsetDp - rightSafeInsetDp - sliderWidthDp).coerceAtLeast(0f)
+        SpringLoadedSliderPosition.LEFT ->
+            (containerWidthDp / 2f - leftSafeInsetDp - sliderWidthDp).coerceAtLeast(0f)
+        SpringLoadedSliderPosition.RIGHT ->
+            (containerWidthDp / 2f - rightSafeInsetDp - sliderWidthDp).coerceAtLeast(0f)
     }
 
     return SpringLoadedSliderBounds(
@@ -178,6 +183,8 @@ fun SpringLoadedPageSlider(
     containerHeightDp: Float = 0f,
     topSafeInsetDp: Float = 0f,
     bottomSafeInsetDp: Float = 0f,
+    leftSafeInsetDp: Float = 0f,
+    rightSafeInsetDp: Float = 0f,
 ) {
     val haptic = LocalHapticFeedback.current
     val currentOnPreviousPage by rememberUpdatedState(onPreviousPage)
@@ -189,6 +196,7 @@ fun SpringLoadedPageSlider(
     var mode by remember { mutableStateOf(SliderMode.Static) }
     var lockedSlot by remember { mutableStateOf<ButtonSlot?>(null) }
     var containerCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var staticCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
 
     val isVertical = position != SpringLoadedSliderPosition.BOTTOM
     val clampedSpacing = buttonSpacingDp.coerceIn(ReaderPreferences.SLIDER_BUTTON_SPACING_RANGE)
@@ -216,7 +224,7 @@ fun SpringLoadedPageSlider(
     val showStaticGhost = previewState == SliderPreviewState.PreviewPrevOffset ||
         previewState == SliderPreviewState.PreviewNextOffset
 
-    val opacityScale = (opacityPercent.coerceIn(10, 100) / 100f)
+    val opacityScale = opacityPercent.coerceIn(10, 100) / 100f
     val basePrimaryColor = MaterialTheme.colorScheme.primary
     val primaryColor = basePrimaryColor.copy(alpha = opacityScale)
     val baseCapsuleAlpha = if (highlighted) HIGHLIGHTED_CAPSULE_ALPHA else CAPSULE_ALPHA
@@ -232,6 +240,8 @@ fun SpringLoadedPageSlider(
         containerHeightDp = containerHeightDp,
         topSafeInsetDp = topSafeInsetDp,
         bottomSafeInsetDp = bottomSafeInsetDp,
+        leftSafeInsetDp = leftSafeInsetDp,
+        rightSafeInsetDp = rightSafeInsetDp,
     )
 
     val actualBottomOffsetDp = bounds.maxBottomOffsetDp * (bottomOffsetPercent.coerceIn(0, 100) / 100f)
@@ -273,10 +283,13 @@ fun SpringLoadedPageSlider(
             return
         }
 
+        val stableCoords = staticCoords?.takeIf { it.isAttached }
+        val stablePosition = stableCoords?.localPositionOf(coords, localPosition) ?: localPosition
+        val referenceSize = stableCoords?.size ?: coords.size
         val hitSlot = if (isVertical) {
-            if (localPosition.y < coords.size.height / 2f) ButtonSlot.Start else ButtonSlot.End
+            if (stablePosition.y < referenceSize.height / 2f) ButtonSlot.Start else ButtonSlot.End
         } else {
-            if (localPosition.x < coords.size.width / 2f) ButtonSlot.Start else ButtonSlot.End
+            if (stablePosition.x < referenceSize.width / 2f) ButtonSlot.Start else ButtonSlot.End
         }
 
         when (mode) {
@@ -348,6 +361,14 @@ fun SpringLoadedPageSlider(
         }
 
         Box(modifier = modifier) {
+            // Stable rest-position anchor so swipe offset animation doesn't shift hit-test coordinates.
+            Box(
+                modifier = Modifier
+                    .offset(x = staticOffsetX, y = staticOffsetY)
+                    .size(sliderWidthDp.dp, sliderHeightDp.dp)
+                    .onGloballyPositioned { staticCoords = it },
+            )
+
             if (showStaticGhost) {
                 // Reference ghost anchored at the 0dp static position while previewing swipe offsets.
                 Box(

@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -47,6 +48,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -64,6 +66,8 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.content.getSystemService
 import androidx.core.graphics.Insets
@@ -357,13 +361,7 @@ class ReaderActivity : BaseActivity() {
                 ReadingMode.fromPreference(viewModel.getMangaReadingMode(resolveDefault = true))
             }
             val isWebtoonMode = resolvedReadingMode.type is ReadingMode.ViewerType.Webtoon
-            val effectiveSliderPosition = if (isWebtoonMode &&
-                springLoadedSliderPosition == ReaderPreferences.SpringLoadedSliderPosition.BOTTOM
-            ) {
-                ReaderPreferences.SpringLoadedSliderPosition.RIGHT
-            } else {
-                springLoadedSliderPosition
-            }
+            val effectiveSliderPosition = springLoadedSliderPosition.effectiveFor(isWebtoonMode)
             val springLoadedSliderInvertMode by readerPreferences.springLoadedSliderInvertMode.collectAsState()
             val isSliderInverted = when (springLoadedSliderInvertMode) {
                 ReaderPreferences.SpringLoadedSliderInvertMode.AUTO ->
@@ -400,7 +398,7 @@ class ReaderActivity : BaseActivity() {
             var lastObservedSliderEnabled by remember { mutableStateOf(springLoadedSlider) }
             var lastObservedSliderPosition by remember { mutableStateOf(springLoadedSliderPosition) }
 
-            LaunchedEffect(springLoadedSlider, springLoadedSliderPosition) {
+            LaunchedEffect(springLoadedSlider, springLoadedSliderPosition, effectiveSliderPosition) {
                 val wasEnabled = lastObservedSliderEnabled
                 val prevPosition = lastObservedSliderPosition
                 lastObservedSliderEnabled = springLoadedSlider
@@ -410,7 +408,7 @@ class ReaderActivity : BaseActivity() {
                     pendingSliderModeHint = null
                     activeSliderModeHint = null
                 } else if (!wasEnabled || prevPosition != springLoadedSliderPosition) {
-                    pendingSliderModeHint = springLoadedSliderPosition
+                    pendingSliderModeHint = effectiveSliderPosition
                 }
             }
 
@@ -473,6 +471,20 @@ class ReaderActivity : BaseActivity() {
                 val cutoutTopDp = with(density) { WindowInsets.displayCutout.getTop(density).toDp().value }
                 val topSafeInsetDp = maxOf(statusTopDp, cutoutTopDp, 24f)
                 val navBottomDp = with(density) { WindowInsets.navigationBars.getBottom(density).toDp().value }
+                val navLeftDp = with(density) {
+                    WindowInsets.navigationBars.getLeft(density, LayoutDirection.Ltr).toDp().value
+                }
+                val navRightDp = with(density) {
+                    WindowInsets.navigationBars.getRight(density, LayoutDirection.Ltr).toDp().value
+                }
+                val cutoutLeftDp = with(density) {
+                    WindowInsets.displayCutout.getLeft(density, LayoutDirection.Ltr).toDp().value
+                }
+                val cutoutRightDp = with(density) {
+                    WindowInsets.displayCutout.getRight(density, LayoutDirection.Ltr).toDp().value
+                }
+                val leftSafeInsetDp = maxOf(navLeftDp, cutoutLeftDp)
+                val rightSafeInsetDp = maxOf(navRightDp, cutoutRightDp)
 
                 if (!state.menuVisible && !isAdjustingSlider && !isDraggingSliderPosition && showPageNumber) {
                     // KMK <--
@@ -501,9 +513,11 @@ class ReaderActivity : BaseActivity() {
                     springLoadedSlider && !state.menuVisible && !isSettingsDialogOpen
                     )
                 if (showSpringLoadedSlider) {
-                    val activeSliderPosition = draggingSliderPosition
-                        ?: sliderPreview.positionOrNull
-                        ?: effectiveSliderPosition
+                    val activeSliderPosition = (
+                        draggingSliderPosition
+                            ?: sliderPreview.positionOrNull
+                            ?: springLoadedSliderPosition
+                        ).effectiveFor(isWebtoonMode)
                     val activePresetIndex by remember(activeSliderPosition) {
                         readerPreferences.springLoadedSliderActivePreset(activeSliderPosition)
                     }.collectAsState()
@@ -538,6 +552,8 @@ class ReaderActivity : BaseActivity() {
                             containerHeightDp = containerHeightDp,
                             topSafeInsetDp = topSafeInsetDp,
                             bottomSafeInsetDp = navBottomDp,
+                            leftSafeInsetDp = leftSafeInsetDp,
+                            rightSafeInsetDp = rightSafeInsetDp,
                         )
                         val currentSliderBounds by rememberUpdatedState(sliderBounds)
 
@@ -573,9 +589,9 @@ class ReaderActivity : BaseActivity() {
                                 val guideHintRes = if (
                                     activeSliderPosition == ReaderPreferences.SpringLoadedSliderPosition.LEFT
                                 ) {
-                                    MR.strings.pref_spring_loaded_slider_drag_hint_left
+                                    KMR.strings.pref_spring_loaded_slider_drag_hint_left
                                 } else {
-                                    MR.strings.pref_spring_loaded_slider_drag_hint_right
+                                    KMR.strings.pref_spring_loaded_slider_drag_hint_right
                                 }
                                 SpringLoadedSliderHalfScreenGuide(
                                     position = activeSliderPosition,
@@ -602,46 +618,58 @@ class ReaderActivity : BaseActivity() {
                         val isBottomHintHighlighted = !isDraggingSliderPosition &&
                             activeSliderModeHint == ReaderPreferences.SpringLoadedSliderPosition.BOTTOM &&
                             activeSliderPosition == ReaderPreferences.SpringLoadedSliderPosition.BOTTOM
-                        SpringLoadedPageSlider(
-                            onPreviousPage = {
-                                when (val viewer = state.viewer) {
-                                    is PagerViewer -> viewer.moveToPrevious()
-                                    is WebtoonViewer -> viewer.scrollUp()
-                                }
-                            },
-                            onNextPage = {
-                                when (val viewer = state.viewer) {
-                                    is PagerViewer -> viewer.moveToNext()
-                                    is WebtoonViewer -> viewer.scrollDown()
-                                }
-                            },
-                            position = activeSliderPosition,
-                            bottomOffsetPercent = displayedBottomPercent,
-                            sideOffsetPercent = displayedSidePercent,
-                            leftOffsetXDp = springLoadedSliderLeftOffsetX,
-                            rightOffsetXDp = springLoadedSliderRightOffsetX,
-                            buttonSpacingDp = springLoadedSliderButtonSpacing,
-                            buttonSizeDp = springLoadedSliderSize.buttonSizeDp,
-                            iconSizeDp = springLoadedSliderSize.iconSizeDp,
-                            opacityPercent = springLoadedSliderOpacity,
-                            previewState = activePreviewState,
-                            highlighted = isDraggingSliderPosition || isBottomHintHighlighted,
-                            interactive = !isDraggingSliderPosition,
-                            inverted = isSliderInverted,
-                            containerWidthDp = containerWidthDp,
-                            containerHeightDp = containerHeightDp,
-                            topSafeInsetDp = topSafeInsetDp,
-                            bottomSafeInsetDp = navBottomDp,
-                            modifier = Modifier
-                                .align(sliderAlignment)
-                                .navigationBarsPadding(),
-                        )
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(
+                                        start = leftSafeInsetDp.dp,
+                                        end = rightSafeInsetDp.dp,
+                                        bottom = navBottomDp.dp,
+                                    ),
+                            ) {
+                                SpringLoadedPageSlider(
+                                    onPreviousPage = {
+                                        when (val viewer = state.viewer) {
+                                            is PagerViewer -> viewer.moveToPrevious()
+                                            is WebtoonViewer -> viewer.scrollUp()
+                                        }
+                                    },
+                                    onNextPage = {
+                                        when (val viewer = state.viewer) {
+                                            is PagerViewer -> viewer.moveToNext()
+                                            is WebtoonViewer -> viewer.scrollDown()
+                                        }
+                                    },
+                                    position = activeSliderPosition,
+                                    bottomOffsetPercent = displayedBottomPercent,
+                                    sideOffsetPercent = displayedSidePercent,
+                                    leftOffsetXDp = springLoadedSliderLeftOffsetX,
+                                    rightOffsetXDp = springLoadedSliderRightOffsetX,
+                                    buttonSpacingDp = springLoadedSliderButtonSpacing,
+                                    buttonSizeDp = springLoadedSliderSize.buttonSizeDp,
+                                    iconSizeDp = springLoadedSliderSize.iconSizeDp,
+                                    opacityPercent = springLoadedSliderOpacity,
+                                    previewState = activePreviewState,
+                                    highlighted = isDraggingSliderPosition || isBottomHintHighlighted,
+                                    interactive = !isDraggingSliderPosition,
+                                    inverted = isSliderInverted,
+                                    containerWidthDp = containerWidthDp,
+                                    containerHeightDp = containerHeightDp,
+                                    topSafeInsetDp = topSafeInsetDp,
+                                    bottomSafeInsetDp = navBottomDp,
+                                    leftSafeInsetDp = leftSafeInsetDp,
+                                    rightSafeInsetDp = rightSafeInsetDp,
+                                    modifier = Modifier.align(sliderAlignment),
+                                )
+                            }
+                        }
 
                         if (isDraggingSliderPosition) {
                             SpringLoadedSliderDragOverlay(
                                 position = activeSliderPosition,
-                                doneText = stringResource(MR.strings.pref_spring_loaded_slider_drag_done),
-                                bottomHintText = stringResource(MR.strings.pref_spring_loaded_slider_drag_hint_bottom),
+                                doneText = stringResource(KMR.strings.pref_spring_loaded_slider_drag_done),
+                                bottomHintText = stringResource(KMR.strings.pref_spring_loaded_slider_drag_hint_bottom),
                                 onDragDeltaDp = { dxDp, dyDp ->
                                     hasDragged = true
                                     val deltaSideDp = when (activeSliderPosition) {
@@ -652,12 +680,12 @@ class ReaderActivity : BaseActivity() {
                                     }
                                     val bounds = currentSliderBounds
                                     val deltaSidePercent = if (bounds.maxSideOffsetDp > 0f) {
-                                        (deltaSideDp / bounds.maxSideOffsetDp) * 100f
+                                        deltaSideDp / bounds.maxSideOffsetDp * 100f
                                     } else {
                                         0f
                                     }
                                     val deltaBottomPercent = if (bounds.maxBottomOffsetDp > 0f) {
-                                        (-dyDp / bounds.maxBottomOffsetDp) * 100f
+                                        -dyDp / bounds.maxBottomOffsetDp * 100f
                                     } else {
                                         0f
                                     }
@@ -739,7 +767,7 @@ class ReaderActivity : BaseActivity() {
                             sliderPreview = SpringLoadedSliderPreview.None
                             pendingSliderModeHint = null
                             activeSliderModeHint = null
-                            draggingSliderPosition = position
+                            draggingSliderPosition = position.effectiveFor(isWebtoonMode)
                             onDismissRequest()
                             setMenuVisibility(false)
                         },
