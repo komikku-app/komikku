@@ -9,7 +9,9 @@ CREATE TABLE history(
     ON DELETE CASCADE
 );
 
-CREATE INDEX history_history_chapter_id_index ON history(chapter_id);
+-- KMK -->
+-- No index on chapter_id here: it is UNIQUE, so SQLite already has an automatic one.
+-- KMK <--
 CREATE INDEX idx_history_last_read ON history(last_read) WHERE last_read > 0;
 
 getHistoryByMangaId:
