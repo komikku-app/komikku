@@ -176,14 +176,17 @@ internal object ExtensionLoader {
             ?.filter { isPackageAnExtension(it) }
             ?.map { ExtensionInfo(packageInfo = it, isShared = false) }
             ?: emptySequence()
+        // Materialize once: a cold sequence is iterated twice (map building and the merge below),
+        // which would parse every private extension manifest twice.
+        val privateExtPkgsList = privateExtPkgs.toList()
+        val privateExtPkgsMap = privateExtPkgsList.associateBy { it.packageInfo.packageName }
 
-        val extPkgs = (sharedExtPkgs + privateExtPkgs)
+        val extPkgs = (sharedExtPkgs + privateExtPkgsList)
             // Remove duplicates. Shared takes priority than private by default
             .distinctBy { it.packageInfo.packageName }
             // Compare version number
             .mapNotNull { sharedPkg ->
-                val privatePkg = privateExtPkgs
-                    .singleOrNull { it.packageInfo.packageName == sharedPkg.packageInfo.packageName }
+                val privatePkg = privateExtPkgsMap[sharedPkg.packageInfo.packageName]
                 selectExtensionPackage(sharedPkg, privatePkg)
             }
             .toList()
