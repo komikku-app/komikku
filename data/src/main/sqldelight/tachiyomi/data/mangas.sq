@@ -113,6 +113,15 @@ WHERE favorite = 0 AND _id IN (
     SELECT DISTINCT chapters.manga_id
     FROM chapters
     WHERE read = 1 OR last_page_read != 0
+    -- KMK -->
+    -- A chapter left on its first page is neither read nor in progress, but it is in the history. Entries removed from
+    -- the history stay there with last_read = 0.
+    UNION
+    SELECT chapters.manga_id
+    FROM history
+    JOIN chapters ON chapters._id = history.chapter_id
+    WHERE history.last_read > 0
+    -- KMK <--
 );
 
 getAllManga:
@@ -224,6 +233,14 @@ AND (
         FROM chapters
         WHERE read = 1
         OR last_page_read != 0
+        -- KMK -->
+        -- Entries that are only in the history, as in getReadMangaNotInLibrary
+        UNION
+        SELECT chapters.manga_id
+        FROM history
+        JOIN chapters ON chapters._id = history.chapter_id
+        WHERE history.last_read > 0
+        -- KMK <--
     )
 ) AND _id NOT IN (
      SELECT DISTINCT manga_id FROM merged WHERE manga_id != merge_id
