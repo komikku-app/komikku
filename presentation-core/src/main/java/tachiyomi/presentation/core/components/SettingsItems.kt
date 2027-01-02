@@ -1,6 +1,7 @@
 package tachiyomi.presentation.core.components
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -31,6 +32,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SliderColors
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
@@ -50,6 +54,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.PreviewLightDark
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.icerock.moko.resources.StringResource
 import tachiyomi.core.common.preference.Preference
@@ -180,10 +185,39 @@ fun SliderItem(
     valueRange: IntProgression,
     label: String,
     onChange: (Int) -> Unit,
+    // KMK -->
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    // KMK <--
     steps: Int = with(valueRange) { (last - first) - 1 },
     valueString: String = value.toString(),
     labelStyle: TextStyle = MaterialTheme.typography.bodyMedium,
     pillColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    // KMK -->
+    onValueChangeFinished: (() -> Unit)? = null,
+    interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    titleTrailing: (@Composable () -> Unit)? = null,
+    titleColor: Color = Color.Unspecified,
+    pillContentColor: Color = MaterialTheme.colorScheme.onSurface,
+    horizontalPadding: Dp = SettingsItemsPaddings.Horizontal,
+    verticalPadding: Dp = SettingsItemsPaddings.Vertical,
+    sliderModifier: Modifier = Modifier,
+    sliderColors: SliderColors = SliderDefaults.colors(),
+    thumb: @Composable (SliderState) -> Unit = {
+        SliderDefaults.Thumb(
+            interactionSource = interactionSource,
+            colors = sliderColors,
+            enabled = enabled,
+        )
+    },
+    track: @Composable (SliderState) -> Unit = { sliderState ->
+        SliderDefaults.Track(
+            colors = sliderColors,
+            enabled = enabled,
+            sliderState = sliderState,
+        )
+    },
+    // KMK <--
 ) {
     BaseSliderItem(
         value = value,
@@ -194,10 +228,24 @@ fun SliderItem(
         onChange = onChange,
         titleStyle = labelStyle,
         pillColor = pillColor,
-        modifier = Modifier.padding(
-            horizontal = SettingsItemsPaddings.Horizontal,
-            vertical = SettingsItemsPaddings.Vertical,
+        modifier = modifier.padding(
+            // KMK -->
+            horizontal = horizontalPadding,
+            vertical = verticalPadding,
+            // KMK <--
         ),
+        // KMK -->
+        enabled = enabled,
+        onValueChangeFinished = onValueChangeFinished,
+        interactionSource = interactionSource,
+        titleTrailing = titleTrailing,
+        titleColor = titleColor,
+        pillContentColor = pillContentColor,
+        sliderModifier = sliderModifier,
+        sliderColors = sliderColors,
+        thumb = thumb,
+        track = track,
+        // KMK <--
     )
 }
 
@@ -214,6 +262,30 @@ fun BaseSliderItem(
     titleStyle: TextStyle = MaterialTheme.typography.titleLarge,
     subtitleStyle: TextStyle = MaterialTheme.typography.bodySmall,
     pillColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    // KMK -->
+    enabled: Boolean = true,
+    onValueChangeFinished: (() -> Unit)? = null,
+    interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    titleTrailing: (@Composable () -> Unit)? = null,
+    titleColor: Color = Color.Unspecified,
+    pillContentColor: Color = MaterialTheme.colorScheme.onSurface,
+    sliderModifier: Modifier = Modifier,
+    sliderColors: SliderColors = SliderDefaults.colors(),
+    thumb: @Composable (SliderState) -> Unit = {
+        SliderDefaults.Thumb(
+            interactionSource = interactionSource,
+            colors = sliderColors,
+            enabled = enabled,
+        )
+    },
+    track: @Composable (SliderState) -> Unit = { sliderState ->
+        SliderDefaults.Track(
+            colors = sliderColors,
+            enabled = enabled,
+            sliderState = sliderState,
+        )
+    },
+    // KMK <--
 ) {
     val haptic = LocalHapticFeedback.current
     Column(
@@ -230,6 +302,9 @@ fun BaseSliderItem(
                 Text(
                     text = title,
                     style = titleStyle,
+                    // KMK -->
+                    color = titleColor,
+                    // KMK <--
                 )
                 if (subtitle != null) {
                     Text(
@@ -239,10 +314,16 @@ fun BaseSliderItem(
                     )
                 }
             }
+            // KMK -->
+            titleTrailing?.invoke()
+            // KMK <--
             Pill(
                 text = valueString,
                 style = MaterialTheme.typography.bodyMedium,
                 color = pillColor,
+                // KMK -->
+                contentColor = pillContentColor,
+                // KMK <--
             )
         }
         Slider(
@@ -252,8 +333,19 @@ fun BaseSliderItem(
                 onChange(it)
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             },
+            // KMK -->
+            modifier = sliderModifier,
+            enabled = enabled,
+            // KMK <--
             valueRange = valueRange,
             steps = steps,
+            // KMK -->
+            onValueChangeFinished = onValueChangeFinished,
+            colors = sliderColors,
+            interactionSource = interactionSource,
+            thumb = thumb,
+            track = track,
+            // KMK <--
         )
     }
 }

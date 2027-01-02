@@ -336,7 +336,9 @@ class WebtoonViewer(
     /**
      * Scrolls up by [scrollDistance].
      */
-    private fun scrollUp() {
+    // KMK -->
+    internal fun scrollUp() {
+        // KMK <--
         if (config.usePageTransitions) {
             recycler.smoothScrollBy(0, -scrollDistance)
         } else {
