@@ -191,7 +191,8 @@ class MigrationConfigScreen(private val mangaIds: Collection<Long>) : Screen() {
             floatingActionButton = {
                 // KMK -->
                 AnimatedVisibility(
-                    visible = selectedSources.isNotEmpty(),
+                    // Check the full list, since the search can hide the selected sources
+                    visible = state.sources.any { it.isSelected },
                     enter = fadeIn(),
                     exit = fadeOut(),
                     content = {
