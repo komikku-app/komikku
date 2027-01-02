@@ -31,6 +31,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SliderColors
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
@@ -55,6 +56,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import eu.kanade.domain.manga.model.readerOrientation
 import eu.kanade.domain.manga.model.readingMode
@@ -355,6 +357,86 @@ private val PreviewTrackHeight = 4.dp
 private val PreviewThumbDiameter = 14.dp
 private val PreviewSliderHeight = 20.dp
 
+private data class PreviewSliderStyle(
+    val backgroundModifier: Modifier,
+    val pillColor: Color,
+    val pillContentColor: Color,
+    val titleColor: Color,
+    val horizontalPadding: Dp,
+    val verticalPadding: Dp,
+    val sliderModifier: Modifier,
+)
+
+@Composable
+private fun previewSliderStyle(isActive: Boolean): PreviewSliderStyle = if (isActive) {
+    PreviewSliderStyle(
+        backgroundModifier = Modifier
+            .padding(horizontal = 8.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(PreviewBackgroundColor),
+        pillColor = PreviewPillColor,
+        pillContentColor = PreviewTextColor,
+        titleColor = PreviewTextColor,
+        horizontalPadding = 16.dp,
+        verticalPadding = 4.dp,
+        sliderModifier = Modifier.height(PreviewSliderHeight),
+    )
+} else {
+    PreviewSliderStyle(
+        backgroundModifier = Modifier,
+        pillColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        pillContentColor = MaterialTheme.colorScheme.onSurface,
+        titleColor = Color.Unspecified,
+        horizontalPadding = SettingsItemsPaddings.Horizontal,
+        verticalPadding = SettingsItemsPaddings.Vertical,
+        sliderModifier = Modifier,
+    )
+}
+
+@Composable
+private fun PreviewSliderThumb(
+    isActive: Boolean,
+    interactionSource: MutableInteractionSource,
+    sliderColors: SliderColors,
+    enabled: Boolean,
+) {
+    if (isActive) {
+        Box(
+            modifier = Modifier
+                .size(PreviewThumbDiameter)
+                .background(PreviewThumbColor, CircleShape),
+        )
+    } else {
+        SliderDefaults.Thumb(
+            interactionSource = interactionSource,
+            colors = sliderColors,
+            enabled = enabled,
+        )
+    }
+}
+
+@Composable
+private fun PreviewSliderTrack(
+    isActive: Boolean,
+    sliderState: SliderState,
+    valueRange: IntProgression,
+    sliderColors: SliderColors,
+    enabled: Boolean,
+) {
+    if (isActive) {
+        SlimPreviewTrack(
+            sliderState = sliderState,
+            valueRange = valueRange,
+        )
+    } else {
+        SliderDefaults.Track(
+            colors = sliderColors,
+            enabled = enabled,
+            sliderState = sliderState,
+        )
+    }
+}
+
 @Composable
 private fun PreviewSliderItem(
     value: Int,
@@ -370,14 +452,7 @@ private fun PreviewSliderItem(
     onValueChangeFinished: (() -> Unit)? = null,
     titleTrailing: (@Composable () -> Unit)? = null,
 ) {
-    val activeBgModifier = if (isActive) {
-        Modifier
-            .padding(horizontal = 8.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(PreviewBackgroundColor)
-    } else {
-        Modifier
-    }
+    val style = previewSliderStyle(isActive)
     val sliderColors = SliderDefaults.colors()
     SliderItem(
         value = value,
@@ -386,47 +461,35 @@ private fun PreviewSliderItem(
         label = label,
         valueString = valueString,
         onChange = onChange,
-        pillColor = if (isActive) PreviewPillColor else MaterialTheme.colorScheme.surfaceContainerHighest,
-        pillContentColor = if (isActive) PreviewTextColor else MaterialTheme.colorScheme.onSurface,
-        titleColor = if (isActive) PreviewTextColor else Color.Unspecified,
+        pillColor = style.pillColor,
+        pillContentColor = style.pillContentColor,
+        titleColor = style.titleColor,
         // Keep horizontal text/track alignment stable when the dark preview box appears.
-        horizontalPadding = if (isActive) 16.dp else SettingsItemsPaddings.Horizontal,
-        verticalPadding = if (isActive) 4.dp else SettingsItemsPaddings.Vertical,
-        modifier = modifier.then(activeBgModifier),
+        horizontalPadding = style.horizontalPadding,
+        verticalPadding = style.verticalPadding,
+        modifier = modifier.then(style.backgroundModifier),
         enabled = enabled,
-        sliderModifier = if (isActive) Modifier.height(PreviewSliderHeight) else Modifier,
+        sliderModifier = style.sliderModifier,
         sliderColors = sliderColors,
         onValueChangeFinished = onValueChangeFinished,
         interactionSource = interactionSource,
         titleTrailing = titleTrailing,
         thumb = {
-            if (isActive) {
-                Box(
-                    modifier = Modifier
-                        .size(PreviewThumbDiameter)
-                        .background(PreviewThumbColor, CircleShape),
-                )
-            } else {
-                SliderDefaults.Thumb(
-                    interactionSource = interactionSource,
-                    colors = sliderColors,
-                    enabled = enabled,
-                )
-            }
+            PreviewSliderThumb(
+                isActive = isActive,
+                interactionSource = interactionSource,
+                sliderColors = sliderColors,
+                enabled = enabled,
+            )
         },
         track = { sliderState ->
-            if (isActive) {
-                SlimPreviewTrack(
-                    sliderState = sliderState,
-                    valueRange = valueRange,
-                )
-            } else {
-                SliderDefaults.Track(
-                    colors = sliderColors,
-                    enabled = enabled,
-                    sliderState = sliderState,
-                )
-            }
+            PreviewSliderTrack(
+                isActive = isActive,
+                sliderState = sliderState,
+                valueRange = valueRange,
+                sliderColors = sliderColors,
+                enabled = enabled,
+            )
         },
     )
 }
@@ -528,69 +591,154 @@ private fun ParamResetToggleButton(
     }
 }
 
-@Composable
-private fun SpringLoadedSliderSettingsPage(
-    screenModel: ReaderSettingsScreenModel,
+private fun sliderPreviewFor(
+    activeSlider: ActiveSliderSetting?,
     position: ReaderPreferences.SpringLoadedSliderPosition,
+): SpringLoadedSliderPreview = when (activeSlider) {
+    null -> SpringLoadedSliderPreview.None
+    ActiveSliderSetting.BottomOffset,
+    ActiveSliderSetting.SideOffset,
+    ActiveSliderSetting.ButtonSpacing,
+    -> SpringLoadedSliderPreview.Normal(position)
+    ActiveSliderSetting.LeftOffsetX -> SpringLoadedSliderPreview.PreviewPrevOffset(position)
+    ActiveSliderSetting.RightOffsetX -> SpringLoadedSliderPreview.PreviewNextOffset(position)
+}
+
+private fun isSliderInteractive(
+    activeSlider: ActiveSliderSetting?,
+    slider: ActiveSliderSetting,
+    otherItemAlpha: Float,
+): Boolean = activeSlider == null || activeSlider == slider || otherItemAlpha > 0.05f
+
+private fun sliderAlpha(
+    activeSlider: ActiveSliderSetting?,
+    slider: ActiveSliderSetting,
+    otherItemAlpha: Float,
+): Float = if (activeSlider == null || activeSlider == slider) 1f else otherItemAlpha
+
+private fun sliderInteractionModifier(
+    activeSlider: ActiveSliderSetting?,
+    slider: ActiveSliderSetting,
+    otherItemAlpha: Float,
+): Modifier {
+    val interactive = isSliderInteractive(activeSlider, slider, otherItemAlpha)
+    return Modifier
+        .graphicsLayer { alpha = sliderAlpha(activeSlider, slider, otherItemAlpha) }
+        .blockPointerInput(!interactive)
+}
+
+private fun recordLastCustomValue(
+    lastCustomValues: MutableMap<SliderCustomKey, Int>,
+    syncVertical: Boolean,
+    isVerticalPosition: Boolean,
+    position: ReaderPreferences.SpringLoadedSliderPosition,
+    isLandscape: Boolean,
+    activePresetIndex: Int,
+    param: ActiveSliderSetting,
+    value: Int,
+) {
+    if (syncVertical && isVerticalPosition) {
+        lastCustomValues[
+            SliderCustomKey(
+                isLandscape,
+                ReaderPreferences.SpringLoadedSliderPosition.LEFT,
+                param,
+                activePresetIndex,
+            ),
+        ] = value
+        lastCustomValues[
+            SliderCustomKey(
+                isLandscape,
+                ReaderPreferences.SpringLoadedSliderPosition.RIGHT,
+                param,
+                activePresetIndex,
+            ),
+        ] = value
+    } else {
+        lastCustomValues[SliderCustomKey(isLandscape, position, param, activePresetIndex)] = value
+    }
+}
+
+private fun syncLastCustomValues(
+    lastCustomValues: MutableMap<SliderCustomKey, Int>,
+    position: ReaderPreferences.SpringLoadedSliderPosition,
+    isLandscape: Boolean,
+    activePresetIndex: Int,
+) {
+    val targetPosition = if (position == ReaderPreferences.SpringLoadedSliderPosition.LEFT) {
+        ReaderPreferences.SpringLoadedSliderPosition.RIGHT
+    } else {
+        ReaderPreferences.SpringLoadedSliderPosition.LEFT
+    }
+    ActiveSliderSetting.entries.forEach { param ->
+        val saved = lastCustomValues[SliderCustomKey(isLandscape, position, param, activePresetIndex)]
+        if (saved != null) {
+            lastCustomValues[SliderCustomKey(isLandscape, targetPosition, param, activePresetIndex)] = saved
+        } else {
+            lastCustomValues.remove(SliderCustomKey(isLandscape, targetPosition, param, activePresetIndex))
+        }
+    }
+}
+
+private fun toggleSliderParamDefault(
+    preferences: ReaderPreferences,
+    lastCustomValues: MutableMap<SliderCustomKey, Int>,
+    syncVertical: Boolean,
+    isVerticalPosition: Boolean,
+    position: ReaderPreferences.SpringLoadedSliderPosition,
+    isLandscape: Boolean,
+    activePresetIndex: Int,
+    param: ActiveSliderSetting,
+    currentValue: Int,
+    defaultValue: Int,
+    setter: ReaderPreferences.SpringLoadedSliderModePrefs.(Int) -> Unit,
+) {
+    val lastCustom = lastCustomValues[SliderCustomKey(isLandscape, position, param, activePresetIndex)]
+    if (currentValue != defaultValue) {
+        recordLastCustomValue(
+            lastCustomValues = lastCustomValues,
+            syncVertical = syncVertical,
+            isVerticalPosition = isVerticalPosition,
+            position = position,
+            isLandscape = isLandscape,
+            activePresetIndex = activePresetIndex,
+            param = param,
+            value = currentValue,
+        )
+        preferences.setSpringLoadedSliderParam(position, isLandscape, activePresetIndex) {
+            setter(defaultValue)
+        }
+    } else if (lastCustom != null) {
+        preferences.setSpringLoadedSliderParam(position, isLandscape, activePresetIndex) {
+            setter(lastCustom)
+        }
+    }
+}
+
+private fun sideOffsetLabelRes(position: ReaderPreferences.SpringLoadedSliderPosition) = when (position) {
+    ReaderPreferences.SpringLoadedSliderPosition.BOTTOM ->
+        KMR.strings.pref_spring_loaded_slider_horizontal_position
+    ReaderPreferences.SpringLoadedSliderPosition.LEFT ->
+        KMR.strings.pref_spring_loaded_slider_left_edge_distance
+    ReaderPreferences.SpringLoadedSliderPosition.RIGHT ->
+        KMR.strings.pref_spring_loaded_slider_right_edge_distance
+}
+
+@Composable
+private fun SpringLoadedSliderSettingsHeader(
+    position: ReaderPreferences.SpringLoadedSliderPosition,
+    isLandscape: Boolean,
+    otherItemAlpha: Float,
+    otherItemsInteractive: Boolean,
+    activePresetIndex: Int,
+    onSelectPreset: (Int) -> Unit,
     onBack: () -> Unit,
-    onPreviewChanged: (SpringLoadedSliderPreview) -> Unit,
     onStartDragPosition: () -> Unit,
 ) {
-    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val isVerticalPosition = position != ReaderPreferences.SpringLoadedSliderPosition.BOTTOM
     val orientationRes = if (isLandscape) {
         KMR.strings.pref_spring_loaded_slider_orientation_landscape
     } else {
         KMR.strings.pref_spring_loaded_slider_orientation_portrait
-    }
-
-    val activePresetPref = remember(position) {
-        screenModel.preferences.springLoadedSliderActivePreset(position)
-    }
-    val activePresetIndex by activePresetPref.collectAsState()
-
-    var activeSlider by remember { mutableStateOf<ActiveSliderSetting?>(null) }
-    val lastCustomValues = remember {
-        mutableStateMapOf<SliderCustomKey, Int>()
-    }
-    val currentOnPreviewChanged by rememberUpdatedState(onPreviewChanged)
-
-    LaunchedEffect(activeSlider, position) {
-        val preview = when (activeSlider) {
-            null -> SpringLoadedSliderPreview.None
-            ActiveSliderSetting.BottomOffset,
-            ActiveSliderSetting.SideOffset,
-            ActiveSliderSetting.ButtonSpacing,
-            -> SpringLoadedSliderPreview.Normal(position)
-            ActiveSliderSetting.LeftOffsetX -> SpringLoadedSliderPreview.PreviewPrevOffset(position)
-            ActiveSliderSetting.RightOffsetX -> SpringLoadedSliderPreview.PreviewNextOffset(position)
-        }
-        currentOnPreviewChanged(preview)
-    }
-    DisposableEffect(Unit) {
-        onDispose { currentOnPreviewChanged(SpringLoadedSliderPreview.None) }
-    }
-
-    val otherItemAlpha by animateFloatAsState(
-        targetValue = if (activeSlider != null) 0f else 1f,
-        animationSpec = tween(durationMillis = 150),
-        label = "sliderSettingsOtherItemAlpha",
-    )
-    val otherItemsInteractive = activeSlider == null && otherItemAlpha > 0.05f
-
-    fun isSliderInteractive(slider: ActiveSliderSetting): Boolean {
-        return activeSlider == null || activeSlider == slider || otherItemAlpha > 0.05f
-    }
-
-    fun sliderAlpha(slider: ActiveSliderSetting): Float {
-        return if (activeSlider == null || activeSlider == slider) 1f else otherItemAlpha
-    }
-
-    fun sliderModifier(slider: ActiveSliderSetting): Modifier {
-        val interactive = isSliderInteractive(slider)
-        return Modifier
-            .graphicsLayer { alpha = sliderAlpha(slider) }
-            .blockPointerInput(!interactive)
     }
 
     Row(
@@ -633,7 +781,7 @@ private fun SpringLoadedSliderSettingsPage(
             FilterChip(
                 selected = activePresetIndex == index,
                 enabled = otherItemsInteractive,
-                onClick = { activePresetPref.set(index) },
+                onClick = { onSelectPreset(index) },
                 label = { Text(stringResource(stringRes)) },
             )
         }
@@ -659,326 +807,303 @@ private fun SpringLoadedSliderSettingsPage(
         Spacer(modifier = Modifier.width(8.dp))
         Text(text = stringResource(KMR.strings.pref_spring_loaded_slider_drag_position))
     }
+}
+
+@Composable
+private fun SyncVerticalSliderCheckbox(
+    preferences: ReaderPreferences,
+    position: ReaderPreferences.SpringLoadedSliderPosition,
+    isLandscape: Boolean,
+    activePresetIndex: Int,
+    syncVertical: Boolean,
+    otherItemAlpha: Float,
+    otherItemsInteractive: Boolean,
+    lastCustomValues: MutableMap<SliderCustomKey, Int>,
+) {
+    Box(
+        modifier = Modifier
+            .graphicsLayer { alpha = otherItemAlpha }
+            .blockPointerInput(!otherItemsInteractive),
+    ) {
+        CheckboxItem(
+            label = stringResource(KMR.strings.pref_spring_loaded_slider_sync_vertical),
+            checked = syncVertical,
+            onClick = {
+                if (!otherItemsInteractive) return@CheckboxItem
+                val newValue = !syncVertical
+                preferences.springLoadedSliderSyncVertical.set(newValue)
+                if (newValue) {
+                    preferences.syncVerticalSpringLoadedSliderParams(
+                        position,
+                        isLandscape,
+                        activePresetIndex,
+                    )
+                    syncLastCustomValues(
+                        lastCustomValues = lastCustomValues,
+                        position = position,
+                        isLandscape = isLandscape,
+                        activePresetIndex = activePresetIndex,
+                    )
+                }
+            },
+        )
+    }
+}
+
+private data class SpringLoadedSliderEditContext(
+    val preferences: ReaderPreferences,
+    val position: ReaderPreferences.SpringLoadedSliderPosition,
+    val isLandscape: Boolean,
+    val isVerticalPosition: Boolean,
+    val activePresetIndex: Int,
+    val syncVertical: Boolean,
+    val activeSlider: ActiveSliderSetting?,
+    val onActiveSliderChanged: (ActiveSliderSetting?) -> Unit,
+    val otherItemAlpha: Float,
+    val lastCustomValues: MutableMap<SliderCustomKey, Int>,
+)
+
+@Composable
+private fun SpringLoadedParamSliderItem(
+    setting: ActiveSliderSetting,
+    value: Int,
+    defaultValue: Int,
+    valueRange: IntProgression,
+    steps: Int,
+    label: String,
+    valueString: String,
+    setter: ReaderPreferences.SpringLoadedSliderModePrefs.(Int) -> Unit,
+    editContext: SpringLoadedSliderEditContext,
+) {
+    val interaction = rememberSliderInteractionSource(
+        slider = setting,
+        activeSlider = editContext.activeSlider,
+        onActiveChanged = editContext.onActiveSliderChanged,
+    )
+    val enabled = isSliderInteractive(editContext.activeSlider, setting, editContext.otherItemAlpha)
+    val isActive = editContext.activeSlider == setting
+    PreviewSliderItem(
+        value = value,
+        valueRange = valueRange,
+        steps = steps,
+        label = label,
+        valueString = valueString,
+        onChange = { newValue ->
+            editContext.preferences.setSpringLoadedSliderParam(
+                editContext.position,
+                editContext.isLandscape,
+                editContext.activePresetIndex,
+            ) {
+                setter(newValue)
+            }
+        },
+        isActive = isActive,
+        modifier = sliderInteractionModifier(editContext.activeSlider, setting, editContext.otherItemAlpha),
+        enabled = enabled,
+        onValueChangeFinished = {
+            if (editContext.activeSlider == setting) editContext.onActiveSliderChanged(null)
+        },
+        interactionSource = interaction,
+        titleTrailing = {
+            ParamResetToggleButton(
+                currentValue = value,
+                defaultValue = defaultValue,
+                lastCustomValue = editContext.lastCustomValues[
+                    SliderCustomKey(
+                        editContext.isLandscape,
+                        editContext.position,
+                        setting,
+                        editContext.activePresetIndex,
+                    ),
+                ],
+                onToggle = {
+                    toggleSliderParamDefault(
+                        preferences = editContext.preferences,
+                        lastCustomValues = editContext.lastCustomValues,
+                        syncVertical = editContext.syncVertical,
+                        isVerticalPosition = editContext.isVerticalPosition,
+                        position = editContext.position,
+                        isLandscape = editContext.isLandscape,
+                        activePresetIndex = editContext.activePresetIndex,
+                        param = setting,
+                        currentValue = value,
+                        defaultValue = defaultValue,
+                        setter = setter,
+                    )
+                },
+                dimmed = isActive,
+                enabled = enabled,
+            )
+        },
+    )
+}
+
+@Composable
+private fun SpringLoadedSliderParamSliders(
+    editContext: SpringLoadedSliderEditContext,
+) {
+    val sliderPrefs = remember(editContext.position, editContext.isLandscape, editContext.activePresetIndex) {
+        editContext.preferences.springLoadedSliderPrefs(
+            editContext.position,
+            editContext.isLandscape,
+            editContext.activePresetIndex,
+        )
+    }
+    val springLoadedSliderBottomOffset by sliderPrefs.bottomOffset.collectAsState()
+    val springLoadedSliderSideOffset by sliderPrefs.sideOffset.collectAsState()
+    val springLoadedSliderLeftOffsetX by sliderPrefs.leftOffsetX.collectAsState()
+    val springLoadedSliderRightOffsetX by sliderPrefs.rightOffsetX.collectAsState()
+    val springLoadedSliderButtonSpacing by sliderPrefs.buttonSpacing.collectAsState()
+
+    val prevOffsetLabelRes = if (editContext.isVerticalPosition) {
+        KMR.strings.pref_spring_loaded_slider_up_swipe_offset
+    } else {
+        KMR.strings.pref_spring_loaded_slider_left_swipe_offset
+    }
+    val nextOffsetLabelRes = if (editContext.isVerticalPosition) {
+        KMR.strings.pref_spring_loaded_slider_down_swipe_offset
+    } else {
+        KMR.strings.pref_spring_loaded_slider_right_swipe_offset
+    }
+
+    SpringLoadedParamSliderItem(
+        setting = ActiveSliderSetting.BottomOffset,
+        value = springLoadedSliderBottomOffset,
+        defaultValue = sliderPrefs.defaultBottomOffset,
+        valueRange = 0..100,
+        steps = 99,
+        label = stringResource(KMR.strings.pref_spring_loaded_slider_bottom_offset),
+        valueString = "$springLoadedSliderBottomOffset%",
+        setter = { bottomOffset.set(it) },
+        editContext = editContext,
+    )
+
+    SpringLoadedParamSliderItem(
+        setting = ActiveSliderSetting.SideOffset,
+        value = springLoadedSliderSideOffset,
+        defaultValue = sliderPrefs.defaultSideOffset,
+        valueRange = 0..100,
+        steps = 99,
+        label = stringResource(sideOffsetLabelRes(editContext.position)),
+        valueString = "$springLoadedSliderSideOffset%",
+        setter = { sideOffset.set(it) },
+        editContext = editContext,
+    )
+
+    SpringLoadedParamSliderItem(
+        setting = ActiveSliderSetting.LeftOffsetX,
+        value = springLoadedSliderLeftOffsetX,
+        defaultValue = ReaderPreferences.SLIDER_LEFT_OFFSET_X_DEFAULT,
+        valueRange = -100..100,
+        steps = 0,
+        label = stringResource(prevOffsetLabelRes),
+        valueString = "${springLoadedSliderLeftOffsetX}dp",
+        setter = { leftOffsetX.set(it) },
+        editContext = editContext,
+    )
+
+    SpringLoadedParamSliderItem(
+        setting = ActiveSliderSetting.RightOffsetX,
+        value = springLoadedSliderRightOffsetX,
+        defaultValue = ReaderPreferences.SLIDER_RIGHT_OFFSET_X_DEFAULT,
+        valueRange = -100..100,
+        steps = 0,
+        label = stringResource(nextOffsetLabelRes),
+        valueString = "${springLoadedSliderRightOffsetX}dp",
+        setter = { rightOffsetX.set(it) },
+        editContext = editContext,
+    )
+
+    SpringLoadedParamSliderItem(
+        setting = ActiveSliderSetting.ButtonSpacing,
+        value = springLoadedSliderButtonSpacing,
+        defaultValue = ReaderPreferences.SLIDER_BUTTON_SPACING_DEFAULT,
+        valueRange = ReaderPreferences.SLIDER_BUTTON_SPACING_RANGE,
+        steps = 0,
+        label = stringResource(KMR.strings.pref_spring_loaded_slider_button_spacing),
+        valueString = "${springLoadedSliderButtonSpacing}dp",
+        setter = { buttonSpacing.set(it) },
+        editContext = editContext,
+    )
+}
+
+@Composable
+private fun SpringLoadedSliderSettingsPage(
+    screenModel: ReaderSettingsScreenModel,
+    position: ReaderPreferences.SpringLoadedSliderPosition,
+    onBack: () -> Unit,
+    onPreviewChanged: (SpringLoadedSliderPreview) -> Unit,
+    onStartDragPosition: () -> Unit,
+) {
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val isVerticalPosition = position != ReaderPreferences.SpringLoadedSliderPosition.BOTTOM
+
+    val activePresetPref = remember(position) {
+        screenModel.preferences.springLoadedSliderActivePreset(position)
+    }
+    val activePresetIndex by activePresetPref.collectAsState()
+
+    var activeSlider by remember { mutableStateOf<ActiveSliderSetting?>(null) }
+    val lastCustomValues = remember {
+        mutableStateMapOf<SliderCustomKey, Int>()
+    }
+    val currentOnPreviewChanged by rememberUpdatedState(onPreviewChanged)
+
+    LaunchedEffect(activeSlider, position) {
+        currentOnPreviewChanged(sliderPreviewFor(activeSlider, position))
+    }
+    DisposableEffect(Unit) {
+        onDispose { currentOnPreviewChanged(SpringLoadedSliderPreview.None) }
+    }
+
+    val otherItemAlpha by animateFloatAsState(
+        targetValue = if (activeSlider != null) 0f else 1f,
+        animationSpec = tween(durationMillis = 150),
+        label = "sliderSettingsOtherItemAlpha",
+    )
+    val otherItemsInteractive = activeSlider == null && otherItemAlpha > 0.05f
+
+    SpringLoadedSliderSettingsHeader(
+        position = position,
+        isLandscape = isLandscape,
+        otherItemAlpha = otherItemAlpha,
+        otherItemsInteractive = otherItemsInteractive,
+        activePresetIndex = activePresetIndex,
+        onSelectPreset = { activePresetPref.set(it) },
+        onBack = onBack,
+        onStartDragPosition = onStartDragPosition,
+    )
 
     val syncVertical by screenModel.preferences.springLoadedSliderSyncVertical.collectAsState()
 
-    fun writeParam(setter: ReaderPreferences.SpringLoadedSliderModePrefs.() -> Unit) {
-        screenModel.preferences.setSpringLoadedSliderParam(position, isLandscape, activePresetIndex, setter)
-    }
-
-    fun recordLastCustom(param: ActiveSliderSetting, value: Int) {
-        if (syncVertical && isVerticalPosition) {
-            lastCustomValues[
-                SliderCustomKey(
-                    isLandscape,
-                    ReaderPreferences.SpringLoadedSliderPosition.LEFT,
-                    param,
-                    activePresetIndex,
-                ),
-            ] = value
-            lastCustomValues[
-                SliderCustomKey(
-                    isLandscape,
-                    ReaderPreferences.SpringLoadedSliderPosition.RIGHT,
-                    param,
-                    activePresetIndex,
-                ),
-            ] = value
-        } else {
-            lastCustomValues[SliderCustomKey(isLandscape, position, param, activePresetIndex)] = value
-        }
-    }
-
-    fun toggleParamDefault(
-        param: ActiveSliderSetting,
-        currentValue: Int,
-        defaultValue: Int,
-        setter: ReaderPreferences.SpringLoadedSliderModePrefs.(Int) -> Unit,
-    ) {
-        val lastCustom = lastCustomValues[SliderCustomKey(isLandscape, position, param, activePresetIndex)]
-        if (currentValue != defaultValue) {
-            recordLastCustom(param, currentValue)
-            writeParam { setter(defaultValue) }
-        } else if (lastCustom != null) {
-            writeParam { setter(lastCustom) }
-        }
-    }
-
     if (isVerticalPosition) {
-        Box(
-            modifier = Modifier
-                .graphicsLayer { alpha = otherItemAlpha }
-                .blockPointerInput(!otherItemsInteractive),
-        ) {
-            CheckboxItem(
-                label = stringResource(KMR.strings.pref_spring_loaded_slider_sync_vertical),
-                checked = syncVertical,
-                onClick = {
-                    if (!otherItemsInteractive) return@CheckboxItem
-                    val newValue = !syncVertical
-                    screenModel.preferences.springLoadedSliderSyncVertical.set(newValue)
-                    if (newValue) {
-                        screenModel.preferences.syncVerticalSpringLoadedSliderParams(
-                            position,
-                            isLandscape,
-                            activePresetIndex,
-                        )
-                        val targetPosition = if (position == ReaderPreferences.SpringLoadedSliderPosition.LEFT) {
-                            ReaderPreferences.SpringLoadedSliderPosition.RIGHT
-                        } else {
-                            ReaderPreferences.SpringLoadedSliderPosition.LEFT
-                        }
-                        ActiveSliderSetting.entries.forEach { param ->
-                            val saved = lastCustomValues[
-                                SliderCustomKey(isLandscape, position, param, activePresetIndex),
-                            ]
-                            if (saved != null) {
-                                lastCustomValues[
-                                    SliderCustomKey(isLandscape, targetPosition, param, activePresetIndex),
-                                ] = saved
-                            } else {
-                                lastCustomValues.remove(
-                                    SliderCustomKey(isLandscape, targetPosition, param, activePresetIndex),
-                                )
-                            }
-                        }
-                    }
-                },
-            )
-        }
+        SyncVerticalSliderCheckbox(
+            preferences = screenModel.preferences,
+            position = position,
+            isLandscape = isLandscape,
+            activePresetIndex = activePresetIndex,
+            syncVertical = syncVertical,
+            otherItemAlpha = otherItemAlpha,
+            otherItemsInteractive = otherItemsInteractive,
+            lastCustomValues = lastCustomValues,
+        )
     }
+
+    val editContext = SpringLoadedSliderEditContext(
+        preferences = screenModel.preferences,
+        position = position,
+        isLandscape = isLandscape,
+        isVerticalPosition = isVerticalPosition,
+        activePresetIndex = activePresetIndex,
+        syncVertical = syncVertical,
+        activeSlider = activeSlider,
+        onActiveSliderChanged = { activeSlider = it },
+        otherItemAlpha = otherItemAlpha,
+        lastCustomValues = lastCustomValues,
+    )
 
     key(position, isLandscape, activePresetIndex) {
-        val sliderPrefs = remember(position, isLandscape, activePresetIndex) {
-            screenModel.preferences.springLoadedSliderPrefs(position, isLandscape, activePresetIndex)
-        }
-        val springLoadedSliderBottomOffset by sliderPrefs.bottomOffset.collectAsState()
-        val springLoadedSliderSideOffset by sliderPrefs.sideOffset.collectAsState()
-        val springLoadedSliderLeftOffsetX by sliderPrefs.leftOffsetX.collectAsState()
-        val springLoadedSliderRightOffsetX by sliderPrefs.rightOffsetX.collectAsState()
-        val springLoadedSliderButtonSpacing by sliderPrefs.buttonSpacing.collectAsState()
-
-        val sideOffsetLabelRes = when (position) {
-            ReaderPreferences.SpringLoadedSliderPosition.BOTTOM ->
-                KMR.strings.pref_spring_loaded_slider_horizontal_position
-            ReaderPreferences.SpringLoadedSliderPosition.LEFT ->
-                KMR.strings.pref_spring_loaded_slider_left_edge_distance
-            ReaderPreferences.SpringLoadedSliderPosition.RIGHT ->
-                KMR.strings.pref_spring_loaded_slider_right_edge_distance
-        }
-        val prevOffsetLabelRes = if (isVerticalPosition) {
-            KMR.strings.pref_spring_loaded_slider_up_swipe_offset
-        } else {
-            KMR.strings.pref_spring_loaded_slider_left_swipe_offset
-        }
-        val nextOffsetLabelRes = if (isVerticalPosition) {
-            KMR.strings.pref_spring_loaded_slider_down_swipe_offset
-        } else {
-            KMR.strings.pref_spring_loaded_slider_right_swipe_offset
-        }
-
-        val bottomOffsetRange = 0..100
-        val sideOffsetRange = 0..100
-
-        val bottomOffsetInteraction = rememberSliderInteractionSource(
-            slider = ActiveSliderSetting.BottomOffset,
-            activeSlider = activeSlider,
-            onActiveChanged = { activeSlider = it },
-        )
-        PreviewSliderItem(
-            value = springLoadedSliderBottomOffset,
-            valueRange = bottomOffsetRange,
-            steps = 99,
-            label = stringResource(KMR.strings.pref_spring_loaded_slider_bottom_offset),
-            valueString = "$springLoadedSliderBottomOffset%",
-            onChange = { writeParam { bottomOffset.set(it) } },
-            isActive = activeSlider == ActiveSliderSetting.BottomOffset,
-            modifier = sliderModifier(ActiveSliderSetting.BottomOffset),
-            enabled = isSliderInteractive(ActiveSliderSetting.BottomOffset),
-            onValueChangeFinished = {
-                if (activeSlider == ActiveSliderSetting.BottomOffset) activeSlider = null
-            },
-            interactionSource = bottomOffsetInteraction,
-            titleTrailing = {
-                ParamResetToggleButton(
-                    currentValue = springLoadedSliderBottomOffset,
-                    defaultValue = sliderPrefs.defaultBottomOffset,
-                    lastCustomValue = lastCustomValues[
-                        SliderCustomKey(isLandscape, position, ActiveSliderSetting.BottomOffset, activePresetIndex),
-                    ],
-                    onToggle = {
-                        toggleParamDefault(
-                            param = ActiveSliderSetting.BottomOffset,
-                            currentValue = springLoadedSliderBottomOffset,
-                            defaultValue = sliderPrefs.defaultBottomOffset,
-                            setter = { bottomOffset.set(it) },
-                        )
-                    },
-                    dimmed = activeSlider == ActiveSliderSetting.BottomOffset,
-                    enabled = isSliderInteractive(ActiveSliderSetting.BottomOffset),
-                )
-            },
-        )
-
-        val sideOffsetInteraction = rememberSliderInteractionSource(
-            slider = ActiveSliderSetting.SideOffset,
-            activeSlider = activeSlider,
-            onActiveChanged = { activeSlider = it },
-        )
-        PreviewSliderItem(
-            value = springLoadedSliderSideOffset,
-            valueRange = sideOffsetRange,
-            steps = 99,
-            label = stringResource(sideOffsetLabelRes),
-            valueString = "$springLoadedSliderSideOffset%",
-            onChange = { writeParam { sideOffset.set(it) } },
-            isActive = activeSlider == ActiveSliderSetting.SideOffset,
-            modifier = sliderModifier(ActiveSliderSetting.SideOffset),
-            enabled = isSliderInteractive(ActiveSliderSetting.SideOffset),
-            onValueChangeFinished = {
-                if (activeSlider == ActiveSliderSetting.SideOffset) activeSlider = null
-            },
-            interactionSource = sideOffsetInteraction,
-            titleTrailing = {
-                ParamResetToggleButton(
-                    currentValue = springLoadedSliderSideOffset,
-                    defaultValue = sliderPrefs.defaultSideOffset,
-                    lastCustomValue = lastCustomValues[
-                        SliderCustomKey(isLandscape, position, ActiveSliderSetting.SideOffset, activePresetIndex),
-                    ],
-                    onToggle = {
-                        toggleParamDefault(
-                            param = ActiveSliderSetting.SideOffset,
-                            currentValue = springLoadedSliderSideOffset,
-                            defaultValue = sliderPrefs.defaultSideOffset,
-                            setter = { sideOffset.set(it) },
-                        )
-                    },
-                    dimmed = activeSlider == ActiveSliderSetting.SideOffset,
-                    enabled = isSliderInteractive(ActiveSliderSetting.SideOffset),
-                )
-            },
-        )
-
-        val leftOffsetInteraction = rememberSliderInteractionSource(
-            slider = ActiveSliderSetting.LeftOffsetX,
-            activeSlider = activeSlider,
-            onActiveChanged = { activeSlider = it },
-        )
-        PreviewSliderItem(
-            value = springLoadedSliderLeftOffsetX,
-            valueRange = -100..100,
-            steps = 0,
-            label = stringResource(prevOffsetLabelRes),
-            valueString = "${springLoadedSliderLeftOffsetX}dp",
-            onChange = { writeParam { leftOffsetX.set(it) } },
-            isActive = activeSlider == ActiveSliderSetting.LeftOffsetX,
-            modifier = sliderModifier(ActiveSliderSetting.LeftOffsetX),
-            enabled = isSliderInteractive(ActiveSliderSetting.LeftOffsetX),
-            onValueChangeFinished = {
-                if (activeSlider == ActiveSliderSetting.LeftOffsetX) activeSlider = null
-            },
-            interactionSource = leftOffsetInteraction,
-            titleTrailing = {
-                ParamResetToggleButton(
-                    currentValue = springLoadedSliderLeftOffsetX,
-                    defaultValue = ReaderPreferences.SLIDER_LEFT_OFFSET_X_DEFAULT,
-                    lastCustomValue = lastCustomValues[
-                        SliderCustomKey(isLandscape, position, ActiveSliderSetting.LeftOffsetX, activePresetIndex),
-                    ],
-                    onToggle = {
-                        toggleParamDefault(
-                            param = ActiveSliderSetting.LeftOffsetX,
-                            currentValue = springLoadedSliderLeftOffsetX,
-                            defaultValue = ReaderPreferences.SLIDER_LEFT_OFFSET_X_DEFAULT,
-                            setter = { leftOffsetX.set(it) },
-                        )
-                    },
-                    dimmed = activeSlider == ActiveSliderSetting.LeftOffsetX,
-                    enabled = isSliderInteractive(ActiveSliderSetting.LeftOffsetX),
-                )
-            },
-        )
-
-        val rightOffsetInteraction = rememberSliderInteractionSource(
-            slider = ActiveSliderSetting.RightOffsetX,
-            activeSlider = activeSlider,
-            onActiveChanged = { activeSlider = it },
-        )
-        PreviewSliderItem(
-            value = springLoadedSliderRightOffsetX,
-            valueRange = -100..100,
-            steps = 0,
-            label = stringResource(nextOffsetLabelRes),
-            valueString = "${springLoadedSliderRightOffsetX}dp",
-            onChange = { writeParam { rightOffsetX.set(it) } },
-            isActive = activeSlider == ActiveSliderSetting.RightOffsetX,
-            modifier = sliderModifier(ActiveSliderSetting.RightOffsetX),
-            enabled = isSliderInteractive(ActiveSliderSetting.RightOffsetX),
-            onValueChangeFinished = {
-                if (activeSlider == ActiveSliderSetting.RightOffsetX) activeSlider = null
-            },
-            interactionSource = rightOffsetInteraction,
-            titleTrailing = {
-                ParamResetToggleButton(
-                    currentValue = springLoadedSliderRightOffsetX,
-                    defaultValue = ReaderPreferences.SLIDER_RIGHT_OFFSET_X_DEFAULT,
-                    lastCustomValue = lastCustomValues[
-                        SliderCustomKey(isLandscape, position, ActiveSliderSetting.RightOffsetX, activePresetIndex),
-                    ],
-                    onToggle = {
-                        toggleParamDefault(
-                            param = ActiveSliderSetting.RightOffsetX,
-                            currentValue = springLoadedSliderRightOffsetX,
-                            defaultValue = ReaderPreferences.SLIDER_RIGHT_OFFSET_X_DEFAULT,
-                            setter = { rightOffsetX.set(it) },
-                        )
-                    },
-                    dimmed = activeSlider == ActiveSliderSetting.RightOffsetX,
-                    enabled = isSliderInteractive(ActiveSliderSetting.RightOffsetX),
-                )
-            },
-        )
-
-        val buttonSpacingInteraction = rememberSliderInteractionSource(
-            slider = ActiveSliderSetting.ButtonSpacing,
-            activeSlider = activeSlider,
-            onActiveChanged = { activeSlider = it },
-        )
-        PreviewSliderItem(
-            value = springLoadedSliderButtonSpacing,
-            valueRange = ReaderPreferences.SLIDER_BUTTON_SPACING_RANGE,
-            steps = 0,
-            label = stringResource(KMR.strings.pref_spring_loaded_slider_button_spacing),
-            valueString = "${springLoadedSliderButtonSpacing}dp",
-            onChange = { writeParam { buttonSpacing.set(it) } },
-            isActive = activeSlider == ActiveSliderSetting.ButtonSpacing,
-            modifier = sliderModifier(ActiveSliderSetting.ButtonSpacing),
-            enabled = isSliderInteractive(ActiveSliderSetting.ButtonSpacing),
-            onValueChangeFinished = {
-                if (activeSlider == ActiveSliderSetting.ButtonSpacing) activeSlider = null
-            },
-            interactionSource = buttonSpacingInteraction,
-            titleTrailing = {
-                ParamResetToggleButton(
-                    currentValue = springLoadedSliderButtonSpacing,
-                    defaultValue = ReaderPreferences.SLIDER_BUTTON_SPACING_DEFAULT,
-                    lastCustomValue = lastCustomValues[
-                        SliderCustomKey(isLandscape, position, ActiveSliderSetting.ButtonSpacing, activePresetIndex),
-                    ],
-                    onToggle = {
-                        toggleParamDefault(
-                            param = ActiveSliderSetting.ButtonSpacing,
-                            currentValue = springLoadedSliderButtonSpacing,
-                            defaultValue = ReaderPreferences.SLIDER_BUTTON_SPACING_DEFAULT,
-                            setter = { buttonSpacing.set(it) },
-                        )
-                    },
-                    dimmed = activeSlider == ActiveSliderSetting.ButtonSpacing,
-                    enabled = isSliderInteractive(ActiveSliderSetting.ButtonSpacing),
-                )
-            },
-        )
+        SpringLoadedSliderParamSliders(editContext = editContext)
     }
 }
 // KMK <--

@@ -53,6 +53,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.tooling.preview.PreviewLightDark
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
@@ -161,6 +162,226 @@ private const val HIGHLIGHTED_CAPSULE_ALPHA = 0.16f
 private const val LOCKED_ALPHA = 0.15f
 private const val PREVIEW_GHOST_ALPHA = 0.25f
 
+private data class SliderDimensions(
+    val isVertical: Boolean,
+    val centerDistance: Int,
+    val sliderWidthDp: Int,
+    val sliderHeightDp: Int,
+)
+
+private fun computeSliderDimensions(
+    position: SpringLoadedSliderPosition,
+    buttonSpacingDp: Int,
+    buttonSizeDp: Int,
+    iconSizeDp: Int,
+): SliderDimensions {
+    val isVertical = position != SpringLoadedSliderPosition.BOTTOM
+    val clampedSpacing = buttonSpacingDp.coerceIn(ReaderPreferences.SLIDER_BUTTON_SPACING_RANGE)
+    val centerDistance = (buttonSizeDp + clampedSpacing).coerceAtLeast(iconSizeDp / 2)
+    val mainAxisSizeDp = if (clampedSpacing >= 0) {
+        buttonSizeDp * 2 + clampedSpacing
+    } else {
+        (centerDistance + iconSizeDp).coerceAtLeast(buttonSizeDp)
+    }
+    return SliderDimensions(
+        isVertical = isVertical,
+        centerDistance = centerDistance,
+        sliderWidthDp = if (isVertical) buttonSizeDp else mainAxisSizeDp,
+        sliderHeightDp = if (isVertical) mainAxisSizeDp else buttonSizeDp,
+    )
+}
+
+private fun resolveEffectiveMode(
+    previewState: SliderPreviewState,
+    mode: SliderMode,
+): SliderMode = when (previewState) {
+    SliderPreviewState.None -> mode
+    SliderPreviewState.Normal -> SliderMode.Static
+    SliderPreviewState.PreviewPrevOffset -> SliderMode.PrevActive
+    SliderPreviewState.PreviewNextOffset -> SliderMode.NextActive
+}
+
+private fun resolveEffectiveLockedSlot(
+    previewState: SliderPreviewState,
+    lockedSlot: ButtonSlot?,
+): ButtonSlot? = when (previewState) {
+    SliderPreviewState.None -> lockedSlot
+    SliderPreviewState.Normal -> null
+    SliderPreviewState.PreviewPrevOffset -> ButtonSlot.Start
+    SliderPreviewState.PreviewNextOffset -> ButtonSlot.End
+}
+
+private fun activeModeDeltaDp(
+    effectiveMode: SliderMode,
+    leftOffsetXDp: Int,
+    rightOffsetXDp: Int,
+): Int = when (effectiveMode) {
+    SliderMode.Static -> 0
+    SliderMode.PrevActive -> leftOffsetXDp
+    SliderMode.NextActive -> rightOffsetXDp
+}
+
+private fun computeStaticOffsetX(
+    position: SpringLoadedSliderPosition,
+    bottomBaseOffsetX: Float,
+    actualSideOffsetDp: Float,
+): Dp = when (position) {
+    SpringLoadedSliderPosition.BOTTOM -> bottomBaseOffsetX.dp
+    SpringLoadedSliderPosition.LEFT -> actualSideOffsetDp.dp
+    SpringLoadedSliderPosition.RIGHT -> (-actualSideOffsetDp).dp
+}
+
+private fun computeSliderOffsetX(
+    position: SpringLoadedSliderPosition,
+    effectiveMode: SliderMode,
+    bottomBaseOffsetX: Float,
+    actualSideOffsetDp: Float,
+    leftOffsetXDp: Int,
+    rightOffsetXDp: Int,
+): Dp = when (position) {
+    SpringLoadedSliderPosition.BOTTOM ->
+        (bottomBaseOffsetX + activeModeDeltaDp(effectiveMode, leftOffsetXDp, rightOffsetXDp)).dp
+    SpringLoadedSliderPosition.LEFT -> actualSideOffsetDp.dp
+    SpringLoadedSliderPosition.RIGHT -> (-actualSideOffsetDp).dp
+}
+
+private fun computeSliderOffsetY(
+    position: SpringLoadedSliderPosition,
+    effectiveMode: SliderMode,
+    actualBottomOffsetDp: Float,
+    leftOffsetXDp: Int,
+    rightOffsetXDp: Int,
+): Dp = when (position) {
+    SpringLoadedSliderPosition.BOTTOM -> (-actualBottomOffsetDp).dp
+    SpringLoadedSliderPosition.LEFT, SpringLoadedSliderPosition.RIGHT ->
+        (-actualBottomOffsetDp + activeModeDeltaDp(effectiveMode, leftOffsetXDp, rightOffsetXDp)).dp
+}
+
+private fun resolveSliderHitSlot(
+    containerCoords: LayoutCoordinates?,
+    staticCoords: LayoutCoordinates?,
+    localPosition: Offset,
+    isVertical: Boolean,
+    isDown: Boolean,
+): ButtonSlot? {
+    val coords = containerCoords ?: run {
+        if (isDown) Log.d(TAG, "Down ignored: containerCoords is null")
+        return null
+    }
+    if (!coords.isAttached) {
+        if (isDown) Log.d(TAG, "Down ignored: containerCoords is detached")
+        return null
+    }
+
+    val stableCoords = staticCoords?.takeIf { it.isAttached }
+    val stablePosition = stableCoords?.localPositionOf(coords, localPosition) ?: localPosition
+    val referenceSize = stableCoords?.size ?: coords.size
+    return if (isVertical) {
+        if (stablePosition.y < referenceSize.height / 2f) ButtonSlot.Start else ButtonSlot.End
+    } else {
+        if (stablePosition.x < referenceSize.width / 2f) ButtonSlot.Start else ButtonSlot.End
+    }
+}
+
+private data class SliderTransition(
+    val mode: SliderMode,
+    val lockedSlot: ButtonSlot,
+    val triggerPrevious: Boolean,
+)
+
+private fun nextSliderTransition(
+    currentMode: SliderMode,
+    currentLockedSlot: ButtonSlot?,
+    hitSlot: ButtonSlot,
+): SliderTransition? = when (currentMode) {
+    SliderMode.Static -> SliderTransition(
+        mode = if (hitSlot == ButtonSlot.Start) SliderMode.PrevActive else SliderMode.NextActive,
+        lockedSlot = hitSlot,
+        triggerPrevious = hitSlot == ButtonSlot.Start,
+    )
+    SliderMode.PrevActive -> if (hitSlot != currentLockedSlot) {
+        SliderTransition(SliderMode.PrevActive, hitSlot, triggerPrevious = true)
+    } else {
+        null
+    }
+    SliderMode.NextActive -> if (hitSlot != currentLockedSlot) {
+        SliderTransition(SliderMode.NextActive, hitSlot, triggerPrevious = false)
+    } else {
+        null
+    }
+}
+
+private fun dispatchSliderPageAction(
+    isPrevious: Boolean,
+    inverted: Boolean,
+    onPreviousPage: () -> Unit,
+    onNextPage: () -> Unit,
+) {
+    val goNext = if (isPrevious) inverted else !inverted
+    if (goNext) onNextPage() else onPreviousPage()
+}
+
+private fun Modifier.springLoadedTouchInput(
+    position: SpringLoadedSliderPosition,
+    isInteractive: () -> Boolean,
+    previewState: () -> SliderPreviewState,
+    onPointerAt: (localPosition: Offset, isDown: Boolean) -> Unit,
+    onRelease: () -> Unit,
+): Modifier = pointerInput(position) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        if (!isInteractive() || previewState() != SliderPreviewState.None) return@awaitEachGesture
+        down.consume()
+
+        try {
+            onPointerAt(down.position, true)
+            do {
+                val event = awaitPointerEvent()
+                val change = event.changes.firstOrNull { it.id == down.id }
+                event.changes.forEach { it.consume() }
+                if (change == null || !change.pressed) break
+
+                onPointerAt(change.position, false)
+            } while (event.changes.any { it.pressed })
+        } finally {
+            onRelease()
+        }
+    }
+}
+
+@Composable
+private fun StaticGhostSlider(
+    staticOffsetX: Dp,
+    staticOffsetY: Dp,
+    sliderWidthDp: Int,
+    sliderHeightDp: Int,
+    baseCapsuleColor: Color,
+    isVertical: Boolean,
+    basePrimaryColor: Color,
+    centerDistance: Int,
+    iconSizeDp: Int,
+) {
+    // Reference ghost anchored at the 0dp static position while previewing swipe offsets.
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .offset(x = staticOffsetX, y = staticOffsetY)
+            .size(sliderWidthDp.dp, sliderHeightDp.dp)
+            .graphicsLayer { alpha = PREVIEW_GHOST_ALPHA }
+            .clip(CircleShape)
+            .background(baseCapsuleColor),
+    ) {
+        SliderButtons(
+            isVertical = isVertical,
+            mode = SliderMode.Static,
+            lockedSlot = null,
+            primaryColor = basePrimaryColor,
+            centerDistance = centerDistance,
+            iconSizeDp = iconSizeDp,
+        )
+    }
+}
+
 @Composable
 fun SpringLoadedPageSlider(
     onPreviousPage: () -> Unit,
@@ -198,29 +419,9 @@ fun SpringLoadedPageSlider(
     var containerCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var staticCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
 
-    val isVertical = position != SpringLoadedSliderPosition.BOTTOM
-    val clampedSpacing = buttonSpacingDp.coerceIn(ReaderPreferences.SLIDER_BUTTON_SPACING_RANGE)
-    val centerDistance = (buttonSizeDp + clampedSpacing).coerceAtLeast(iconSizeDp / 2)
-    val mainAxisSizeDp = if (clampedSpacing >= 0) {
-        buttonSizeDp * 2 + clampedSpacing
-    } else {
-        (centerDistance + iconSizeDp).coerceAtLeast(buttonSizeDp)
-    }
-    val sliderWidthDp = if (isVertical) buttonSizeDp else mainAxisSizeDp
-    val sliderHeightDp = if (isVertical) mainAxisSizeDp else buttonSizeDp
-
-    val effectiveMode = when (previewState) {
-        SliderPreviewState.None -> mode
-        SliderPreviewState.Normal -> SliderMode.Static
-        SliderPreviewState.PreviewPrevOffset -> SliderMode.PrevActive
-        SliderPreviewState.PreviewNextOffset -> SliderMode.NextActive
-    }
-    val effectiveLockedSlot = when (previewState) {
-        SliderPreviewState.None -> lockedSlot
-        SliderPreviewState.Normal -> null
-        SliderPreviewState.PreviewPrevOffset -> ButtonSlot.Start
-        SliderPreviewState.PreviewNextOffset -> ButtonSlot.End
-    }
+    val dimensions = computeSliderDimensions(position, buttonSpacingDp, buttonSizeDp, iconSizeDp)
+    val effectiveMode = resolveEffectiveMode(previewState, mode)
+    val effectiveLockedSlot = resolveEffectiveLockedSlot(previewState, lockedSlot)
     val showStaticGhost = previewState == SliderPreviewState.PreviewPrevOffset ||
         previewState == SliderPreviewState.PreviewNextOffset
 
@@ -248,114 +449,63 @@ fun SpringLoadedPageSlider(
     val actualSideOffsetDp = bounds.maxSideOffsetDp * (sideOffsetPercent.coerceIn(0, 100) / 100f)
     val bottomBaseOffsetX = ((sideOffsetPercent.coerceIn(0, 100) / 100f) - 0.5f) * bounds.maxSideOffsetDp
 
-    val staticOffsetX = when (position) {
-        SpringLoadedSliderPosition.BOTTOM -> bottomBaseOffsetX.dp
-        SpringLoadedSliderPosition.LEFT -> actualSideOffsetDp.dp
-        SpringLoadedSliderPosition.RIGHT -> (-actualSideOffsetDp).dp
-    }
+    val staticOffsetX = computeStaticOffsetX(position, bottomBaseOffsetX, actualSideOffsetDp)
     val staticOffsetY = (-actualBottomOffsetDp).dp
-
-    val offsetX = when (position) {
-        SpringLoadedSliderPosition.BOTTOM -> when (effectiveMode) {
-            SliderMode.Static -> bottomBaseOffsetX.dp
-            SliderMode.PrevActive -> (bottomBaseOffsetX + leftOffsetXDp).dp
-            SliderMode.NextActive -> (bottomBaseOffsetX + rightOffsetXDp).dp
-        }
-        SpringLoadedSliderPosition.LEFT -> actualSideOffsetDp.dp
-        SpringLoadedSliderPosition.RIGHT -> (-actualSideOffsetDp).dp
-    }
-    val offsetY = when (position) {
-        SpringLoadedSliderPosition.BOTTOM -> (-actualBottomOffsetDp).dp
-        SpringLoadedSliderPosition.LEFT, SpringLoadedSliderPosition.RIGHT -> when (effectiveMode) {
-            SliderMode.Static -> (-actualBottomOffsetDp).dp
-            SliderMode.PrevActive -> (-actualBottomOffsetDp + leftOffsetXDp).dp
-            SliderMode.NextActive -> (-actualBottomOffsetDp + rightOffsetXDp).dp
-        }
-    }
-
-    fun handlePointerAt(localPosition: Offset, isDown: Boolean = false) {
-        val coords = containerCoords ?: run {
-            if (isDown) Log.d(TAG, "Down ignored: containerCoords is null")
-            return
-        }
-        if (!coords.isAttached) {
-            if (isDown) Log.d(TAG, "Down ignored: containerCoords is detached")
-            return
-        }
-
-        val stableCoords = staticCoords?.takeIf { it.isAttached }
-        val stablePosition = stableCoords?.localPositionOf(coords, localPosition) ?: localPosition
-        val referenceSize = stableCoords?.size ?: coords.size
-        val hitSlot = if (isVertical) {
-            if (stablePosition.y < referenceSize.height / 2f) ButtonSlot.Start else ButtonSlot.End
-        } else {
-            if (stablePosition.x < referenceSize.width / 2f) ButtonSlot.Start else ButtonSlot.End
-        }
-
-        when (mode) {
-            SliderMode.Static -> {
-                lockedSlot = hitSlot
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                when (hitSlot) {
-                    ButtonSlot.Start -> {
-                        mode = SliderMode.PrevActive
-                        if (currentInverted) currentOnNextPage() else currentOnPreviousPage()
-                    }
-                    ButtonSlot.End -> {
-                        mode = SliderMode.NextActive
-                        if (currentInverted) currentOnPreviousPage() else currentOnNextPage()
-                    }
-                }
-            }
-            SliderMode.PrevActive -> {
-                if (hitSlot != lockedSlot) {
-                    lockedSlot = hitSlot
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    if (currentInverted) currentOnNextPage() else currentOnPreviousPage()
-                }
-            }
-            SliderMode.NextActive -> {
-                if (hitSlot != lockedSlot) {
-                    lockedSlot = hitSlot
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    if (currentInverted) currentOnPreviousPage() else currentOnNextPage()
-                }
-            }
-        }
-    }
+    val offsetX = computeSliderOffsetX(
+        position = position,
+        effectiveMode = effectiveMode,
+        bottomBaseOffsetX = bottomBaseOffsetX,
+        actualSideOffsetDp = actualSideOffsetDp,
+        leftOffsetXDp = leftOffsetXDp,
+        rightOffsetXDp = rightOffsetXDp,
+    )
+    val offsetY = computeSliderOffsetY(
+        position = position,
+        effectiveMode = effectiveMode,
+        actualBottomOffsetDp = actualBottomOffsetDp,
+        leftOffsetXDp = leftOffsetXDp,
+        rightOffsetXDp = rightOffsetXDp,
+    )
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        val gestureExclusionModifier = if (isVertical) Modifier.systemGestureExclusion() else Modifier
+        val gestureExclusionModifier = if (dimensions.isVertical) Modifier.systemGestureExclusion() else Modifier
         val highlightBorderModifier = if (highlighted) {
             Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.7f), CircleShape)
         } else {
             Modifier
         }
         val touchModifier = if (interactive) {
-            Modifier.pointerInput(position) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    if (!currentInteractive || currentPreviewState != SliderPreviewState.None) return@awaitEachGesture
-                    down.consume()
-
-                    try {
-                        handlePointerAt(down.position, isDown = true)
-                        do {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == down.id }
-                            event.changes.forEach { it.consume() }
-                            if (change == null || !change.pressed) break
-
-                            handlePointerAt(change.position)
-                        } while (event.changes.any { it.pressed })
-                    } finally {
-                        if (mode != SliderMode.Static) {
-                            mode = SliderMode.Static
-                        }
-                        lockedSlot = null
+            Modifier.springLoadedTouchInput(
+                position = position,
+                isInteractive = { currentInteractive },
+                previewState = { currentPreviewState },
+                onPointerAt = { localPosition, isDown ->
+                    val hitSlot = resolveSliderHitSlot(
+                        containerCoords = containerCoords,
+                        staticCoords = staticCoords,
+                        localPosition = localPosition,
+                        isVertical = dimensions.isVertical,
+                        isDown = isDown,
+                    ) ?: return@springLoadedTouchInput
+                    val transition = nextSliderTransition(mode, lockedSlot, hitSlot)
+                        ?: return@springLoadedTouchInput
+                    mode = transition.mode
+                    lockedSlot = transition.lockedSlot
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    dispatchSliderPageAction(
+                        isPrevious = transition.triggerPrevious,
+                        inverted = currentInverted,
+                        onPreviousPage = currentOnPreviousPage,
+                        onNextPage = currentOnNextPage,
+                    )
+                },
+                onRelease = {
+                    if (mode != SliderMode.Static) {
+                        mode = SliderMode.Static
                     }
-                }
-            }
+                    lockedSlot = null
+                },
+            )
         } else {
             Modifier
         }
@@ -365,37 +515,29 @@ fun SpringLoadedPageSlider(
             Box(
                 modifier = Modifier
                     .offset(x = staticOffsetX, y = staticOffsetY)
-                    .size(sliderWidthDp.dp, sliderHeightDp.dp)
+                    .size(dimensions.sliderWidthDp.dp, dimensions.sliderHeightDp.dp)
                     .onGloballyPositioned { staticCoords = it },
             )
 
             if (showStaticGhost) {
-                // Reference ghost anchored at the 0dp static position while previewing swipe offsets.
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .offset(x = staticOffsetX, y = staticOffsetY)
-                        .size(sliderWidthDp.dp, sliderHeightDp.dp)
-                        .graphicsLayer { alpha = PREVIEW_GHOST_ALPHA }
-                        .clip(CircleShape)
-                        .background(baseCapsuleColor),
-                ) {
-                    SliderButtons(
-                        isVertical = isVertical,
-                        mode = SliderMode.Static,
-                        lockedSlot = null,
-                        primaryColor = basePrimaryColor,
-                        centerDistance = centerDistance,
-                        iconSizeDp = iconSizeDp,
-                    )
-                }
+                StaticGhostSlider(
+                    staticOffsetX = staticOffsetX,
+                    staticOffsetY = staticOffsetY,
+                    sliderWidthDp = dimensions.sliderWidthDp,
+                    sliderHeightDp = dimensions.sliderHeightDp,
+                    baseCapsuleColor = baseCapsuleColor,
+                    isVertical = dimensions.isVertical,
+                    basePrimaryColor = basePrimaryColor,
+                    centerDistance = dimensions.centerDistance,
+                    iconSizeDp = iconSizeDp,
+                )
             }
 
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .offset(x = offsetX, y = offsetY)
-                    .size(sliderWidthDp.dp, sliderHeightDp.dp)
+                    .size(dimensions.sliderWidthDp.dp, dimensions.sliderHeightDp.dp)
                     .then(gestureExclusionModifier)
                     .clip(CircleShape)
                     .background(capsuleColor)
@@ -404,11 +546,11 @@ fun SpringLoadedPageSlider(
                     .then(touchModifier),
             ) {
                 SliderButtons(
-                    isVertical = isVertical,
+                    isVertical = dimensions.isVertical,
                     mode = effectiveMode,
                     lockedSlot = effectiveLockedSlot,
                     primaryColor = primaryColor,
-                    centerDistance = centerDistance,
+                    centerDistance = dimensions.centerDistance,
                     iconSizeDp = iconSizeDp,
                 )
             }
