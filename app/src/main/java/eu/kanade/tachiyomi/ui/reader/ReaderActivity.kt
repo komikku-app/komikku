@@ -372,7 +372,9 @@ class ReaderActivity : BaseActivity() {
                 ReaderPreferences.SpringLoadedSliderInvertMode.OFF -> false
                 ReaderPreferences.SpringLoadedSliderInvertMode.ON -> true
             }
-            var sliderPreview by remember { mutableStateOf<SpringLoadedSliderPreview?>(null) }
+            var sliderPreview by remember {
+                mutableStateOf<SpringLoadedSliderPreview>(SpringLoadedSliderPreview.None)
+            }
             var draggingSliderPosition by remember {
                 mutableStateOf<ReaderPreferences.SpringLoadedSliderPosition?>(null)
             }
@@ -380,7 +382,7 @@ class ReaderActivity : BaseActivity() {
                 mutableStateOf<ReaderPreferences.SpringLoadedSliderPosition?>(null)
             }
             var activeDragCommit by remember { mutableStateOf<(() -> Unit)?>(null) }
-            val isAdjustingSlider = sliderPreview != null
+            val isAdjustingSlider = sliderPreview != SpringLoadedSliderPreview.None
             val isDraggingSliderPosition = draggingSliderPosition != null
             val isSettingsDialogOpen = state.dialog is ReaderViewModel.Dialog.Settings
             val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -450,7 +452,7 @@ class ReaderActivity : BaseActivity() {
 
             LaunchedEffect(isSettingsDialogOpen) {
                 if (!isSettingsDialogOpen) {
-                    sliderPreview = null
+                    sliderPreview = SpringLoadedSliderPreview.None
                 }
             }
             // KMK <--
@@ -500,15 +502,15 @@ class ReaderActivity : BaseActivity() {
                     )
                 if (showSpringLoadedSlider) {
                     val activeSliderPosition = draggingSliderPosition
-                        ?: sliderPreview?.position
+                        ?: sliderPreview.positionOrNull
                         ?: effectiveSliderPosition
                     val activePresetIndex by remember(activeSliderPosition) {
                         readerPreferences.springLoadedSliderActivePreset(activeSliderPosition)
                     }.collectAsState()
                     val activePreviewState = if (isDraggingSliderPosition) {
-                        SliderPreviewState.STATIC
+                        SliderPreviewState.Normal
                     } else {
-                        sliderPreview?.state ?: SliderPreviewState.NONE
+                        sliderPreview.state
                     }
                     val springLoadedSliderSize by readerPreferences.springLoadedSliderSize.collectAsState()
                     val springLoadedSliderOpacity by readerPreferences.springLoadedSliderOpacity.collectAsState()
@@ -721,7 +723,7 @@ class ReaderActivity : BaseActivity() {
                     ReaderSettingsDialog(
                         onDismissRequest = {
                             // KMK -->
-                            sliderPreview = null
+                            sliderPreview = SpringLoadedSliderPreview.None
                             restoreSliderPosition = null
                             // KMK <--
                             onDismissRequest()
@@ -734,7 +736,7 @@ class ReaderActivity : BaseActivity() {
                         initialSliderPosition = restoreSliderPosition,
                         onInitialSliderPositionConsumed = { restoreSliderPosition = null },
                         onStartDragPosition = { position ->
-                            sliderPreview = null
+                            sliderPreview = SpringLoadedSliderPreview.None
                             pendingSliderModeHint = null
                             activeSliderModeHint = null
                             draggingSliderPosition = position

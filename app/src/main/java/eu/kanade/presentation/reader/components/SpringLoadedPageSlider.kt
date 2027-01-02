@@ -43,6 +43,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -61,16 +62,36 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences.SpringLoadedSlide
 private const val TAG = "SpringSlider"
 
 enum class SliderPreviewState {
-    NONE,
-    STATIC,
-    ACTIVE_PREV,
-    ACTIVE_NEXT,
+    None,
+    Normal,
+    PreviewPrevOffset,
+    PreviewNextOffset,
 }
 
-data class SpringLoadedSliderPreview(
-    val position: SpringLoadedSliderPosition,
-    val state: SliderPreviewState,
-)
+sealed interface SpringLoadedSliderPreview {
+    val positionOrNull: SpringLoadedSliderPosition?
+        get() = null
+    val state: SliderPreviewState
+
+    data object None : SpringLoadedSliderPreview {
+        override val state: SliderPreviewState = SliderPreviewState.None
+    }
+
+    data class Normal(val position: SpringLoadedSliderPosition) : SpringLoadedSliderPreview {
+        override val positionOrNull: SpringLoadedSliderPosition = position
+        override val state: SliderPreviewState = SliderPreviewState.Normal
+    }
+
+    data class PreviewPrevOffset(val position: SpringLoadedSliderPosition) : SpringLoadedSliderPreview {
+        override val positionOrNull: SpringLoadedSliderPosition = position
+        override val state: SliderPreviewState = SliderPreviewState.PreviewPrevOffset
+    }
+
+    data class PreviewNextOffset(val position: SpringLoadedSliderPosition) : SpringLoadedSliderPreview {
+        override val positionOrNull: SpringLoadedSliderPosition = position
+        override val state: SliderPreviewState = SliderPreviewState.PreviewNextOffset
+    }
+}
 
 data class SpringLoadedSliderBounds(
     val maxBottomOffsetDp: Float,
@@ -133,6 +154,7 @@ private enum class TriangleDirection {
 private const val CAPSULE_ALPHA = 0.04f
 private const val HIGHLIGHTED_CAPSULE_ALPHA = 0.16f
 private const val LOCKED_ALPHA = 0.15f
+private const val PREVIEW_GHOST_ALPHA = 0.25f
 
 @Composable
 fun SpringLoadedPageSlider(
@@ -148,7 +170,7 @@ fun SpringLoadedPageSlider(
     buttonSizeDp: Int = ReaderPreferences.SpringLoadedSliderSize.MEDIUM.buttonSizeDp,
     iconSizeDp: Int = ReaderPreferences.SpringLoadedSliderSize.MEDIUM.iconSizeDp,
     opacityPercent: Int = 100,
-    previewState: SliderPreviewState = SliderPreviewState.NONE,
+    previewState: SliderPreviewState = SliderPreviewState.None,
     highlighted: Boolean = false,
     interactive: Boolean = true,
     inverted: Boolean = false,
@@ -160,7 +182,6 @@ fun SpringLoadedPageSlider(
     val haptic = LocalHapticFeedback.current
     val currentOnPreviousPage by rememberUpdatedState(onPreviousPage)
     val currentOnNextPage by rememberUpdatedState(onNextPage)
-    val currentPosition by rememberUpdatedState(position)
     val currentPreviewState by rememberUpdatedState(previewState)
     val currentInteractive by rememberUpdatedState(interactive)
     val currentInverted by rememberUpdatedState(inverted)
@@ -181,22 +202,26 @@ fun SpringLoadedPageSlider(
     val sliderHeightDp = if (isVertical) mainAxisSizeDp else buttonSizeDp
 
     val effectiveMode = when (previewState) {
-        SliderPreviewState.NONE -> mode
-        SliderPreviewState.STATIC -> SliderMode.Static
-        SliderPreviewState.ACTIVE_PREV -> SliderMode.PrevActive
-        SliderPreviewState.ACTIVE_NEXT -> SliderMode.NextActive
+        SliderPreviewState.None -> mode
+        SliderPreviewState.Normal -> SliderMode.Static
+        SliderPreviewState.PreviewPrevOffset -> SliderMode.PrevActive
+        SliderPreviewState.PreviewNextOffset -> SliderMode.NextActive
     }
     val effectiveLockedSlot = when (previewState) {
-        SliderPreviewState.NONE -> lockedSlot
-        SliderPreviewState.STATIC -> null
-        SliderPreviewState.ACTIVE_PREV -> ButtonSlot.Start
-        SliderPreviewState.ACTIVE_NEXT -> ButtonSlot.End
+        SliderPreviewState.None -> lockedSlot
+        SliderPreviewState.Normal -> null
+        SliderPreviewState.PreviewPrevOffset -> ButtonSlot.Start
+        SliderPreviewState.PreviewNextOffset -> ButtonSlot.End
     }
+    val showStaticGhost = previewState == SliderPreviewState.PreviewPrevOffset ||
+        previewState == SliderPreviewState.PreviewNextOffset
 
     val opacityScale = (opacityPercent.coerceIn(10, 100) / 100f)
-    val primaryColor = MaterialTheme.colorScheme.primary.copy(alpha = opacityScale)
+    val basePrimaryColor = MaterialTheme.colorScheme.primary
+    val primaryColor = basePrimaryColor.copy(alpha = opacityScale)
     val baseCapsuleAlpha = if (highlighted) HIGHLIGHTED_CAPSULE_ALPHA else CAPSULE_ALPHA
-    val capsuleColor = MaterialTheme.colorScheme.onSurface.copy(alpha = baseCapsuleAlpha * opacityScale)
+    val baseCapsuleColor = MaterialTheme.colorScheme.onSurface.copy(alpha = baseCapsuleAlpha)
+    val capsuleColor = baseCapsuleColor.copy(alpha = baseCapsuleAlpha * opacityScale)
 
     val bounds = computeSpringLoadedSliderBounds(
         position = position,
@@ -212,6 +237,13 @@ fun SpringLoadedPageSlider(
     val actualBottomOffsetDp = bounds.maxBottomOffsetDp * (bottomOffsetPercent.coerceIn(0, 100) / 100f)
     val actualSideOffsetDp = bounds.maxSideOffsetDp * (sideOffsetPercent.coerceIn(0, 100) / 100f)
     val bottomBaseOffsetX = ((sideOffsetPercent.coerceIn(0, 100) / 100f) - 0.5f) * bounds.maxSideOffsetDp
+
+    val staticOffsetX = when (position) {
+        SpringLoadedSliderPosition.BOTTOM -> bottomBaseOffsetX.dp
+        SpringLoadedSliderPosition.LEFT -> actualSideOffsetDp.dp
+        SpringLoadedSliderPosition.RIGHT -> (-actualSideOffsetDp).dp
+    }
+    val staticOffsetY = (-actualBottomOffsetDp).dp
 
     val offsetX = when (position) {
         SpringLoadedSliderPosition.BOTTOM -> when (effectiveMode) {
@@ -290,7 +322,7 @@ fun SpringLoadedPageSlider(
             Modifier.pointerInput(position) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
-                    if (!currentInteractive || currentPreviewState != SliderPreviewState.NONE) return@awaitEachGesture
+                    if (!currentInteractive || currentPreviewState != SliderPreviewState.None) return@awaitEachGesture
                     down.consume()
 
                     try {
@@ -315,59 +347,102 @@ fun SpringLoadedPageSlider(
             Modifier
         }
 
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = modifier
-                .offset(x = offsetX, y = offsetY)
-                .size(sliderWidthDp.dp, sliderHeightDp.dp)
-                .then(gestureExclusionModifier)
-                .clip(CircleShape)
-                .background(capsuleColor)
-                .then(highlightBorderModifier)
-                .onGloballyPositioned { containerCoords = it }
-                .then(touchModifier),
-        ) {
-            val startDirection = if (isVertical) TriangleDirection.Up else TriangleDirection.Left
-            val endDirection = if (isVertical) TriangleDirection.Down else TriangleDirection.Right
-
-            val centerOffset = (centerDistance / 2f).dp
-            val startOffset = if (isVertical) Modifier.offset(y = -centerOffset) else Modifier.offset(x = -centerOffset)
-            val endOffset = if (isVertical) Modifier.offset(y = centerOffset) else Modifier.offset(x = centerOffset)
-
-            when (effectiveMode) {
-                SliderMode.Static -> {
-                    TriangleButton(
-                        direction = startDirection,
-                        color = primaryColor,
+        Box(modifier = modifier) {
+            if (showStaticGhost) {
+                // Reference ghost anchored at the 0dp static position while previewing swipe offsets.
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .offset(x = staticOffsetX, y = staticOffsetY)
+                        .size(sliderWidthDp.dp, sliderHeightDp.dp)
+                        .graphicsLayer { alpha = PREVIEW_GHOST_ALPHA }
+                        .clip(CircleShape)
+                        .background(baseCapsuleColor),
+                ) {
+                    SliderButtons(
+                        isVertical = isVertical,
+                        mode = SliderMode.Static,
+                        lockedSlot = null,
+                        primaryColor = basePrimaryColor,
+                        centerDistance = centerDistance,
                         iconSizeDp = iconSizeDp,
-                        modifier = startOffset,
-                    )
-                    TriangleButton(
-                        direction = endDirection,
-                        color = primaryColor,
-                        iconSizeDp = iconSizeDp,
-                        modifier = endOffset,
-                    )
-                }
-                SliderMode.PrevActive, SliderMode.NextActive -> {
-                    val activeDirection = if (effectiveMode == SliderMode.PrevActive) startDirection else endDirection
-                    val lockedColor = primaryColor.copy(alpha = primaryColor.alpha * LOCKED_ALPHA)
-                    val startColor = if (effectiveLockedSlot == ButtonSlot.Start) lockedColor else primaryColor
-                    val endColor = if (effectiveLockedSlot == ButtonSlot.End) lockedColor else primaryColor
-                    TriangleButton(
-                        direction = activeDirection,
-                        color = startColor,
-                        iconSizeDp = iconSizeDp,
-                        modifier = startOffset,
-                    )
-                    TriangleButton(
-                        direction = activeDirection,
-                        color = endColor,
-                        iconSizeDp = iconSizeDp,
-                        modifier = endOffset,
                     )
                 }
             }
+
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .offset(x = offsetX, y = offsetY)
+                    .size(sliderWidthDp.dp, sliderHeightDp.dp)
+                    .then(gestureExclusionModifier)
+                    .clip(CircleShape)
+                    .background(capsuleColor)
+                    .then(highlightBorderModifier)
+                    .onGloballyPositioned { containerCoords = it }
+                    .then(touchModifier),
+            ) {
+                SliderButtons(
+                    isVertical = isVertical,
+                    mode = effectiveMode,
+                    lockedSlot = effectiveLockedSlot,
+                    primaryColor = primaryColor,
+                    centerDistance = centerDistance,
+                    iconSizeDp = iconSizeDp,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SliderButtons(
+    isVertical: Boolean,
+    mode: SliderMode,
+    lockedSlot: ButtonSlot?,
+    primaryColor: Color,
+    centerDistance: Int,
+    iconSizeDp: Int,
+) {
+    val startDirection = if (isVertical) TriangleDirection.Up else TriangleDirection.Left
+    val endDirection = if (isVertical) TriangleDirection.Down else TriangleDirection.Right
+
+    val centerOffset = (centerDistance / 2f).dp
+    val startOffset = if (isVertical) Modifier.offset(y = -centerOffset) else Modifier.offset(x = -centerOffset)
+    val endOffset = if (isVertical) Modifier.offset(y = centerOffset) else Modifier.offset(x = centerOffset)
+
+    when (mode) {
+        SliderMode.Static -> {
+            TriangleButton(
+                direction = startDirection,
+                color = primaryColor,
+                iconSizeDp = iconSizeDp,
+                modifier = startOffset,
+            )
+            TriangleButton(
+                direction = endDirection,
+                color = primaryColor,
+                iconSizeDp = iconSizeDp,
+                modifier = endOffset,
+            )
+        }
+        SliderMode.PrevActive, SliderMode.NextActive -> {
+            val activeDirection = if (mode == SliderMode.PrevActive) startDirection else endDirection
+            val lockedColor = primaryColor.copy(alpha = primaryColor.alpha * LOCKED_ALPHA)
+            val startColor = if (lockedSlot == ButtonSlot.Start) lockedColor else primaryColor
+            val endColor = if (lockedSlot == ButtonSlot.End) lockedColor else primaryColor
+            TriangleButton(
+                direction = activeDirection,
+                color = startColor,
+                iconSizeDp = iconSizeDp,
+                modifier = startOffset,
+            )
+            TriangleButton(
+                direction = activeDirection,
+                color = endColor,
+                iconSizeDp = iconSizeDp,
+                modifier = endOffset,
+            )
         }
     }
 }

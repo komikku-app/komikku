@@ -37,7 +37,7 @@ fun ReaderSettingsDialog(
     onHideMenus: () -> Unit,
     screenModel: ReaderSettingsScreenModel,
     // KMK -->
-    onPreviewChanged: (SpringLoadedSliderPreview?) -> Unit = {},
+    onPreviewChanged: (SpringLoadedSliderPreview) -> Unit = {},
     initialSliderPosition: ReaderPreferences.SpringLoadedSliderPosition? = null,
     onInitialSliderPositionConsumed: () -> Unit = {},
     onStartDragPosition: (ReaderPreferences.SpringLoadedSliderPosition) -> Unit = {},
@@ -50,15 +50,17 @@ fun ReaderSettingsDialog(
     )
     val pagerState = rememberPagerState { tabTitles.size }
     // KMK -->
-    var sliderPreview by remember { mutableStateOf<SpringLoadedSliderPreview?>(null) }
-    val isAdjustingSlider = sliderPreview != null
+    var sliderPreview by remember {
+        mutableStateOf<SpringLoadedSliderPreview>(SpringLoadedSliderPreview.None)
+    }
+    val isAdjustingSlider = sliderPreview != SpringLoadedSliderPreview.None
     val currentOnPreviewChanged by rememberUpdatedState(onPreviewChanged)
 
     LaunchedEffect(sliderPreview) {
         currentOnPreviewChanged(sliderPreview)
     }
     DisposableEffect(Unit) {
-        onDispose { currentOnPreviewChanged(null) }
+        onDispose { currentOnPreviewChanged(SpringLoadedSliderPreview.None) }
     }
 
     val sheetBgAlpha by animateFloatAsState(
@@ -75,7 +77,7 @@ fun ReaderSettingsDialog(
 
     LaunchedEffect(pagerState.currentPage) {
         if (pagerState.currentPage != 0) {
-            sliderPreview = null
+            sliderPreview = SpringLoadedSliderPreview.None
         }
     }
     // KMK <--
@@ -84,7 +86,7 @@ fun ReaderSettingsDialog(
         TabbedDialog(
             modifier = Modifier.heightIn(max = maxHeight * 0.75f),
             onDismissRequest = {
-                sliderPreview = null
+                sliderPreview = SpringLoadedSliderPreview.None
                 onDismissRequest()
                 onShowMenus()
             },

@@ -32,6 +32,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SliderColors
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
@@ -51,6 +54,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.PreviewLightDark
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.icerock.moko.resources.StringResource
 import tachiyomi.core.common.preference.Preference
@@ -192,6 +196,24 @@ fun SliderItem(
     onValueChangeFinished: (() -> Unit)? = null,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     titleTrailing: (@Composable () -> Unit)? = null,
+    titleColor: Color = Color.Unspecified,
+    pillContentColor: Color = MaterialTheme.colorScheme.onSurface,
+    horizontalPadding: Dp = SettingsItemsPaddings.Horizontal,
+    verticalPadding: Dp = SettingsItemsPaddings.Vertical,
+    sliderModifier: Modifier = Modifier,
+    sliderColors: SliderColors = SliderDefaults.colors(),
+    thumb: @Composable (SliderState) -> Unit = {
+        SliderDefaults.Thumb(
+            interactionSource = interactionSource,
+            colors = sliderColors,
+        )
+    },
+    track: @Composable (SliderState) -> Unit = { sliderState ->
+        SliderDefaults.Track(
+            colors = sliderColors,
+            sliderState = sliderState,
+        )
+    },
     // KMK <--
 ) {
     BaseSliderItem(
@@ -204,13 +226,21 @@ fun SliderItem(
         titleStyle = labelStyle,
         pillColor = pillColor,
         modifier = modifier.padding(
-            horizontal = SettingsItemsPaddings.Horizontal,
-            vertical = SettingsItemsPaddings.Vertical,
+            // KMK -->
+            horizontal = horizontalPadding,
+            vertical = verticalPadding,
+            // KMK <--
         ),
         // KMK -->
         onValueChangeFinished = onValueChangeFinished,
         interactionSource = interactionSource,
         titleTrailing = titleTrailing,
+        titleColor = titleColor,
+        pillContentColor = pillContentColor,
+        sliderModifier = sliderModifier,
+        sliderColors = sliderColors,
+        thumb = thumb,
+        track = track,
         // KMK <--
     )
 }
@@ -232,6 +262,22 @@ fun BaseSliderItem(
     onValueChangeFinished: (() -> Unit)? = null,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     titleTrailing: (@Composable () -> Unit)? = null,
+    titleColor: Color = Color.Unspecified,
+    pillContentColor: Color = MaterialTheme.colorScheme.onSurface,
+    sliderModifier: Modifier = Modifier,
+    sliderColors: SliderColors = SliderDefaults.colors(),
+    thumb: @Composable (SliderState) -> Unit = {
+        SliderDefaults.Thumb(
+            interactionSource = interactionSource,
+            colors = sliderColors,
+        )
+    },
+    track: @Composable (SliderState) -> Unit = { sliderState ->
+        SliderDefaults.Track(
+            colors = sliderColors,
+            sliderState = sliderState,
+        )
+    },
     // KMK <--
 ) {
     val haptic = LocalHapticFeedback.current
@@ -249,6 +295,9 @@ fun BaseSliderItem(
                 Text(
                     text = title,
                     style = titleStyle,
+                    // KMK -->
+                    color = titleColor,
+                    // KMK <--
                 )
                 if (subtitle != null) {
                     Text(
@@ -265,6 +314,9 @@ fun BaseSliderItem(
                 text = valueString,
                 style = MaterialTheme.typography.bodyMedium,
                 color = pillColor,
+                // KMK -->
+                contentColor = pillContentColor,
+                // KMK <--
             )
         }
         Slider(
@@ -274,11 +326,17 @@ fun BaseSliderItem(
                 onChange(it)
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             },
+            // KMK -->
+            modifier = sliderModifier,
+            // KMK <--
             valueRange = valueRange,
             steps = steps,
             // KMK -->
             onValueChangeFinished = onValueChangeFinished,
+            colors = sliderColors,
             interactionSource = interactionSource,
+            thumb = thumb,
+            track = track,
             // KMK <--
         )
     }
